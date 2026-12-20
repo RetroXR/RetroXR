@@ -16,9 +16,11 @@ extends RefCounted
 ##  "changed": bool, "pruned": int}
 ## `ok` is false only when nothing usable is left (no index at all, or an unsupported protocol). `offline` means
 ## the index could not be fetched this time and the cached copy is what the client goes on with.
-static func run(dir: String, now: int, fetch: Callable, force: bool = false) -> Dictionary:
+## `variant` is the schedule the client follows (ReStellaBios.variant_for); the index decides whether it is published
+## (ReStellaCache.effective_variant), and the report says which one was fetched (`variant`, "" on a flat index).
+static func run(dir: String, now: int, fetch: Callable, force: bool = false, variant: String = "") -> Dictionary:
 	var report := {"ok": true, "error": "", "fetched": [], "failed": {}, "kept": [], "offline": false,
-		"changed": false, "pruned": 0}
+		"changed": false, "pruned": 0, "variant": ""}
 	var meta := ReStellaCache.load_meta(dir)
 
 	if ReStellaCache.is_due(ReStellaCache.INDEX, meta, now, force):
@@ -33,7 +35,9 @@ static func run(dir: String, now: int, fetch: Callable, force: bool = false) -> 
 		report["error"] = why
 		return report
 
-	for rel: String in ReStellaCache.wanted(now, index):
+	var followed := ReStellaCache.effective_variant(index, variant)
+	report["variant"] = followed
+	for rel: String in ReStellaCache.wanted(now, index, followed):
 		if ReStellaCache.is_due(rel, meta, now, force):
 			_one(dir, rel, now, fetch, meta, report)
 	report["pruned"] = ReStellaCache.prune(dir, now)

@@ -17,18 +17,25 @@ extends RefCounted
 
 ## `p` keys: dir, now, bias (minutes east of UTC), sync, status, pamphlet (bools), force (bool), tuned (bool),
 ## armed (bool: on-demand RomM downloads), rom_dirs (PackedStringArray), system_dir, romm_files ([[path, systemid]]),
-## memo_path, pamphlet_path, horizon (seconds).
-## Returns {"sync": report|{}, "status": {...}|{}, "pamphlet": {"ok", "path"}|{}}.
+## memo_path, pamphlet_path, horizon (seconds), shells (PackedStringArray: the BS-X shells in the cartridges of the
+## tuned consoles, first wins), setting ("auto" / "world" / "jp"), language (the player's, "ja", "en"...).
+## Returns {"sync": report|{}, "status": {...}|{}, "pamphlet": {"ok", "path"}|{}, "variant": String}.
 static func run(p: Dictionary, fetch: Callable) -> Dictionary:
-	var out := {"sync": {}, "status": {}, "pamphlet": {}}
+	var out := {"sync": {}, "status": {}, "pamphlet": {}, "variant": ""}
 	var dir := str(p.get("dir", ReStellaCache.default_dir()))
 	var now := int(p.get("now", 0))
+	# Which schedule: decided before the fetch, from the BIOS the tuned BS-X runs (a hash in the station's table).
+	var table := ReStellaBios.table(ReStellaCache.load_doc(dir, ReStellaCache.STATION))
+	var bios := _bios_in_use(p, table)
+	var choice := ReStellaBios.variant_for(str(p.get("setting", "auto")), str(p.get("language", "")),
+		ReStellaBios.language_of_kind(str(bios.get("kind", ""))))
 	if bool(p.get("sync", false)) and bool(p.get("tuned", false)):
-		out["sync"] = ReStellaSync.run(dir, now, fetch, bool(p.get("force", false)))
+		out["sync"] = ReStellaSync.run(dir, now, fetch, bool(p.get("force", false)), str(choice[0]))
 	if not bool(p.get("status", false)) and not bool(p.get("pamphlet", false)):
 		return out
 
-	var b := ReStellaCache.bundle(dir, now)
+	var b := ReStellaCache.bundle(dir, now, str(choice[0]))
+	out["variant"] = b["variant"]
 	var resolved := ReStellaSchedule.resolve(now, b["weeks"], b["fallback"])
 	var entries: Array[Dictionary] = resolved["entries"]
 	var sync_rep: Dictionary = out["sync"]
@@ -36,10 +43,12 @@ static func run(p: Dictionary, fetch: Callable) -> Dictionary:
 		"offline": bool(sync_rep.get("offline", false)) or not bool(p.get("tuned", false)),
 		"no_schedule": not bool(b["has_schedule"]), "has_schedule": bool(b["has_schedule"]),
 		"tuned": bool(p.get("tuned", false)), "week": ReStellaSchedule.iso_week_id(now),
-		"error": str(sync_rep.get("error", ""))}
+		"error": str(sync_rep.get("error", "")), "variant": str(b["variant"]),
+		"variant_name": ReStellaBios.variant_name(b["index"], str(b["variant"])) if not str(b["variant"]).is_empty() else "",
+		"variant_why": ReStellaBios.reason_words(str(choice[1]), str(bios.get("kind", "")))}
 
 	if bool(p.get("status", false)):
-		out["status"] = _status(p, b, entries, info)
+		out["status"] = _status(p, b, entries, info, bios, table)
 	if bool(p.get("pamphlet", false)):
 		var path := str(p.get("pamphlet_path", ReStellaPamphlet.default_path()))
 		out["pamphlet"] = {"path": path,
@@ -47,7 +56,19 @@ static func run(p: Dictionary, fetch: Callable) -> Dictionary:
 	return out
 
 
-static func _status(p: Dictionary, b: Dictionary, entries: Array[Dictionary], info: Dictionary) -> Dictionary:
+## The BS-X shell the schedule is chosen by: the first of the tuned cartridges' shells that is a file, else the
+## core's BS-X.bin (what snes9x runs for a cartridge with no shell of its own).
+static func _bios_in_use(p: Dictionary, table: Array[Dictionary]) -> Dictionary:
+	for path: String in PackedStringArray(p.get("shells", PackedStringArray())):
+		if not path.is_empty() and FileAccess.file_exists(path):
+			return ReStellaStatus.check_bios_file(path, table)
+	var system_dir := str(p.get("system_dir", ""))
+	return ReStellaStatus.check_bios_file(system_dir.path_join(ReStellaStatus.BIOS_FILE) if not system_dir.is_empty() else "",
+		table)
+
+
+static func _status(p: Dictionary, b: Dictionary, entries: Array[Dictionary], info: Dictionary, bios: Dictionary,
+		table: Array[Dictionary]) -> Dictionary:
 	var now := int(p.get("now", 0))
 	var ids := ReStellaSchedule.content_ids(entries)
 	var memo_path := str(p.get("memo_path", ""))
@@ -55,7 +76,8 @@ static func _status(p: Dictionary, b: Dictionary, entries: Array[Dictionary], in
 	if not memo_path.is_empty() and FileAccess.file_exists(memo_path):
 		var m: Variant = JSON.parse_string(FileAccess.get_file_as_string(memo_path))
 		memo = m if m is Dictionary else {}
-	var local := ReStellaLocal.scan(PackedStringArray(p.get("rom_dirs", PackedStringArray())), memo)
+	var rom_dirs := PackedStringArray(p.get("rom_dirs", PackedStringArray()))
+	var local := ReStellaLocal.scan(rom_dirs, memo)
 	if not memo_path.is_empty():
 		AtomicFile.write_text(memo_path, JSON.stringify(memo), "")
 
@@ -67,8 +89,15 @@ static func _status(p: Dictionary, b: Dictionary, entries: Array[Dictionary], in
 	var romm_map := ReStellaRomm.match_map(b["catalog"], ids, idx)
 	var results := ReStellaStatus.check_schedule(ids, b["catalog"], local, romm_map)
 
+	# Every BS-X shell the player has, in the core's system folder and the satellaview folder: one cartridge per kind.
+	var shell_dirs := PackedStringArray()
 	var system_dir := str(p.get("system_dir", ""))
-	var bios := ReStellaStatus.check_bios(system_dir)
+	if not system_dir.is_empty():
+		shell_dirs.append(system_dir)
+	shell_dirs.append_array(rom_dirs)
+	var found := ReStellaBios.scan(shell_dirs, table)
+	var carts := ReStellaBios.kinds(found)
+	info["carts"] = carts
 	var bios_sha1 := ""
 	if int(bios["state"]) != ReStellaStatus.State.MISSING:
 		bios_sha1 = ReStellaLocal.digest(FileAccess.get_file_as_bytes(str(bios["path"])), HashingContext.HASH_SHA1)
@@ -81,4 +110,5 @@ static func _status(p: Dictionary, b: Dictionary, entries: Array[Dictionary], in
 	return {"bios": bios, "results": results, "summary": ReStellaStatus.summary(results),
 		"warning": ReStellaStatus.boot_warning(results), "info": info,
 		"rows": ReStellaStatus.panel_rows(bios, results, info), "romm_count": ReStellaRomm.romm_count(results),
-		"bsx_rom_id": ReStellaRomm.bsx_rom_id(idx, bios_sha1), "due": due, "due_rows": due_rows}
+		"bsx_rom_id": ReStellaRomm.bsx_rom_id(idx, bios_sha1), "due": due, "due_rows": due_rows,
+		"shells": found, "carts": carts}

@@ -8,6 +8,11 @@
 ##
 ## Cache file names are the resource path with `/` turned into `_` (`schedules_2026-W51.json`), as the Python
 ## reference client does, plus `meta.json`: {rel: {"fetched_at": unix, "failed_at": unix, "revision": int}}.
+##
+## Schedule VARIANTS (World / Japan, station.yml `variants`): an index that lists `variants` publishes each under
+## `schedules/<variant>/` (`schedules_world_2026-W51.json` here); the unprefixed files are the legacy Japanese
+## timeline for old clients. Only the variant the client follows is fetched (`effective_variant`); an index with no
+## `variants` (an older station, the test fixtures) is the flat layout as before.
 class_name ReStellaCache
 extends RefCounted
 
@@ -47,8 +52,43 @@ static func file_for(dir: String, rel: String) -> String:
 	return dir.path_join(rel.replace("/", "_"))
 
 
-static func week_rel(week_id: String) -> String:
-	return "schedules/%s.json" % week_id
+static func week_rel(week_id: String, variant: String = "") -> String:
+	if variant.is_empty():
+		return "schedules/%s.json" % week_id
+	return "schedules/%s/%s.json" % [variant, week_id]
+
+
+## A variant id the index may name: the station's own pattern, so a server cannot steer a path with it.
+static func is_variant_id(v: String) -> bool:
+	var re := RegEx.create_from_string("^[a-z0-9][a-z0-9_]{0,15}$")
+	return re.search(v) != null
+
+
+## The index's variants ({id: {name, languages, weeks, fallback}}), only the well-named ones; {} for a flat index.
+static func variants(index: Dictionary) -> Dictionary:
+	var out := {}
+	var v: Variant = index.get("variants", {})
+	if v is Dictionary:
+		for id: Variant in (v as Dictionary).keys():
+			if is_variant_id(str(id)) and (v as Dictionary)[id] is Dictionary:
+				out[str(id)] = (v as Dictionary)[id]
+	return out
+
+
+## The variant actually followed: `wanted` when the index publishes it, else the index's `default`, else its first;
+## "" for a flat index (no variants).
+static func effective_variant(index: Dictionary, wanted_variant: String) -> String:
+	var vs := variants(index)
+	if vs.is_empty():
+		return ""
+	if vs.has(wanted_variant):
+		return wanted_variant
+	var d := str(index.get("default", ""))
+	if vs.has(d):
+		return d
+	var ids: Array = vs.keys()
+	ids.sort()
+	return str(ids[0])
 
 
 static func is_week_rel(rel: String) -> bool:
@@ -58,21 +98,24 @@ static func is_week_rel(rel: String) -> bool:
 
 ## The fallback the index names. A name that is not a plain `*.json` file (a path, `..`) is ignored: the index is
 ## data from a server and must not steer a write outside the cache.
-static func fallback_rel(index: Dictionary) -> String:
-	var name := str(index.get("fallback", FALLBACK_DEFAULT))
+static func fallback_rel(index: Dictionary, variant: String = "") -> String:
+	var src: Dictionary = variants(index).get(variant, index) if not variant.is_empty() else index
+	var name := str(src.get("fallback", FALLBACK_DEFAULT))
 	if name.contains("/") or name.contains("\\") or name.contains("..") or not name.ends_with(".json"):
 		name = FALLBACK_DEFAULT
-	return "schedules/" + name
+	return "schedules/" + (variant + "/" if not variant.is_empty() else "") + name
 
 
 ## Everything a client wants besides the index: the station, the catalog, the fallback, and this week and the next
 ## when the index lists them (an unlisted week is not published yet and would only 404).
-static func wanted(now: int, index: Dictionary) -> PackedStringArray:
-	var out := PackedStringArray([STATION, CATALOG, fallback_rel(index)])
-	var listed: Variant = index.get("weeks", [])
+## `variant` is the one followed (effective_variant); "" for a flat index.
+static func wanted(now: int, index: Dictionary, variant: String = "") -> PackedStringArray:
+	var out := PackedStringArray([STATION, CATALOG, fallback_rel(index, variant)])
+	var src: Dictionary = variants(index).get(variant, index) if not variant.is_empty() else index
+	var listed: Variant = src.get("weeks", [])
 	for week: String in ReStellaSchedule.week_ids(now):
 		if listed is Array and (listed as Array).has(week):
-			out.append(week_rel(week))
+			out.append(week_rel(week, variant))
 	return out
 
 
@@ -173,27 +216,30 @@ static func prune(dir: String, now: int) -> int:
 	for f: String in DirAccess.get_files_at(dir):
 		if not f.begins_with("schedules_"):
 			continue
-		var start := ReStellaSchedule.week_start(f.trim_prefix("schedules_").get_basename())
+		# The week is the last part of the name, after a variant's prefix ("schedules_world_2026-W51.json").
+		var start := ReStellaSchedule.week_start(f.get_basename().get_slice("_", f.get_basename().get_slice_count("_") - 1))
 		if start >= 0 and start < this_week:
 			if DirAccess.remove_absolute(dir.path_join(f)) == OK:
 				n += 1
 	return n
 
 
-## Everything the cache holds that a client reads, for `now`:
-## {"index", "station", "catalog": {id: manifest}, "weeks": [docs], "fallback", "has_schedule": bool}
+## Everything the cache holds that a client reads, for `now`, in the variant asked for (effective_variant decides
+## which one that is): {"index", "station", "catalog": {id: manifest}, "weeks": [docs], "fallback",
+## "has_schedule": bool, "variant": String}
 ## `has_schedule` is false when no week and no fallback is cached: the pamphlet then says nothing was received yet.
-static func bundle(dir: String, now: int) -> Dictionary:
+static func bundle(dir: String, now: int, wanted_variant: String = "") -> Dictionary:
 	var index := load_doc(dir, INDEX)
+	var variant := effective_variant(index, wanted_variant)
 	var catalog := {}
 	for m: Variant in load_doc(dir, CATALOG).get("items", []):
 		if m is Dictionary and not str((m as Dictionary).get("id", "")).is_empty():
 			catalog[str((m as Dictionary)["id"])] = m
 	var weeks: Array = []
 	for week: String in ReStellaSchedule.week_ids(now):
-		var doc := load_doc(dir, week_rel(week))
+		var doc := load_doc(dir, week_rel(week, variant))
 		if not doc.is_empty():
 			weeks.append(doc)
-	var fallback := load_doc(dir, fallback_rel(index))
+	var fallback := load_doc(dir, fallback_rel(index, variant))
 	return {"index": index, "station": load_doc(dir, STATION), "catalog": catalog, "weeks": weeks,
-		"fallback": fallback, "has_schedule": not weeks.is_empty() or not fallback.is_empty()}
+		"fallback": fallback, "has_schedule": not weeks.is_empty() or not fallback.is_empty(), "variant": variant}

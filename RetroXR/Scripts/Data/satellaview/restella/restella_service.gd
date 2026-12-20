@@ -43,6 +43,9 @@ var fetch_override: Callable = Callable()
 ## A suite says whether a RomM server is configured, so neither the player's own RomM config nor the Library's
 ## services are touched (null = ask Library).
 var romm_configured_override: Variant = null
+## A suite points the settings file elsewhere (the real one is the player's) and fixes the language the rule sees.
+var settings_path_override := ""
+var language_override := ""
 ## A suite can stop the timer and the RomM side.
 var autostart_timer := true
 
@@ -53,6 +56,9 @@ var _busy := false
 var _abort_box: Array = [false]
 var _timer: Timer = null
 var _armed := false
+## Which schedule to follow: "auto" (Japan if the player's language or the BS-X BIOS in use is Japanese, else World),
+## "world" or "jp" -- the last two are the manual override. See ReStellaBios.variant_for.
+var _setting := "auto"
 var _warned := false
 var _warn_pending := false
 var _requested := {}
@@ -60,7 +66,10 @@ var _downloader_hooked := false
 
 
 func _ready() -> void:
-	_armed = bool(_load_settings().get("romm_armed", false))
+	var saved := _load_settings()
+	_armed = bool(saved.get("romm_armed", false))
+	var wanted := str(saved.get("schedule", "auto"))
+	_setting = wanted if ReStellaBios.SETTINGS.has(wanted) else "auto"
 	_timer = Timer.new()
 	_timer.wait_time = TICK_SECONDS
 	_timer.timeout.connect(_on_tick)
@@ -125,32 +134,50 @@ func options_info() -> Array:
 	return _status.get("rows", [])
 
 
-## The RomM row, only when a RomM server is configured: one button that downloads everything the schedule needs,
-## worded as what it does (on demand, shortly before each programme airs).
+## The choices on the Satellaview card, in one place: which schedule to follow (always), then the RomM download
+## button (only when a RomM server is configured, worded as what it does: on demand, shortly before each programme airs).
 func options_choices() -> Array:
-	if not _romm_configured():
-		return []
-	var n := int(_status.get("romm_count", 0))
-	return [{"caption": "RomM: %d of this schedule's ROMs are on your server" % n,
-		"items": ["Don't download", "Download all"], "selected": 1 if _armed else 0,
-		"note": "Files will be downloaded on demand: each one from your RomM server shortly before it airs, "
-			+ "one at a time, never all at once."}]
+	var out: Array = [{"caption": "Schedule", "items": ["Automatic", "World", "Japan"],
+		"selected": ReStellaBios.SETTINGS.find(_setting),
+		"note": "Automatic follows Japan when your language or your BS-X BIOS is Japanese, otherwise World. "
+			+ "World or Japan forces that schedule."}]
+	if _romm_configured():
+		var n := int(_status.get("romm_count", 0))
+		out.append({"caption": "RomM: %d of this schedule's ROMs are on your server" % n,
+			"items": ["Don't download", "Download all"], "selected": 1 if _armed else 0,
+			"note": "Files will be downloaded on demand: each one from your RomM server shortly before it airs, "
+				+ "one at a time, never all at once."})
+	return out
 
 
 func options_choose(row: int, item: int) -> void:
-	if row != 0:
+	if row == 0:
+		if item >= 0 and item < ReStellaBios.SETTINGS.size():
+			set_schedule_setting(ReStellaBios.SETTINGS[item])
+	elif row == 1:
+		set_romm_armed(item == 1)
+
+
+## The manual override ("world" / "jp") or "auto". Saved, and the status and the schedule are asked for again: another
+## variant is another set of files.
+func set_schedule_setting(setting: String) -> void:
+	if not ReStellaBios.SETTINGS.has(setting) or setting == _setting:
 		return
-	set_romm_armed(item == 1)
+	_setting = setting
+	_save_setting("schedule", setting)
+	print("[ReStella] schedule: %s" % setting)
+	_queue({"status": true, "sync": true})
+
+
+func schedule_setting() -> String:
+	return _setting
 
 
 func set_romm_armed(on: bool) -> void:
 	if _armed == on:
 		return
 	_armed = on
-	var s := _load_settings()
-	s["romm_armed"] = on
-	DirAccess.make_dir_recursive_absolute(SETTINGS_PATH.get_base_dir())
-	AtomicFile.write_text(SETTINGS_PATH, JSON.stringify(s), "ReStella")
+	_save_setting("romm_armed", on)
 	print("[ReStella] RomM on-demand downloads %s" % ("on" if on else "off"))
 	if on:
 		_queue({"status": true})
@@ -279,7 +306,8 @@ func _params(want: Dictionary) -> Dictionary:
 		"pamphlet": bool(want.get("pamphlet", false)), "tuned": tuned, "armed": _armed and _romm_configured(),
 		"rom_dirs": _rom_dirs(), "system_dir": _system_dir(), "romm_files": _romm_files(),
 		"memo_path": memo_path if not memo_path.is_empty() else MEMO_PATH, "pamphlet_path": the_pamphlet_path(),
-		"horizon": ReStellaRomm.HORIZON}
+		"horizon": ReStellaRomm.HORIZON, "setting": _setting,
+		"language": language_override if not language_override.is_empty() else OS.get_locale_language()}
 
 
 func _job_done(r: Dictionary, p: Dictionary) -> void:
@@ -434,8 +462,19 @@ func _romm_files() -> Array:
 	return out
 
 
+func _settings_path() -> String:
+	return settings_path_override if not settings_path_override.is_empty() else SETTINGS_PATH
+
+
 func _load_settings() -> Dictionary:
-	if not FileAccess.file_exists(SETTINGS_PATH):
+	if not FileAccess.file_exists(_settings_path()):
 		return {}
-	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(SETTINGS_PATH))
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(_settings_path()))
 	return d if d is Dictionary else {}
+
+
+func _save_setting(key: String, value: Variant) -> void:
+	var s := _load_settings()
+	s[key] = value
+	DirAccess.make_dir_recursive_absolute(_settings_path().get_base_dir())
+	AtomicFile.write_text(_settings_path(), JSON.stringify(s), "ReStella")

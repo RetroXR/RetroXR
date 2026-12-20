@@ -83,6 +83,30 @@ static func check_bios(system_dir: String, expected_sha256: String = "") -> Dict
 	return {"name": BIOS_FILE, "state": State.VERIFIED, "path": path, "why": ""}
 
 
+## One BS-X shell file against the station's BIOS table (ReStellaBios.table): VERIFIED when its hash is a known dump
+## (with its kind and language), FOUND when it is a BS-X but no dump the station knows (a hack, another revision:
+## it boots, and says nothing about its language), MISSING when there is no file. {"name", "state", "path", "why",
+## "id", "kind", "label"}
+static func check_bios_file(path: String, rows: Array[Dictionary]) -> Dictionary:
+	var name := path.get_file() if not path.is_empty() else BIOS_FILE
+	if path.is_empty() or not FileAccess.file_exists(path):
+		return {"name": name, "state": State.MISSING, "path": "", "why": "not in the system folder", "id": "",
+			"kind": "", "label": "BS-X"}
+	var data := FileAccess.get_file_as_bytes(path)
+	var row := ReStellaBios.identify(data, rows)
+	if not row.is_empty():
+		var kind := ReStellaBios.kind_of(row)
+		return {"name": name, "state": State.VERIFIED, "path": path, "why": "", "id": str(row.get("id", "")),
+			"kind": kind, "label": ReStellaBios.cart_label(kind)}
+	var legacy := check_bios(path.get_base_dir()) if name == BIOS_FILE else {}
+	var why := "not a dump the station knows"
+	if not legacy.is_empty() and int(legacy["state"]) == State.FOUND:
+		why = str(legacy["why"])
+	elif ReStellaLocal.normalize(data).size() != BIOS_SIZE:
+		why = "a BS-X BIOS is 1 MiB, this is %d bytes" % ReStellaLocal.normalize(data).size()
+	return {"name": name, "state": State.FOUND, "path": path, "why": why, "id": "", "kind": "", "label": "BS-X"}
+
+
 ## Every programme the schedule asks for. `catalog` is {id: manifest}; ids without a manifest are skipped.
 static func check_schedule(content_ids: PackedStringArray, catalog: Dictionary, local: Dictionary,
 		romm: Dictionary = {}) -> Array[Dictionary]:
@@ -141,11 +165,23 @@ static func panel_rows(bios: Dictionary, results: Array[Dictionary], info: Dicti
 	var rows: Array = []
 	var b := int(bios.get("state", State.MISSING))
 	var btext := "%s: %s" % [str(bios.get("name", BIOS_FILE)), state_word(b)]
+	if b == State.VERIFIED and not str(bios.get("kind", "")).is_empty():
+		btext += ", %s" % ReStellaBios.label_of_kind(str(bios["kind"]))
 	if b == State.FOUND and not str(bios.get("why", "")).is_empty():
 		btext += " (%s)" % str(bios["why"])
 	elif b == State.MISSING:
 		btext += ". Put your own dump in the core's system folder (OPTIONS > BIOS / Extras)."
 	rows.append(["BIOS (required)", btext])
+	# The BS-X cartridges the player can spawn: one per BIOS language found (ReStellaBios.kinds).
+	var carts: Dictionary = info.get("carts", {})
+	if not carts.is_empty():
+		var names := PackedStringArray()
+		for k: String in [ReStellaBios.KIND_JA, ReStellaBios.KIND_EN, ReStellaBios.KIND_EN_DRM_FREE]:
+			if carts.has(k):
+				names.append("%s (%s)" % [ReStellaBios.label_of_kind(k), str(carts[k]).get_file()])
+		rows.append(["BS-X cartridges", ", ".join(names) + ". Each is a cartridge of its own on the Satellaview card."])
+	if not str(info.get("variant_name", "")).is_empty():
+		rows.append(["Schedule", "%s (%s)" % [str(info["variant_name"]), str(info.get("variant_why", ""))]])
 
 	var sched := ""
 	if not bool(info.get("tuned", false)):

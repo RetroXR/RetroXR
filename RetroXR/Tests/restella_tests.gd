@@ -10,6 +10,7 @@ const SCHED := preload("res://Scripts/Data/satellaview/restella/restella_schedul
 const LOCAL := preload("res://Scripts/Data/satellaview/restella/restella_local.gd")
 const STATUS := preload("res://Scripts/Data/satellaview/restella/restella_status.gd")
 const PAMPHLET := preload("res://Scripts/Data/satellaview/restella/restella_pamphlet.gd")
+const BIOSM := preload("res://Scripts/Data/satellaview/restella/restella_bios.gd")
 const EPUB := preload("res://Scripts/Data/epub/epub_package.gd")
 const CACHE := preload("res://Scripts/Data/satellaview/restella/restella_cache.gd")
 const SYNC := preload("res://Scripts/Data/satellaview/restella/restella_sync.gd")
@@ -18,7 +19,7 @@ const REFRESH := preload("res://Scripts/Data/satellaview/restella/restella_refre
 const SERVICE := preload("res://Scripts/Data/satellaview/restella/restella_service.gd")
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 226
+const EXPECTED_CASES := 296
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -33,6 +34,8 @@ func _ready() -> void:
 	_local_cases()
 	_status_cases()
 	_pamphlet_cases()
+	_bios_cases()
+	_variant_cases()
 	_cache_cases()
 	_sync_cases()
 	_memo_cases()
@@ -663,6 +666,8 @@ func _service_cases() -> void:
 	svc.romm_files_override = []
 	svc.fetch_override = st.fetch
 	svc.romm_configured_override = false
+	svc.settings_path_override = root.path_join("settings.json")
+	svc.language_override = "en"
 	svc.autostart_timer = false
 	var heard := [0]
 	svc.status_changed.connect(func() -> void: heard[0] += 1)
@@ -688,6 +693,28 @@ func _service_cases() -> void:
 	svc.set_tuned(unit, false)
 	_ok(not svc.is_tuned(), "service/taken off the console it is offline")
 	_ok(not bool(svc._params({"sync": true})["sync"]), "service/a refresh asked for while nothing is tuned is not handed a sync")
+
+	# The schedule override: saved, handed to the worker with the player's language, one row on the card.
+	_eq(svc.schedule_setting(), "auto", "service/the schedule is automatic until the player chooses")
+	_eq(svc._params({})["setting"], "auto", "service/the worker is told the setting")
+	_eq(svc._params({})["language"], "en", "service/and the player's language")
+	var sched: Dictionary = svc.options_choices()[0]
+	_eq([sched["caption"], sched["items"], sched["selected"]], ["Schedule", ["Automatic", "World", "Japan"], 0], "service/the card has a Schedule row first")
+	svc.options_choose(0, 2)
+	_eq(svc.schedule_setting(), "jp", "service/choosing Japan forces it")
+	_eq(int(svc.options_choices()[0]["selected"]), 2, "service/and the row shows it")
+	_eq(svc._params({})["setting"], "jp", "service/and the worker gets it")
+	_eq(str(JSON.parse_string(FileAccess.get_file_as_string(root.path_join("settings.json")))["schedule"]), "jp", "service/it is saved")
+	svc.options_choose(0, 9)
+	_eq(svc.schedule_setting(), "jp", "service/an out-of-range choice changes nothing")
+	svc.set_schedule_setting("nonsense")
+	_eq(svc.schedule_setting(), "jp", "service/an unknown setting is refused")
+	var again := SERVICE.new()
+	again.settings_path_override = root.path_join("settings.json")
+	again.autostart_timer = false
+	add_child(again)
+	_eq(again.schedule_setting(), "jp", "service/a new session starts with the saved choice")
+	again.queue_free()
 	st.asked.clear()
 	svc.request_pamphlet()
 	var ok: bool = await svc.pamphlet_written
@@ -697,11 +724,11 @@ func _service_cases() -> void:
 	unit.free()
 	_ok(not svc.is_tuned(), "service/a unit that is gone is not tuned")
 	_eq(SERVICE._dl_key(7), "romm:dl:7", "service/RomM downloads share the SPAWN tab's Activity rows")
-	_ok(svc.options_choices().is_empty(), "service/no RomM server: no download row")
+	_eq(svc.options_choices().size(), 1, "service/no RomM server: only the schedule row, no download row")
 	svc.romm_configured_override = true
 	var row: Array = svc.options_choices()
-	_ok(row.size() == 1 and (row[0]["items"] as Array).has("Download all"), "service/with RomM: one Download all button")
-	_ok(str(row[0]["note"]).contains("downloaded on demand"), "service/and its text says the files are downloaded on demand")
+	_ok(row.size() == 2 and (row[1]["items"] as Array).has("Download all"), "service/with RomM: one Download all button")
+	_ok(str(row[1]["note"]).contains("downloaded on demand"), "service/and its text says the files are downloaded on demand")
 	svc.queue_free()
 	await get_tree().process_frame
 	_rm(root)
@@ -736,3 +763,167 @@ func _pack_cases() -> void:
 	_ok(ROMM.pack_slot(one) != ROMM.pack_slot(two) and ROMM.pack_slot(two) != ROMM.pack_slot(three),
 		"packs/each pack backs up to a RomM slot of its own")
 	_rm(dir)
+
+
+# ---- BS-X BIOS by hash, and which schedule follows ----
+
+func _bsx_image(tag: int) -> PackedByteArray:
+	var b := PackedByteArray()
+	b.resize(BIOSM.SIZE)
+	var title := "Satellaview BS-X".to_ascii_buffer()
+	for i in title.size():
+		b[STATUS.BIOS_HEADER_AT + i] = title[i]
+	b[0] = tag
+	return b
+
+
+func _bios_cases() -> void:
+	var rows: Array[Dictionary] = BIOSM.table({})
+	var ids := PackedStringArray()
+	for r: Dictionary in rows:
+		ids.append(str(r["id"]))
+	_eq(ids, PackedStringArray(["bsx_jp", "bsx_jp_sfc", "bsx_en", "bsx_en_drm_free"]), "bios/the built-in table has the four known dumps")
+	for r: Dictionary in rows:
+		_ok(str(r["sha256"]).length() == 64 and str(r["sha1"]).length() == 40, "bios/%s has full hashes" % r["id"])
+
+	var jp := _bsx_image(1)
+	var en := _bsx_image(2)
+	var odd := _bsx_image(3)
+	var station := {"bios": [
+		{"id": "t_jp", "name": "BS-X.bin", "language": "ja", "sha256": _sha(jp)},
+		{"id": "t_en", "name": "BS-X (En).bin", "language": "en", "sha256": _sha(en)},
+		{"id": "broken", "language": "en", "sha256": "short"},
+		{"id": "nolang", "sha256": "0".repeat(64)}]}
+	var t: Array[Dictionary] = BIOSM.table(station)
+	_eq(t.size(), 6, "bios/the station's usable rows are added; a row with a short hash or no language is ignored")
+	_eq(str(BIOSM.identify(jp, t)["id"]), "t_jp", "bios/a dump is identified by its hash")
+	_eq(str(BIOSM.identify(headered_of(en), t)["id"]), "t_en", "bios/a copier header does not change the answer")
+	_ok(BIOSM.identify(odd, t).is_empty(), "bios/an unknown dump says nothing about its language")
+	_ok(BIOSM.identify(PackedByteArray(), t).is_empty(), "bios/no data is no dump")
+	_eq(BIOSM.kind_of({"language": "ja"}), "ja", "bios/a Japanese row is the Japanese cartridge")
+	_eq(BIOSM.kind_of({"language": "en"}), "en", "bios/an English row is the English cartridge")
+	_eq(BIOSM.kind_of({"language": "en", "drm_free": true}), "en_drm_free", "bios/the DRM-free build is a kind of its own")
+	_eq(BIOSM.kind_of({}), "", "bios/an unknown dump has no kind")
+	_eq(BIOSM.save_key("bsx_cart", "ja"), "bsx_cart", "bios/the Japanese battery keeps the path it always had")
+	_eq(BIOSM.save_key("bsx_cart", ""), "bsx_cart", "bios/an unknown shell too: no save is orphaned")
+	_eq(BIOSM.save_key("bsx_cart", "en"), "bsx_cart_en", "bios/a translation has a battery of its own")
+	_eq(BIOSM.kind_of_variant("bios_en"), "en", "bios/a spawn variant names its kind")
+	_eq(BIOSM.kind_of_variant("red"), "", "bios/another variant is not a kind")
+
+	# The rule shared with the launcher and the Go client.
+	var rule := [
+		["world", "ja", "ja", "world", "forced"], ["jp", "en", "", "jp", "forced"],
+		["auto", "ja", "", "jp", "language"], ["auto", "ja_JP", "", "jp", "language"], ["auto", "en", "ja", "jp", "bios"],
+		["auto", "ja", "en", "jp", "language"], ["auto", "en", "en", "world", "default"], ["auto", "", "", "world", "default"],
+		["auto", "it", "", "world", "default"], ["", "", "ja", "jp", "bios"]]
+	for c: Array in rule:
+		_eq(BIOSM.variant_for(c[0], c[1], c[2]), [c[3], c[4]], "bios/variant_for(%s, %s, %s)" % [c[0], c[1], c[2]])
+
+	# Scanning a system folder: only BS-X shells, each identified; another machine's 1 MiB file is not listed.
+	var dir := _tmp_dir()
+	_write(dir.path_join("BS-X.bin"), jp)
+	_write(dir.path_join("BS-X (En).bin"), en)
+	_write(dir.path_join("mystery.sfc"), odd)
+	var other := PackedByteArray()
+	other.resize(BIOSM.SIZE)
+	_write(dir.path_join("scph1001.bin"), other)
+	_write(dir.path_join("notes.txt"), PackedByteArray([1]))
+	var found: Array[Dictionary] = BIOSM.scan(PackedStringArray([dir]), t)
+	var kinds_seen := {}
+	for f: Dictionary in found:
+		kinds_seen[str(f["name"])] = str(f["kind"])
+	_eq(kinds_seen, {"BS-X.bin": "ja", "BS-X (En).bin": "en", "mystery.sfc": ""}, "bios/the scan lists the shells, the unknown BS-X with no kind, nothing else")
+	var ks: Dictionary = BIOSM.kinds(found)
+	_eq(ks.keys(), ["ja", "en"], "bios/one cartridge per known language, Japanese first")
+	_eq((BIOSM.row_variants(ks) as Array).size(), 2, "bios/the BS-X row offers one variant per kind")
+
+	var v: Dictionary = STATUS.check_bios_file(dir.path_join("BS-X (En).bin"), t)
+	_eq([int(v["state"]), str(v["kind"]), str(v["label"])], [STATUS.State.VERIFIED, "en", "BS-X (English)"], "bios/a known dump is VERIFIED with its language")
+	var u: Dictionary = STATUS.check_bios_file(dir.path_join("mystery.sfc"), t)
+	_eq([int(u["state"]), str(u["kind"])], [STATUS.State.FOUND, ""], "bios/a BS-X nobody knows is FOUND, not verified, with no language")
+	_eq(int(STATUS.check_bios_file(dir.path_join("absent.bin"), t)["state"]), STATUS.State.MISSING, "bios/no file is MISSING")
+	_eq(int(STATUS.check_bios_file("", t)["state"]), STATUS.State.MISSING, "bios/no path is MISSING")
+	_rm(dir)
+
+
+# ---- the two schedules: the index lists variants, the client follows one ----
+
+func _variant_docs() -> Dictionary:
+	var d := _station_docs()
+	d[CACHE.INDEX] = {"protocol_version": 1, "default": "world", "weeks": ["2026-W51"], "fallback": "fallback.json",
+		"variants": {"world": {"name": "World", "languages": ["en"], "weeks": ["2026-W51", "2026-W52"], "fallback": "fallback.json"},
+			"jp": {"name": "Japan", "languages": ["ja", "en"], "weeks": ["2026-W51", "2026-W52"], "fallback": "fallback.json"}}}
+	for v: String in ["world", "jp"]:
+		d["schedules/%s/2026-W51.json" % v] = {"protocol_version": 1, "revision": 1, "variant": v,
+			"entries": [_entry("a", MONDAY_W51, MONDAY_W51 + 600, "Title in %s" % v)]}
+		d["schedules/%s/2026-W52.json" % v] = {"protocol_version": 1, "revision": 1, "variant": v, "entries": []}
+		d["schedules/%s/fallback.json" % v] = {"protocol_version": 1, "kind": "fallback", "start": "2021-01-01T00:00:00Z", "entries": []}
+	return d
+
+
+func _variant_cases() -> void:
+	_eq(CACHE.week_rel("2026-W51"), "schedules/2026-W51.json", "variants/no variant: the flat path, as before")
+	_eq(CACHE.week_rel("2026-W51", "world"), "schedules/world/2026-W51.json", "variants/a variant has its own folder")
+	_eq(CACHE.fallback_rel({"fallback": "fallback.json"}, "jp"), "schedules/jp/fallback.json", "variants/and its own fallback")
+	_ok(CACHE.is_variant_id("world") and CACHE.is_variant_id("jp") and not CACHE.is_variant_id("../x") and not CACHE.is_variant_id("A") and not CACHE.is_variant_id(""), "variants/a server cannot steer a path with a variant id")
+	var idx: Dictionary = _variant_docs()[CACHE.INDEX]
+	_eq(CACHE.effective_variant(idx, "jp"), "jp", "variants/a published variant is followed")
+	_eq(CACHE.effective_variant(idx, "mars"), "world", "variants/an unknown one falls to the index's default")
+	_eq(CACHE.effective_variant({"variants": {"zz": {}, "aa": {}}}, "x"), "aa", "variants/no default: the first by name")
+	_eq(CACHE.effective_variant({"weeks": []}, "world"), "", "variants/a flat index has none")
+	_eq(CACHE.variants({"variants": {"../evil": {}, "ok": {}}}).keys(), ["ok"], "variants/a badly named variant in the index is dropped")
+
+	var st := FakeStation.new()
+	st.docs = _variant_docs()
+	var dir := _tmp_dir()
+	var r: Dictionary = SYNC.run(dir, T_2026_W51, st.fetch, false, "jp")
+	_ok(bool(r["ok"]) and str(r["variant"]) == "jp", "variants/a refresh following Japan succeeds", str(r))
+	_ok(st.asked.has("schedules/jp/2026-W51.json") and not st.asked.has("schedules/world/2026-W51.json"), "variants/only the followed variant is fetched")
+	var b: Dictionary = CACHE.bundle(dir, T_2026_W51, "jp")
+	_eq(str(b["variant"]), "jp", "variants/the bundle says which one it holds")
+	_eq(str((b["weeks"][0] as Dictionary)["entries"][0]["title"]), "Title in jp", "variants/and holds that variant's schedule")
+	var other: Dictionary = CACHE.bundle(dir, T_2026_W51, "world")
+	_ok(not bool(other["has_schedule"]), "variants/the other variant is not in the cache, so nothing is shown from it")
+	_rm(dir)
+
+	# End to end through the refresh: the setting, the language and the BIOS in use pick the schedule.
+	var root := _tmp_dir()
+	var sys := root.path_join("system")
+	DirAccess.make_dir_recursive_absolute(root.path_join("roms"))
+	var jp := _bsx_image(11)
+	var docs := _variant_docs()
+	(docs[CACHE.STATION] as Dictionary)["bios"] = [{"id": "t_jp", "name": "BS-X.bin", "language": "ja", "sha256": _sha(jp)}]
+	var rs := FakeStation.new()
+	rs.docs = docs
+	var p := {"dir": root.path_join("cache"), "now": T_2026_W51, "bias": 0, "sync": true, "status": true, "tuned": true,
+		"rom_dirs": PackedStringArray([root.path_join("roms")]), "system_dir": sys, "romm_files": [], "memo_path": root.path_join("h.json"),
+		"setting": "auto", "language": "en"}
+	var out: Dictionary = REFRESH.run(p, rs.fetch)
+	_eq(str(out["variant"]), "world", "variants/English, no BIOS: World")
+	_eq(str(out["status"]["info"]["variant_name"]), "World", "variants/and the panel says World")
+	_write(sys.path_join("BS-X.bin"), jp)
+	p["force"] = true
+	out = REFRESH.run(p, rs.fetch)
+	_eq(str(out["variant"]), "jp", "variants/a known Japanese BS-X in use: Japan")
+	_ok(str(out["status"]["info"]["variant_why"]).contains("Japanese"), "variants/and the panel says why", str(out["status"]["info"]))
+	p["setting"] = "world"
+	out = REFRESH.run(p, rs.fetch)
+	_eq(str(out["variant"]), "world", "variants/forcing World beats the Japanese BIOS")
+	p["setting"] = "auto"
+	p["language"] = "ja"
+	_rm(sys)
+	out = REFRESH.run(p, rs.fetch)
+	_eq(str(out["variant"]), "jp", "variants/a Japanese system language: Japan")
+	var rows: Array = out["status"]["rows"]
+	var has_sched := false
+	for row: Array in rows:
+		has_sched = has_sched or str(row[0]) == "Schedule"
+	_ok(has_sched, "variants/the card has a Schedule line")
+	# A station with no variants (an older one): the flat files, no variant named.
+	var flat := FakeStation.new()
+	flat.docs = _station_docs()
+	p["dir"] = root.path_join("cache_flat")
+	out = REFRESH.run(p, flat.fetch)
+	_eq(str(out["variant"]), "", "variants/an older station has none, and still works")
+	_ok(bool(out["status"]["info"]["has_schedule"]), "variants/and its flat schedule is shown")
+	_rm(root)
