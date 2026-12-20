@@ -261,6 +261,13 @@ func _test_door() -> void:
 	_ok(broken.is_in_group(CompactCassette.GROUP) and broken.tape_shell() != null,
 		"a 2-xl ROM wears the compact cassette")
 	_ok(broken.tape_shell().hub_color.is_equal_approx(TwoXlCassette.HUB_COLOR), "with black hubs")
+	var back_ok := not broken.tape_shell().levels.is_empty()
+	for level in broken.tape_shell().levels:
+		var b := level.find_child("LabelB", true, false) as MeshInstance3D
+		var m := b.get_surface_override_material(0) as StandardMaterial3D if b != null else null
+		back_ok = back_ok and m != null and m.albedo_texture == null \
+			and m.albedo_color.is_equal_approx(TwoXlCassette.SHELL_COLOR)
+	_ok(back_ok, "side B has no label: the shell's black")
 	# A tape let go over the open door lies in it, still in reach.
 	r._slot.call("_accept", music, false)
 	await get_tree().process_frame

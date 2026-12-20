@@ -66,7 +66,7 @@ title is upright on every cassette as the game draws it (head edge down: in a ha
 tile, in the door). Other pictures are fitted whole. The cached label's name and the menu
 pictures' key carry `TwoXlCassette.LABEL_VERSION`: bump it when the label changes, or old
 pictures stay. The door is a shallow tray, and the cassette lies in it in front of the chest,
-behind the window.
+behind the window. Side B has no label: it is the shell's black plastic (`CompactCassette.blank_label`).
 
 ## What the core exposes
 

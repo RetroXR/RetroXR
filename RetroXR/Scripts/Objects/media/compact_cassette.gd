@@ -238,6 +238,23 @@ func _tint_hubs(level: Node3D) -> void:
 			mi.set_surface_override_material(s, m)
 
 
+## No paper on one label ("LabelA" or "LabelB") of every level: the shell's own plastic in `plastic` there, the
+## label's print gone (a 2-XL cassette's side B is bare black plastic).
+func blank_label(label: String, plastic: Color) -> void:
+	for level in levels:
+		var mi := level.find_child(label, true, false) as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		var base := mi.mesh.surface_get_material(0) as StandardMaterial3D
+		if base == null:
+			continue
+		var m := base.duplicate() as StandardMaterial3D
+		m.albedo_color = plastic
+		m.albedo_texture = null
+		m.roughness = 0.6
+		mi.set_surface_override_material(0, m)
+
+
 ## One label ("LabelA" or "LabelB") on every level: the picture when there is one, fitted inside the label and not
 ## stretched (on paper of `paper`'s colour, as the stand-in's quads fitted it), else plain paper of that colour.
 func set_label(label: String, texture: Texture2D, paper: Color) -> void:

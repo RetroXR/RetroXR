@@ -41,6 +41,8 @@ const ACCEPTS := {
 
 ## The cassettes' hubs: black plastic (their shells are the compact cassette's own black).
 const HUB_COLOR := Color(0.03, 0.03, 0.035)
+## Their shells' black (the compact cassette's own Cassette_Shell): side B has no label, only this.
+const SHELL_COLOR := Color(0.014, 0.014, 0.015)
 
 const MAX_DEPTH := 8
 const MAX_COVER_BYTES := 8 * 1024 * 1024
@@ -290,7 +292,7 @@ static func cover_file(rom_path: String) -> String:
 ## edge -Y), and the shell's own outline a photo of the whole cassette shows.
 ## Bumped whenever label_from_photo changes what it makes: the cached labels and the menu's pictures of the cassettes
 ## (MenuThumbBaker's key) are made again.
-const LABEL_VERSION := 3
+const LABEL_VERSION := 4
 const SHELL_MM := Rect2(-50.2, -31.9, 100.4, 63.8)
 const LABEL_MM := Rect2(-44.8, -14.0, 89.6, 40.4)
 ## A picture this much wider than tall, once turned, is a photo of a whole cassette (a shell is 1.57), and is cut

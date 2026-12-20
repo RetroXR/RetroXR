@@ -1402,6 +1402,9 @@ func _dress_label_art(tex: Texture2D) -> void:
 		if not tape.is_node_ready():
 			await tape.ready
 		tape.set_label("LabelA", tex, _LABEL_PAPER)
+		# A 2-XL cassette has no label on its back: side B is the black shell.
+		if SystemIds.canonical(systemid) == TwoXlCassette.SYSTEMID:
+			tape.blank_label("LabelB", TwoXlCassette.SHELL_COLOR)
 		var title := get_node_or_null("GameLabel") as Label3D
 		if title != null:
 			title.visible = tex == null
