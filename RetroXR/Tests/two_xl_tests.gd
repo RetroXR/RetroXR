@@ -230,11 +230,59 @@ func _test_door() -> void:
 	_run_door(r, 1.0)
 	_eq(r.door, TwoXlRobot.Door.SHUT, "the empty door shuts again")
 	_eq(r.deck_save_type(), "two_xl_tiger", "it saves as two_xl_tiger")
+	await _test_reach(r)
 	r.queue_free()
 	music.queue_free()
 	nes.queue_free()
 	broken.queue_free()
 	await get_tree().process_frame
+
+
+## Every control stands out of the body's boxes: a pointer meets the shell first and a control behind it only within
+## InteractionResolver.ENCLOSURE_DEPTH, so a key inside one is out of reach (the chest keys were, inside one box).
+func _test_reach(r: TwoXlRobot) -> void:
+	var boxes: Array[AABB] = r.body_boxes()
+	_ok(boxes.size() > 1 and (r.get_node("PointerArea") as Node).get_child_count() == boxes.size(),
+		"the pointer meets one box per block of the body", "%d boxes" % boxes.size())
+	var controls: Array[Node3D] = []
+	for key: String in ["StopButton", "EjectButton", "RewindButton", "PlayButton", "Answer1", "Answer2", "Answer3",
+			"Answer4"]:
+		controls.append(r.get_node(key) as Node3D)
+	controls.append(r.door_button())
+	controls.append(r.get_node("PhonesOut") as Node3D)
+	for c in controls:
+		var at := r.global_transform.affine_inverse() * c.global_position
+		var inside: Array[AABB] = boxes.filter(func(b: AABB) -> bool: return b.grow(-0.0005).has_point(at))
+		_ok(inside.is_empty(), "%s stands out of the body's boxes" % c.name, "at %s" % at)
+	# The chest keys' tops are above the torso, open to a finger and to the pointer from above.
+	for key: String in ["StopButton", "EjectButton", "RewindButton", "PlayButton"]:
+		var b := r.get_node(key) as Node3D
+		var cap := (b.get_node("ButtonMesh") as MeshInstance3D).get_aabb()
+		var top := r.global_transform.affine_inverse() * (b.global_transform * (cap.get_center()
+			+ Vector3(0, cap.size.y * 0.5 + 0.002, 0)))
+		_ok(boxes.all(func(bx: AABB) -> bool: return not bx.has_point(top)), "%s's top is open" % key, "at %s" % top)
+	# And the desktop pointer takes each of them: from above and in front, and straight from the front.
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var grabber := Node3D.new()
+	add_child(grabber)
+	var space := r.get_world_3d().direct_space_state
+	for key: String in ["StopButton", "EjectButton", "RewindButton", "PlayButton", "Answer1", "Answer4"]:
+		var b := r.get_node(key) as VRButton
+		var cap := (b.get_node("ButtonMesh") as MeshInstance3D)
+		var box := cap.global_transform * cap.get_aabb()
+		var face := box.get_center() + Vector3(0, box.size.y * 0.5, 0) if key.ends_with("Button") \
+			else box.get_center() + Vector3(0, 0, box.size.z * 0.5)
+		var dirs: Array[Vector3] = [Vector3.BACK]
+		if key.ends_with("Button"):
+			dirs.append(Vector3(0, 0.7, 0.7).normalized())
+		for d: Vector3 in dirs:
+			var aim := face if d != Vector3.BACK else box.get_center() + Vector3(0, 0, box.size.z * 0.5)
+			var t := InteractionResolver.resolve_desktop(space, aim + d * 0.6, aim - d * 0.02, grabber)
+			_ok(t != null and (t.action_node == b or t.highlight_node == b),
+				"the desktop pointer takes %s from %s" % [key, "the front" if d == Vector3.BACK else "above"],
+				"took %s" % (str(t.action_node.name) if t != null and t.action_node != null else "-"))
+	grabber.queue_free()
 
 
 func _test_music_tape() -> void:

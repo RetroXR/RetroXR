@@ -235,13 +235,41 @@ static func phones_at() -> Vector3:
 
 ## Where the volume wheel's axis is (the torso's right side, the wheel half out of it).
 static func wheel_at() -> Vector3:
-	return Vector3((X(712.0) - X(229.0)) * 0.5 - 0.004, Y(636.0), 0.02)
+	return Vector3((X(712.0) - X(229.0)) * 0.5 + 0.001, Y(636.0), 0.02)
 
 
-## The body's bounds, for the collision and pointer boxes (the door shut).
+## The body's bounds (the door shut).
 static func bounds() -> AABB:
 	var w := X(828.0) - X(113.0) + 0.06
 	return AABB(Vector3(-w * 0.5, 0.0, -0.088), Vector3(w, Y(29.0), 0.176))
+
+
+## The collision and pointer boxes: one per block of the body, as drawn. Never one box round the whole robot: it
+## held the chest's keys 3 cm inside it, and a pointer meets the shell first and a control behind it only within
+## InteractionResolver.ENCLOSURE_DEPTH (5 mm), so the keys could not be reached. Every key, the door and the jack
+## stand OUT of these boxes.
+static func collision_boxes() -> Array[AABB]:
+	var base_w := X(828.0) - X(113.0) + 0.008
+	var torso_w := X(712.0) - X(229.0)
+	var torso_h := Y(427.0) - Y(848.0)
+	var head_w := X(690.0) - X(240.0)
+	var head_z := -0.01
+	var head_d := 0.095
+	var head_top := Y(440.0) + 0.08 + 0.03
+	var hw := X(698.0) - X(242.0)
+	var boxes: Array[AABB] = [
+		AABB(Vector3(-base_w * 0.5, 0.0, -0.088), Vector3(base_w, Y(848.0), 0.173)),
+		AABB(Vector3(-torso_w * 0.5, Y(848.0), -0.06), Vector3(torso_w, torso_h, 0.06 + TORSO_FRONT)),
+		AABB(Vector3(-head_w * 0.5, Y(440.0), head_z - head_d * 0.5), Vector3(head_w, head_top - Y(440.0), head_d)),
+		AABB(Vector3(-head_w * 0.5 - 0.014, Y(281.0) - 0.021, head_z - 0.021), Vector3(head_w + 0.028, 0.042, 0.042)),
+		AABB(Vector3(-hw * 0.5, Y(184.0), head_z - 0.011), Vector3(hw, Y(29.0) - Y(184.0), 0.022)),
+	]
+	var arm_out := X(470.5) - X(40.0) + 0.016
+	for side in [-1.0, 1.0]:
+		var x0 := torso_w * 0.5 if side > 0 else -arm_out
+		boxes.append(AABB(Vector3(x0, Y(800.0) - 0.027, -0.016),
+			Vector3(arm_out - torso_w * 0.5, Y(470.0) + 0.016 - Y(800.0) + 0.027, 0.076)))
+	return boxes
 
 
 static func _mat(c: Color, rough: float) -> StandardMaterial3D:

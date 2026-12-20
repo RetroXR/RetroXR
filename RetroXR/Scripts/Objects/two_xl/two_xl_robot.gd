@@ -147,16 +147,31 @@ func _ready() -> void:
 		(func() -> void: print("[2-XL] %s: came with its cells in (%d)" % [name, BatteryBay.fill(self)])).call_deferred()
 
 
+## The body's and the pointer's boxes, one per block of the body (TwoXlTigerModel.collision_boxes): the keys stand
+## out of them, so a hand and the pointer reach them.
 func _fit_boxes() -> void:
-	var box := TwoXlTigerModel.bounds()
-	for path: String in ["CollisionShape3D", "PointerArea/CollisionShape3D"]:
-		var col := get_node_or_null(path) as CollisionShape3D
-		if col == null:
+	var boxes := TwoXlTigerModel.collision_boxes()
+	for holder: Node in [self, get_node_or_null("PointerArea")]:
+		if holder == null:
 			continue
-		var shape := BoxShape3D.new()
-		shape.size = box.size
-		col.shape = shape
-		col.position = box.get_center()
+		var first := holder.get_node_or_null("CollisionShape3D") as CollisionShape3D
+		if first == null:
+			continue
+		for i in boxes.size():
+			var col := first
+			if i > 0:
+				col = CollisionShape3D.new()
+				col.name = "CollisionShape3D%d" % i
+				holder.add_child(col)
+			var shape := BoxShape3D.new()
+			shape.size = boxes[i].size
+			col.shape = shape
+			col.position = boxes[i].get_center()
+
+
+## The boxes of the body the pointer meets, in the robot's frame.
+func body_boxes() -> Array[AABB]:
+	return TwoXlTigerModel.collision_boxes()
 
 
 ## VOLUME: the thumbwheel on its right side, a VRKnob setting the output level (a music tape's and the core's).
