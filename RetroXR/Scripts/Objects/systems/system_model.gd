@@ -668,9 +668,14 @@ func powers_off_on_core_quit() -> bool:
 	return false
 
 
-## The second drive's snap zone (the PC's floppy), or null.
+## The second drive's snap zone (the PC's floppy), or null. With a floppy drive of each size, the one with a disk in it.
 func floppy_zone() -> XRToolsSnapZone:
 	return null
+
+
+## Whether `zone` is a floppy drive's, with a disk in it or not.
+func is_floppy_zone(zone: XRToolsSnapZone) -> bool:
+	return zone != null and zone == floppy_zone()
 
 
 ## Lift the seated cartridge out of `slot` (CartridgeEjector). Returns it, or null.

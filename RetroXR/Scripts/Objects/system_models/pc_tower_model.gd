@@ -160,6 +160,16 @@ func _turn_latch(open: bool) -> void:
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 
+## Whether this machine's disks go in that drive: one size on a computer whose platform has one.
+func _loads_from(is_525: bool) -> bool:
+	return MediaDimensions.uses_floppy_525(_host_systemid()) == is_525
+
+
+## The slot of the 5.25 in drive (true) or the 3.5 in one.
+func _slot_of(_is_525: bool) -> XRToolsSnapZone:
+	return _host_slot()
+
+
 ## How far the eject springs the disk out of its drive, in metres along +Z.
 func _pop_of(is_525: bool) -> float:
 	return FLOPPY525_POP if is_525 else FLOPPY35_POP
@@ -175,12 +185,12 @@ func _on_floppy_eject(is_525: bool) -> void:
 	if host == null or not host.has_method("get_snapped_cartridge"):
 		print("[PCTower] %s eject pressed with no machine to eject from" % drive)
 		return
-	if (not drive_slots() and MediaDimensions.is_disc_system(sid)) or MediaDimensions.uses_floppy_525(sid) != is_525:
+	if (not drive_slots() and MediaDimensions.is_disc_system(sid)) or not _loads_from(is_525):
 		print("[PCTower] %s eject pressed: empty (%s loads from the %s)" % [drive, sid,
 			"CD tray" if MediaDimensions.is_disc_system(sid)
 			else ("5.25 in drive" if MediaDimensions.uses_floppy_525(sid) else "3.5 in drive")])
 		return
-	var slot := _host_slot()
+	var slot := _slot_of(is_525)
 	var cart := slot.picked_up_object as RigidBody3D if slot != null else null
 	if cart == null:
 		print("[PCTower] %s eject pressed: no disk in the drive" % drive)

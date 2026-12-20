@@ -802,7 +802,11 @@ func _populate_systems_tab() -> void:
 ## that system's controllers/peripherals. Tap to spawn; the menu stays open so
 ## several items can be spawned in a row.
 ## The sections of a system's page, in the order they are shown.
-const SYSTEM_SECTIONS := ["Consoles", "Controllers and Accessories", "Memory", "Power", "Cables"]
+const SYSTEM_SECTIONS := ["Consoles", "Controllers and Accessories", "Motherboards", "Processors", "RAM", "Video Cards",
+	"Sound Cards", "Drives", "Blank Floppies", "Memory", "Power", "Cables"]
+## A PC part's section, by its kind (PcPartCatalog.KINDS).
+const PC_PART_SECTIONS := {"board": "Motherboards", "cpu": "Processors", "ram": "RAM", "video": "Video Cards",
+	"voodoo": "Video Cards", "sound": "Sound Cards", "cd": "Drives", "floppy35": "Drives", "floppy525": "Drives", "hdd": "Drives"}
 ## The in-line signal adapters a system's page lists under Cables (_system_section).
 const SIGNAL_ADAPTERS := [Connectors.PHONO_FROM_SVIDEO, Connectors.SVIDEO_FROM_PHONO, "trs_rca_adapter",
 	"scart_adapter", "f_to_iec_adapter"]
@@ -818,8 +822,14 @@ const POCKETSTATION_FAMILY := "playstation"
 
 ## Which of SYSTEM_SECTIONS a row of a system's page belongs under.
 static func _system_section(item: Dictionary, token: String, is_card: bool) -> String:
-	var kind: int = SpawnCatalog.parse_token(token)["kind"]
-	if kind == SpawnCatalog.TokenKind.MODEL:
+	var parsed := SpawnCatalog.parse_token(token)
+	var kind: int = parsed["kind"]
+	if kind == SpawnCatalog.TokenKind.PC_PART:
+		return PC_PART_SECTIONS.get(PcPartCatalog.kind_of(str(parsed["part_id"])), "Controllers and Accessories")
+	if kind == SpawnCatalog.TokenKind.PC_BLANK_FLOPPY:
+		return "Blank Floppies"
+	# A prebuilt PC is a machine like the tower it is built in.
+	if kind == SpawnCatalog.TokenKind.MODEL or kind == SpawnCatalog.TokenKind.PC_PRESET:
 		return "Consoles"
 	if is_card or kind == SpawnCatalog.TokenKind.MEMCARD or kind == SpawnCatalog.TokenKind.BLANK_MEMCARD \
 			or token == POCKETSTATION_TOKEN:

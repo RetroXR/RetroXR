@@ -1660,6 +1660,10 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 			sys.systemid = systemid
 			sys.model_id = model_id
 			sys.model_variant = parsed["model_variant"]
+			# The card's "Empty PC Tower" row is the case with nothing in it; the prebuilt PCs are rows of their own
+			# (TokenKind.PC_PRESET). A PC spawned with no model named (a game's machine) is still a whole one.
+			if SystemModelRegistry.current_id(model_id, systemid) == "pc_modular":
+				sys.set_meta(RetroSystemModelPCModular.PRESET_META, "bare")
 			_give_default_pc(sys)
 			_deliver(capture, variant, sys, type)
 			return

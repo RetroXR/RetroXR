@@ -931,7 +931,7 @@ static func _items_for(systemid: String) -> Array:
 		for row: Dictionary in SystemModelRegistry.rows_for(systemid):
 			if not bool(row.get("unlisted", false)):
 				media_items.append({"kind": "system", "model_id": row.get("id", ""),
-					"label": row.get("label", "Console")})
+					"label": row.get("card_label", row.get("label", "Console"))})
 		return media_items + _unit_power_items(systemid)
 
 	var primitive: Array = []
@@ -960,8 +960,9 @@ static func _items_for(systemid: String) -> Array:
 		# A machine that is one game (OwnGame) comes from that game's own tile, not from here.
 		if row.has("games"):
 			continue
+		# `card_label`: what the card calls a row whose machine is named otherwise in the room (the modular PC's empty case).
 		var item := {"kind": "system", "model_id": row.get("id", ""),
-			"label": row.get("label", "Console")}
+			"label": row.get("card_label", row.get("label", "Console"))}
 		# The colors the shell comes in, for a row that lists them: the menu
 		# offers them when the row is held.
 		var variants: Array = row.get("variants", [])
@@ -1004,13 +1005,21 @@ static func _items_for(systemid: String) -> Array:
 		if not box_socket.is_empty() and not sockets.has(box_socket):
 			sockets.append(box_socket)
 	items.append_array(imported)
+	# The prebuilt PCs are machines, not accessories: listed under Consoles, right after the empty tower (SpawnMenuSpawnView.
+	# _system_section). Their rows spawn by token like a peripheral's.
+	if PC_CARDS.has(systemid):
+		for preset_id: String in PcPresets.offered_ids():
+			items.append({"kind": "peripheral", "label": PcPresets.label_of(preset_id),
+				"spawn": PcPresets.token(preset_id, systemid)})
 	# With more than one console on the card, say which the game reaches for
 	# when nothing names a model: the first available row. Two mods modelling
 	# the same console is the case this is for -- which of them that is follows
 	# from their priority, and the card is the only place it can be seen.
 	# Not on the arcade card: its cabinets are a choice of body, not of a console the game reaches for,
 	# and "default" beside the first one read as a flaw.
-	if items.size() > 1 and not rows.is_empty() and not one_game_only and not ArcadeProfiles.is_arcade_system(systemid):
+	# Nor on a PC's: what the game reaches for there is a prebuilt PC (PcPresets.default_for), not the empty tower.
+	if items.size() > 1 and not rows.is_empty() and not one_game_only and not ArcadeProfiles.is_arcade_system(systemid) \
+			and not PC_CARDS.has(systemid):
 		var chosen := str((rows[0] as Dictionary).get("id", ""))
 		for item: Dictionary in items:
 			if str(item.get("model_id", "")) == chosen:
@@ -1021,12 +1030,9 @@ static func _items_for(systemid: String) -> Array:
 	for stand_id: String in StandCatalog.stands_for_card(systemid):
 		items.append({"kind": "peripheral", "label": StandCatalog.label_of(stand_id),
 			"spawn": CONSOLE_STAND_PREFIX + stand_id})
-	# The prebuilt PCs, then the parts of a PC (PcPartCatalog) by kind, on the cards of the machine the modular tower is.
+	# The manual, blank floppies and the parts of a PC (PcPartCatalog) by kind, on the cards of the machine the modular tower is.
 	if PC_CARDS.has(systemid):
 		items.append({"kind": "peripheral", "label": "PC Building Manual", "spawn": PcManual.TOKEN})
-		for preset_id: String in PcPresets.offered_ids():
-			items.append({"kind": "peripheral", "label": PcPresets.label_of(preset_id),
-				"spawn": PcPresets.token(preset_id, systemid)})
 		for floppy_kind: String in BlankFloppy.kinds():
 			items.append({"kind": "peripheral", "label": BlankFloppy.label_of(floppy_kind),
 				"spawn": BlankFloppy.token(floppy_kind, systemid)})

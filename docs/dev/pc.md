@@ -106,7 +106,11 @@ parts built by hand run the same options (`pc_modular_tests preset/`).
 **Blank floppies** (`BlankFloppy`, tokens `pc_blank_floppy:<kind>:<systemid>`, two rows on the PC card): a raw FAT12 image (3.5 inch
 1.44 MB, 5.25 inch 1.2 MB, the standard geometry; `fsck.fat -n` accepts both, which is the check that is not the code's own) written
 into `<data root>/roms/<systemid>/Blank floppy N.img` and spawned as that disk; a name is never reused, so a disk the player saved
-to is never overwritten. `pc_blank_floppy_tests`. OWED: DOS formatting/saving to it in a real dosbox_pure session; whether
+to is never overwritten. `pc_blank_floppy_tests`. **A 1,228,800 byte raw image is the 5.25 inch disk** on every PC library
+(`MediaForm.kind_for`, by size: only that disk held it), blank or not; every other raw image stays a 3.5 inch one, 360 KB dumps
+included. **Each floppy drive has a slot of its own** (`FloppySlot`, `Floppy525Slot`) and takes its own size of disk only; no prebuilt
+PC comes with a 5.25 inch drive. The core reads one floppy drive, so a second floppy is refused while the other drive has one
+(`RetroSystem._floppy_elsewhere`). `pc_modular_tests floppy525/`. OWED: DOS formatting/saving to it in a real dosbox_pure session; whether
 dosbox_pure writes the .img back (it should, floppy images are written in place).
 
 ## Phase 3.4 / 4: the disk, the RomM sync and the CD burner
@@ -253,7 +257,7 @@ the 3.5 in one has its slot, an eject button and a lamp. **The floppy's mouth is
 a shaded beige, and go dark only while a disk is in, whose back end is then what stands in it; the 3.5 in door is shut empty and aside
 with a disk). **The eject springs a disk out to HALF its length** (`_pop_of`, a hook the classic tower leaves at its old constants).
 Drives stand 1 mm proud of the case front (`PcCaseLayout.BAYS`, the spare bay's `EXTRA_FRONT_Z` 0.2315). `pc_modular_tests floppy/`.
-**The case is dumb, the drive has and does everything (2026-12-10):** the floppy drives' faces, eject button (3.5 in) and turning latch (5.25 in) are the PART's (`PcPart._build_face_buttons`: VRButtons that call `RetroSystemModelPCModular.drive_button_pressed(kind)`; the shell's floppy faces and levers are never shown, `_build_floppy_controls` is a no-op), and **the disk slot follows the seated floppy drive wherever it is** (`_sync_floppy_zone`: its own bay or the spare one; no drive, no slot). Before, the slot stood at the main bay's height whatever held the drive, so a disk could not be put into a drive in the spare bay. The CD tray is still the case's (`TrayPivot`): the same move for the CD would take the tray model, `MediaTray` and the EJECT anchor into the part.
+**The case is dumb, the drive has and does everything (2026-12-10):** the floppy drives' faces, eject button (3.5 in) and turning latch (5.25 in) are the PART's (`PcPart._build_face_buttons`: VRButtons that call `RetroSystemModelPCModular.drive_button_pressed(kind)`; the shell's floppy faces and levers are never shown, `_build_floppy_controls` is a no-op), and **the disk slot follows the seated floppy drive wherever it is** (`_sync_floppy_zones`: its own bay or the spare one; no drive, no slot). Before, the slot stood at the main bay's height whatever held the drive, so a disk could not be put into a drive in the spare bay. The CD tray is still the case's (`TrayPivot`): the same move for the CD would take the tray model, `MediaTray` and the EJECT anchor into the part.
 
 ## The CD-ROM drive is a part of its own (2026-12-10)
 
@@ -505,6 +509,16 @@ With the startup menu, "a PC with no disk" and "a real PC" need not be two spawn
 boots a floppy or a disc directly (`PcBoot.plan`, `KIND_MEDIA`), exactly as the consolized PC did, so nothing is lost; taking the disk out
 still gives the no-disk machine. The rows `dos`/`win3x`/`win9x` stay in `PcPresets.ROWS` (`hidden`) for suites and for any room that names
 them. Labels lost "with a hard disk". The manual's first page says so.
+
+### The card: the Empty PC Tower, then the prebuilt PCs, all under Consoles (2026-12-20)
+
+The `bare` row was the tower row over again (the owner: "duplicates"). So the card's `pc_modular` row is the empty case, named
+**Empty PC Tower** on the card (`card_label` in its registry row; in the room the machine is still the PC Tower): a `model:` token
+for it sets the `bare` preset (`SpawnMenuController`, MODEL branch), while a PC spawned with no model named (a game's machine) still
+gets `default_for`'s whole one. `bare` is `hidden` (an old room can still name it), and the prebuilt rows (`dos_pc`, `win3x_pc`,
+`win9x_pc`) moved from the accessories to **Consoles**, right after the tower (`SpawnMenuSpawnView._system_section` files
+`TokenKind.PC_PRESET` there). No row on a PC card is marked "default": what the game reaches for is a prebuilt, not the empty case.
+`pc_modular_tests preset/`, `DevTools/models/pc_preset_spawn_probe`.
 
 ## The reset key and the disk's automatic label (2026-12-11)
 

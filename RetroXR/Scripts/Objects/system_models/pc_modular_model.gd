@@ -525,7 +525,7 @@ func _apply_faces() -> void:
 		_tray_pivot.visible = present
 		_blank(kind).visible = not present
 	_sync_cd_drive()
-	_sync_floppy_zone()
+	_sync_floppy_zones()
 	_dress_floppy_slot()
 	# The amber lens below the power light belongs to both hard disk bays.
 	_drive_led.visible = true
@@ -877,6 +877,8 @@ func os_disk() -> PcPart:
 const FLOPPY_OUT_M := 0.022
 const FLOPPY_LENGTH_M := 0.094
 const FLOPPY525_LENGTH_M := 0.1333
+## The 5.25 in drive's opening above its middle (PcPartLook._floppy525_face): the disk lies in it, not on the moulding under it.
+const FLOPPY525_MOUTH_Y := 0.0031
 
 
 ## The CD-ROM is the machine's disc drive on every platform, so the primary slot is the tray's well; a platform whose media are
@@ -894,10 +896,14 @@ func also_takes_media_of() -> Array:
 	return SystemIds.PC_MEDIA
 
 
-var _floppy_zone: XRToolsSnapZone = null
-var _floppy_drive_there := true
-## A drive has been in: a room being loaded seats the disk before the drive it is in, and that disk waits for it.
-var _floppy_drive_was_in := false
+## The slot of each floppy drive, by the drive's kind: a disk goes in the drive of its own size.
+const FLOPPY_SLOTS := {"floppy35": "FloppySlot", "floppy525": "Floppy525Slot"}
+const FLOPPY_MEDIA := {MediaForm.KIND_FLOPPY: "floppy35", MediaForm.KIND_FLOPPY_525: "floppy525"}
+var _floppy_zones := {}
+## kind -> its drive is seated, so its slot is open (as each is built).
+var _floppy_drive_there := {"floppy35": true, "floppy525": true}
+## kind -> a drive has been in: a room being loaded seats the disk before the drive it is in, and that disk waits for it.
+var _floppy_drive_was_in := {}
 
 
 ## The eject springs a disk out to HALF its length (what a real drive's button does: enough to take hold of, not to drop it). It
@@ -906,11 +912,20 @@ func _pop_of(is_525: bool) -> float:
 	return maxf(0.0, (FLOPPY525_LENGTH_M if is_525 else FLOPPY_LENGTH_M) * 0.5 - FLOPPY_OUT_M)
 
 
-## The floppy drive that takes this platform's disks: the drive part of the right size in its own bay or in the spare one. The CASE
-## decides nothing about it; a drive is where it is seated.
+## The floppy drive in use: the one with a disk in it, else the 3.5 in one, else the 5.25 in one. The CASE decides nothing about
+## it; a drive is where it is seated.
 func floppy_drive() -> PcPart:
-	var kind := "floppy525" if MediaDimensions.uses_floppy_525(_host_systemid()) else "floppy35"
-	return _floppy_of_kind(kind)
+	for kind: String in FLOPPY_SLOTS:
+		if _disk_in(kind) != null:
+			return _floppy_of_kind(kind)
+	var drive := _floppy_of_kind("floppy35")
+	return drive if drive != null else _floppy_of_kind("floppy525")
+
+
+## The disk in that floppy drive, or null.
+func _disk_in(kind: String) -> Node3D:
+	var zone := _floppy_zones.get(kind) as XRToolsSnapZone
+	return zone.picked_up_object as Node3D if zone != null and is_instance_valid(zone.picked_up_object) else null
 
 
 func _floppy_of_kind(kind: String) -> PcPart:
@@ -922,56 +937,72 @@ func _floppy_of_kind(kind: String) -> PcPart:
 	return part if part != null and part.kind() == kind else null
 
 
-## The disk slot is the DRIVE's mouth: the zone stands at the seated floppy drive's own height wherever it is, and takes nothing
+## A disk slot is its DRIVE's mouth: the zone stands at the seated floppy drive's own opening wherever that is, and takes nothing
 ## where there is no drive.
-func _sync_floppy_zone() -> void:
-	if _floppy_zone == null:
-		return
-	var drive := floppy_drive()
+func _sync_floppy_zones() -> void:
+	for kind: String in _floppy_zones:
+		_sync_floppy_zone(kind, _floppy_zones[kind] as XRToolsSnapZone)
+
+
+func _sync_floppy_zone(kind: String, zone: XRToolsSnapZone) -> void:
+	var drive := _floppy_of_kind(kind)
 	var has := drive != null
 	if has and drive.is_inside_tree() and is_inside_tree():
 		var at := to_local(drive.global_position)
-		var t := _floppy_zone.transform
+		var t := zone.transform
 		t.origin.x = at.x
-		t.origin.y = at.y
-		_floppy_zone.transform = t
+		t.origin.y = at.y + (FLOPPY525_MOUTH_Y if kind == "floppy525" else 0.0)
+		zone.transform = t
 	# Only a drive coming or going switches the slot: an eject keeps it shut until a hand has the disk.
-	var left := _floppy_drive_was_in and not has
-	_floppy_drive_was_in = has
-	if has != _floppy_drive_there:
-		_floppy_drive_there = has
-		_floppy_zone.enabled = has
-		print("[PcModular] floppy drive %s: its slot is %s" % ["seated" if has else "gone", "open" if has else "shut"])
+	var left: bool = _floppy_drive_was_in.get(kind, false) and not has
+	_floppy_drive_was_in[kind] = has
+	if has != _floppy_drive_there[kind]:
+		_floppy_drive_there[kind] = has
+		zone.enabled = has
+		print("[PcModular] %s drive %s: its slot is %s" % [kind, "seated" if has else "gone", "open" if has else "shut"])
 		if left:
-			_drop_disk_of_gone_drive()
+			_drop_disk_of_gone_drive(kind)
 
 
 ## The drive was pulled with a disk in it. A shut slot lets nothing take what it holds, so the disk would hang where the drive's mouth
 ## was: it is let go in front of the case instead, and the machine hears it leave as from any eject.
-func _drop_disk_of_gone_drive() -> void:
-	var disk := _floppy_zone.picked_up_object as Node3D if is_instance_valid(_floppy_zone.picked_up_object) else null
+func _drop_disk_of_gone_drive(kind: String) -> void:
+	var disk := _disk_in(kind)
 	if disk == null:
 		return
-	var length := FLOPPY525_LENGTH_M if MediaDimensions.uses_floppy_525(_host_systemid()) else FLOPPY_LENGTH_M
-	_floppy_zone.drop_object()
+	(_floppy_zones[kind] as XRToolsSnapZone).drop_object()
 	if disk.is_inside_tree() and is_inside_tree():
-		disk.global_position += global_basis.z.normalized() * length
-	print("[PcModular] the floppy drive left with %s in it: the disk is let go in front of the case" % disk.name)
+		disk.global_position += global_basis.z.normalized() * _disk_length(kind)
+	print("[PcModular] the %s drive left with %s in it: the disk is let go in front of the case" % [kind, disk.name])
 
 
-## What the floppy drive's mouth shows. Empty it is the recess of the beige face, not a black hole; with a disk in it, the back end of
+static func _disk_length(kind: String) -> float:
+	return FLOPPY525_LENGTH_M if kind == "floppy525" else FLOPPY_LENGTH_M
+
+
+## What each floppy drive's mouth shows. Empty it is the recess of the beige face, not a black hole; with a disk in it, the back end of
 ## the disk is what stands in it, and that is dark. A drive part's own face is all there is: the case draws no floppy.
 func _dress_floppy_slot() -> void:
-	var has_disk := _floppy_zone != null and is_instance_valid(_floppy_zone.picked_up_object)
-	var shade := Color(0.04, 0.04, 0.045) if has_disk else PcPartLook.FACE_BEIGE.darkened(0.22)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = shade
-	mat.roughness = 0.7
-	var part := floppy_drive()
-	var opening := part.find_child("Opening", true, false) as MeshInstance3D if part != null else null
-	if opening != null:
+	for kind: String in FLOPPY_SLOTS:
+		var part := _floppy_of_kind(kind)
+		var opening := part.find_child("Opening", true, false) as MeshInstance3D if part != null else null
+		if opening == null:
+			continue
+		var has_disk := _disk_in(kind) != null
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.04, 0.04, 0.045) if has_disk else PcPartLook.FACE_BEIGE.darkened(0.22)
+		mat.roughness = 0.7
 		opening.material_override = mat
-	print("[PcModular] floppy drive mouth: %s" % ("a disk in it" if has_disk else "empty"))
+		print("[PcModular] %s drive mouth: %s" % [kind, "a disk in it" if has_disk else "empty"])
+
+
+## Every disk size has a drive of its own here, so both ejects work.
+func _loads_from(_is_525: bool) -> bool:
+	return true
+
+
+func _slot_of(is_525: bool) -> XRToolsSnapZone:
+	return _floppy_zones.get("floppy525" if is_525 else "floppy35") as XRToolsSnapZone
 
 
 ## A drive part's button was pressed: a floppy drive's eject (the 3.5 in button, the 5.25 in latch) -- the same path a hand pulling the disk
@@ -983,8 +1014,8 @@ func drive_button_pressed(kind: String) -> void:
 
 ## The 5.25 in latch turns on the drive part itself.
 func _turn_latch(open: bool) -> void:
-	var drive := floppy_drive()
-	if drive != null and drive.kind() == "floppy525":
+	var drive := _floppy_of_kind("floppy525")
+	if drive != null:
 		drive.turn_latch(open)
 
 
@@ -994,33 +1025,34 @@ func configure_cartridge_slot(slot: Node3D) -> void:
 	var v := slot.get_node_or_null("SlotVisual") as MeshInstance3D
 	if v != null:
 		v.visible = false
-	var sid := _host_systemid()
-	if _floppy_zone != null:
+	if not _floppy_zones.is_empty():
 		return
-	# On every PC the floppy drive is a zone of its own, built like the primary one (a copy of it) and seated where the
-	# tower puts that platform's floppy. The snap zone seats media by its centre: half the disk's length behind the point it
-	# should reach.
+	for kind: String in FLOPPY_SLOTS:
+		_build_floppy_slot(slot, kind)
+	_dress_floppy_slot()
+	print("[PcModular] floppy drives: a slot each beside the CD tray, %.0f mm of the disk outside the drive" % (FLOPPY_OUT_M * 1000.0))
+
+
+## A floppy drive is a zone of its own, built like the primary one (a copy of it) and seated where the tower puts that size of
+## floppy. The snap zone seats media by its centre: half the disk's length behind the point it should reach.
+func _build_floppy_slot(slot: Node3D, kind: String) -> void:
 	# Without its signals (the machine's own handlers are on the primary), groups and the rest: a plain copy of the node and its shapes.
 	var zone := slot.duplicate(Node.DUPLICATE_SCRIPTS | Node.DUPLICATE_USE_INSTANTIATION) as XRToolsSnapZone
-	zone.name = "FloppySlot"
+	zone.name = FLOPPY_SLOTS[kind]
 	slot.get_parent().add_child(zone)
-	var seat := ($Front/Floppy525Seat as Node3D).transform if MediaDimensions.uses_floppy_525(sid) else ($Front/FloppySeat as Node3D).transform
-	zone.transform = seat
-	var length := FLOPPY525_LENGTH_M if MediaDimensions.uses_floppy_525(sid) else FLOPPY_LENGTH_M
-	var t := zone.transform
-	t.origin.z = PcCaseLayout.EXTRA_FRONT_Z + FLOPPY_OUT_M - length * 0.5
+	var t := ($Front/Floppy525Seat as Node3D).transform if kind == "floppy525" else ($Front/FloppySeat as Node3D).transform
+	t.origin.z = PcCaseLayout.EXTRA_FRONT_Z + FLOPPY_OUT_M - _disk_length(kind) * 0.5
 	zone.transform = t
 	zone.enabled = true
-	_floppy_zone = zone
+	_floppy_zones[kind] = zone
 	var host := get_parent()
 	if host != null and host.has_method("attach_secondary_slot"):
 		host.call("attach_secondary_slot", zone)
-	if not zone.has_picked_up.is_connected(_on_media_seated):
-		zone.has_picked_up.connect(_on_media_seated)
-	zone.has_picked_up.connect(func(_what: Node3D) -> void: _dress_floppy_slot())
+	zone.has_picked_up.connect(func(_what: Node3D) -> void:
+		if kind == "floppy525":
+			_turn_latch(false)
+		_dress_floppy_slot())
 	zone.has_dropped.connect(_dress_floppy_slot)
-	_dress_floppy_slot()
-	print("[PcModular] floppy drive: its own slot beside the CD tray, %.0f mm of the disk outside the drive" % (FLOPPY_OUT_M * 1000.0))
 
 
 func drive_slots() -> bool:
@@ -1033,20 +1065,27 @@ func powers_off_on_core_quit() -> bool:
 
 
 func floppy_zone() -> XRToolsSnapZone:
-	return _floppy_zone
+	for kind: String in FLOPPY_SLOTS:
+		if _disk_in(kind) != null:
+			return _floppy_zones[kind] as XRToolsSnapZone
+	return _slot_of(_floppy_of_kind("floppy35") == null and _has_floppy("floppy525"))
 
 
-## A disk goes in the floppy drive (a disc in the tray).
+func is_floppy_zone(zone: XRToolsSnapZone) -> bool:
+	return zone != null and _floppy_zones.values().has(zone)
+
+
+## A disk goes in the floppy drive of its size (a disc in the tray).
 func secondary_media_zone(media: Node3D) -> XRToolsSnapZone:
-	if _floppy_zone == null or media == null:
+	if media == null:
 		return null
 	var kind := str(media.call("kind")) if media.has_method("kind") else str(media.get("media_kind"))
-	return _floppy_zone if kind == MediaForm.KIND_FLOPPY or kind == MediaForm.KIND_FLOPPY_525 else null
+	return _floppy_zones.get(FLOPPY_MEDIA.get(kind, "")) as XRToolsSnapZone
 
 
 ## The floppy drive's zone where there is one (the eject controls work on it), else the tray's.
 func _host_slot() -> XRToolsSnapZone:
-	return _floppy_zone if _floppy_zone != null else super()
+	return floppy_zone() if not _floppy_zones.is_empty() else super()
 
 
 ## What this PC boots with `media_path` in its drive (PcBoot.plan). An OS boot also makes the stub content the core is handed
