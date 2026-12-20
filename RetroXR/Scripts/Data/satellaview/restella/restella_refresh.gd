@@ -18,7 +18,9 @@ extends RefCounted
 ## `p` keys: dir, now, bias (minutes east of UTC), sync, status, pamphlet (bools), force (bool), tuned (bool),
 ## armed (bool: on-demand RomM downloads), rom_dirs (PackedStringArray), system_dir, romm_files ([[path, systemid]]),
 ## memo_path, pamphlet_path, horizon (seconds), shells (PackedStringArray: the BS-X shells in the cartridges of the
-## tuned consoles, first wins), setting ("auto" / "world" / "jp"), language (the player's, "ja", "en"...).
+## tuned consoles, first wins), setting ("auto" / "world" / "jp"), language (the player's, "ja", "en"...),
+## cover_png (the guide's cover, PackedByteArray), game_dirs (the snes ROM folders: games that run by themselves are
+## looked for there by name).
 ## Returns {"sync": report|{}, "status": {...}|{}, "pamphlet": {"ok", "path"}|{}, "variant": String}.
 static func run(p: Dictionary, fetch: Callable) -> Dictionary:
 	var out := {"sync": {}, "status": {}, "pamphlet": {}, "variant": ""}
@@ -45,14 +47,16 @@ static func run(p: Dictionary, fetch: Callable) -> Dictionary:
 		"tuned": bool(p.get("tuned", false)), "week": ReStellaSchedule.iso_week_id(now),
 		"error": str(sync_rep.get("error", "")), "variant": str(b["variant"]),
 		"variant_name": ReStellaBios.variant_name(b["index"], str(b["variant"])) if not str(b["variant"]).is_empty() else "",
-		"variant_why": ReStellaBios.reason_words(str(choice[1]), str(bios.get("kind", "")))}
+		"variant_why": ReStellaBios.reason_words(str(choice[1]), str(bios.get("kind", ""))),
+		"translations": translations(b["catalog"])}
 
 	if bool(p.get("status", false)):
 		out["status"] = _status(p, b, entries, info, bios, table)
 	if bool(p.get("pamphlet", false)):
 		var path := str(p.get("pamphlet_path", ReStellaPamphlet.default_path()))
 		out["pamphlet"] = {"path": path,
-			"ok": ReStellaPamphlet.refresh(b["station"], entries, now, int(p.get("bias", 0)), info, path)}
+			"ok": ReStellaPamphlet.refresh(b["station"], entries, now, int(p.get("bias", 0)), info, path,
+				PackedByteArray(p.get("cover_png", PackedByteArray())))}
 	return out
 
 
@@ -67,6 +71,34 @@ static func _bios_in_use(p: Dictionary, table: Array[Dictionary]) -> Dictionary:
 		table)
 
 
+## The games that run by themselves (`load_mode` rom / rom_patched: a translation, an MSU-1 pack) the schedule names,
+## as the paths their ROM would have in the console's own ROM folders (`game_dirs`, the snes folder): looked up by
+## the name the pack gives, never by hashing the folder.
+static func named_files(catalog: Dictionary, ids: PackedStringArray, game_dirs: PackedStringArray) -> PackedStringArray:
+	var out := PackedStringArray()
+	for id: String in ids:
+		var m: Dictionary = catalog.get(id, {})
+		if not ["rom", "rom_patched"].has(str(m.get("load_mode", ""))):
+			continue
+		for f: Variant in m.get("files", []):
+			if f is Dictionary and str((f as Dictionary).get("role", "")) == "rom":
+				for d: String in game_dirs:
+					var path := d.path_join(str((f as Dictionary).get("name", "")).get_file())
+					if not out.has(path):
+						out.append(path)
+	return out
+
+
+## The programmes that are a translation of another ({id: true}): the guide marks them.
+static func translations(catalog: Dictionary) -> Dictionary:
+	var out := {}
+	for id: Variant in catalog.keys():
+		var m: Variant = catalog[id]
+		if m is Dictionary and not str((m as Dictionary).get("translation_of", "")).is_empty():
+			out[str(id)] = true
+	return out
+
+
 static func _status(p: Dictionary, b: Dictionary, entries: Array[Dictionary], info: Dictionary, bios: Dictionary,
 		table: Array[Dictionary]) -> Dictionary:
 	var now := int(p.get("now", 0))
@@ -77,7 +109,7 @@ static func _status(p: Dictionary, b: Dictionary, entries: Array[Dictionary], in
 		var m: Variant = JSON.parse_string(FileAccess.get_file_as_string(memo_path))
 		memo = m if m is Dictionary else {}
 	var rom_dirs := PackedStringArray(p.get("rom_dirs", PackedStringArray()))
-	var local := ReStellaLocal.scan(rom_dirs, memo)
+	var local := ReStellaLocal.scan(rom_dirs, memo, named_files(b["catalog"], ids, PackedStringArray(p.get("game_dirs", PackedStringArray()))))
 	if not memo_path.is_empty():
 		AtomicFile.write_text(memo_path, JSON.stringify(memo), "")
 
@@ -98,6 +130,11 @@ static func _status(p: Dictionary, b: Dictionary, entries: Array[Dictionary], in
 	var found := ReStellaBios.scan(shell_dirs, table)
 	var carts := ReStellaBios.kinds(found)
 	info["carts"] = carts
+	# What a BS-X cartridge with no shell of its own runs: the core's BS-X.bin.
+	var cart_default := ""
+	for f: Dictionary in found:
+		if str(f["path"]).get_file() == ReStellaStatus.BIOS_FILE and str(f["path"]).get_base_dir() == system_dir:
+			cart_default = str(f["kind"])
 	var bios_sha1 := ""
 	if int(bios["state"]) != ReStellaStatus.State.MISSING:
 		bios_sha1 = ReStellaLocal.digest(FileAccess.get_file_as_bytes(str(bios["path"])), HashingContext.HASH_SHA1)
@@ -111,4 +148,4 @@ static func _status(p: Dictionary, b: Dictionary, entries: Array[Dictionary], in
 		"warning": ReStellaStatus.boot_warning(results), "info": info,
 		"rows": ReStellaStatus.panel_rows(bios, results, info), "romm_count": ReStellaRomm.romm_count(results),
 		"bsx_rom_id": ReStellaRomm.bsx_rom_id(idx, bios_sha1), "due": due, "due_rows": due_rows,
-		"shells": found, "carts": carts}
+		"shells": found, "carts": carts, "cart_default": cart_default}

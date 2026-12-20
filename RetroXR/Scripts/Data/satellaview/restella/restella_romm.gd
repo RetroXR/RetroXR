@@ -61,7 +61,8 @@ static func match_map(catalog: Dictionary, ids: PackedStringArray, idx: Dictiona
 	for id: String in ids:
 		var m: Dictionary = catalog.get(id, {})
 		for f: Variant in m.get("files", []):
-			if not f is Dictionary:
+			# An MSU-1 pack's companions are not matched (RomM holds the ROM; the tracks are beside it locally).
+			if not f is Dictionary or ReStellaStatus.is_companion(f as Dictionary):
 				continue
 			var row := row_for_file(idx, f as Dictionary)
 			var sha1 := str((f as Dictionary).get("sha1", "")).to_lower()

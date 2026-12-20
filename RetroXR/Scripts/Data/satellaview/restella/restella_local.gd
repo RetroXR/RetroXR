@@ -36,12 +36,18 @@ static func stem(file_name: String) -> String:
 ## `memo` is optional: {path: {"size", "mtime", "hashes": [{sha256, sha1, member, name}]}}, read and REWRITTEN in place.
 ## A file whose size and mtime are the memo's is not read again, so a second scan of a 190-ROM folder costs a
 ## directory walk instead of 190 MB of hashing (the service keeps the memo in user://restella/hashes.json).
-static func scan(dirs: PackedStringArray, memo: Variant = null) -> Dictionary:
+##
+## `files` are single files read as well (not their folders): the games that run by themselves a schedule names, looked
+## for by NAME in the console's own ROM folder, so a Super Famicom library of hundreds of games is not hashed for them.
+static func scan(dirs: PackedStringArray, memo: Variant = null, files: PackedStringArray = PackedStringArray()) -> Dictionary:
 	var by_hash := {}
 	var by_stem := {}
 	var seen := {}
 	for dir: String in dirs:
 		_walk(dir, by_hash, by_stem, memo, seen)
+	for path: String in files:
+		if not seen.has(path) and FileAccess.file_exists(path):
+			_index_file(path, by_hash, by_stem, memo, seen)
 	if memo is Dictionary:
 		for p: String in (memo as Dictionary).keys():
 			if not seen.has(p):

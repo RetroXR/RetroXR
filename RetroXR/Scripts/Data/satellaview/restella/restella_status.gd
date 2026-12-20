@@ -5,6 +5,12 @@
 ##   FOUND     a file that looks like it (same name) but whose hash differs: a different dump or revision
 ##   MISSING   nothing
 ## Missing files are described (title, region, revision, hashes) and never located.
+##
+## An MSU-1 pack (a translation with CD-quality music) is one manifest whose files are the ROM (`role: rom`, the
+## programme's identity), the `.msu` data and the `.pcm` tracks (`role: data` / `audio`). Only the ROM is matched by
+## hash: the companions are gigabytes, so they are looked for BESIDE the found ROM, by exact name and size, as the
+## Go reference client does, and a pack missing some still plays, without its music (`audio_missing`). Snes9x finds
+## the tracks as `<rom name>-<n>.pcm`, so a ROM renamed from the pack's name is reported (`renamed`).
 class_name ReStellaStatus
 extends RefCounted
 
@@ -35,6 +41,8 @@ static func check_rom(manifest: Dictionary, local: Dictionary, romm: Dictionary 
 	for f: Variant in manifest.get("files", []):
 		if not f is Dictionary or str((f as Dictionary).get("source", "")) != "user_provided":
 			continue
+		if is_companion(f as Dictionary):
+			continue
 		var fd: Dictionary = f
 		var sha := str(fd.get("sha256", "")).to_lower()
 		var sha1 := str(fd.get("sha1", "")).to_lower()
@@ -44,6 +52,7 @@ static func check_rom(manifest: Dictionary, local: Dictionary, romm: Dictionary 
 			entry["state"] = State.VERIFIED
 			entry["origin"] = Origin.LOCAL
 			entry["path"] = str((by_hash[sha] as Dictionary).get("path", ""))
+			entry["member"] = str((by_hash[sha] as Dictionary).get("member", ""))
 		elif not sha1.is_empty() and romm.has(sha1):
 			entry["state"] = State.VERIFIED
 			entry["origin"] = Origin.ROMM
@@ -58,9 +67,54 @@ static func check_rom(manifest: Dictionary, local: Dictionary, romm: Dictionary 
 			origin = Origin.ROMM
 	if files.is_empty():
 		origin = Origin.NONE
-	return {"id": str(manifest.get("id", "")), "title": str(manifest.get("title", "")),
+	var out := {"id": str(manifest.get("id", "")), "title": str(manifest.get("title", "")),
 		"region": str(manifest.get("region", "")), "revision": str(manifest.get("revision", "")),
-		"state": worst, "origin": origin, "files": files}
+		"state": worst, "origin": origin, "files": files, "load_mode": str(manifest.get("load_mode", "")),
+		"translation_of": str(manifest.get("translation_of", "")), "companions": [], "audio_missing": [],
+		"renamed": false}
+	_find_companions(manifest, files, out)
+	return out
+
+
+## An MSU-1 pack's companion (the .msu data, a .pcm track): looked for beside the ROM, never hashed.
+static func is_companion(file: Dictionary) -> bool:
+	var role := str(file.get("role", ""))
+	return role == "data" or role == "audio"
+
+
+## The pack's companions beside the found ROM, by exact name and size (a size of 0 in the manifest matches any).
+## A ROM inside a ZIP, on the RomM server only, or not found has no folder of its own: every companion is missing.
+static func _find_companions(manifest: Dictionary, files: Array[Dictionary], out: Dictionary) -> void:
+	var wanted: Array[Dictionary] = []
+	var rom_name := ""
+	for f: Variant in manifest.get("files", []):
+		if not f is Dictionary or str((f as Dictionary).get("source", "")) != "user_provided":
+			continue
+		var fd: Dictionary = f
+		if is_companion(fd):
+			wanted.append(fd)
+		elif rom_name.is_empty() and (str(fd.get("role", "")) == "rom" or str(fd.get("role", "")).is_empty()):
+			rom_name = str(fd.get("name", "")).get_file()
+	if wanted.is_empty():
+		return
+	var dir := ""
+	var rom_path := ""
+	if not files.is_empty() and int(files[0]["origin"]) == Origin.LOCAL and int(files[0]["state"]) != State.MISSING \
+			and str(files[0].get("member", "")).is_empty():
+		rom_path = str(files[0]["path"])
+		dir = rom_path.get_base_dir()
+	var found: Array = out["companions"]
+	var missing: Array = out["audio_missing"]
+	for fd: Dictionary in wanted:
+		var name := str(fd.get("name", "")).get_file()
+		var p := dir.path_join(name) if not dir.is_empty() else ""
+		var size := int(fd.get("size", 0))
+		if not p.is_empty() and FileAccess.file_exists(p) and (size == 0 or FileAccess.get_size(p) == size):
+			found.append(p)
+		else:
+			missing.append(name)
+	out["renamed"] = not found.is_empty() and not rom_name.is_empty() and rom_path.get_file() != rom_name
+	out["rom_name"] = rom_name
 
 
 ## The BIOS in a system folder. `expected_sha256` is optional (the station may pin one); without it the file is
@@ -213,7 +267,9 @@ static func panel_rows(bios: Dictionary, results: Array[Dictionary], info: Dicti
 		var text := state_word(st)
 		if st == State.VERIFIED:
 			text += ", on your RomM server" if int(r["origin"]) == Origin.ROMM else ", local"
-		elif st == State.MISSING:
+		if st != State.MISSING:
+			text += pack_note(r)
+		if st == State.MISSING:
 			var bits := PackedStringArray()
 			for k: String in ["region", "revision"]:
 				if not str(r.get(k, "")).is_empty():
@@ -226,6 +282,21 @@ static func panel_rows(bios: Dictionary, results: Array[Dictionary], info: Dicti
 		rows.append(["…and %d more" % (sorted.size() - PANEL_LISTED), "%d verified, %d found but not verified, %d missing" % [
 			rest["verified"], rest["found"], rest["missing"]]])
 	return rows
+
+
+## What the panel adds about how a programme plays: a game that runs by itself is a Super Famicom cartridge (BS data
+## is received through the BS-X), and an MSU-1 pack's music, when some of it is not beside the ROM or the ROM was
+## renamed. "" when there is nothing to say.
+static func pack_note(r: Dictionary) -> String:
+	var bits := PackedStringArray()
+	if str(r.get("load_mode", "")) == "rom":
+		bits.append("plays as a Super Famicom cartridge")
+	var missing: Array = r.get("audio_missing", [])
+	if not missing.is_empty():
+		bits.append("MSU-1 music incomplete: %d file(s) missing next to the ROM (it plays without them)" % missing.size())
+	elif bool(r.get("renamed", false)):
+		bits.append("rename the ROM to %s for its MSU-1 music" % str(r.get("rom_name", "")))
+	return "" if bits.is_empty() else "; " + "; ".join(bits)
 
 
 ## What the player still has to fetch: missing files that RomM can serve are DOWNLOADS (on demand), the rest are

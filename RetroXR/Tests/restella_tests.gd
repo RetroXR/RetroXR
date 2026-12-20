@@ -12,6 +12,7 @@ const STATUS := preload("res://Scripts/Data/satellaview/restella/restella_status
 const PAMPHLET := preload("res://Scripts/Data/satellaview/restella/restella_pamphlet.gd")
 const BIOSM := preload("res://Scripts/Data/satellaview/restella/restella_bios.gd")
 const EPUB := preload("res://Scripts/Data/epub/epub_package.gd")
+const XHTML := preload("res://Scripts/Data/epub/xhtml_to_bbcode.gd")
 const CACHE := preload("res://Scripts/Data/satellaview/restella/restella_cache.gd")
 const SYNC := preload("res://Scripts/Data/satellaview/restella/restella_sync.gd")
 const ROMM := preload("res://Scripts/Data/satellaview/restella/restella_romm.gd")
@@ -19,7 +20,7 @@ const REFRESH := preload("res://Scripts/Data/satellaview/restella/restella_refre
 const SERVICE := preload("res://Scripts/Data/satellaview/restella/restella_service.gd")
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 296
+const EXPECTED_CASES := 348
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -43,6 +44,7 @@ func _ready() -> void:
 	_panel_cases()
 	_refresh_cases()
 	_pack_cases()
+	_msu_cases()
 	await _service_cases()
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
 	_finish()
@@ -286,8 +288,8 @@ func _pamphlet_cases() -> void:
 	_eq(str(ch[1]["title"]), "This week: week 51", "pamphlet/the second chapter is this week")
 	_eq(str(ch[2]["title"]), "Next week: week 52", "pamphlet/the third is the week behind it")
 	var front := str(ch[0]["xhtml"])
-	_ok(front.contains("<b>Now Playing</b> until 01:10"), "pamphlet/each building shows what is on air and when it ends")
-	_ok(front.contains("01:10  Up Next"), "pamphlet/and what comes next")
+	_ok(_plain(front).contains("Now Playing until 01:10"), "pamphlet/each building shows what is on air and when it ends")
+	_ok(_plain(front).contains("01:10  Up Next"), "pamphlet/and what comes next")
 	_ok(front.contains("Broadcast &lt;Station&gt; &amp; Co"), "pamphlet/building names are XML-escaped")
 	var wk := str(ch[1]["xhtml"])
 	_ok(wk.contains("Christmas Marathon"), "pamphlet/an event is listed")
@@ -299,7 +301,7 @@ func _pamphlet_cases() -> void:
 	_ok(not str(ch[2]["xhtml"]).contains("Christmas Marathon"), "pamphlet/and this week's event is not repeated there")
 
 	var plus1: Array[Dictionary] = PAMPHLET.chapters(station, entries, now, 60)
-	_ok(str(plus1[0]["xhtml"]).contains("until 02:10") and str(plus1[0]["xhtml"]).contains("UTC+1"), "pamphlet/times follow the reader's zone and say which")
+	_ok(_plain(str(plus1[0]["xhtml"])).contains("until 02:10") and str(plus1[0]["xhtml"]).contains("UTC+1"), "pamphlet/times follow the reader's zone and say which")
 	_eq(PAMPHLET.zone_label(-330), "UTC-5:30", "pamphlet/a half-hour zone is spelled out")
 	_eq(PAMPHLET.zone_label(0), "UTC", "pamphlet/UTC is UTC")
 	_ok(str(PAMPHLET.chapters(station, entries, now, 0, {"fallback": true})[0]["xhtml"]).contains("fallback loop"), "pamphlet/the fallback is declared on the front page")
@@ -323,6 +325,54 @@ func _pamphlet_cases() -> void:
 	_ok(not PAMPHLET.write_epub("/proc/nope/guide.epub", "t", ch), "pamphlet/an unwritable place fails cleanly")
 	_rm(dir)
 	_eq(PAMPHLET.default_path(), "user://restella/restella_programme_guide.epub", "pamphlet/one path, so a saved room finds its guide again")
+	_theme_cases(station, entries, now)
+
+
+## The XHTML with its tags taken out: what a reader reads.
+func _plain(xhtml: String) -> String:
+	return RegEx.create_from_string("<[^>]+>").sub(xhtml, "", true)
+
+
+# ---- the guide wears the station's look: night-blue paper, light ink, gold headings, the logo on the cover ----
+
+func _theme_cases(station: Dictionary, entries: Array[Dictionary], now: int) -> void:
+	var ch: Array[Dictionary] = PAMPHLET.chapters(station, entries, now, 0, {"variant_name": "World"})
+	var front := str(ch[0]["xhtml"])
+	_ok(front.contains("background-color:%s;color:%s" % [PAMPHLET.BG, PAMPHLET.FG]), "theme/the page is the site's night blue, in its light ink")
+	_ok(front.contains("<h1 style=\"color:%s\">" % PAMPHLET.GOLD), "theme/headings are the site's gold")
+	_ok(_plain(front).contains("World schedule"), "theme/the front page says which schedule it is")
+	var bb := XHTML.convert(front)
+	_ok(bb.contains("[color=%s]" % PAMPHLET.GOLD) and bb.contains("[color=%s]" % PAMPHLET.TIME), "theme/the book's reader draws the colours")
+	_eq(bb.count("[color="), bb.count("[/color]"), "theme/every colour it opens it closes")
+	_ok(not bb.contains("[color=%s]" % PAMPHLET.BG), "theme/the body's colours are the page, not a run of text")
+	_eq(XHTML.style_color(" style=\"font-weight:bold; color: #FFF\""), "#ffffff", "theme/a three-digit colour is read, in any case")
+	_eq(XHTML.style_color(" style=\"color: red\""), "", "theme/a named colour is left to the page's ink")
+	_eq(XHTML.convert("<p><span style=\"color:#123456\">a<b>b</b></span>c</p>"), "[color=#123456]a[b]b[/b][/color]c",
+		"theme/a colour wraps its element's content exactly")
+	_eq(XHTML.convert("<h2 style=\"color:#ffdf53\">T</h2>", 10), "[font_size=14][color=#ffdf53]T[/color][/font_size]",
+		"theme/a coloured heading nests inside its size")
+	_eq(XHTML.convert("<p style=\"color:#111111\">open"), "[color=#111111]open[/color]", "theme/a colour left open is closed")
+	_eq(XHTML.body_style("<html><body style=\"background-color:#090e27;color:#f5f6ff\"><p>x</p></body></html>"),
+		{"background-color": "#090e27", "color": "#f5f6ff"}, "theme/the body's paper and ink are read")
+	_eq(XHTML.body_style("<body><p>x</p></body>"), {}, "theme/a plain book sets neither")
+
+	var dir := _tmp_dir()
+	var path := dir.path_join("guide.epub")
+	var cover := PAMPHLET.cover_png()
+	_ok(cover.size() > 1000 and cover.slice(1, 4).get_string_from_ascii() == "PNG", "theme/the cover with the station's logo loads as a PNG")
+	_ok(PAMPHLET.refresh(station, entries, now, 0, {}, path, cover), "theme/a guide with its cover is written")
+	var pkg := EPUB.new()
+	_ok(pkg.open(path), "theme/and read back", str(pkg.error))
+	var img: Image = pkg.cover_image()
+	_ok(img != null and img.get_width() > 0 and absf(float(img.get_width()) / img.get_height() - 0.65) < 0.01,
+		"theme/the book's cover is the logo page, the EPUB page's shape")
+	var colors: Dictionary = pkg.page_colors()
+	_ok(colors.get("paper") == Color.html(PAMPHLET.BG) and colors.get("ink") == Color.html(PAMPHLET.FG),
+		"theme/the reader prints it on the station's paper in its ink", str(colors))
+	_ok(PAMPHLET.refresh(station, entries, now, 0, {}, dir.path_join("plain.epub")), "theme/no cover is still a guide")
+	var plain := EPUB.new()
+	_ok(plain.open(dir.path_join("plain.epub")) and plain.cover_image() == null, "theme/with no cover page")
+	_rm(dir)
 
 
 # ---- the cache: what is kept, and when it is asked for again ----
@@ -843,7 +893,41 @@ func _bios_cases() -> void:
 	_eq([int(u["state"]), str(u["kind"])], [STATUS.State.FOUND, ""], "bios/a BS-X nobody knows is FOUND, not verified, with no language")
 	_eq(int(STATUS.check_bios_file(dir.path_join("absent.bin"), t)["state"]), STATUS.State.MISSING, "bios/no file is MISSING")
 	_eq(int(STATUS.check_bios_file("", t)["state"]), STATUS.State.MISSING, "bios/no path is MISSING")
+	_cart_cases(dir, jp, en, t)
 	_rm(dir)
+
+
+# ---- one BS-X cartridge per BIOS language: its shell, its label, its battery ----
+
+func _cart_cases(dir: String, jp: PackedByteArray, en: PackedByteArray, t: Array[Dictionary]) -> void:
+	var en_path := dir.path_join("BS-X (En).bin")
+	_eq(BIOSM.kind_of_file(en_path, t), "en", "carts/a shell file's kind, by hash")
+	_eq(BIOSM.kind_of_file(dir.path_join("mystery.sfc"), t), "", "carts/an unknown dump has none")
+	_eq(BIOSM.kind_of_file(dir.path_join("absent.bin"), t), "", "carts/no file has none")
+	_eq(BIOSM.kind_of_file(dir.path_join("notes.txt"), t), "", "carts/a file that is not 1 MiB is not hashed")
+	_ok(BIOSM._kind_memo.has("%s|%d" % [en_path, t.size()]), "carts/a shell is hashed once and remembered")
+	_eq(BIOSM.unit_save_key("bsx_cart", en_path, t), "bsx_cart_en", "carts/an English cartridge keeps an English battery")
+	_eq(BIOSM.unit_save_key("bsx_cart", dir.path_join("BS-X.bin"), t), "bsx_cart", "carts/a Japanese one the battery it always had")
+	_eq(BIOSM.unit_save_key("bsx_cart", "", t), "bsx_cart", "carts/no shell of its own (BS-X.bin): the old battery, never orphaned")
+	_eq(BIOSM.unit_save_key("ereader", en_path, t), "ereader", "carts/another unit is untouched")
+	_eq(BIOSM.unit_label("bsx_cart", en_path, t), "BS-X (English)", "carts/the cartridge says which shell it runs")
+	_eq(BIOSM.unit_label("bsx_cart", dir.path_join("mystery.sfc"), t), "", "carts/an unknown shell keeps the catalog label")
+	var ks := {"ja": "a", "en": "b", "en_drm_free": "c"}
+	var ids := (BIOSM.row_variants(ks, "en") as Array).map(func(v: Dictionary) -> String: return str(v["id"]))
+	_eq(ids, ["bios_en", "bios_ja", "bios_en_drm_free"], "carts/the row's first entry (a plain press) is the kind BS-X.bin is")
+	_eq((BIOSM.row_variants({"ja": "a"}, "ja") as Array).size(), 0, "carts/one kind only: nothing to choose, a plain row")
+	var refreshed: Dictionary = REFRESH.run({"dir": dir.path_join("cache"), "now": T_2026_W51, "status": true,
+		"system_dir": dir, "rom_dirs": PackedStringArray(), "romm_files": []}, Callable())
+	var st: Dictionary = refreshed["status"]
+	_eq([str(st["cart_default"]), (st["carts"] as Dictionary).keys()], ["", []],
+		"carts/the built-in table knows none of the test dumps: no kinds, no choice offered")
+	var station_rows := {"bios": [{"id": "t_jp", "language": "ja", "sha256": _sha(jp)}, {"id": "t_en", "language": "en", "sha256": _sha(en)}]}
+	CACHE.store(dir.path_join("cache"), CACHE.STATION, JSON.stringify(station_rows).to_utf8_buffer())
+	st = REFRESH.run({"dir": dir.path_join("cache"), "now": T_2026_W51, "status": true,
+		"system_dir": dir, "rom_dirs": PackedStringArray(), "romm_files": []}, Callable())["status"]
+	_eq([str(st["cart_default"]), (st["carts"] as Dictionary).keys()], ["ja", ["ja", "en"]],
+		"carts/with the station's table: a cartridge per language, and BS-X.bin is the Japanese one")
+	_eq(str((st["carts"] as Dictionary)["en"]).get_file(), "BS-X (En).bin", "carts/the English cartridge runs the English file")
 
 
 # ---- the two schedules: the index lists variants, the client follows one ----
@@ -927,3 +1011,79 @@ func _variant_cases() -> void:
 	_eq(str(out["variant"]), "", "variants/an older station has none, and still works")
 	_ok(bool(out["status"]["info"]["has_schedule"]), "variants/and its flat schedule is shown")
 	_rm(root)
+
+
+# ---- translations and MSU-1 packs: the ROM by hash, its music beside it by name and size ----
+
+func _msu_manifest(rom: PackedByteArray) -> Dictionary:
+	return {"id": "tr_game", "title": "Game (English)", "load_mode": "rom", "translation_of": "bs_game",
+		"languages": ["en"], "files": [
+		{"role": "rom", "name": "Game.smc", "size": rom.size(), "sha256": _sha(rom),
+			"sha1": LOCAL.digest(rom, HashingContext.HASH_SHA1), "source": "user_provided"},
+		{"role": "audio", "name": "Game-1.pcm", "size": 10, "sha256": "a".repeat(64), "sha1": "b".repeat(40), "source": "user_provided"},
+		{"role": "audio", "name": "Game-2.pcm", "size": 0, "sha256": "c".repeat(64), "source": "user_provided"},
+		{"role": "data", "name": "Game.msu", "size": 5, "sha256": "d".repeat(64), "source": "user_provided"}]}
+
+
+func _msu_cases() -> void:
+	var dir := _tmp_dir()
+	var games := dir.path_join("snes")
+	var rom := _rom(77)
+	var m := _msu_manifest(rom)
+	_write(games.path_join("Game.smc"), rom)
+	_write(games.path_join("Game-1.pcm"), _rom(1, 10))
+	_write(games.path_join("Game-2.pcm"), _rom(2, 3))
+	_write(games.path_join("Game.msu"), _rom(3, 5))
+
+	var named := REFRESH.named_files({"tr_game": m, "bs_x": {"load_mode": "bsx_rom", "files": [{"role": "rom", "name": "x.bs"}]}},
+		PackedStringArray(["tr_game", "bs_x"]), PackedStringArray([games]))
+	_eq(named, PackedStringArray([games.path_join("Game.smc")]), "msu/a game that runs by itself is looked for by name in the console's folder; BS data is not")
+	var memo := {}
+	var local := LOCAL.scan(PackedStringArray([dir.path_join("satellaview")]), memo, named)
+	_ok(memo.has(games.path_join("Game.smc")) and memo.size() == 1, "msu/only the named ROM is read, never the .pcm/.msu")
+	var r: Dictionary = STATUS.check_rom(m, local)
+	_eq(int(r["state"]), STATUS.State.VERIFIED, "msu/the pack is VERIFIED by its ROM's hash alone")
+	_eq((r["files"] as Array).size(), 1, "msu/the companions are not hash-checked")
+	_eq([(r["companions"] as Array).size(), (r["audio_missing"] as Array).size()], [3, 0], "msu/every companion is found beside the ROM by name and size")
+	_eq(STATUS.pack_note(r), "; plays as a Super Famicom cartridge", "msu/the panel says how it plays")
+
+	DirAccess.remove_absolute(games.path_join("Game-1.pcm"))
+	_write(games.path_join("Game.msu"), _rom(3, 6))
+	r = STATUS.check_rom(m, local)
+	_eq(r["audio_missing"], ["Game-1.pcm", "Game.msu"], "msu/a missing track, and one of the wrong size, are missing")
+	_eq(int(r["state"]), STATUS.State.VERIFIED, "msu/the pack still plays, without its music")
+	_ok(STATUS.pack_note(r).contains("MSU-1 music incomplete: 2 file(s) missing next to the ROM"), "msu/and the panel says so")
+	_eq(STATUS.boot_warning([r] as Array[Dictionary]), "", "msu/missing music is not a missing ROM: no boot warning")
+
+	_write(games.path_join("Game-1.pcm"), _rom(1, 10))
+	_write(games.path_join("Game.msu"), _rom(3, 5))
+	_write(games.path_join("Renamed.sfc"), rom)
+	var renamed_local := LOCAL.scan(PackedStringArray(), {}, PackedStringArray([games.path_join("Renamed.sfc")]))
+	r = STATUS.check_rom(m, renamed_local)
+	_ok(bool(r["renamed"]) and STATUS.pack_note(r).contains("rename the ROM to Game.smc"), "msu/a renamed ROM is told the name its music needs")
+
+	var zip_path := dir.path_join("satellaview").path_join("Game.zip")
+	DirAccess.make_dir_recursive_absolute(zip_path.get_base_dir())
+	var zp := ZIPPacker.new()
+	zp.open(zip_path)
+	zp.start_file("Game.smc")
+	zp.write_file(rom)
+	zp.close_file()
+	zp.close()
+	r = STATUS.check_rom(m, LOCAL.scan(PackedStringArray([zip_path.get_base_dir()])))
+	_eq([int(r["state"]), (r["audio_missing"] as Array).size()], [STATUS.State.VERIFIED, 3], "msu/a ROM in a ZIP has no folder beside it: its music is missing")
+	r = STATUS.check_rom(m, {})
+	_eq([int(r["state"]), (r["audio_missing"] as Array).size()], [STATUS.State.MISSING, 3], "msu/no ROM, no music")
+
+	var idx := ROMM.index_rows([{"id": 5, "sha1_hash": LOCAL.digest(rom, HashingContext.HASH_SHA1), "systemid": "snes"},
+		{"id": 6, "sha1_hash": "b".repeat(40), "systemid": "snes"}])
+	_eq(ROMM.match_map({"tr_game": m}, PackedStringArray(["tr_game"]), idx), {LOCAL.digest(rom, HashingContext.HASH_SHA1): 5},
+		"msu/RomM is matched on the ROM only, never on a companion")
+
+	_eq(REFRESH.translations({"tr_game": m, "bs_game": {"id": "bs_game"}}), {"tr_game": true}, "msu/the translations in the catalog")
+	var station := {"name": "reStella View", "slots": [{"id": "a", "name": "Stadium"}]}
+	var entries: Array[Dictionary] = SCHED.entries_of({"entries": [_entry("a", MONDAY_W51 + 3600, MONDAY_W51 + 7200, "Game (English)",
+		{"source": "series", "series": {"id": "g", "part": 1, "parts": 4}, "content_id": "tr_game", "localized_from": "bs_game"})]})
+	var ch: Array[Dictionary] = PAMPHLET.chapters(station, entries, MONDAY_W51, 0, {"translations": {"tr_game": true}})
+	_ok(str(ch[1]["xhtml"]).contains("[part 1 of 4] [English translation]"), "msu/the guide marks a translation World airs in the original's place")
+	_rm(dir)
