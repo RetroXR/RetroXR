@@ -68,6 +68,10 @@ const DEFAULT_KINDS := {
 ## $2000 ... $B000), which a RomM library carries as hundreds of C64/MAX carts.
 const PC_DISCS := {"iso": KIND_DISC, "cue": KIND_DISC, "chd": KIND_DISC, "mdf": KIND_DISC, "nrg": KIND_DISC, "scummvm": KIND_DISC}
 const PC_DISKS := {"img": KIND_FLOPPY, "ima": KIND_FLOPPY, "flp": KIND_FLOPPY, "vfd": KIND_FLOPPY}
+## A raw image's extension says "floppy" and not which. 1,228,800 bytes was only ever the PC's 5.25-inch high-density disk
+## (the 3.5-inch ones are 720 KB and 1.44 MB), so on a PC an image of that size is the 5.25-inch one.
+const RAW_FLOPPIES: Array[String] = ["img", "ima", "flp", "vfd"]
+const PC_525_BYTES := 1228800
 const EXTENSIONS := {
 	# The PC's floppy platforms: a CD image is a disc all the same (the tower's CD-ROM is the machine's own drive, whatever the
 	# platform), and goes in the tray; everything else stays the platform's floppy.
@@ -184,7 +188,18 @@ static func kind_for(systemid: String, rom_path: String) -> String:
 	if ext == "m3u":
 		ext = _playlist_first_ext(rom_path)
 	var kind := row_kind(systemid, ext)
-	return kind if not kind.is_empty() else fallback
+	if kind.is_empty():
+		kind = fallback
+	if kind == KIND_FLOPPY and RAW_FLOPPIES.has(ext) and SystemIds.hardware_id(systemid) == "dos" and _is_pc_525(rom_path):
+		return KIND_FLOPPY_525
+	return kind
+
+
+static func _is_pc_525(path: String) -> bool:
+	if not FileAccess.file_exists(path):
+		return false
+	var f := FileAccess.open(path, FileAccess.READ)
+	return f != null and f.get_length() == PC_525_BYTES
 
 
 ## The kind a row (a mod's, then the game's) names for this extension, or "".

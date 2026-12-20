@@ -2535,7 +2535,11 @@ func _hand_over(job: Dictionary, thing: Node3D) -> void:
 		cost = MenuFrameCosts.begin()
 		# A copy for a tile was never in the picture stage, which may not even exist yet.
 		if _stage != null and thing.get_parent() == _stage:
+			# Taken out of the stage with its sockets holding on (keep_seats): a prebuilt PC handed over here had every
+			# part dropped, and its tile, and the copy that flies out of it, were an empty case.
+			var seats := keep_seats(thing)
 			_stage.remove_child(thing)
+			give_back_seats(seats)
 		MenuFrameCosts.end("hand remove", cost)
 		for taker: Callable in _takers.duplicate():
 			cost = MenuFrameCosts.begin()
@@ -2659,10 +2663,38 @@ static func _out_of_the_room(node: Node) -> void:
 	node.queue_free()
 
 
+## Every socket in `thing` that holds something, let go of WITHOUT a drop: for moving `thing` out of the tree and into
+## another place whole. A snap zone that leaves the tree drops what it holds (XRToolsSnapZone._exit_tree, there for a
+## machine deleted with a plug in it), and a dropped part is unfrozen and falls: a prebuilt PC moved from the picture
+## stage to its tile lost its board, its processor, its memory and its drives on the way. Hand the result to
+## give_back_seats once it has left the tree.
+static func keep_seats(thing: Node) -> Array:
+	var kept: Array = []
+	for node: Node in thing.find_children("*", "XRToolsSnapZone", true, false):
+		var zone := node as XRToolsSnapZone
+		var held: Variant = zone.get("picked_up_object")
+		if typeof(held) == TYPE_OBJECT and is_instance_valid(held):
+			kept.append([zone, held])
+			zone.picked_up_object = null
+	return kept
+
+
+## The sockets keep_seats let go of hold their parts again.
+static func give_back_seats(kept: Array) -> void:
+	for pair: Array in kept:
+		var zone := pair[0] as XRToolsSnapZone
+		if is_instance_valid(zone) and is_instance_valid(pair[1]):
+			zone.picked_up_object = pair[1]
+
+
 static func adopt_seated(thing: Node) -> int:
 	var adopted := 0
 	var tree := thing.get_tree() if thing.is_inside_tree() else null
 	var room: Node = tree.current_scene if tree != null else null
+	# A thing that makes its parts beside ITSELF (a prebuilt PC seats its board and drives from its own parent) made them
+	# in the picture stage it stands in, not in the room: they are its companions there too. Left out, the PC was pictured
+	# as an empty case and its parts stayed in the stage, in "spawned", and were saved into the player's room.
+	var stage: Node = thing.get_parent()
 	for node: Node in thing.find_children("*", "XRToolsSnapZone", true, false):
 		var zone := node as XRToolsSnapZone
 		# Asked before it is cast: a zone may still name what was just freed
@@ -2682,11 +2714,12 @@ static func adopt_seated(thing: Node) -> int:
 		# menu's own panel: it freed the menu.
 		var parent := held.get_parent()
 		var whole: Node = null
-		if parent == room:
+		if parent != null and (parent == room or parent == stage):
 			whole = held
-		elif parent != null and parent.get_parent() == room and not (parent is Viewport) 				and not (parent is XRToolsViewport2DIn3D):
+		elif parent != null and parent.get_parent() != null and (parent.get_parent() == room or parent.get_parent() == stage) \
+				and not (parent is Viewport) and not (parent is XRToolsViewport2DIn3D):
 			whole = parent
-		if whole == null or room == null:
+		if whole == null:
 			continue
 		if whole.is_queued_for_deletion():
 			continue
@@ -2704,10 +2737,14 @@ static func adopt_seated(thing: Node) -> int:
 		var body := held as RigidBody3D
 		if body != null:
 			body.freeze = true
+		# A PC board's processor and memory, still in the stage, stay seated through the move (keep_seats); the next
+		# pass adopts them.
+		var inner := keep_seats(held)
 		if held.get_parent() != null:
 			held.get_parent().remove_child(held)
 		zone.add_child(held)
 		held.transform = seat
+		give_back_seats(inner)
 		print("[Thumbs] %s in %s goes with its picture, not into the room" % [held.name, zone.name])
 		adopted += 1
 	return adopted

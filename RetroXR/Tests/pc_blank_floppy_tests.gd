@@ -136,6 +136,9 @@ func _group_picture() -> void:
 			var made := (thing as RetroCartridge).rom_path if thing is RetroCartridge else ""
 			_ok(made.begins_with(ProjectSettings.globalize_path(BlankFloppy.PICTURE_DIR)) and FileAccess.file_exists(made),
 				"picture/%s is a disk from the scratch folder (%s)" % [kind, made])
+			if thing is RetroCartridge:
+				_eq((thing as RetroCartridge).kind(), MediaForm.KIND_FLOPPY if kind == "floppy35" else MediaForm.KIND_FLOPPY_525, "picture/%s is that size of disk" % kind)
+				_eq(RetroCartridge.body_model_for("dos", made, "", &""), FloppyShell.BODY_35 if kind == "floppy35" else FloppyShell.BODY_525, "picture/%s wears that disk's model" % kind)
 			_ok(not thing.is_inside_tree(), "picture/and it is not put in the room")
 			thing.free()
 	var after := _blank_files(rom_dir)

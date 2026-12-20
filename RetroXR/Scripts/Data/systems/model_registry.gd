@@ -129,8 +129,9 @@ const _ROWS: Dictionary = {
 	"pc_tower":             {"platform": _SHARED_TOWER_PLATFORMS, "label": "PC Tower",
 		"scene": _SCENES + "pc_tower.tscn"},
 	# The PC's tower: the case opened, its board, drives and disks parts the player seats (docs/dev/pc.md). A machine spawned
-	# bare comes with a prebuilt consolized PC in it (SpawnMenuController), and none of this needs the closed tower.
-	"pc_modular":           {"platform": SystemIds.PC_MEDIA, "label": "PC Tower",
+	# bare comes with a prebuilt PC in it (SpawnMenuController); the card's own row is the empty case (`card_label`), the
+	# prebuilt PCs beside it, and none of this needs the closed tower.
+	"pc_modular":           {"platform": SystemIds.PC_MEDIA, "label": "PC Tower", "card_label": "Empty PC Tower",
 		"scene": _SCENES + "pc_modular.tscn"},
 	# The Commodore 64's own body, the breadbin wedge, in primitives at the sizes of
 	# RetroXR-models' commodore/c64/console: the keyboard, the expansion port, the

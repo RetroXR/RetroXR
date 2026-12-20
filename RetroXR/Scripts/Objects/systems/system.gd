@@ -5886,10 +5886,26 @@ var _asking_secondary := false
 func _accepts_secondary(obj: Node3D, zone: XRToolsSnapZone) -> bool:
 	if _model == null or _model.secondary_media_zone(obj) != zone or (_snapped_cartridge != null and not drive_slots_model()):
 		return false
+	if _floppy_elsewhere(obj, zone):
+		return false
 	_asking_secondary = true
 	var ok := accepts_media(obj)
 	_asking_secondary = false
 	return ok
+
+
+## The core reads ONE floppy drive: with a disk in the PC's other one (3.5 or 5.25 inch), this one takes none.
+func _floppy_elsewhere(obj: Node3D, zone: XRToolsSnapZone) -> bool:
+	var other := _model.floppy_zone()
+	if other == null or other == zone or not _model.is_floppy_zone(zone) or not is_instance_valid(other.picked_up_object) \
+			or other.picked_up_object == obj:
+		return false
+	var key := "floppy:%d:%d" % [obj.get_instance_id(), other.picked_up_object.get_instance_id()]
+	if not _kind_refusals_said.has(key):
+		_kind_refusals_said[key] = true
+		print("[Media] %s: %s refused, the other floppy drive has %s in it" % [name, str(obj.get("rom_path")).get_file(),
+			str(other.picked_up_object.get("rom_path")).get_file()])
+	return true
 
 
 func _on_secondary_inserted(media: Node3D, zone: XRToolsSnapZone) -> void:
@@ -5912,7 +5928,7 @@ func _drive_extra_seated(media: Node3D, zone: XRToolsSnapZone) -> void:
 	if zone != null:
 		add_collision_exception_with(media)
 		_lend_cart_collision(media, zone)
-	pc_drive_changed(PcDrives.FLOPPY if zone != null and zone == _model.floppy_zone() else PcDrives.CD)
+	pc_drive_changed(PcDrives.FLOPPY if _model.is_floppy_zone(zone) else PcDrives.CD)
 
 
 ## A medium left a PC's drive: when the content is still seated, it was the second one, and so it was when the second one is in no

@@ -548,7 +548,10 @@ func _give_up(key: String) -> Dictionary:
 		print("[TileStage] %s was pressed with no thing standing: nothing to fly out" % key)
 		return {}
 	var at := thing.global_transform
+	# Out with its sockets holding on: what flies out of the tile is the thing as it stands, a prebuilt PC whole.
+	var seats := MenuThumbBaker.keep_seats(thing)
 	remove_child(thing)
+	MenuThumbBaker.give_back_seats(seats)
 	_things.erase(key)
 	_lifts.erase(key)
 	_spins.erase(key)

@@ -15,7 +15,8 @@
 ##          are what the cards offer and what a PC spawned bare is (2026-12-11): the startup menu (docs/dev/pc.md) makes the
 ##          separate "consolized" PC unnecessary, and with a disk that has no system a floppy or a disc still boots directly.
 ##          The rows without a disk stay for suites and old rooms, and a player gets the same by taking the disk out.
-##   bare   the case, opened, with nothing in it.
+##   bare   the case, opened, with nothing in it: what the card's own tower row spawns ("Empty PC Tower"), so the card does not
+##          offer it again as a row of its own (2026-12-20).
 ##
 ## Every preset is only a shortcut: its parts are the ordinary ones and come out like any others.
 ##
@@ -50,7 +51,7 @@ const ROWS := {
 		"board": "board_p6", "cpu": "cpu_piii_500", "ram": ["ram_dimm_128"],
 		"cards": ["video_s3_trio64", "voodoo_8mb", "sound_sb16"],
 		"drives": ["drive_cd", "drive_floppy35", "hdd_disk"]},
-	"bare": {"label": "Empty PC case (build your own)",
+	"bare": {"hidden": true, "label": "Empty PC Tower",
 		"board": "", "cpu": "", "ram": [], "cards": [], "drives": []},
 }
 
@@ -62,7 +63,8 @@ static func ids() -> Array[String]:
 	return out
 
 
-## The presets a card offers: every one but the hidden ones (the consolized rows, kept for suites and rooms that name them).
+## The presets a card offers: every one but the hidden ones (the consolized rows, kept for suites and rooms that name them, and
+## the empty case, which is the card's tower row).
 static func offered_ids() -> Array[String]:
 	var out: Array[String] = []
 	for id: String in ROWS:

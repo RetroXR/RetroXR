@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 697
+const EXPECTED_CASES := 702
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -546,6 +546,44 @@ func _group_tray() -> void:
 	_ok(dos.accepts_media(win_disc), "tray/dos: and a Windows 9x CD too, not only the DOS list's")
 
 
+	# A 5.25 in disk goes in the 5.25 in drive and no other, and the core's one floppy drive reads one disk at a time.
+	var both := await _pc("dos")
+	var fm := _model(both)
+	await _open(fm)
+	await _seat(fm.seat("Floppy35Bay"), _part("drive_floppy35"))
+	var big := _blank_disk("floppy525")
+	var small := _blank_disk("floppy35")
+	await _wait(3)
+	var slot35 := fm.get_node("../FloppySlot") as XRToolsSnapZone
+	var slot525 := fm.get_node("../Floppy525Slot") as XRToolsSnapZone
+	_eq([big.kind(), small.kind()], [MediaForm.KIND_FLOPPY_525, MediaForm.KIND_FLOPPY], "floppy525/a 1.2 MB image is the 5.25 in disk, a 1.44 MB one the 3.5 in")
+	_ok(not slot525.enabled and not slot35.can_preview(big), "floppy525/with only a 3.5 in drive a 5.25 in disk has nowhere to go")
+	await _seat(fm.seat("Floppy525Bay"), _part("drive_floppy525"))
+	await _wait(3)
+	_ok(slot525.enabled and slot35.enabled and absf(slot525.position.y - slot35.position.y) > 0.05, "floppy525/each drive has its own slot at its own height")
+	_ok(slot525.can_preview(big) and not slot35.can_preview(big), "floppy525/the 5.25 in disk is taken by the 5.25 in drive alone")
+	_ok(slot35.can_preview(small) and not slot525.can_preview(small), "floppy525/and the 3.5 in one by the 3.5 in drive alone")
+	await _hold_over(both, big, slot525)
+	_eq([both.get_snapped_cartridge(), fm.floppy_zone()], [big, slot525], "floppy525/let go at its drive, the machine reads it")
+	_eq(fm.floppy_drive(), fm.drive_part("floppy525"), "floppy525/and that is the drive that reads and lights")
+	_ok(not slot35.can_preview(small), "floppy525/a second floppy is refused while it is in")
+	fm.drive_button_pressed("floppy35")
+	_eq(both.get_snapped_cartridge(), big, "floppy525/the 3.5 in drive's button does not eject it")
+	fm.drive_button_pressed("floppy525")
+	await _wait(3)
+	_ok(both.get_snapped_cartridge() == null and both.rom_path.is_empty(), "floppy525/its own latch does")
+	_ok(slot35.can_preview(small), "floppy525/and the 3.5 in drive takes a disk again")
+
+
+func _blank_disk(kind: String) -> RetroCartridge:
+	var disk := (load("res://Scenes/Objects/media/cartridge.tscn") as PackedScene).instantiate() as RetroCartridge
+	disk.systemid = "dos"
+	disk.rom_path = BlankFloppy.picture_file(kind)
+	add_child(disk)
+	_spawned.append(disk)
+	return disk
+
+
 # ── registry/ ─────────────────────────────────────────────────────────────────
 
 func _group_registry() -> void:
@@ -556,7 +594,9 @@ func _group_registry() -> void:
 		_eq(str(SystemModelRegistry.resolve("", id).get("id", "")), "pc_modular", "registry/%s defaults to it" % id)
 	_eq(str(SystemModelRegistry.resolve("pc_tower", "dos").get("id", "")), "pc_modular", "registry/a saved PC uses the modular tower")
 	_eq(SystemModelRegistry.row_for("pc_modular").get("label"), "PC Tower", "registry/and the tower is called the PC Tower")
-	_ok(SystemModelRegistry.rows_for("amiga").any(func(r: Dictionary) -> bool: return r.get("id") == "pc_tower"), "registry/the other computers keep the shared tower")
+	_eq(SystemModelRegistry.row_for("pc_modular").get("card_label"), "Empty PC Tower", "registry/and the card calls its row the Empty PC Tower")
+	_ok(SystemModelRegistry.rows_for("pc98").any(func(r: Dictionary) -> bool: return r.get("id") == "pc_tower"), "registry/the other computers keep the shared tower")
+	_ok(not SystemModelRegistry.rows_for("amiga").any(func(r: Dictionary) -> bool: return r.get("id") == "pc_tower"), "registry/Amiga uses its own models")
 	var t := SpawnCatalog.parse_token("pc_part:cpu_486dx33")
 	_eq(t.get("kind"), SpawnCatalog.TokenKind.PC_PART, "registry/pc_part token parses as a PC part")
 	_eq(t.get("part_id"), "cpu_486dx33", "registry/pc_part token carries the id")
@@ -777,8 +817,32 @@ func _group_preset() -> void:
 	_eq([t.get("preset"), t.get("systemid")], ["win9x", "win"], "preset/the token carries the preset and the card")
 	_eq(PcPresets.default_for("win3x"), "win3x_pc", "preset/Windows 3.x has its own")
 	_eq([PcPresets.default_for("dos"), PcPresets.default_for("win")], ["dos_pc", "win9x_pc"], "preset/a PC spawned bare has a hard disk")
-	_ok(not PcPresets.offered_ids().has("dos") and not PcPresets.offered_ids().has("win9x") and PcPresets.offered_ids().has("win9x_pc") and PcPresets.offered_ids().has("bare"),
+	_ok(not PcPresets.offered_ids().has("dos") and not PcPresets.offered_ids().has("win9x") and PcPresets.offered_ids().has("win9x_pc"),
 		"preset/the cards no longer offer the consolized rows")
+	_ok(not PcPresets.offered_ids().has("bare") and PcPresets.has("bare"),
+		"preset/nor the empty case, which is the tower row itself (an old room can still name it)")
+	# The card: the empty tower first under Consoles, the prebuilt PCs right after it, and no "default" on the empty case.
+	var card := SpawnCatalog.items_for("dos")
+	var consoles: Array[String] = []
+	var defaulted := false
+	for item: Dictionary in card:
+		var token := SpawnCatalog.spawn_token("dos", item)
+		if SpawnMenuSpawnView._system_section(item, token, false) == "Consoles":
+			consoles.append(str(item.get("label", "")))
+			defaulted = defaulted or bool(item.get("default", false))
+	_eq(consoles, ["Empty PC Tower", PcPresets.label_of("dos_pc"), PcPresets.label_of("win3x_pc"), PcPresets.label_of("win9x_pc")],
+		"preset/the card's Consoles: the empty tower, then the prebuilt PCs")
+	# Every kind of part has a heading the page shows, and none is left among the accessories.
+	for kind: String in PcPartCatalog.KINDS:
+		_ok(SpawnMenuSpawnView.SYSTEM_SECTIONS.has(SpawnMenuSpawnView.PC_PART_SECTIONS.get(kind, "")), "preset/%s parts have a heading of their own" % kind)
+	var under := {}
+	for item: Dictionary in card:
+		var token := SpawnCatalog.spawn_token("dos", item)
+		if token.begins_with(SpawnCatalog.PC_PART_PREFIX) or token.begins_with(BlankFloppy.PREFIX):
+			under[SpawnMenuSpawnView._system_section(item, token, false)] = true
+	_eq(under.keys(), ["Blank Floppies", "Motherboards", "Processors", "RAM", "Video Cards", "Sound Cards", "Drives"],
+		"preset/the card's parts are grouped by what they are")
+	_ok(not defaulted, "preset/and none of them is marked the default (the game reaches for a prebuilt)")
 	_ok(PcPresets.has("dos") and PcPresets.has("win3x") and PcPresets.has("win9x"), "preset/but a suite or an old room can still name them")
 	# A machine asked for the preset the way the spawn menu asks.
 	var sys := SYSTEM_SCENE.instantiate() as RetroSystem

@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 357
+const EXPECTED_CASES := 360
 
 var _stage: Control = null
 
@@ -1303,6 +1303,36 @@ var _cable: Node = null
 	_ok(cable.is_queued_for_deletion() and not cable.is_inside_tree(), "stage/the cable a seated plug ends is freed whole")
 	_ok(not panel.is_queued_for_deletion() and panel.is_inside_tree() and hanging.get_parent() == deep,
 		"stage/and what only hangs under something in the room is left alone, with all above it")
+	# A part the thing made beside ITSELF, in the stage it stands in (a prebuilt PC's board): it goes with the picture too,
+	# or the PC is pictured as an empty case and the board stays in the stage, saved into the room.
+	var beside := Node3D.new()
+	beside.name = "BoardBeside"
+	_stage.add_child(beside)
+	beside.add_to_group("spawned")
+	var chip := Node3D.new()
+	chip.name = "ChipOnTheBoard"
+	_stage.add_child(chip)
+	var chip_zone := zone_scene.instantiate() as XRToolsSnapZone
+	beside.add_child(chip_zone)
+	chip_zone.picked_up_object = chip
+	zones.append(chip_zone)
+	var beside_zone := zone_scene.instantiate() as XRToolsSnapZone
+	pictured.add_child(beside_zone)
+	beside_zone.picked_up_object = beside
+	zones.append(beside_zone)
+	MenuThumbBaker.free_companions(pictured)
+	_ok(beside.get_parent() == beside_zone and not beside.is_in_group("spawned"),
+		"stage/a part the thing seated from its own stage goes with its picture, out of every group")
+	_ok(chip.get_parent() == chip_zone and chip_zone.picked_up_object == chip,
+		"stage/and so does what that part holds (its socket does not let go of it on the way)")
+	# Moved whole (the stage to its tile, a tile to the room): every socket still holds what it held, nothing dropped.
+	var seats := MenuThumbBaker.keep_seats(pictured)
+	var pictured_parent := pictured.get_parent()
+	pictured_parent.remove_child(pictured)
+	MenuThumbBaker.give_back_seats(seats)
+	pictured_parent.add_child(pictured)
+	_ok(beside_zone.picked_up_object == beside and chip_zone.picked_up_object == chip,
+		"stage/a thing moved whole keeps every part seated (keep_seats)")
 	# These stand-ins are not pickables: a zone letting go of one would call
 	# what it does not have.
 	for zone: XRToolsSnapZone in zones:
