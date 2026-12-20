@@ -112,6 +112,8 @@ var _reload_keep_player := false
 
 
 func _ready() -> void:
+	# Whatever enters the room is named after what it is, not "@RigidBody3D@304395" (RoomObjectNames).
+	RoomObjectNames.watch(get_tree())
 	# Before the prefs: a room that changed id brings its slots to the folder the prefs now point at.
 	RoomMigration.run(ScenePersistence.ROOMS_DIR)
 	# Where ScenePersistence's object scenes were preloaded, when that line first named the class: off,

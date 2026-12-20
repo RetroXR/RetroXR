@@ -174,27 +174,10 @@ static func _belongs_to(node: Node, root: Node) -> bool:
 
 
 ## What the row calls an object: its own name for itself where it has one, else
-## what it plays or shows, else its kind.
+## what it plays or shows, else its kind. The same rule names the node itself in the
+## room (RoomObjectNames), so the row and the scene tree agree.
 static func name_of(node: Node) -> String:
-	for m: String in ["display_name", "display_name_for_toast"]:
-		if node.has_method(m):
-			var s := str(node.call(m)).strip_edges()
-			if not s.is_empty():
-				return s
-	var label: Variant = node.get("game_label")
-	if label is String and not (label as String).strip_edges().is_empty():
-		return (label as String).strip_edges()
-	for prop: String in ["pdf_path", "video_path", "rom_path", "file_path"]:
-		var path: Variant = node.get(prop)
-		if path is String and not (path as String).is_empty():
-			return (path as String).get_file().get_basename()
-	var script := node.get_script() as Script
-	var kind := script.get_global_name() if script != null else &""
-	var raw := String(kind) if kind != &"" else String(node.name)
-	# "@RigidBody3D@42" is a node nobody named.
-	if raw.begins_with("@"):
-		raw = node.get_class()
-	return raw.to_snake_case().capitalize()
+	return RoomObjectNames.label_of(node)
 
 
 func _eye_position() -> Vector3:

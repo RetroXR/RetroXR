@@ -523,6 +523,12 @@ func options_choose(row: int, item: int) -> void:
 		_face.call("options_choose", row, item)
 
 
+## What the unit is called in the room and on the SCENE tab's Objects page: its label ("BS-X (English)", "Mega-CD").
+func display_name() -> String:
+	var shell_label := ReStellaBios.unit_label(expansion_id, rom_path)
+	return shell_label if not shell_label.is_empty() else ExpansionCatalog.display_label_of(expansion_id)
+
+
 ## The unit's own name, from the catalog. It does not name the console bolted to
 ## it -- a stack is read from the console's plate, which carries both halves.
 func _update_label() -> void:
