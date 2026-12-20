@@ -89,6 +89,27 @@ of what is on air now or starts within 2 h, each asked of the EXISTING `RommDown
 SPAWN tab's Activity rows (`romm:dl:<id>`). A downloaded file is local the next status. Nothing is fetched from
 anywhere but the player's own RomM server, and never the whole catalogue at once.
 
+## Two schedules: World and Japan
+
+The station publishes the same timeline twice (`schedules/world/`, `schedules/jp/`; the unprefixed paths are the Japanese
+one, kept for old clients). In World, content with no English version is replaced by blocks of English programmes
+chosen by the scheduler. The client follows ONE of them, by one rule shared with the launcher and the Go client
+(`ReStellaBios.variant_for`):
+
+1. A manual setting (`world` / `jp`) is final.
+2. `auto`: Japan when the system language is Japanese OR the BS-X BIOS in use is a known Japanese dump; World otherwise.
+3. A BIOS is identified only by SHA-256 against `station.json` `bios` (`ReStellaBios.table`: the built-in rows, then the
+   station's over them). A hash in no table says nothing about its language; it is never guessed from a name or header.
+
+The choice is the first row of the Satellaview card (**Schedule: Automatic / World / Japan**, saved in
+`user://restella/settings.json`, `schedule`). Only the followed variant is fetched (`ReStellaCache.effective_variant`; an
+index without `variants`, an older station, is the flat layout). The card's *Schedule* line says which one and why.
+`ReStellaStatus.check_bios_file` reports a shell as VERIFIED (known dump, with its language), FOUND (a BS-X whose hash is
+unknown) or MISSING.
+
+NOT done here: one BS-X cartridge per BIOS language in the room (the `kinds`/`save_key` helpers exist and are tested, but
+no object spawns them yet); English ROMs and SoundLink content beyond what the station schedules.
+
 ## The boot warning
 
 When a tuned Satellaview's console switches on (the face's POWER lamp edge), `program_started` shows, once a
