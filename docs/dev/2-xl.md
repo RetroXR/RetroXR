@@ -56,9 +56,15 @@ rules, so the robot refuses at the door anything the core would refuse:
 
 The player's cassettes (the ROM slug is `2-xl`, `~/retroxr/roms/2-xl`) are 14 Italian Tiger
 cassettes, all with `Track1-4`. A 2-xl ROM is a tape (`MediaForm.TAPE_SYSTEMS`), so it wears the
-compact cassette with black hubs. Its label is the cover from inside its zip
-(`TwoXlCassette.cover_file`, extracted once to `user://cache/2-xl/covers`), unless a scraped label
-exists. With neither, the title is written on plain paper.
+compact cassette with black hubs. Its label comes from the cover inside its zip
+(`TwoXlCassette.cover_file`, made once into `user://cache/2-xl/labels`), unless a scraped label
+exists. With neither, the title is written on plain paper. The covers are photos of the whole
+cassette standing on its side. `label_from_photo` finds the head edge by its band of bare plastic,
+turns the photo head edge down and crops it to the label's area on the shell. When it finds no band
+in an upright photo, it assumes the head edge is on the left, as in every scan in the set.
+2-XL labels read upright with the openings at the top, so the door holds the cassette that way
+round (`TwoXlTigerModel.SEAT_BASIS`). A cassette lying head edge down in the room shows its text
+upside down, as a real one would.
 
 ## What the core exposes
 
