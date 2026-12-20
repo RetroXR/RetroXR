@@ -107,8 +107,49 @@ index without `variants`, an older station, is the flat layout). The card's *Sch
 `ReStellaStatus.check_bios_file` reports a shell as VERIFIED (known dump, with its language), FOUND (a BS-X whose hash is
 unknown) or MISSING.
 
-NOT done here: one BS-X cartridge per BIOS language in the room (the `kinds`/`save_key` helpers exist and are tested, but
-no object spawns them yet); English ROMs and SoundLink content beyond what the station schedules.
+A schedule chosen while a refresh is under way is applied when it ends (`_queue` keeps it), and until the status
+made for it lands the *Schedule* line reads "updating… (Japan)" (`ReStellaStatus.rows_for_setting`), never the old one.
+
+## One BS-X cartridge per BIOS language
+
+Each language of the BS-X shell is a cartridge of its own: Japanese, English and the DRM-free English build. The
+Satellaview card lists all three every time (`SpawnCatalog._bsx_items` over `ReStellaBios.cart_rows`):
+
+- The first row is the unit's own (`expansion:bsx_cart`, its shipped menu copy, the BIOS line when `BS-X.bin` is
+  missing): the cartridge with no shell of its own, which runs the core's `BS-X.bin`, named for the language that file
+  is ("BS-X (Japanese)"), or "BS-X" when its hash is unknown.
+- Each other language is `as:bios_<kind>:expansion:bsx_cart`. Its shell is the first file of that kind, by hash, in
+  the core's system folder (`system/snes9x`) then the satellaview ROM folder (`ReStellaBios.kinds_in`, main thread,
+  memoised by size+mtime, so the card never waits on the background status). Not found: the row shows "BIOS missing:
+  BS-X (En).bin (put it in ...)" with both folders, and a press only says so (Activity note); nothing spawns, because
+  a cartridge with no shell would run `BS-X.bin` under another language's name.
+- The spawned cartridge's `rom_path` is its shell (booted through the `expansion_rom:` subsystem pairing), its label
+  and name in the room are "BS-X (English)", and its battery is `bsx_cart_en` (`ReStellaBios.unit_save_key`; RomM
+  slot `unit:bsx_cart_en`). Japanese and an unknown shell keep `bsx_cart`, so no battery written before is orphaned.
+
+Kinds come from the built-in table (`ReStellaBios.KNOWN`); a dump the station adds later is recognised by the status
+pipeline (which reads `station.json`), not yet by the card.
+
+## Translations and MSU-1 packs
+
+`ReStellaStatus.check_rom` hashes only a manifest's ROM; an MSU-1 pack's `.msu` (`role: data`) and `.pcm`
+(`role: audio`) are looked for beside the found ROM by exact name and size, as the Go client's `resolve.Check`. Missing
+music never makes a programme MISSING (the card says "MSU-1 music incomplete"), a renamed ROM is told the name its
+tracks need, and RomM matches the ROM only. `load_mode: rom` games are looked up by name in the snes ROM folder, never
+by hashing it. The guide marks a translation World airs in an original's place "[English translation]".
+
+NOT done (the Go client has them): hashing the companions in the background and refusing a bad one
+(`resolve.VerifyCompanions`), fetching a pack's companions from RomM (`romm.FetchPack`), and linking a pack tree
+under the pack's names for a renamed or zipped ROM (`resolve.Launchable`).
+
+## Not done: the broadcast itself
+
+RetroXR boots the BS-X shell, but hands it no broadcast: the town is empty. The station's clients write the BS-X's
+broadcast files (`BSX<LCI>-<n>.bin`: welcome message, town status, the directory of what is on air with its time
+windows and residents' dialogue, the channel map) next to the shell before the core starts (Go `client/internal/town`
++ `client/internal/bsx`, launcher `town.py` / `bsx_export.py`). Everything the station added on that side is
+therefore not in RetroXR yet: the scheduled town state, the AtHome booking flag, "only what is on air now", the permanent
+guides and rotating residents with their dialogue, the Satebo welcome, the reserved channel LCI 0124.
 
 ## The boot warning
 
@@ -162,7 +203,7 @@ are not synced (OWED).
 
 ## Tests
 
-`restella_tests` (`"$godot" --headless --path RetroXR res://Tests/restella_tests.tscn`), 227 cases, all offline, the
+`restella_tests` (`"$godot" --headless --path RetroXR res://Tests/restella_tests.tscn`), 356 cases, all offline, the
 count pinned by `EXPECTED_CASES`:
 `schedule/` `local/` `status/` `bios/` `pamphlet/` (before), `cache/` (URL policy, file names, due/backoff, validation,
 revision rule, cap, store, prune), `sync/` (a fake station: first refresh, nothing re-asked, a lower revision kept out,
