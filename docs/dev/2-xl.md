@@ -1,0 +1,154 @@
+# The 2-XL talking robot
+
+The Tiger 2-XL is a talking robot that plays its own cassettes. Each cassette is four tracks
+that ask questions; the answer keys on the base pick which track you hear next. In RetroXR it is
+an object you spawn (the **2-XL** card, or **Electronics → 2-XL (Tiger)**). It plays:
+
+- **2-XL cassettes**: ROMs in the `2-xl` folder, played by the twixel libretro core.
+- **music cassettes**: the cassette deck's tapes, played the same way the deck plays them.
+
+| File | What it is |
+| --- | --- |
+| `Scripts/Data/systems/two_xl_cassette.gd` (`TwoXlCassette`) | What a 2-XL cassette is (the core's rules, restated), which robot takes what, the cover as a label |
+| `Scripts/Objects/two_xl/two_xl_robot.gd` (`TwoXlRobot`) | The robot: a `RetroAudioPlayer` with a door, answer keys, lamps and a battery bay |
+| `Scripts/Objects/two_xl/two_xl_core.gd` (`TwoXlCore`) | The twixel core in the robot: input, lamps, voice placement |
+| `Scripts/Objects/two_xl/two_xl_tiger_model.gd` (`TwoXlTigerModel`) | The robot's body, built from primitives |
+| `Scenes/Objects/two_xl/two_xl_tiger.tscn` | The spawnable robot (token and save type `two_xl_tiger`) |
+| `libretro-core-info-retroxr/twixel_libretro.info` | RetroXR's description of the core, with systemid `2-xl` |
+| `Tests/two_xl_tests.tscn` | Self-tests |
+
+## The core is not shipped
+
+twixel (github.com/martinellimarco/twixel) has not been released, and its builds are a preview.
+**Never commit, package or download them.** The `.gitignore` refuses `twixel_libretro.*`.
+Nothing in RetroXR fetches the core. A developer installs a local build by hand, for example
+with a symlink:
+
+```sh
+ln -s "/path/to/twixel-libretro-linux-x86_64/core/twixel_libretro.so" ~/retroxr/libretro/cores/twixel_libretro.so
+```
+
+Without the core, the robot still spawns, plays music cassettes and opens its door. A 2-XL
+cassette goes in, but the robot shows "2-XL core missing" and does not play it. The card's row
+names the missing core (`needs_core`).
+
+## The cassettes (what the core accepts)
+
+This is from twixel 1.0.0, `engine/src/cassette.c`. `TwoXlCassette.inspect` follows the same
+rules, so the robot refuses at the door anything the core would refuse:
+
+- A cassette is a `.zip`. Its MP3 files are grouped by folder, up to 8 folders deep. Hidden files,
+  `__MACOSX`, `Thumbs.db` and `desktop.ini` are skipped. A zip with one folder of MP3 files is that
+  cassette. A zip with several is accepted only when exactly one of those folders passes the track
+  rule ("one cassette per zip").
+- The track rule: names ending in `Track1` … `Track4`, each used once. The match ignores case and
+  allows an optional separator (` `, `_`, `-`) and an optional `0` before the digit. If the names do
+  not match, the folder must hold exactly four MP3 files, taken in name order. Anything else is
+  refused with "Found N MP3 files, expected 4 or Track1-4".
+- **The number of files in the zip says nothing.** A zip holding `Track1` … `Track8` loads, but only
+  its first four tracks are used.
+- `metadata.json` (title, description, language, year, `model`) and the cover must sit next to the
+  tracks. A broken `metadata.json` is ignored and the cassette still loads. The cover is `front.jpg`,
+  then `front.jpeg`, then `front.png`. Failing those, it is the first other picture by name.
+  `buttonoverlay.*` is never used as the cover.
+- The robot does not decode the MP3s itself. If the core cannot load a track, it sends
+  `content_load_failed`: the robot ejects the cassette, says why, and is left as it was.
+
+The player's cassettes (the ROM slug is `2-xl`, `~/retroxr/roms/2-xl`) are 14 Italian Tiger
+cassettes, all with `Track1-4`. A 2-xl ROM is a tape (`MediaForm.TAPE_SYSTEMS`), so it wears the
+compact cassette with black hubs. Its label is the cover from inside its zip
+(`TwoXlCassette.cover_file`, extracted once to `user://cache/2-xl/covers`), unless a scraped label
+exists. With neither, the title is written on plain paper.
+
+## What the core exposes
+
+These are the only inputs RetroXR sends to the core. Anything not listed here, the core does not
+take.
+
+| Robot | Core |
+| --- | --- |
+| Answer keys 1-4 (YES/NO/TRUE/FALSE) | RetroPad Y, X, B, A (by position), held at least 120 ms |
+| PLAY / STOP / REW | a touch on the key drawn in the core's own picture (`SetPointerState`). The joypad has only Start (a PLAY/STOP toggle) and L (REW) |
+| EJECT | `StopContent`: the cassette is unloaded |
+| Eyes / mouth lamps | read off the core's picture, 20 times a second (`GetVideoImage`, 3×3 pixels at each lamp) |
+
+- **The core gives no lamp state.** It has no memory descriptors and no lamp API, and draws its
+  lamps only into its own picture. The eyes are lit while the tape moves, and the mouth lamp
+  follows the voice envelope (`engine/src/envelope.c`). RetroXR reads those pixels. It does not
+  imitate the lamps.
+- Lamps and key positions are measured at a fixed layout. Before each start, `TwoXlCore` sets the
+  options `twixel_aspect=16:9`, `twixel_resolution=720` and `twixel_robot=new`. A cassette whose
+  `metadata.json` asks for the `old` robot is switched back with one press of R.
+- **Saves:** the core keeps one "resume where you left off" SRAM per cassette (`twixel_resume`),
+  under the cassette save path (`SramPaths`). After an eject and a later load, the tape carries on
+  from where it was. The core also has save states, but the robot does not use them, since a real
+  tape has none.
+- No track skip and no fast forward: the toy has neither. The core's ±10 s seek and its cover popup
+  are not used.
+
+## The Tiger
+
+The body is built from primitives (`TwoXlTigerModel`). Its proportions come from the core's
+de-branded front drawing (`assets/svg/robot.svg`), read at that drawing's own scale. Each part's
+bounds are written in drawing units in the code. The finished model will replace this when the
+reference pictures arrive.
+
+- **Door**: the cassette door on the chest, hinged at its bottom edge. The cassette lies in the
+  door, side A out.
+  - **EJECT** releases the latch. A spring drives the door outward and down, past its 68° rest
+    against a stop. It bounces back off the stop and settles. If a cassette was playing, it stops
+    first and then rides out in the door.
+  - Over an open, empty door, a held cassette is taken and lies in it. A hand can take it back
+    until the door is shut. A **press on the door** pushes it shut, and only then does anything play.
+  - These are not the drawers of the NES console or the cassette deck: no motor, no animation of
+    the model.
+- **Keys**: STOP, EJECT, REW. and PLAY on the top front of the chest. The four answer keys are on
+  the base.
+- **Lamps**: two red eyes and a red mouth (emission).
+  - With a 2-XL cassette, they are the core's lamps.
+  - With a music cassette, the eyes are lit while the tape runs and the mouth follows the sound
+    level.
+- **Sound**: from the speaker behind the face, as a spatial emitter. The core's voices are placed
+  the way the Game Boy Printer places its own.
+- **PHONES**: a 3.5 mm jack on the front of the base. Headphones in it take the robot's sound, both
+  music tapes and the core's voice.
+- **VOLUME**: the thumbwheel on the right side of the chest (`LevelKnob`).
+- **Power**: four AA cells in a bay under the base (`BatteryBay`). A spawned robot comes with its
+  cells in.
+
+### Not modelled yet (no reference)
+
+These are guesses, to check against the pictures when they arrive:
+
+- the back;
+- the speaker's real position;
+- the battery cell size and count;
+- the claws, made as one block each;
+- the EJECT key, placed in the drawing's gap between STOP and REW because the drawing has none.
+
+## The Mego is not built
+
+The Mego 2-XL (1978) played 8-track cartridges, and **the core has no 8-track format**. twixel
+knows only the four-track cassette. Its "old" robot is only a picture, and it plays the same
+four-track tapes. There is no way to tell a Mego cartridge apart, and no 8-track ROM to test with,
+so the Mego, its cartridges and its bottom slot are left out. `TwoXlCassette.ACCEPTS` has no
+`mego` row.
+
+## Media and rules
+
+| Medium | Tiger |
+| --- | --- |
+| 2-XL cassette the core accepts | yes |
+| RetroXR music cassette (`AudioCassette`) | yes (deck playback) |
+| 2-xl zip the core would refuse | no: refused at the door with the core's reason |
+| anything else (a C64 tape, a cartridge) | no |
+
+A refused medium stays in the hand. The door's zone filter (`TwoXlRobot._accepts`) says why, at
+most once every 4 s for each object.
+
+## Limits
+
+- **Netplay**: putting a cassette in and taking it out are sent the way a deck's are. The keys and
+  answers are not sent, so each peer's core runs on its own. Not tried in a session.
+- **Saves**: a room saves the robot (`two_xl_tiger`) and its cassette. A cassette that was in the
+  open door comes back seated behind a shut door.
