@@ -20,6 +20,7 @@ extends RefCounted
 ##   img, image -> stripped, replaced with a "[image omitted]" placeholder line (an SVG
 ##                 <image>, as a Calibre title page shows its picture, is one too)
 ##   a          -> tag stripped, link text kept
+##   style="color:#rgb/#rrggbb" on any element -> [color=#..]...[/color] round its content (other CSS is ignored)
 ##   div, section, article, header, footer, figure, tr, ... (LINE_TAGS) -> a line of
 ##                 their own; a <p> opened after running text starts a paragraph
 ##   head/script/style/title -> element and its whole text content dropped
@@ -125,6 +126,7 @@ static func convert(raw_xhtml: String, body_px: int = DEFAULT_BODY_PX) -> String
 
 	var list_stack: Array = []      # each entry: {"type": "ul"/"ol", "count": int}
 	var skip_depth := 0             # >0 while inside a SKIP_CONTENT_TAGS element
+	var color_stack: Array[String] = []   # the tags that opened a [color], innermost last
 
 	while pos < length:
 		var m: RegExMatch = _tag_regex.search(xhtml, pos)
@@ -153,6 +155,13 @@ static func convert(raw_xhtml: String, body_px: int = DEFAULT_BODY_PX) -> String
 				skip_depth += 1
 			continue
 
+		# A colour closes inside its element's own closing markup ([font_size][color]..[/color][/font_size]).
+		if closing and not color_stack.is_empty() and color_stack[color_stack.size() - 1] == tag:
+			color_stack.pop_back()
+			out += "[/color]"
+		# <body>'s colour is the page's ink (EpubPackage.page_colors), not a run of text.
+		var color := style_color(m.get_string(3)) if not closing and not self_closing and tag != "body" else ""
+
 		if HEADING_SCALES.has(tag):
 			if closing:
 				out += "[/font_size]\n\n"
@@ -160,6 +169,9 @@ static func convert(raw_xhtml: String, body_px: int = DEFAULT_BODY_PX) -> String
 				out += "[font_size=%d]" % maxi(roundi(body_px * float(HEADING_SCALES[tag])), 8)
 				if self_closing:
 					out += "[/font_size]\n\n"
+			if not color.is_empty():
+				out += "[color=%s]" % color
+				color_stack.append(tag)
 			continue
 
 		match tag:
@@ -207,8 +219,55 @@ static func convert(raw_xhtml: String, body_px: int = DEFAULT_BODY_PX) -> String
 				if tag in LINE_TAGS:
 					out = _line_break(out)
 				# anything else (TRANSPARENT_TAGS, unknown tags) is stripped
+		if not color.is_empty():
+			out += "[color=%s]" % color
+			color_stack.append(tag)
 
+	# A colour left open by a malformed chapter is closed, so it does not run into the next page's markup.
+	for _c in color_stack:
+		out += "[/color]"
 	return _finalize(out)
+
+
+## The `color` an element's attributes set inline ("#rrggbb", lower case), or "": `style="color: #ffdf53"` and the
+## three-digit form. Only hex: a named or rgb() colour is left to the page's ink.
+static func style_color(attrs: String) -> String:
+	return str(_style_props(attrs).get("color", ""))
+
+
+## A document's <body> style, the hex colours only: {"background-color": "#..", "color": "#.."} (keys absent when
+## unset). Read by EpubPackage.page_colors for the page's paper and ink.
+static func body_style(raw_xhtml: String) -> Dictionary:
+	var re := RegEx.create_from_string("(?is)<body\\b([^>]*)>")
+	var m := re.search(raw_xhtml)
+	if m == null:
+		return {}
+	var props := _style_props(m.get_string(1))
+	var out := {}
+	for k: String in ["background-color", "color"]:
+		if props.has(k):
+			out[k] = props[k]
+	return out
+
+
+static func _style_props(attrs: String) -> Dictionary:
+	var re := RegEx.create_from_string("(?i)style\\s*=\\s*[\"']([^\"']*)[\"']")
+	var m := re.search(attrs)
+	var out := {}
+	if m == null:
+		return out
+	var hex := RegEx.create_from_string("^#([0-9a-f]{3}|[0-9a-f]{6})$")
+	for decl: String in m.get_string(1).split(";", false):
+		var kv := decl.split(":", false, 1)
+		if kv.size() != 2:
+			continue
+		var value := kv[1].strip_edges().to_lower()
+		if hex.search(value) == null:
+			continue
+		if value.length() == 4:
+			value = "#" + value[1] + value[1] + value[2] + value[2] + value[3] + value[3]
+		out[kv[0].strip_edges().to_lower()] = value
+	return out
 
 
 ## One list-item bullet ("• " or "N. "), indented by nesting depth, and bumps the
