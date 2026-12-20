@@ -9,39 +9,36 @@
 ##     mouth follows the sound's level.
 ## Anything else is refused at the door (the zone's filter) and stays in the hand.
 ##
-## The door is hinged at its bottom and the cassette lies in it, side A out. EJECT lets the door spring
-## open (a latch let go: it falls forward past DOOR_OPEN_DEG, bounces and settles there) with the tape in
-## it, and whatever plays stops. A tape let go over the open door lies in it; a press on the door shuts
-## it (and plays). The door's angle, the tape's state in the MediaSlot and what plays move together:
-## only a shut door with a tape in it plays.
+## The door is hinged at its bottom and the cassette lies in it, side A out. It is the game's spring lid
+## (VRSpringLatchedHinge, the Dreamcast's): EJECT unlatches it (open()) and the spring takes it out and down to
+## DOOR_OPEN_DEG with the tape in it, and whatever plays stops. A tape let go over the open door lies in it; the hand
+## (trigger / grip, the open-hand hint) or the desktop pointer (drag, wheel) pushes it shut and it latches, and only
+## then does anything play. The latch, the tape's state in the MediaSlot and what plays move together.
 ##
 ## It runs on four AA cells in its base (BatteryBay), and its PHONES jack on the base takes headphones.
 class_name TwoXlRobot
 extends RetroAudioPlayer
 
-enum Door { SHUT, OPENING, OPEN, CLOSING }
+enum Door { SHUT, OPEN }
 
 ## Which robot this is (TwoXlCassette.ACCEPTS): only the Tiger is built.
 @export var model_id := "tiger"
 
-## The spring that throws the door open: stiffness (1/s^2) and damping (1/s). Under-damped, so the door
-## overshoots its stop a little and settles, as a sprung door does.
-const SPRING_K := 220.0
-const SPRING_C := 14.0
-## The door's stop past its rest (degrees): a swing that reaches it bounces back off it.
-const DOOR_STOP_DEG := 6.0
-## A shutting door is pushed by a hand: a steady swing (degrees a second).
-const CLOSE_RATE := 260.0
 const BATTERY_BAY := {"size": "AA", "count": 4, "along": "x", "at": [0.0, 0.0]}
 const BATTERY_COVER := "two_xl_battery_cover"
 ## How long a press of an answer key is held at the core at least (s): it sees the edge.
 const ANSWER_HOLD := 0.12
 
-var door := Door.SHUT
-## The door's angle (degrees, 0 shut) and its speed.
-var door_angle := 0.0
-var _door_speed := 0.0
-var _door_goal := 0.0
+## SHUT while the door's latch holds it, OPEN otherwise (springing out, held by a hand, or out).
+var door: Door:
+	get:
+		return Door.SHUT if _door_latch == null or _door_latch.is_latched_closed() else Door.OPEN
+## The door's angle (degrees, 0 shut).
+var door_angle: float:
+	get:
+		return rad_to_deg(_hinge.rotation.x) if _hinge else 0.0
+## The door's spring lid (the game's own).
+var _door_latch: VRSpringLatchedHinge = null
 
 var _slot: MediaSlot = null
 var _parts: Dictionary = {}
@@ -70,14 +67,42 @@ func _build_body() -> void:
 	_parts = TwoXlTigerModel.build(model)
 	_hinge = _parts["door_hinge"]
 	var keys: Dictionary = _parts["keys"]
-	# The keys are the robot's own children (the base looks them up by name); the door's press target rides the door.
+	# The keys are the robot's own children (the base looks them up by name).
 	for key_name: String in TwoXlTigerModel.DECK_KEYS:
 		_make_button(key_name, keys[key_name], Vector3.DOWN, self)
 	for i in 4:
 		_answer_buttons.append(_make_button("Answer%d" % (i + 1), keys["Answer%d" % (i + 1)], Vector3.FORWARD, self))
+	_build_door_latch()
+
+
+## The door's spring lid: a VRSpringLatchedHinge driving the door's hinge node about its X (+ swings the top out and
+## down), its grab box over the door's face, riding the door. As the Dreamcast's lid: latched shut at the start,
+## EJECT opens it, a hand or the pointer pushes it shut.
+func _build_door_latch() -> void:
 	var face := _parts["door_face"] as MeshInstance3D
-	var door_btn := _make_button("DoorButton", face, Vector3.FORWARD, _hinge)
-	door_btn.depress_depth = 0.0
+	var latch := VRSpringLatchedHinge.new()
+	latch.name = "DoorLatch"
+	latch.target = _hinge
+	latch.min_deg = 0.0
+	latch.max_deg = TwoXlTigerModel.DOOR_OPEN_DEG
+	latch.start_closed = true
+	latch.grip_engages = true
+	latch.collision_layer = 1 | (1 << 20)
+	latch.collision_mask = 0
+	latch.engage_radius = 0.05
+	latch.state_log_name = "2-XL door"
+	var col := CollisionShape3D.new()
+	col.name = "CollisionShape3D"
+	var box := BoxShape3D.new()
+	var size := (face.mesh as BoxMesh).size
+	box.size = Vector3(size.x, size.y, size.z + 0.01)
+	col.shape = box
+	latch.add_child(col)
+	latch.position = face.position
+	_hinge.add_child(latch)
+	latch.place_hint(Vector3(0.0, size.y * 0.5 + 0.015, 0.01))
+	latch.rotation_changed.connect(_on_door_swung)
+	_door_latch = latch
 
 
 ## A VRButton over `cap` (which moves into the body along `travel` when pressed), a child of `holder`. The cap's
@@ -123,7 +148,6 @@ func _ready() -> void:
 		if _two_xl:
 			_set_lamps(e, m))
 	(get_node("EjectButton") as VRButton).button_pressed.connect(_on_eject_pressed)
-	door_button().button_pressed.connect(_on_door_pressed)
 	for i in 4:
 		_answer_buttons[i].button_pressed.connect(_on_answer_pressed.bind(i + 1))
 	# The voice of a music tape comes from the speaker in its head, a single small cone.
@@ -135,7 +159,6 @@ func _ready() -> void:
 		jack.position = TwoXlTigerModel.phones_at()
 	_dress_wheel()
 	_fit_boxes()
-	_set_door_angle(0.0)
 	_set_lamps(0.0, 0.0)
 	var nl := get_node_or_null("NameLabel") as Label3D
 	if nl:
@@ -242,15 +265,15 @@ func _accepts(obj: Node3D) -> bool:
 func _ride_media(media: Node3D, to_seat: bool, instant: bool) -> void:
 	media.transform = Transform3D(_slot.seat_basis(), Vector3.ZERO)
 	if instant:
-		_set_door(Door.SHUT, 0.0)
+		_door_latch.latch_closed()
 		_slot.end_ride()
 		return
 	if not to_seat:
 		_spring_open()
 		_slot.end_ride()
 		return
-	if door == Door.CLOSING or door == Door.SHUT:
-		# A reload (the door being pushed shut over a parked tape).
+	if door == Door.SHUT:
+		# A reload (the door latched shut over a parked tape).
 		_slot.end_ride()
 		return
 	# Let go over the open door: it lies in it, and a hand may take it back until the door is shut.
@@ -337,17 +360,6 @@ func _on_eject_pressed() -> void:
 		_spring_open()
 
 
-## A press on the door: an open door is pushed shut (over the tape in it, if any); a shut one does nothing
-## (only EJECT opens it, as the latch holds it).
-func _on_door_pressed() -> void:
-	if door == Door.OPEN or door == Door.OPENING:
-		_log_event("pushed the door shut")
-		_set_door(Door.CLOSING, 0.0)
-		if _slot.is_parked():
-			_slot.reload()
-		_slot.set_media_interactive(false)
-
-
 func _on_play_pressed() -> void:
 	if _two_xl:
 		if _mains_gate("PLAY") and _core.running:
@@ -385,53 +397,27 @@ func _on_answer_pressed(n: int) -> void:
 
 func _spring_open() -> void:
 	_log_event("the door springs open")
-	_set_door(Door.OPENING, 0.0)
-
-
-func _set_door(state: Door, speed: float) -> void:
-	door = state
-	_door_speed = speed
-	match state:
-		Door.SHUT:
-			_set_door_angle(0.0)
-		Door.OPEN:
-			_set_door_angle(TwoXlTigerModel.DOOR_OPEN_DEG)
+	_door_latch.open()
 	_sync_zone()
 
 
-func _set_door_angle(deg: float) -> void:
-	door_angle = deg
-	if _hinge:
-		_hinge.rotation = Vector3(deg_to_rad(deg), 0.0, 0.0)
+## The door's latch reports: latched shut (a hand pushed it home, or a restore), or swinging. Shut over a tape, the
+## tape is taken in and plays; open, the empty door takes a tape.
+func _on_door_swung(_deg: float) -> void:
+	_sync_zone()
+	if door != Door.SHUT or _slot == null:
+		return
+	_log_event("the door is shut")
+	if _slot.is_parked():
+		_slot.reload()
+	_door_shut()
 
 
-## A tape goes in only onto the open, still, empty door.
+## A tape goes in only onto the open, empty door, swung out past half way.
 func _sync_zone() -> void:
 	if _media_slot and _slot:
-		_media_slot.enabled = door == Door.OPEN and not _slot.has_media()
-
-
-## The door's motion, `delta` seconds of it (from _process; tests call it with explicit seconds).
-func step_door(delta: float) -> void:
-	match door:
-		Door.OPENING:
-			var goal := TwoXlTigerModel.DOOR_OPEN_DEG
-			var acc := SPRING_K * (goal - door_angle) - SPRING_C * _door_speed
-			_door_speed += acc * delta
-			var next := door_angle + _door_speed * delta
-			if next > goal + DOOR_STOP_DEG:
-				next = goal + DOOR_STOP_DEG
-				_door_speed = -_door_speed * 0.3
-			_set_door_angle(next)
-			if absf(goal - door_angle) < 0.3 and absf(_door_speed) < 4.0:
-				_set_door(Door.OPEN, 0.0)
-				_log_event("the door is open")
-		Door.CLOSING:
-			_set_door_angle(maxf(0.0, door_angle - CLOSE_RATE * delta))
-			if door_angle <= 0.0:
-				_set_door(Door.SHUT, 0.0)
-				_log_event("the door is shut")
-				_door_shut()
+		_media_slot.enabled = door == Door.OPEN and door_angle > TwoXlTigerModel.DOOR_OPEN_DEG * 0.5 \
+			and not _slot.has_media()
 
 
 ## Shut over a tape: it plays (a 2-XL cassette through the core, a music tape from where it stood).
@@ -450,7 +436,9 @@ func _door_shut() -> void:
 
 func _process(delta: float) -> void:
 	super._process(delta)
-	step_door(delta)
+	if door == Door.OPEN and not _media_slot.enabled and not _slot.has_media() \
+			and door_angle > TwoXlTigerModel.DOOR_OPEN_DEG * 0.5:
+		_sync_zone()
 	for i in 4:
 		if _answer_left[i] > 0.0:
 			_answer_left[i] -= delta
@@ -551,9 +539,9 @@ func _tape() -> Node:
 	return null if _two_xl else super._tape()
 
 
-## The press target over the door's face (it rides the door).
-func door_button() -> VRButton:
-	return _hinge.get_node("DoorButton") as VRButton
+## The door's spring lid.
+func door_latch() -> VRSpringLatchedHinge:
+	return _door_latch
 
 
 func is_door_open() -> bool:

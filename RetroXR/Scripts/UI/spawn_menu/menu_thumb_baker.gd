@@ -597,6 +597,10 @@ func _key_for(systemid: String, rom_path: String, as_case: bool) -> String:
 		var pictures := PicoStoryware.page_art_files(rom_path)
 		for n: int in pictures:
 			parts.append("storyware%d:%s:%d" % [n, str(pictures[n]).get_file(), FileAccess.get_modified_time(pictures[n])])
+	# A 2-XL cassette wears a label made from the cover inside its zip (TwoXlCassette.cover_file): a picture of it taken
+	# before that label changed is not this cassette.
+	if systemid == TwoXlCassette.SYSTEMID:
+		parts.append("2xl-label:%d" % TwoXlCassette.LABEL_VERSION)
 	if systemid == SnesCartShell.SYSTEMID:
 		var adapter := ExpansionCatalog.adapter_for_rom(rom_path)
 		var shell := ExpansionCatalog.variant_for_rom(adapter, rom_path) if not adapter.is_empty() else ""

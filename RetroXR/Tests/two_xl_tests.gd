@@ -144,13 +144,14 @@ func _test_label_photo() -> void:
 	_ok(absf(float(label.get_width()) / label.get_height() - want) < 0.1, "a cassette photo is cut to the label",
 		"%dx%d" % [label.get_width(), label.get_height()])
 	var mid := label.get_width() / 2
-	_ok(label.get_pixel(mid, 2).r > 0.9, "in the shell's frame the far edge is at the top (head edge -Y)",
-		str(label.get_pixel(mid, 2)))
+	_ok(label.get_pixel(mid, label.get_height() - 3).r > 0.9,
+		"turned as the core turns it (a quarter clockwise): the head edge up, the far edge down",
+		str(label.get_pixel(mid, label.get_height() - 3)))
 	var art := Image.create(200, 200, false, Image.FORMAT_RGB8)
 	art.fill_rect(Rect2i(0, 0, 200, 20), Color(1, 0, 0))
 	var whole := TwoXlCassette.label_from_photo(art)
-	_ok(whole.get_size() == art.get_size() and whole.get_pixel(100, 195).r > 0.9,
-		"a square picture is fitted whole, turned half round into the shell's frame")
+	_ok(whole.get_size() == art.get_size() and whole.get_pixel(100, 5).r > 0.9,
+		"a square picture is fitted whole, as it is")
 
 
 func _real_cassette() -> String:
@@ -189,14 +190,20 @@ func _robot() -> TwoXlRobot:
 	return r
 
 
-func _run_door(r: TwoXlRobot, seconds: float) -> float:
-	var peak := 0.0
+## The door's spring lid, run `seconds` with no hand on it (its own _process: the spring, the latch's rebound).
+func _run_door(r: TwoXlRobot, seconds: float) -> void:
 	var t := 0.0
 	while t < seconds:
-		r.step_door(1.0 / 60.0)
-		peak = maxf(peak, r.door_angle)
+		r.door_latch()._process(1.0 / 60.0)
+		r._process(1.0 / 60.0)
 		t += 1.0 / 60.0
-	return peak
+
+
+## A hand pushes the door to `deg` and lets go there (what VRHinge does on a grab and its release).
+func _push_door(r: TwoXlRobot, deg: float) -> void:
+	var latch := r.door_latch()
+	latch._apply(deg, true)
+	latch._on_released()
 
 
 func _test_door() -> void:
@@ -205,12 +212,28 @@ func _test_door() -> void:
 	_eq(r.door, TwoXlRobot.Door.SHUT, "the door starts shut")
 	_ok(not r._media_slot.enabled, "a shut door takes no tape")
 	_eq(r.get_node("Model/DoorHinge").get_child_count() > 0, true, "the door hangs on its hinge")
+	var latch := r.door_latch()
+	_ok(latch is VRSpringLatchedHinge and latch.target == r.get_node("Model/DoorHinge"),
+		"the door is the game's spring lid (VRSpringLatchedHinge) on the door's hinge")
+	_ok(latch.is_latched_closed() and not latch._can_engage(), "latched shut, a hand cannot prise it open")
 	(r.get_node("EjectButton") as VRButton).button_pressed.emit()
-	_eq(r.door, TwoXlRobot.Door.OPENING, "EJECT lets the door go")
-	var peak := _run_door(r, 2.0)
-	_eq(r.door, TwoXlRobot.Door.OPEN, "the door settles open")
-	_ok(r.door_angle > 45.0, "it opens past 45 degrees", "%.1f" % r.door_angle)
-	_ok(peak > r.door_angle + 0.5, "the spring throws it past its rest and it comes back", "peak %.1f" % peak)
+	_eq(r.door, TwoXlRobot.Door.OPEN, "EJECT unlatches the door")
+	_ok(latch._can_engage(), "an open door can be taken by a hand (the open-hand hint)")
+	_run_door(r, 2.0)
+	_ok(r.door_angle > 45.0, "the spring takes it past 45 degrees", "%.1f" % r.door_angle)
+	# The pointer takes the open door (the open hand), as it takes any lid.
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var grabber := Node3D.new()
+	add_child(grabber)
+	var col := latch.get_node("CollisionShape3D") as CollisionShape3D
+	var mid := col.global_position
+	var out := col.global_transform.basis.z.normalized()
+	var aim := InteractionResolver.resolve_desktop(r.get_world_3d().direct_space_state, mid + out * 0.5,
+		mid - out * 0.02, grabber)
+	_ok(aim != null and (aim.action_node == latch or aim.highlight_node == latch), "the desktop pointer takes the open door",
+		"took %s" % (str(aim.action_node.name) if aim != null and aim.action_node != null else "-"))
+	grabber.queue_free()
 	var hinge := r.get_node("Model/DoorHinge") as Node3D
 	var top := hinge.global_transform * Vector3(0, 0.09, 0)
 	_ok(top.z > hinge.global_position.z + 0.05 and top.y < hinge.global_position.y + 0.06,
@@ -227,6 +250,10 @@ func _test_door() -> void:
 	broken.rom_path = ProjectSettings.globalize_path(DIR.path_join("three.zip"))
 	_zip("three.zip", {"Track1.mp3": "", "Track2.mp3": "", "Track3.mp3": ""})
 	add_child(broken)
+	# Out of the way of the pointer's rays at the robot, and still (no floor here).
+	for piece: RigidBody3D in [nes, broken]:
+		piece.freeze = true
+		piece.global_position = Vector3(2, 0, 2)
 	await get_tree().process_frame
 	_ok(r._accepts(music), "the door takes a music cassette")
 	_ok(not r._accepts(nes), "the door refuses a NES cartridge")
@@ -239,14 +266,16 @@ func _test_door() -> void:
 	await get_tree().process_frame
 	_ok(r._slot.get_media() == music and music.get_parent().get_parent() == r._media_slot, "it lies in the door")
 	_eq(r.door, TwoXlRobot.Door.OPEN, "the door stays open over it")
-	_ok(music.transform.basis.is_equal_approx(TwoXlTigerModel.SEAT_BASIS), "it lies head edge up, its label upright",
+	_ok(music.transform.basis.is_equal_approx(TwoXlTigerModel.SEAT_BASIS), "it lies as authored, its label upright",
 		str(music.transform.basis))
 	_ok(music.enabled, "a hand can still take it")
 	_ok(not r.is_playing, "nothing plays behind an open door")
-	r.door_button().button_pressed.emit()
-	_eq(r.door, TwoXlRobot.Door.CLOSING, "a press on the door pushes it shut")
+	_push_door(r, 30.0)
 	_run_door(r, 1.0)
-	_eq(r.door, TwoXlRobot.Door.SHUT, "the door is shut")
+	_eq(r.door, TwoXlRobot.Door.OPEN, "let go half way, the spring takes the door back open")
+	_ok(r.door_angle > 45.0, "all the way out", "%.1f" % r.door_angle)
+	_push_door(r, 4.0)
+	_eq(r.door, TwoXlRobot.Door.SHUT, "pushed home by a hand, the door latches shut")
 	_ok(not music.enabled, "the tape is out of reach behind it")
 	(r.get_node("EjectButton") as VRButton).button_pressed.emit()
 	_run_door(r, 2.0)
@@ -254,8 +283,7 @@ func _test_door() -> void:
 	r._slot.call("_on_media_taken", music)
 	await get_tree().process_frame
 	_ok(not r._slot.has_media() and r._media_slot.enabled, "the tape taken, the empty door takes another")
-	r.door_button().button_pressed.emit()
-	_run_door(r, 1.0)
+	_push_door(r, 2.0)
 	_eq(r.door, TwoXlRobot.Door.SHUT, "the empty door shuts again")
 	_eq(r.deck_save_type(), "two_xl_tiger", "it saves as two_xl_tiger")
 	await _test_reach(r)
@@ -276,7 +304,7 @@ func _test_reach(r: TwoXlRobot) -> void:
 	for key: String in ["StopButton", "EjectButton", "RewindButton", "PlayButton", "Answer1", "Answer2", "Answer3",
 			"Answer4"]:
 		controls.append(r.get_node(key) as Node3D)
-	controls.append(r.door_button())
+	controls.append(r.door_latch())
 	controls.append(r.get_node("PhonesOut") as Node3D)
 	for c in controls:
 		var at := r.global_transform.affine_inverse() * c.global_position
@@ -358,8 +386,7 @@ func _test_core() -> void:
 	r._slot.call("_accept", cart, false)
 	await get_tree().process_frame
 	_ok(not r.is_two_xl_playing(), "the core waits for the door")
-	r.door_button().button_pressed.emit()
-	_run_door(r, 1.0)
+	_push_door(r, 2.0)
 	_ok(r.is_two_xl_playing(), "the door shut, the core runs the cassette")
 	await get_tree().create_timer(1.0).timeout
 	r._on_play_pressed()

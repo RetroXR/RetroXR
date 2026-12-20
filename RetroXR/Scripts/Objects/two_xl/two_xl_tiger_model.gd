@@ -37,10 +37,8 @@ const DOOR_DEPTH := 0.014
 const DOOR_OPEN_DEG := 68.0
 ## Where the cassette's middle lies in the door's hinge frame, side A out.
 const SEAT_IN_DOOR := Vector3(0.0, 0.0463, 0.0068)
-## How it lies there: HEAD EDGE UP (half a turn about the door's normal). The 2-XL cassettes' labels are printed to
-## be read that way (the player's photos of them: the title reads upright with the openings at the top), so the
-## door holds every cassette so, and its label reads through the window.
-const SEAT_BASIS := Basis(Vector3(0, 0, 1), PI)
+## How it lies there: as authored, head edge down, its label upright through the window.
+const SEAT_BASIS := Basis.IDENTITY
 
 ## The answer keys' middles across the base (drawing x 350 / 430.5 / 510.5 / 591).
 const ANSWER_X := [350.0, 430.5, 510.5, 591.0]
@@ -137,7 +135,7 @@ static func build(model: Node3D) -> Dictionary:
 	gm.roughness = 0.05
 	gm.metallic_specular = 0.9
 	glass.material_override = gm
-	# The press target: the door's whole face (shown by its outline only).
+	# The door's face: the spring lid's grab box is fitted to it (shown by its outline only).
 	var face := _box(hinge, "DoorFace", Vector3(door_w, door_h, DOOR_THICK),
 		Vector3(0, door_h * 0.5, DOOR_DEPTH + DOOR_THICK * 0.5), null)
 	face.visible = false

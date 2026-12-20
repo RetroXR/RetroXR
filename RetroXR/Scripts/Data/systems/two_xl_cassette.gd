@@ -258,7 +258,7 @@ static func cover_file(rom_path: String) -> String:
 	if not bool(info.get("ok", false)) or entry.is_empty():
 		return ""
 	var dir := "user://cache/2-xl/labels"
-	var dest := dir.path_join("%s.png" % rom_path.md5_text())
+	var dest := dir.path_join("%s_v%d.png" % [rom_path.md5_text(), LABEL_VERSION])
 	if FileAccess.file_exists(dest) \
 			and FileAccess.get_modified_time(dest) >= FileAccess.get_modified_time(rom_path):
 		return dest
@@ -288,6 +288,9 @@ static func cover_file(rom_path: String) -> String:
 
 ## Where the label lies on the cassette's face (CompactCassette's LabelA in the shell's frame, mm: side A +Z, head
 ## edge -Y), and the shell's own outline a photo of the whole cassette shows.
+## Bumped whenever label_from_photo changes what it makes: the cached labels and the menu's pictures of the cassettes
+## (MenuThumbBaker's key) are made again.
+const LABEL_VERSION := 3
 const SHELL_MM := Rect2(-50.2, -31.9, 100.4, 63.8)
 const LABEL_MM := Rect2(-44.8, -14.0, 89.6, 40.4)
 ## A picture this much wider than tall, once turned, is a photo of a whole cassette (a shell is 1.57), and is cut
@@ -303,9 +306,9 @@ const PHOTO_ASPECT := Vector2(1.3, 1.8)
 ## upright with the head edge up. A Tiger 2-XL cassette is printed to be read that way, and stands so in the robot's
 ## door (TwoXlTigerModel.SEAT_BASIS).
 ##
-## Then a photo of the whole cassette is cut to the label's place on the shell (head edge at the top), and the label
-## is turned half round into the shell's frame, where the head edge is -Y (the bottom of the texture): the title
-## reads upside down on a tape held head edge down, as on the real one, and upright in the door.
+## Then a photo of the whole cassette is cut to the label's place on the shell, and laid on the label as it reads: the
+## title upright on the cassette as the game draws every cassette (head edge down: in a hand, on a menu tile, in the
+## robot's door).
 static func label_from_photo(img: Image) -> Image:
 	var out := img.duplicate() as Image
 	if out.get_width() == 0 or out.get_height() == 0:
@@ -322,7 +325,6 @@ static func label_from_photo(img: Image) -> Image:
 		var v0 := (LABEL_MM.position.y - SHELL_MM.position.y) / SHELL_MM.size.y
 		var v1 := (LABEL_MM.end.y - SHELL_MM.position.y) / SHELL_MM.size.y
 		out = out.get_region(Rect2i(int(u0 * ow), int(v0 * oh), int((u1 - u0) * ow), int((v1 - v0) * oh)))
-	out.rotate_180()
 	return out
 
 
