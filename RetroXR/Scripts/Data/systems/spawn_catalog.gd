@@ -1412,7 +1412,28 @@ static func _card_core(systemid: String) -> String:
 static func _units_carded_here(systemid: String) -> Array:
 	var out: Array = []
 	for id: String in ExpansionCatalog.ids_carded_on(systemid):
-		out.append(_unit_item(id))
+		if id == ReStellaBios.BSX_UNIT and is_instance_valid(Library) and Library.is_inside_tree():
+			out.append_array(_bsx_items(systemid))
+		else:
+			out.append(_unit_item(id))
+	return out
+
+
+## The BS-X cartridge is one cartridge per BIOS language (ReStellaBios): a row each, Japanese, English and the
+## DRM-free English build, every one listed whether its shell is there or not. The first is the unit's own row (a
+## plain press, the cartridge that runs the core's BS-X.bin, its shipped menu copy and BIOS line as before), named for
+## the language BS-X.bin is; each other asks for its language ("as:bios_en:expansion:bsx_cart") and, when that shell
+## is not in the system or satellaview folder, says which file to add.
+static func _bsx_items(systemid: String) -> Array:
+	var base := _unit_item(ReStellaBios.BSX_UNIT)
+	var out: Array = []
+	for r: Dictionary in Library.restella().cart_rows(str(base["label"])):
+		var item: Dictionary = base.duplicate() if str(r["variant"]).is_empty() else \
+			{"kind": "peripheral", "spawn": spawn_token(systemid, base, str(r["variant"]))}
+		item["label"] = str(r["label"])
+		if r.has("missing"):
+			item["missing"] = str(r["missing"])
+		out.append(item)
 	return out
 
 
@@ -1424,11 +1445,6 @@ static func _unit_item(id: String) -> Dictionary:
 		"spawn": "expansion:%s" % id}
 	# The finishes the unit comes in (the 64DD's development unit), offered when the row is held.
 	var variants := ExpansionCatalog.variants_of(id)
-	# The BS-X cartridge is one cartridge per BIOS language the player has (ReStellaBios): held, its row offers the
-	# Japanese, English and DRM-free English shells found in the system and satellaview folders, each spawning a
-	# cartridge that runs that shell and keeps a battery of its own. A plain press is the cartridge as before.
-	if id == ReStellaBios.BSX_UNIT and variants.is_empty() and is_instance_valid(Library) and Library.is_inside_tree():
-		variants = ReStellaBios.row_variants(Library.restella().cart_kinds(), Library.restella().cart_default_kind())
 	if not variants.is_empty():
 		item["variants"] = variants
 	var miss := ExpansionCatalog.missing_row(id)

@@ -1662,6 +1662,14 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 			if unit.expansion_id == ReStellaBios.BSX_UNIT and not bios_kind.is_empty():
 				if bios_kind != Library.restella().cart_default_kind():
 					unit.rom_path = str(Library.restella().cart_kinds().get(bios_kind, ""))
+					# That language's shell is not there: a cartridge with no shell would run BS-X.bin, another
+					# language under this one's name. The row already says which file is missing; say it again.
+					if unit.rom_path.is_empty() and not capture.is_valid():
+						unit.free()
+						MenuTileStage.forget_press()
+						Activity.note("%s: add %s first" % [ReStellaBios.cart_label(bios_kind),
+							str(ReStellaBios.KIND_FILES[bios_kind])])
+						return
 				print("[SpawnMenu] BS-X cartridge, %s shell: %s" % [bios_kind,
 					unit.rom_path if not unit.rom_path.is_empty() else "BS-X.bin"])
 				variant = ""

@@ -131,15 +131,32 @@ func tuned_shells() -> PackedStringArray:
 	return out
 
 
-## {kind: shell path}: one BS-X cartridge per BIOS language the player has (ReStellaBios.kinds over the last status's
-## scan of the system and satellaview folders). The Satellaview card's BS-X row offers one variant per entry.
+## {kind: shell path}: the BS-X shells the player has, one per BIOS language, in the core's system folder and the
+## satellaview folder (ReStellaBios.kinds_in, on the main thread and memoised by size+mtime). Read when the Satellaview
+## card is built and when one of its BS-X rows is spawned, so it never waits on a background status: a card built at
+## boot, before any Satellaview tuned in, lists the cartridges too.
 func cart_kinds() -> Dictionary:
-	return _status.get("carts", {})
+	return ReStellaBios.kinds_in(shell_dirs())
 
 
 ## The kind of the core's BS-X.bin: what a BS-X cartridge with no shell of its own runs ("" when unknown or absent).
 func cart_default_kind() -> String:
-	return str(_status.get("cart_default", ""))
+	return ReStellaBios.kind_of_file(_system_dir().path_join(ReStellaStatus.BIOS_FILE))
+
+
+## Where BS-X shells are looked for: the core's system folder, then the satellaview ROM folder(s).
+func shell_dirs() -> PackedStringArray:
+	var out := PackedStringArray([_system_dir()])
+	out.append_array(_rom_dirs())
+	return out
+
+
+## The BS-X cartridge's rows for the Satellaview card (ReStellaBios.cart_rows), naming the folders a missing shell
+## goes in.
+func cart_rows(base_label: String) -> Array:
+	var dirs := shell_dirs()
+	var where := "put it in %s" % " or ".join(Array(dirs).filter(func(d: String) -> bool: return not d.is_empty()))
+	return ReStellaBios.cart_rows(cart_kinds(), cart_default_kind(), base_label, where)
 
 
 func _on_tick() -> void:

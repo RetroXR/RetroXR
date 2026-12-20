@@ -20,7 +20,7 @@ const REFRESH := preload("res://Scripts/Data/satellaview/restella/restella_refre
 const SERVICE := preload("res://Scripts/Data/satellaview/restella/restella_service.gd")
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 348
+const EXPECTED_CASES := 352
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -326,6 +326,7 @@ func _pamphlet_cases() -> void:
 	_rm(dir)
 	_eq(PAMPHLET.default_path(), "user://restella/restella_programme_guide.epub", "pamphlet/one path, so a saved room finds its guide again")
 	_theme_cases(station, entries, now)
+
 
 
 ## The XHTML with its tags taken out: what a reader reads.
@@ -885,7 +886,6 @@ func _bios_cases() -> void:
 	_eq(kinds_seen, {"BS-X.bin": "ja", "BS-X (En).bin": "en", "mystery.sfc": ""}, "bios/the scan lists the shells, the unknown BS-X with no kind, nothing else")
 	var ks: Dictionary = BIOSM.kinds(found)
 	_eq(ks.keys(), ["ja", "en"], "bios/one cartridge per known language, Japanese first")
-	_eq((BIOSM.row_variants(ks) as Array).size(), 2, "bios/the BS-X row offers one variant per kind")
 
 	var v: Dictionary = STATUS.check_bios_file(dir.path_join("BS-X (En).bin"), t)
 	_eq([int(v["state"]), str(v["kind"]), str(v["label"])], [STATUS.State.VERIFIED, "en", "BS-X (English)"], "bios/a known dump is VERIFIED with its language")
@@ -912,10 +912,26 @@ func _cart_cases(dir: String, jp: PackedByteArray, en: PackedByteArray, t: Array
 	_eq(BIOSM.unit_save_key("ereader", en_path, t), "ereader", "carts/another unit is untouched")
 	_eq(BIOSM.unit_label("bsx_cart", en_path, t), "BS-X (English)", "carts/the cartridge says which shell it runs")
 	_eq(BIOSM.unit_label("bsx_cart", dir.path_join("mystery.sfc"), t), "", "carts/an unknown shell keeps the catalog label")
-	var ks := {"ja": "a", "en": "b", "en_drm_free": "c"}
-	var ids := (BIOSM.row_variants(ks, "en") as Array).map(func(v: Dictionary) -> String: return str(v["id"]))
-	_eq(ids, ["bios_en", "bios_ja", "bios_en_drm_free"], "carts/the row's first entry (a plain press) is the kind BS-X.bin is")
-	_eq((BIOSM.row_variants({"ja": "a"}, "ja") as Array).size(), 0, "carts/one kind only: nothing to choose, a plain row")
+	# The Satellaview card lists every kind, the ones whose shell is missing too, saying which file to add.
+	var rows: Array = BIOSM.cart_rows({"ja": "a"}, "ja", "BS-X", "put it in /sys")
+	_eq(rows.map(func(r: Dictionary) -> String: return str(r["label"])), ["BS-X (Japanese)", "BS-X (English)", "BS-X (English, DRM-free)"],
+		"carts/one row per language, the BS-X.bin one first, whether or not the others are there")
+	_eq(rows.map(func(r: Dictionary) -> String: return str(r["variant"])), ["", "bios_en", "bios_en_drm_free"],
+		"carts/the first is a plain press (BS-X.bin), the others ask for their language")
+	_eq([rows[0].has("missing"), str(rows[1].get("missing", ""))], [false, "BIOS missing: BS-X (En).bin (put it in /sys)"],
+		"carts/a language with no shell says which file to add, and where")
+	rows = BIOSM.cart_rows({"ja": "a", "en": "b", "en_drm_free": "c"}, "en", "BS-X", "")
+	_eq([str(rows[0]["label"]), str(rows[1]["variant"]), rows.any(func(r: Dictionary) -> bool: return r.has("missing"))],
+		["BS-X (English)", "bios_ja", false], "carts/an English BS-X.bin heads the list; every shell found, nothing missing")
+	rows = BIOSM.cart_rows({}, "", "BS-X", "")
+	_eq([rows.size(), str(rows[0]["label"]), str(rows[1]["variant"])], [4, "BS-X", "bios_ja"],
+		"carts/an unknown or absent BS-X.bin keeps the catalog name, and the Japanese shell gets a row of its own")
+	var sub := dir.path_join("pack_folder")
+	DirAccess.make_dir_recursive_absolute(sub)
+	_write(sub.path_join("BS-X (En).bin"), en)
+	_eq(BIOSM.kinds_in(PackedStringArray([dir, sub, dir.path_join("absent")]), t), {"ja": dir.path_join("BS-X.bin"), "en": en_path},
+		"carts/on the main thread, the first shell of each kind across the folders, a missing folder skipped")
+	_eq(BIOSM.kinds_in(PackedStringArray([sub]), t), {"en": sub.path_join("BS-X (En).bin")}, "carts/a shell in the satellaview folder counts")
 	var refreshed: Dictionary = REFRESH.run({"dir": dir.path_join("cache"), "now": T_2026_W51, "status": true,
 		"system_dir": dir, "rom_dirs": PackedStringArray(), "romm_files": []}, Callable())
 	var st: Dictionary = refreshed["status"]

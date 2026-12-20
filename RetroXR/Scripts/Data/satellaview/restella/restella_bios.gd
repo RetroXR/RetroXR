@@ -28,7 +28,7 @@ const SETTINGS: PackedStringArray = ["auto", WORLD, JAPAN]
 const KIND_JA := "ja"
 const KIND_EN := "en"
 const KIND_EN_DRM_FREE := "en_drm_free"
-## The prefix of a spawn-row variant that names a kind ("bios_en"): the BS-X row's picker, not a shell colour.
+## The prefix of the spawn variant a kind's row on the Satellaview card asks for ("bios_en"): not a shell colour.
 const VARIANT_PREFIX := "bios_"
 
 const KIND_LABELS := {KIND_JA: "Japanese", KIND_EN: "English", KIND_EN_DRM_FREE: "English, DRM-free"}
@@ -226,22 +226,45 @@ static func kinds(found: Array[Dictionary]) -> Dictionary:
 	return out
 
 
-## The BS-X row's variants, one per kind found ({id, label, color}): the spawn row's picker. The FIRST is what a plain
-## press spawns (the spawn menu sends no variant for it): the cartridge with no shell of its own, which runs BS-X.bin,
-## so the kind of BS-X.bin (`default_kind`) is listed first; the others follow in table order. Empty when there is
-## nothing to choose between (fewer than two kinds).
-static func row_variants(kinds_found: Dictionary, default_kind: String = "") -> Array:
-	if kinds_found.size() < 2:
-		return []
-	var order: Array[String] = []
-	if kinds_found.has(default_kind):
-		order.append(default_kind)
-	for k: String in [KIND_JA, KIND_EN, KIND_EN_DRM_FREE]:
-		if kinds_found.has(k) and not order.has(k):
-			order.append(k)
-	var out: Array = []
-	for k: String in order:
-		out.append({"id": VARIANT_PREFIX + k, "label": label_of_kind(k), "color": KIND_COLORS[k]})
+## The file a kind's shell is published as (the station's table): what a card row says is missing.
+const KIND_FILES := {KIND_JA: "BS-X.bin", KIND_EN: "BS-X (En).bin", KIND_EN_DRM_FREE: "BS-X (En) (DRM-Free).bin"}
+const KINDS: Array[String] = [KIND_JA, KIND_EN, KIND_EN_DRM_FREE]
+
+
+## One shell per kind among `dirs` (not recursive), on the main thread: each 1 MiB file is hashed once per size+mtime
+## (kind_of_file's memo), so the Satellaview card can be built while nothing has been scanned in the background yet.
+## The first file of each kind wins, folders in order, files by name.
+static func kinds_in(dirs: PackedStringArray, rows: Array[Dictionary] = KNOWN) -> Dictionary:
+	var out := {}
+	for dir: String in dirs:
+		if dir.is_empty() or not DirAccess.dir_exists_absolute(dir):
+			continue
+		var files := DirAccess.get_files_at(dir)
+		files.sort()
+		for f: String in files:
+			if not EXTENSIONS.has(f.get_extension().to_lower()):
+				continue
+			var kind := kind_of_file(dir.path_join(f), rows)
+			if not kind.is_empty() and not out.has(kind):
+				out[kind] = dir.path_join(f)
+	return out
+
+
+## The BS-X cartridge's rows on the Satellaview card, one per kind, every kind listed whether its shell is there or
+## not, so the player sees that an English cartridge exists and what it needs: [{label, variant, missing?}].
+##   - The first row is the cartridge with no shell of its own (it runs the core's BS-X.bin, variant ""): named for
+##     the kind BS-X.bin is (`default_kind`), or `base_label` when BS-X.bin is unknown or absent.
+##   - Then every other kind, variant "bios_<kind>", with `missing` naming the file to add when none was found
+##     (`where`: the folders it is looked for in).
+static func cart_rows(found: Dictionary, default_kind: String, base_label: String, where: String) -> Array:
+	var out: Array = [{"label": cart_label(default_kind) if not default_kind.is_empty() else base_label, "variant": ""}]
+	for k: String in KINDS:
+		if k == default_kind:
+			continue
+		var row := {"label": cart_label(k), "variant": VARIANT_PREFIX + k}
+		if not found.has(k):
+			row["missing"] = "BIOS missing: %s (%s)" % [str(KIND_FILES[k]), where]
+		out.append(row)
 	return out
 
 
