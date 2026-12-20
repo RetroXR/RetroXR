@@ -231,6 +231,13 @@ func reload() -> void:
 	inserted.emit(_media)
 
 
+## The seated media taken out by a hand, or not, while it stays seated: a host whose bay opens without an eject
+## (the 2-XL robot's door, the tape lying on it until the door is pushed shut) offers it while the bay is open.
+func set_media_interactive(on: bool) -> void:
+	if _media != null:
+		_set_media_interactive(_media, on)
+
+
 ## Grabbable AND pointable, or neither.
 ##
 ## `enabled` alone only stops the GRAB. The media carries a separate PointerArea

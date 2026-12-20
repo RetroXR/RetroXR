@@ -1,0 +1,37 @@
+# Twixel (2-XL talking robot), retroXR overlay.
+#
+# Twixel is not in libretro's core-info set (nor on the buildbot): this entry is RetroXR's own, so the
+# library finds the robot's cassettes. Its systemid is RetroXR's ROM folder slug, "2-xl" (the core's own
+# .info says "twixel"; ES-DE has no folder for the robot). The core itself is NOT shipped or downloaded:
+# a local build is put in the cores folder by hand (docs/dev/2-xl.md).
+
+# Software Information
+display_name = "Talking cassette robot (Twixel)"
+authors = "The Twixel contributors"
+supported_extensions = "zip"
+corename = "Twixel"
+categories = "Emulator"
+license = "GPLv3+"
+permissions = ""
+display_version = "1.0.0"
+
+# Hardware Information
+manufacturer = "Tiger Electronics"
+systemname = "2-XL"
+systemid = "2-xl"
+
+# Libretro Features
+database = "2-XL"
+supports_no_game = "false"
+needs_fullpath = "true"
+savestate = "true"
+savestate_features = "deterministic"
+cheats = "false"
+input_descriptors = "true"
+memory_descriptors = "false"
+libretro_saves = "true"
+core_options = "true"
+hw_render = "false"
+is_experimental = "true"
+
+description = "Plays the talking robot's four-track cassettes (a zip of four MP3 tracks, an optional front.jpg cover and metadata.json). In RetroXR it runs inside the 2-XL robot, which you spawn from the 2-XL card or the Electronics tab."

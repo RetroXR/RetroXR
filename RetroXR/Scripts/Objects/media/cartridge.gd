@@ -819,7 +819,11 @@ func _apply_tape_shell() -> void:
 	if get_node_or_null("TapeShell") == null:
 		var tape := CompactCassette.new()
 		tape.name = "TapeShell"
+		# A 2-XL cassette's hubs are black, as its shell is (TwoXlCassette).
+		if SystemIds.canonical(systemid) == TwoXlCassette.SYSTEMID:
+			tape.hub_color = TwoXlCassette.HUB_COLOR
 		add_child(tape)
+		add_to_group(CompactCassette.GROUP)
 		print_verbose("[Media] %s: a tape, wearing the compact cassette" % rom_path.get_file())
 	for n: String in ["CartridgeMesh", "LabelMesh"]:
 		var hide := get_node_or_null(n) as Node3D
@@ -1328,6 +1332,15 @@ func _apply_label_art() -> void:
 		if from_other and not for_picture:
 			print("[Cartridge] %s: no label scan, its %s %s is the label" % [rom_path.get_file(),
 				"cover" if from_cover else "wheel", paths[0].get_file()])
+	if paths.is_empty() and SystemIds.canonical(systemid) == TwoXlCassette.SYSTEMID:
+		# A 2-XL cassette carries its own cover in its zip (front.jpg, the core's pick): extracted once and worn as the
+		# label. None (or a broken zip) leaves the title on plain paper; the label is optional.
+		var own := TwoXlCassette.cover_file(rom_path)
+		if not own.is_empty():
+			paths = PackedStringArray([own])
+			from_other = true
+			if not for_picture:
+				print("[Cartridge] %s: no label scan, the cassette's own cover is the label" % rom_path.get_file())
 	if paths.is_empty():
 		if not for_picture:
 			print("[Cartridge] %s: no label scan in media/label of %s" % [rom_path.get_file(),

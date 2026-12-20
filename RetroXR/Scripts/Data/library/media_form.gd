@@ -41,6 +41,10 @@ const CART_SIZES := {
 	"commodore_c128": Vector3(0.06847, 0.08887, 0.0201),
 }
 
+## Systems whose every game is a tape, whatever its file: the 2-XL robot's cassettes (a .zip of four MP3 tracks,
+## TwoXlCassette) are compact cassettes.
+const TAPE_SYSTEMS: Array[String] = ["2-xl"]
+
 ## Per-system extension -> kind. Only what differs from the system's default needs a
 ## row, but listing a system's own medium too documents it and costs nothing.
 ##
@@ -106,6 +110,8 @@ static var _playlist_first: Dictionary = {}
 ## answer (a disc system's discs, a 5.25-inch or 3.5-inch floppy system's disks,
 ## else a cartridge).
 static func system_kind(systemid: String) -> String:
+	if TAPE_SYSTEMS.has(systemid):
+		return KIND_TAPE
 	if MediaDimensions.is_disc_system(systemid):
 		return KIND_DISC
 	if MediaDimensions.uses_floppy_525(systemid):

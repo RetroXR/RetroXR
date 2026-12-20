@@ -1786,7 +1786,7 @@ func _test_thumbnail() -> void:
 ## only ("ray_gun", the retired robot mod's type).
 const _BUILT_TYPES := ["light_gun", "ray_gun", "xenu.robotgamer:robot",
 	"rob_gyro", "rob_gyro_holder", "rob_gyro_tray", "rob_gyro_spinner", "rob_hand", "rob_block", "rob_block_tray", "retro_keyboard", "wiimote", "wiiu_gamepad", "wiiu_pro_controller",
-	"cd_player", "cassette_player", "record_player", "battery_aa", "battery_aaa", "battery_c",
+	"cd_player", "cassette_player", "record_player", "two_xl_tiger", "battery_aa", "battery_aaa", "battery_c",
 	"battery_d", "battery_9v", "battery_cr2032", "battery_cr2025",
 	"loudspeaker", "subwoofer", "speaker_stand_120", "speaker_stand_100",
 	"arcade_bay_jamma", "arcade_bay_mvs", "arcade_bay_laserdisc", "arcade_bay_discrete", "arcade_bay_naomi", "arcade_bay_naomi2", "arcade_bay_atomiswave", "jvs_jamma_converter", "naomi_dimm_board", "naomi_gd_drive", "naomi_key",

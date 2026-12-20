@@ -111,6 +111,8 @@ static var _logged_dresser := "-"
 func _ready() -> void:
 	super._ready()
 	add_to_group("audio_cassette")
+	# What a cassette bay that takes more than one kind of tape looks for (the 2-XL robot: this and its own tapes).
+	add_to_group(CompactCassette.GROUP)
 	_labels = MediaLabelLoader.new()
 	_labels.name = "LabelLoader"
 	_labels.art_ready.connect(_on_label_art)

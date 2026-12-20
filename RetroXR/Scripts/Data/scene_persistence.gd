@@ -311,6 +311,7 @@ const DVD_SCENE              := "res://Scenes/Objects/appliances/dvd_player.tscn
 const DVD_DISC_SCENE         := "res://Scenes/Objects/media/dvd_disc.tscn"
 const CD_PLAYER_SCENE        := "res://Scenes/Objects/appliances/cd_player.tscn"
 const CASSETTE_PLAYER_SCENE  := "res://Scenes/Objects/appliances/cassette_player.tscn"
+const TWO_XL_TIGER_SCENE     := "res://Scenes/Objects/two_xl/two_xl_tiger.tscn"
 const AUDIO_DISC_SCENE       := "res://Scenes/Objects/media/audio_disc.tscn"
 const AUDIO_CASSETTE_SCENE   := "res://Scenes/Objects/media/audio_cassette.tscn"
 const RECORD_PLAYER_SCENE    := "res://Scenes/Objects/appliances/record_player.tscn"
@@ -855,6 +856,8 @@ const PLAIN_SCENES := {
 	"cd_player": CD_PLAYER_SCENE,
 	"record_player": RECORD_PLAYER_SCENE,
 	"cassette_player": CASSETTE_PLAYER_SCENE,
+	# The 2-XL talking robot (TwoXlRobot.deck_save_type: "two_xl_" + its model).
+	"two_xl_tiger": TWO_XL_TIGER_SCENE,
 	# Both Wii objects instantiate from here; the remote's pairing and its seated
 	# Nunchuk are applied afterwards by the peripheral arm of _apply_references,
 	# exactly as the light gun's port connection is. The Nunchuk carries no port of
@@ -2791,7 +2794,9 @@ func _restore_dvd_player(root: Node, _id: int, obj: Node, spawned: Dictionary, r
 
 func _restore_audio_player(root: Node, _id: int, obj: Node, spawned: Dictionary, rec: Dictionary) -> void:
 	var media := _resolve_ref(root, spawned, rec.get("media"))
-	if media is AudioDisc or media is AudioCassette or media is VinylRecord:
+	# A 2-XL robot's tape may be a 2-XL cassette, a ROM's piece (RetroCartridge).
+	if media is AudioDisc or media is AudioCassette or media is VinylRecord \
+			or (obj is TwoXlRobot and media is RetroCartridge):
 		# The side a cassette faced out / a record lay up with; an old save has none, and played side A.
 		(obj as RetroAudioPlayer).restore_media(
 			media as Node3D, float(rec.get("media_yaw", 0.0)), clampi(int(rec.get("media_side", 0)), 0, 1))

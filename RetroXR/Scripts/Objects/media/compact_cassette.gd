@@ -52,6 +52,13 @@ const TITLE_WIDTH := 0.078
 const TITLE_FONT_SIZE := 30
 const TITLE_PIXEL := 0.00015
 
+## Every piece that wears this cassette (a music tape, a tape game) is in this group: a bay taking more than one
+## kind of tape looks for it and filters (the 2-XL robot, TwoXlCassette.classify).
+const GROUP := &"compact_cassette"
+
+## The hubs' plastic, or unset (alpha 0) for the model's own white: the 2-XL's cassettes have black ones.
+var hub_color := Color(0, 0, 0, 0)
+
 var levels: Array[Node3D] = []
 ## Where the reels are drawn, 0 (all the tape on the supply hub) .. 1; eases toward the tape's own place.
 var progress := 0.0
@@ -70,6 +77,8 @@ func _ready() -> void:
 			var r := PACK_MAX_RADIUS * 0.001
 			pack.custom_aabb = AABB(Vector3(-r, -r, -TAPE_WIDTH * 0.0005), Vector3(2.0 * r, 2.0 * r, TAPE_WIDTH * 0.001))
 		_clear_plastic(level)
+		if hub_color.a > 0.0:
+			_tint_hubs(level)
 	_ranges()
 	_tape = get_parent() as AudioCassette
 	if _tape != null:
@@ -214,6 +223,18 @@ func _clear_plastic(level: Node3D) -> void:
 			m.resource_name = "Cassette_Window"
 			m.set_shader_parameter("tint", Color(base.albedo_color, base.albedo_color.a))
 			m.set_shader_parameter("roughness", base.roughness)
+			mi.set_surface_override_material(s, m)
+
+
+## The hubs in hub_color (the model's Cassette_Hub material, duplicated; the rest of the cassette stays as drawn).
+func _tint_hubs(level: Node3D) -> void:
+	for mi in _meshes(level):
+		for s in mi.mesh.get_surface_count():
+			var base := mi.mesh.surface_get_material(s) as StandardMaterial3D
+			if base == null or String(base.resource_name) != "Cassette_Hub":
+				continue
+			var m := base.duplicate() as StandardMaterial3D
+			m.albedo_color = hub_color
 			mi.set_surface_override_material(s, m)
 
 
