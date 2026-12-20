@@ -247,16 +247,21 @@ static func model_of(info: Dictionary) -> String:
 	return str(m) if str(m) in ["new", "old"] else ""
 
 
-## The cassette's cover as a file a MediaLabelLoader can decode: extracted once into the cache,
-## or "" when the cassette has none (or it is too large for the core to show either). The label is
-## optional: a cassette without one loads all the same and wears its title.
+## The cassette's label as a file a MediaLabelLoader can decode, made once into the cache, or "" when the cassette
+## has no cover (or it is too large for the core to show either). The label is optional: a cassette without one
+## loads all the same and wears its title.
+##
+## A 2-XL cassette's cover is a photo of the WHOLE cassette, standing on its side (the player's set: front.jpg,
+## 337 x 540, the head edge at the left). Laid on the label as it is, it was a small sideways cassette in the middle
+## of a blurred band. So a photo of a cassette is turned to lie as the model does and cut to the label's own place
+## on the shell (label_from_photo); any other picture is used as it is.
 static func cover_file(rom_path: String) -> String:
 	var info := inspect(rom_path)
 	var entry := str(info.get("cover", ""))
 	if not bool(info.get("ok", false)) or entry.is_empty():
 		return ""
-	var dir := "user://cache/2-xl/covers"
-	var dest := dir.path_join("%s.%s" % [rom_path.md5_text(), entry.get_extension().to_lower()])
+	var dir := "user://cache/2-xl/labels"
+	var dest := dir.path_join("%s.png" % rom_path.md5_text())
 	if FileAccess.file_exists(dest) \
 			and FileAccess.get_modified_time(dest) >= FileAccess.get_modified_time(rom_path):
 		return dest
@@ -268,14 +273,105 @@ static func cover_file(rom_path: String) -> String:
 	if bytes.is_empty() or bytes.size() > MAX_COVER_BYTES:
 		print("[2-XL] %s: cover %s not used (%d bytes)" % [rom_path.get_file(), entry, bytes.size()])
 		return ""
-	DirAccess.make_dir_recursive_absolute(dir)
-	var f := FileAccess.open(dest, FileAccess.WRITE)
-	if f == null:
-		push_warning("[2-XL] cannot write the cover cache %s" % dest)
+	var img := Image.new()
+	var ext := entry.get_extension().to_lower()
+	var err := img.load_png_from_buffer(bytes) if ext == "png" else img.load_jpg_from_buffer(bytes)
+	if err != OK or img.is_empty():
+		print("[2-XL] %s: cover %s does not decode" % [rom_path.get_file(), entry])
 		return ""
-	f.store_buffer(bytes)
-	f.close()
+	var label := label_from_photo(img)
+	print("[2-XL] %s: label from %s (%s)" % [rom_path.get_file(), entry,
+		"a photo of the cassette, turned and cut to the label" if label != img else "used as it is"])
+	DirAccess.make_dir_recursive_absolute(dir)
+	if label.save_png(dest) != OK:
+		push_warning("[2-XL] cannot write the label cache %s" % dest)
+		return ""
 	return dest
+
+
+## Where the label lies on the cassette's face (CompactCassette's LabelA in the shell's frame, mm: side A +Z, head
+## edge -Y), and the shell's own outline a photo of the whole cassette shows.
+const SHELL_MM := Rect2(-50.2, -31.9, 100.4, 63.8)
+const LABEL_MM := Rect2(-44.8, -14.0, 89.6, 40.4)
+## A photo of a cassette is about a shell's proportions (1.57), either way up, give or take the photo's margins.
+const PHOTO_ASPECT := Vector2(1.3, 1.8)
+## The head edge's band (bare grey plastic) against the far end (the label's coloured paper), each read as brightness
+## plus colour along a strip at its end of the long side: the band scores at most this much of the paper. The
+## player's 13 photos score 0.30 .. 0.81, a dark shell with a dark label the highest.
+const HEAD_BAND_RATIO := 0.88
+
+
+## `img` turned so the cassette's head edge is at the bottom, and cut to the label's place on the face, when it is a
+## photo of a whole cassette: a shell's proportions, and one long end darker than the other (the head edge's band
+## of bare plastic, the far end the label's paper); a standing photo with no such band has its head edge taken to be
+## at the left, as all the player's scans have. Anything else is returned as it is (the same object).
+##
+## The label is then printed upside down to a cassette lying head edge down, as on the real cassettes: their labels
+## read upright with the openings at the top, the way the robot's door holds them (TwoXlTigerModel.SEAT_BASIS).
+static func label_from_photo(img: Image) -> Image:
+	var w := img.get_width()
+	var h := img.get_height()
+	if w == 0 or h == 0:
+		return img
+	var aspect := maxf(w, h) / float(mini(w, h))
+	if aspect < PHOTO_ASPECT.x or aspect > PHOTO_ASPECT.y:
+		return img
+	# The two short-axis ends of the long side: the left and right strips of a standing photo, top and bottom of a
+	# lying one.
+	var standing := h > w
+	var a := _strip_luma(img, standing, true)
+	var b := _strip_luma(img, standing, false)
+	var dark := minf(a, b)
+	var bright := maxf(a, b)
+	var plain := bright <= 0.0 or dark > bright * HEAD_BAND_RATIO
+	if plain and not standing:
+		return img
+	if plain:
+		# No band to tell by (a label running over the head edge's plastic, "Giochi ed Indovinelli"): a standing photo
+		# is taken the way every one of the player's is, the head edge at the left.
+		a = 0.0
+		b = 1.0
+	var out := img.duplicate() as Image
+	if standing:
+		# Head edge at the left: a quarter turn anticlockwise puts it at the bottom; at the right, clockwise.
+		out.rotate_90(COUNTERCLOCKWISE if a < b else CLOCKWISE)
+	elif a < b:
+		out.rotate_180()     # head edge at the top
+	var ow := out.get_width()
+	var oh := out.get_height()
+	var u0 := (LABEL_MM.position.x - SHELL_MM.position.x) / SHELL_MM.size.x
+	var u1 := (LABEL_MM.end.x - SHELL_MM.position.x) / SHELL_MM.size.x
+	# Image rows run down from the shell's top (+Y).
+	var v0 := (SHELL_MM.end.y - LABEL_MM.end.y) / SHELL_MM.size.y
+	var v1 := (SHELL_MM.end.y - LABEL_MM.position.y) / SHELL_MM.size.y
+	var rect := Rect2i(int(u0 * ow), int(v0 * oh), int((u1 - u0) * ow), int((v1 - v0) * oh))
+	return out.get_region(rect)
+
+
+## How bright and coloured a strip along one end of the photo's long side is, 8..20 % in from the edge (the first
+## end: left of a standing photo, top of a lying one): mean luminance plus mean saturation of the pixels that are
+## not black. Bare plastic is dark and grey, a label's paper bright or coloured.
+static func _strip_luma(img: Image, standing: bool, first: bool) -> float:
+	var w := img.get_width()
+	var h := img.get_height()
+	var sum := 0.0
+	var n := 0
+	for i in 12:
+		var across := 0.08 + 0.01 * i
+		for j in 24:
+			var along := (j + 0.5) / 24.0
+			var x: int
+			var y: int
+			if standing:
+				x = int((across if first else 1.0 - across) * (w - 1))
+				y = int(along * (h - 1))
+			else:
+				x = int(along * (w - 1))
+				y = int((across if first else 1.0 - across) * (h - 1))
+			var c := img.get_pixel(x, y)
+			sum += c.get_luminance() + (c.s if c.v > 0.1 else 0.0)
+			n += 1
+	return sum / n
 
 
 ## What `media` is to a 2-XL robot (FORMAT_*), and why: {format, why}.

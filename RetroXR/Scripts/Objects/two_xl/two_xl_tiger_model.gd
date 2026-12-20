@@ -32,8 +32,12 @@ const DOOR_THICK := 0.006
 ## How far the door swings out and down when open (from shut, about its bottom edge): past 45 degrees,
 ## so the cassette lying in it is in plain view and can be taken.
 const DOOR_OPEN_DEG := 68.0
-## Where the cassette's middle lies in the door's hinge frame (its side A out, its head edge down).
+## Where the cassette's middle lies in the door's hinge frame, side A out.
 const SEAT_IN_DOOR := Vector3(0.0, 0.0463, -0.0065)
+## How it lies there: HEAD EDGE UP (half a turn about the door's normal). The 2-XL cassettes' labels are printed to
+## be read that way (the player's photos of them: the title reads upright with the openings at the top), so the
+## door holds every cassette so, and its label reads through the window.
+const SEAT_BASIS := Basis(Vector3(0, 0, 1), PI)
 
 ## The answer keys' middles across the base (drawing x 350 / 430.5 / 510.5 / 591).
 const ANSWER_X := [350.0, 430.5, 510.5, 591.0]

@@ -215,6 +215,7 @@ func _setup_loader() -> void:
 	_slot.host = self
 	_slot.slot = _media_slot
 	_slot.insert_depth = 0.0
+	_slot.media_local_basis = TwoXlTigerModel.SEAT_BASIS
 	_slot.ride_driver = _ride_media
 	add_child(_slot)
 	_slot.inserted.connect(_media_loaded)

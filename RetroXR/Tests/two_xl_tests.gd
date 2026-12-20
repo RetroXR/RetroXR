@@ -94,6 +94,7 @@ func _test_zips() -> void:
 		["Track1.mp3", "Track2.mp3", "Track3.mp3", "Track4.mp3"], "tracks in order, __MACOSX skipped")
 	_eq(str(four["cover"]).get_file(), "front.jpg", "front.jpg is the cover over another picture")
 	_eq(TwoXlCassette.model_of(four), "old", "metadata.json's model is read")
+	_test_label_photo()
 	var unnamed := TwoXlCassette.inspect(_zip("unnamed.zip", {"b.mp3": "", "a.mp3": "", "D.mp3": "", "c.mp3": ""}))
 	_eq((unnamed["tracks"] as Array), ["a.mp3", "b.mp3", "c.mp3", "D.mp3"], "four unnamed MP3s in name order, any case")
 	_eq(str(unnamed["cover"]), "", "no cover: none (the label is optional)")
@@ -125,6 +126,37 @@ func _test_zips() -> void:
 	if not real.is_empty():
 		var info := TwoXlCassette.inspect(real)
 		_ok(bool(info["ok"]), "a real cassette (%s) loads" % real.get_file(), str(info["error"]))
+		var label_path := TwoXlCassette.cover_file(real)
+		var label := Image.load_from_file(label_path) if not label_path.is_empty() else null
+		_ok(label != null and label.get_width() > label.get_height() * 1.8,
+			"its cover photo is made a wide label", "%s %s" % [label_path, label.get_size() if label else Vector2i.ZERO])
+
+
+## A photo of a whole cassette standing on its side (the player's covers: head edge at the left, a dark band) is
+## turned to lie head edge down and cut to the label's place; any other picture stays as it is.
+func _test_label_photo() -> void:
+	var photo := Image.create(337, 540, false, Image.FORMAT_RGB8)
+	photo.fill(Color(0.9, 0.85, 0.6))                                       # the label's paper
+	photo.fill_rect(Rect2i(0, 0, 60, 540), Color(0.08, 0.08, 0.08))         # the head edge's band, at the left
+	photo.fill_rect(Rect2i(300, 250, 37, 40), Color(1, 0, 0))               # a mark by the far (top) edge
+	var label := TwoXlCassette.label_from_photo(photo)
+	_ok(label != photo, "a cassette photo is made a label")
+	var want := float(TwoXlCassette.LABEL_MM.size.x) / TwoXlCassette.LABEL_MM.size.y
+	_ok(absf(float(label.get_width()) / label.get_height() - want) < 0.15, "the label is the label's shape",
+		"%dx%d" % [label.get_width(), label.get_height()])
+	_ok(label.get_pixel(label.get_width() / 2, 2).r > 0.9 and label.get_pixel(label.get_width() / 2, 2).g < 0.2,
+		"the far edge is at the top: the head edge at the bottom", str(label.get_pixel(label.get_width() / 2, 2)))
+	var square := Image.create(300, 300, false, Image.FORMAT_RGB8)
+	_ok(TwoXlCassette.label_from_photo(square) == square, "a square picture is used as it is")
+	var plain := Image.create(540, 337, false, Image.FORMAT_RGB8)
+	plain.fill(Color(0.5, 0.5, 0.5))
+	_ok(TwoXlCassette.label_from_photo(plain) == plain, "a lying picture with no head band is used as it is")
+	var standing := Image.create(337, 540, false, Image.FORMAT_RGB8)
+	standing.fill(Color(0.5, 0.5, 0.5))
+	standing.fill_rect(Rect2i(300, 250, 37, 40), Color(1, 0, 0))
+	var taken := TwoXlCassette.label_from_photo(standing)
+	_ok(taken != standing and taken.get_pixel(taken.get_width() / 2, 2).r > 0.9,
+		"a standing photo with no band is taken head edge at the left")
 
 
 func _real_cassette() -> String:
@@ -213,6 +245,8 @@ func _test_door() -> void:
 	await get_tree().process_frame
 	_ok(r._slot.get_media() == music and music.get_parent().get_parent() == r._media_slot, "it lies in the door")
 	_eq(r.door, TwoXlRobot.Door.OPEN, "the door stays open over it")
+	_ok(music.transform.basis.is_equal_approx(TwoXlTigerModel.SEAT_BASIS), "it lies head edge up, its label upright",
+		str(music.transform.basis))
 	_ok(music.enabled, "a hand can still take it")
 	_ok(not r.is_playing, "nothing plays behind an open door")
 	r.door_button().button_pressed.emit()
