@@ -79,12 +79,19 @@ take.
 | PLAY / STOP / REW | a touch on the key drawn in the core's own picture (`SetPointerState`). The joypad has only Start (a PLAY/STOP toggle) and L (REW) |
 | EJECT | `StopContent`: the cassette is unloaded |
 | Eyes / mouth lamps | read off the core's picture, 20 times a second (`GetVideoImage`, 3×3 pixels at each lamp) |
+| Selected answer | read off the same picture: the answer tile with the light glow on its left edge |
+| Tape position | read off the same picture: the player bar's knob (row 549, x 374.6 at the start .. 880.5 at the end) |
 
 - **The core gives no lamp state.** It has no memory descriptors and no lamp API, and draws its
   lamps only into its own picture. The eyes are lit while the tape moves, and the mouth lamp
   follows the voice envelope (`engine/src/envelope.c`). RetroXR reads those pixels. It does not
   imitate the lamps.
-- Lamps and key positions are measured at a fixed layout. Before each start, `TwoXlCore` sets the
+- The bar's knob moves in whole pixels (`render.c`: `knob_dx = iround(slider_w * progress)`), about
+  2.7 s apart at play speed on a 22-minute tape. Between two steps the cassette's reels turn at play
+  speed, from the tape's length (track 1's MP3: Xing / VBRI frame count, else bytes over bitrate,
+  `TwoXlCassette.tape_seconds`), and never drift more than one step from the knob. A rewind follows
+  the knob.
+- Lamps, tiles, bar and key positions are measured at a fixed layout. Before each start, `TwoXlCore` sets the
   options `twixel_aspect=16:9`, `twixel_resolution=720` and `twixel_robot=new`. A cassette whose
   `metadata.json` asks for the `old` robot is switched back with one press of R.
 - **Saves:** the core keeps one "resume where you left off" SRAM per cassette (`twixel_resume`),
@@ -112,8 +119,17 @@ reference pictures arrive.
   - The open door shows the open hand. A hand (trigger, or grip) or the desktop pointer (drag,
     wheel) pushes it shut: let go near closed, it latches; let go anywhere else, the spring takes it
     back out. Latched shut, no hand can open it, only EJECT. Once it latches, the tape plays.
-- **Keys**: STOP, EJECT, REW. and PLAY on the top front of the chest. The four answer keys are on
-  the base.
+- **Keys**: STOP, EJECT, REW. and PLAY on the top front of the chest, their words printed bold under
+  them as in the drawing. The four answer keys are on the base, on the drawing's plate: a navy pill
+  with QUESTION / A / B / C in yellow, a tab under each key with YES / NO / TRUE / FALSE and a red
+  dot numbered 1-4.
+  - The answer keys are interlocked, as on the toy: the one pressed stays down and the others come
+    up. With a 2-XL cassette the key down is the core's selected answer (answer 1 at every load).
+- **Head**: an oval shell (a superellipsoid, `TwoXlTigerModel.HEAD_EXP`), with the navy visor, the
+  blue brow band and the cream mouth plate laid on its front, as drawn. The brow's ribs and the
+  ears' detail are not modelled.
+- **Cassette**: while the core plays, the cassette's reels turn and its tape runs from one reel to
+  the other, as in the deck (`CompactCassette.follow`).
 - **Lamps**: two red eyes and a red mouth (emission).
   - With a 2-XL cassette, they are the core's lamps.
   - With a music cassette, the eyes are lit while the tape runs and the mouth follows the sound

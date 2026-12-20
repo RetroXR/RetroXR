@@ -50,6 +50,7 @@ const MAX_META_BYTES := 1024 * 1024
 
 ## path -> {mtime, info}: a zip is read once per change.
 static var _cache: Dictionary = {}
+static var _seconds_cache: Dictionary = {}
 
 
 ## The cassette in `path` as the core would take it:
@@ -288,6 +289,10 @@ static func cover_file(rom_path: String) -> String:
 	return dest
 
 
+## Layer III bitrates (kbps) by index, MPEG-1 and MPEG-2 / 2.5; sample rates by version (3, 2, 0) and index.
+const MP3_KBPS_V1 := [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320]
+const MP3_KBPS_V2 := [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160]
+const MP3_RATES := {3: [44100, 48000, 32000], 2: [22050, 24000, 16000], 0: [11025, 12000, 8000]}
 ## Where the label lies on the cassette's face (CompactCassette's LabelA in the shell's frame, mm: side A +Z, head
 ## edge -Y), and the shell's own outline a photo of the whole cassette shows.
 ## Bumped whenever label_from_photo changes what it makes: the cached labels and the menu's pictures of the cassettes
@@ -328,6 +333,60 @@ static func label_from_photo(img: Image) -> Image:
 		var v1 := (LABEL_MM.end.y - SHELL_MM.position.y) / SHELL_MM.size.y
 		out = out.get_region(Rect2i(int(u0 * ow), int(v0 * oh), int((u1 - u0) * ow), int((v1 - v0) * oh)))
 	return out
+
+
+## How long the cassette's tape runs (seconds): track 1's length, read off its MP3 (the Xing / Info or VBRI frame count,
+## else the constant bitrate over the audio's bytes). 0 when it cannot be read. Cached per file.
+static func tape_seconds(path: String) -> float:
+	var mtime := FileAccess.get_modified_time(path) if FileAccess.file_exists(path) else 0
+	var hit: Dictionary = _seconds_cache.get(path, {})
+	if not hit.is_empty() and int(hit["mtime"]) == mtime:
+		return float(hit["s"])
+	var secs := 0.0
+	var info := inspect(path)
+	if info["ok"] and not (info["tracks"] as Array).is_empty():
+		var zip := ZIPReader.new()
+		if zip.open(path) == OK:
+			secs = mp3_seconds(zip.read_file(str(info["tracks"][0])))
+			zip.close()
+	_seconds_cache[path] = {"mtime": mtime, "s": secs}
+	return secs
+
+
+## An MP3's length in seconds from its first frame (0 when no MPEG audio frame is found).
+static func mp3_seconds(b: PackedByteArray) -> float:
+	var at := 0
+	if b.size() > 10 and b[0] == 0x49 and b[1] == 0x44 and b[2] == 0x33:      # "ID3"
+		at = 10 + ((b[6] & 0x7f) << 21 | (b[7] & 0x7f) << 14 | (b[8] & 0x7f) << 7 | (b[9] & 0x7f))
+		if b[5] & 0x10:
+			at += 10
+	var limit := mini(b.size() - 4, at + 65536)
+	while at < limit and not (b[at] == 0xff and (b[at + 1] & 0xe0) == 0xe0 and (b[at + 1] >> 1) & 3 == 1 \
+			and (b[at + 2] >> 4) not in [0, 15] and (b[at + 2] >> 2) & 3 != 3):
+		at += 1
+	if at >= limit:
+		return 0.0
+	var version := (b[at + 1] >> 3) & 3          # 3 MPEG-1, 2 MPEG-2, 0 MPEG-2.5
+	var mpeg1 := version == 3
+	var kbps: int = (MP3_KBPS_V1 if mpeg1 else MP3_KBPS_V2)[b[at + 2] >> 4]
+	var rate: int = MP3_RATES[version][(b[at + 2] >> 2) & 3] if MP3_RATES.has(version) else 0
+	if kbps == 0 or rate == 0:
+		return 0.0
+	var per_frame := 1152 if mpeg1 else 576
+	var mono := (b[at + 3] >> 6) == 3
+	var xing := at + 4 + (17 if mono else 32) if mpeg1 else at + 4 + (9 if mono else 17)
+	if xing + 12 <= b.size():
+		var tag := b.slice(xing, xing + 4).get_string_from_ascii()
+		if (tag == "Xing" or tag == "Info") and _be32(b, xing + 4) & 1:
+			return float(_be32(b, xing + 8)) * per_frame / rate
+	var vbri := at + 36
+	if vbri + 18 <= b.size() and b.slice(vbri, vbri + 4).get_string_from_ascii() == "VBRI":
+		return float(_be32(b, vbri + 14)) * per_frame / rate
+	return float(b.size() - at) * 8.0 / (kbps * 1000.0)
+
+
+static func _be32(b: PackedByteArray, at: int) -> int:
+	return b[at] << 24 | b[at + 1] << 16 | b[at + 2] << 8 | b[at + 3]
 
 
 ## What `media` is to a 2-XL robot (FORMAT_*), and why: {format, why}.

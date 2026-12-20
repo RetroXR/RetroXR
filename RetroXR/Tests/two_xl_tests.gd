@@ -34,6 +34,7 @@ func _ready() -> void:
 	if _wants("format"):
 		_test_track_names()
 		_test_zips()
+		_test_picture()
 	if _wants("catalog"):
 		_test_catalog()
 	if _wants("door"):
@@ -293,6 +294,12 @@ func _test_door() -> void:
 	_push_door(r, 2.0)
 	_eq(r.door, TwoXlRobot.Door.SHUT, "the empty door shuts again")
 	_eq(r.deck_save_type(), "two_xl_tiger", "it saves as two_xl_tiger")
+	# The answer keys are interlocked: the one pressed stays down, the others come up (no cassette needed).
+	r._answer_buttons[1].button_pressed.emit()
+	r._answer_buttons[3].button_pressed.emit()
+	var downs := r._answer_buttons.map(func(b: VRButton) -> bool: return b._latched_pressed)
+	_ok(r.answer_down == 4 and downs == [false, false, false, true], "an answer key stays down until another is pressed",
+		str(downs))
 	await _test_reach(r)
 	r.queue_free()
 	music.queue_free()
@@ -374,6 +381,25 @@ func _test_music_tape() -> void:
 	await get_tree().process_frame
 
 
+## The core's player bar and answer tiles, read off a drawn picture (the pinned layout's places).
+func _test_picture() -> void:
+	var img := Image.create(TwoXlCore.FRAME.x, TwoXlCore.FRAME.y, false, Image.FORMAT_RGB8)
+	img.fill(Color8(22, 35, 70))
+	var at := lerpf(TwoXlCore.BAR_X0, TwoXlCore.BAR_X1, 0.25)
+	for dx in range(-3, 4):
+		img.set_pixel(int(round(at)) + dx, TwoXlCore.BAR_Y, Color8(190, 230, 255))
+	_ok(absf(TwoXlCore.knob_x(img) - round(at)) < 0.01, "the bar's knob is found", str(TwoXlCore.knob_x(img)))
+	_eq(TwoXlCore.selected_answer(img), 0, "no tile glows: no answer read")
+	img.set_pixel(TwoXlCore.TILE_EDGE_X[2], TwoXlCore.TILE_EDGE_Y, Color8(163, 254, 255))
+	_eq(TwoXlCore.selected_answer(img), 3, "the glowing tile is the answer")
+	# An MPEG-1 Layer III frame header, 64 kbps at 44.1 kHz, no Xing: its length is its bytes over its bitrate.
+	var mp3 := PackedByteArray([0xff, 0xfb, 0x50, 0xc4])
+	mp3.resize(80000)
+	_ok(absf(TwoXlCassette.mp3_seconds(mp3) - 10.0) < 0.01, "a constant-bitrate MP3's length",
+		str(TwoXlCassette.mp3_seconds(mp3)))
+	_eq(TwoXlCassette.mp3_seconds(PackedByteArray([1, 2, 3, 4, 5])), 0.0, "no MP3 frame, no length")
+
+
 func _test_core() -> void:
 	var rom := _real_cassette()
 	if not TwoXlCore.installed() or rom.is_empty():
@@ -401,6 +427,22 @@ func _test_core() -> void:
 	_ok(lit, "PLAY: the tape runs and the eyes light (read off the core)", str(r.lamps()))
 	var spoke := await _wait_until(func() -> bool: return r.lamps().y > 0.5, 10.0)
 	_ok(spoke, "the mouth lamp follows the voice", str(r.lamps()))
+	_eq(r.answer_down, 1, "the core starts on answer 1: its key is down")
+	_ok(r._answer_buttons[0]._latched_pressed and not r._answer_buttons[1]._latched_pressed, "only key 1 is down")
+	r._answer_buttons[2].button_pressed.emit()
+	var picked := await _wait_until(func() -> bool: return r._core.answer == 3, 3.0)
+	_ok(picked and r.answer_down == 3 and r._answer_buttons[2]._latched_pressed and not r._answer_buttons[0]._latched_pressed,
+		"answer 3 pressed: the core picks it, its key stays down, 1 comes up", "core %d" % r._core.answer)
+	_ok(r._tape_secs > 60.0, "the tape's length is read off its MP3", "%.1f s" % r._tape_secs)
+	var shell := r._two_xl_shell()
+	var at0 := shell.progress
+	var turn0 := (shell.levels[0].find_child("HubSupply", true, false) as Node3D).rotation.z
+	await get_tree().create_timer(1.5).timeout
+	var turn1 := (shell.levels[0].find_child("HubSupply", true, false) as Node3D).rotation.z
+	_ok(shell.follow >= 0.0 and shell.progress > at0 and not is_equal_approx(turn0, turn1),
+		"the tape runs: the reels turn while it plays", "progress %.5f -> %.5f" % [at0, shell.progress])
+	_ok(absf(shell.follow - r._core.tape) <= 1.01 / (TwoXlCore.BAR_X1 - TwoXlCore.BAR_X0),
+		"the reels stay within a step of the core's tape", "%.5f vs %.5f" % [shell.follow, r._core.tape])
 	r._on_stop_pressed()
 	var dark := await _wait_until(func() -> bool: return r.lamps().x < 0.5, 4.0)
 	_ok(dark, "STOP: the tape stops, the eyes go dark", str(r.lamps()))

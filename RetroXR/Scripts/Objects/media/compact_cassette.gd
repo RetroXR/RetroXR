@@ -62,6 +62,9 @@ var hub_color := Color(0, 0, 0, 0)
 var levels: Array[Node3D] = []
 ## Where the reels are drawn, 0 (all the tape on the supply hub) .. 1; eases toward the tape's own place.
 var progress := 0.0
+## Where the reels go when no AudioCassette carries this shell (a 2-XL cassette, which a TwoXlRobot drives off its
+## core's tape): 0..1, the reels easing toward it as toward a tape's own place; -1 leaves them where they are.
+var follow := -1.0
 var _tape: AudioCassette = null
 
 
@@ -87,9 +90,9 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if _tape == null:
+	if _tape == null and follow < 0.0:
 		return
-	var target := clampf(_tape.tape_progress, 0.0, 1.0)
+	var target := clampf(_tape.tape_progress if _tape != null else follow, 0.0, 1.0)
 	if is_equal_approx(progress, target):
 		return
 	# Eased, with a floor on the speed so it arrives and the hubs stop, rather than creeping for seconds.

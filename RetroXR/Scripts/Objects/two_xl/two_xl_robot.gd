@@ -52,6 +52,14 @@ var _toast: Node = null
 var _refused_at := {}
 var _eyes := 0.0
 var _mouth := 0.0
+## The answer key that is down (1..4; 0 none yet): the four are interlocked, as on the toy, one stays down.
+var answer_down := 0
+## Where a 2-XL cassette's reels are (0..1) and how long its tape runs (s), for the reels to turn between the core's
+## reads of its tape (its player bar moves in whole pixels, a few seconds apart at play speed).
+var _reel_at := -1.0
+var _tape_secs := 0.0
+var _last_bar := -1.0
+var _reel_dir := 1.0
 
 
 func _init() -> void:
@@ -147,6 +155,7 @@ func _ready() -> void:
 	_core.lamps_changed.connect(func(e: float, m: float) -> void:
 		if _two_xl:
 			_set_lamps(e, m))
+	_core.answer_changed.connect(_latch_answer)
 	(get_node("EjectButton") as VRButton).button_pressed.connect(_on_eject_pressed)
 	for i in 4:
 		_answer_buttons[i].button_pressed.connect(_on_answer_pressed.bind(i + 1))
@@ -328,6 +337,10 @@ func _maybe_start() -> void:
 		_notice("2-XL core missing", "The twixel core is not installed in %s." % CoreDownloadManager.default_cores_dir())
 		return
 	var rom := str(_snapped_media.get("rom_path"))
+	_tape_secs = TwoXlCassette.tape_seconds(rom)
+	_reel_at = -1.0
+	_last_bar = -1.0
+	_reel_dir = 1.0
 	if not _core.start(rom):
 		_notice("2-XL", "The cassette could not be started.")
 
@@ -385,12 +398,47 @@ func _on_rewind_pressed() -> void:
 
 
 func _on_answer_pressed(n: int) -> void:
+	_latch_answer(n)
 	if not _two_xl or not _core.running:
 		_log_event("answer %d: %s" % [n, "no 2-XL cassette playing" if not _two_xl else "the core is not running"])
 		return
 	_log_event("answer %d" % n)
 	_core.set_answer(n, true)
 	_answer_left[n - 1] = ANSWER_HOLD
+
+
+## Answer `n`'s key down and the others up (the core picking one, or a press).
+func _latch_answer(n: int) -> void:
+	answer_down = n
+	for i in _answer_buttons.size():
+		_answer_buttons[i].set_latched_pressed(i + 1 == n)
+
+
+## A 2-XL cassette's reels while the core runs it: on the core's tape position (its player bar), and between two of its
+## steps turning at play speed (its MP3s' length), never more than a step away from where the core says it is. As in
+## the deck: the reels show where the tape is and turn while it runs.
+func _drive_reels(delta: float) -> void:
+	var shell := _two_xl_shell()
+	if shell == null or not _core.running or _core.tape < 0.0:
+		return
+	var bar := _core.tape
+	var step := 1.0 / (TwoXlCore.BAR_X1 - TwoXlCore.BAR_X0)
+	if _last_bar >= 0.0 and not is_equal_approx(bar, _last_bar):
+		_reel_dir = signf(bar - _last_bar)
+	_last_bar = bar
+	if _reel_at < 0.0:
+		_reel_at = bar
+	if _core.tape_moving() and _reel_dir > 0.0 and _tape_secs > 0.0:
+		_reel_at += delta / _tape_secs
+	else:
+		_reel_at = bar
+	_reel_at = clampf(_reel_at, bar - step, bar + step)
+	shell.follow = clampf(_reel_at, 0.0, 1.0)
+
+
+func _two_xl_shell() -> CompactCassette:
+	var cart := _snapped_media as RetroCartridge
+	return cart.tape_shell() if _two_xl and is_instance_valid(cart) else null
 
 
 # --- The door ---
@@ -439,6 +487,7 @@ func _process(delta: float) -> void:
 	if door == Door.OPEN and not _media_slot.enabled and not _slot.has_media() \
 			and door_angle > TwoXlTigerModel.DOOR_OPEN_DEG * 0.5:
 		_sync_zone()
+	_drive_reels(delta)
 	for i in 4:
 		if _answer_left[i] > 0.0:
 			_answer_left[i] -= delta

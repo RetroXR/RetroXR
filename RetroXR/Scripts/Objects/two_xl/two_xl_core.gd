@@ -21,6 +21,8 @@ extends Node
 signal load_failed(reason: String)
 ## The lamps changed: eyes and mouth, 0..1 each.
 signal lamps_changed(eyes: float, mouth: float)
+## The core selected another answer (1..4): its keys are interlocked, the one down stays down.
+signal answer_changed(n: int)
 
 const CORE := TwoXlCassette.CORE
 
@@ -42,6 +44,16 @@ const MOUTH := Vector2i(639, 217)
 const KEY_STOP := Vector2(594, 252)
 const KEY_REW := Vector2(654, 252)
 const KEY_PLAY := Vector2(686, 252)
+## The player bar under the robot: its knob's middle runs from BAR_X0 (the tape's start) to BAR_X1 (its end, where the
+## track ends), the core's own tape position (render.c: knob_dx = iround(slider_w * progress), whole pixels). Read on
+## a row through the knob's upper half, above the track and its fill (rows 551..554): the knob alone is light there.
+const BAR_Y := 549
+const BAR_X0 := 374.6
+const BAR_X1 := 880.5
+const BAR_SCAN := Vector2i(368, 892)
+## The answer tiles under the bar: the selected one has a light glow on its left edge (green ~254; ~90 otherwise).
+const TILE_EDGE_X := [266, 455, 644, 833]
+const TILE_EDGE_Y := 640
 ## A lamp's green channel off and fully lit (the red lamp's hot core goes through warm white).
 const EYE_OFF_G := 0.11
 const EYE_ON_G := 0.99
@@ -77,6 +89,10 @@ var rom_path := ""
 var running := false
 var eyes := 0.0
 var mouth := 0.0
+## Where the core's tape is, 0 (its start) .. 1 (its end), off its player bar; -1 before the first read.
+var tape := -1.0
+## The answer selected in the core (1..4, its glowing tile); 0 before the first read.
+var answer := 0
 
 var _lib: Node = null
 var _answers := 0
@@ -119,6 +135,8 @@ func start(path: String) -> bool:
 	_extra = 0
 	_key_frames = 0
 	_lamp_wait = 0.0
+	tape = -1.0
+	answer = 0
 	_set_lamps(0.0, 0.0)
 	# A cassette that asks for the old robot shows it, and the lamps would be read off the wrong picture: one press
 	# of the robot switch shows the new one (twixel.h, TW_BTN_NEXT_ROBOT; the option is pinned again at each start).
@@ -141,6 +159,7 @@ func stop() -> void:
 	_answers = 0
 	_key_frames = 0
 	_voices = PackedInt32Array()
+	tape = -1.0
 	_set_lamps(0.0, 0.0)
 
 
@@ -224,6 +243,35 @@ func _read_lamps() -> void:
 	var e := maxf(lamp_level(img, EYE_L, EYE_OFF_G, EYE_ON_G), lamp_level(img, EYE_R, EYE_OFF_G, EYE_ON_G))
 	var m := lamp_level(img, MOUTH, MOUTH_OFF_G, MOUTH_ON_G)
 	_set_lamps(e, m)
+	var kx := knob_x(img)
+	if kx >= 0.0:
+		tape = clampf((kx - BAR_X0) / (BAR_X1 - BAR_X0), 0.0, 1.0)
+	var sel := selected_answer(img)
+	if sel != 0 and sel != answer:
+		answer = sel
+		answer_changed.emit(sel)
+
+
+## The player bar's knob's middle (frame x, to a fraction of a pixel: the brightness-weighted middle of its row), or -1.
+static func knob_x(img: Image) -> float:
+	var sum := 0.0
+	var weight := 0.0
+	for x in range(BAR_SCAN.x, BAR_SCAN.y):
+		var w := maxf(img.get_pixel(x, BAR_Y).r - 0.4, 0.0)
+		sum += w * x
+		weight += w
+	return sum / weight if weight > 0.5 else -1.0
+
+
+## Which answer tile glows (1..4), or 0 when none does.
+static func selected_answer(img: Image) -> int:
+	for i in 4:
+		var g := 0.0
+		for dx in [-1, 0, 1]:
+			g = maxf(g, img.get_pixel(int(TILE_EDGE_X[i]) + dx, TILE_EDGE_Y).g)
+		if g > 0.9:
+			return i + 1
+	return 0
 
 
 ## A lamp's level, 0..1, from the green of its middle (3 x 3 pixels).
