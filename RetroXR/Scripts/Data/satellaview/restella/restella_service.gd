@@ -175,7 +175,8 @@ func status() -> Dictionary:
 func options_info() -> Array:
 	if _status.is_empty():
 		return [["BIOS (required)", "Checking…"]]
-	return _status.get("rows", [])
+	var info: Dictionary = _status.get("info", {})
+	return ReStellaStatus.rows_for_setting(_status.get("rows", []), str(info.get("setting", _setting)), _setting)
 
 
 ## The choices on the Satellaview card, in one place: which schedule to follow (always), then the RomM download

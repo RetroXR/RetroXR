@@ -284,6 +284,21 @@ static func panel_rows(bios: Dictionary, results: Array[Dictionary], info: Dicti
 	return rows
 
 
+## The panel rows with the Schedule row saying "updating…" while the loaded status was made for another schedule
+## setting than the one now chosen (the choice was made while a refresh was under way, or a moment ago): the row never
+## names a schedule the card no longer follows. Rows of no Schedule row, or of the same setting, come back unchanged.
+static func rows_for_setting(rows: Array, loaded_setting: String, setting: String) -> Array:
+	if loaded_setting == setting:
+		return rows
+	var out: Array = []
+	for r: Variant in rows:
+		if r is Array and (r as Array).size() >= 2 and str(r[0]) == "Schedule":
+			out.append(["Schedule", "updating… (%s)" % ("automatic" if setting == "auto" else ReStellaBios.variant_name({}, setting))])
+		else:
+			out.append(r)
+	return out
+
+
 ## What the panel adds about how a programme plays: a game that runs by itself is a Super Famicom cartridge (BS data
 ## is received through the BS-X), and an MSU-1 pack's music, when some of it is not beside the ROM or the ROM was
 ## renamed. "" when there is nothing to say.

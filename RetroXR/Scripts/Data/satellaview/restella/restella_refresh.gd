@@ -45,7 +45,7 @@ static func run(p: Dictionary, fetch: Callable) -> Dictionary:
 		"offline": bool(sync_rep.get("offline", false)) or not bool(p.get("tuned", false)),
 		"no_schedule": not bool(b["has_schedule"]), "has_schedule": bool(b["has_schedule"]),
 		"tuned": bool(p.get("tuned", false)), "week": ReStellaSchedule.iso_week_id(now),
-		"error": str(sync_rep.get("error", "")), "variant": str(b["variant"]),
+		"error": str(sync_rep.get("error", "")), "variant": str(b["variant"]), "setting": str(p.get("setting", "auto")),
 		"variant_name": ReStellaBios.variant_name(b["index"], str(b["variant"])) if not str(b["variant"]).is_empty() else "",
 		"variant_why": ReStellaBios.reason_words(str(choice[1]), str(bios.get("kind", ""))),
 		"translations": translations(b["catalog"])}

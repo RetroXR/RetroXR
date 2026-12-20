@@ -20,7 +20,7 @@ const REFRESH := preload("res://Scripts/Data/satellaview/restella/restella_refre
 const SERVICE := preload("res://Scripts/Data/satellaview/restella/restella_service.gd")
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 352
+const EXPECTED_CASES := 355
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -326,7 +326,17 @@ func _pamphlet_cases() -> void:
 	_rm(dir)
 	_eq(PAMPHLET.default_path(), "user://restella/restella_programme_guide.epub", "pamphlet/one path, so a saved room finds its guide again")
 	_theme_cases(station, entries, now)
+	_stale_setting_cases()
 
+
+# ---- a schedule chosen while a refresh is under way: the row says so, never the old schedule ----
+
+func _stale_setting_cases() -> void:
+	var rows := [["BIOS (required)", "ok"], ["Schedule", "World (the default)"]]
+	_eq(STATUS.rows_for_setting(rows, "auto", "auto"), rows, "setting/rows made for the setting chosen are shown as they are")
+	_eq(STATUS.rows_for_setting(rows, "auto", "jp"), [["BIOS (required)", "ok"], ["Schedule", "updating… (Japan)"]],
+		"setting/a newer choice: the Schedule row says it is updating, to which schedule")
+	_eq(STATUS.rows_for_setting(rows, "jp", "auto")[1], ["Schedule", "updating… (automatic)"], "setting/back to automatic too")
 
 
 ## The XHTML with its tags taken out: what a reader reads.
