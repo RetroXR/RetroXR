@@ -61,12 +61,12 @@ compact cassette with black hubs. Its label comes from the cover inside its zip
 exists. With neither, the title is written on plain paper. `label_from_photo` uses the core's own
 rule (`engine/src/render.c`): a portrait cover, which is a cassette photographed standing, is turned
 a quarter clockwise. That puts the tape opening at the top and the title upright. A photo of the
-whole cassette is then cropped to the label's area on the shell, and the label is turned half
-round into the shell's frame (head edge -Y). Other pictures are fitted whole.
-2-XL labels read upright with the openings at the top, so the door holds the cassette that way
-round (`TwoXlTigerModel.SEAT_BASIS`). The door is a shallow tray, and the cassette lies in it in
-front of the chest, behind the window. A cassette lying head edge down in the room shows its text
-upside down, as a real one would.
+whole cassette is then cropped to the label's area on the shell and laid on it as it reads: the
+title is upright on every cassette as the game draws it (head edge down: in a hand, on a menu
+tile, in the door). Other pictures are fitted whole. The cached label's name and the menu
+pictures' key carry `TwoXlCassette.LABEL_VERSION`: bump it when the label changes, or old
+pictures stay. The door is a shallow tray, and the cassette lies in it in front of the chest,
+behind the window.
 
 ## What the core exposes
 
@@ -103,13 +103,15 @@ reference pictures arrive.
 
 - **Door**: the cassette door on the chest, hinged at its bottom edge. The cassette lies in the
   door, side A out.
-  - **EJECT** releases the latch. A spring drives the door outward and down, past its 68° rest
-    against a stop. It bounces back off the stop and settles. If a cassette was playing, it stops
-    first and then rides out in the door.
+  - The door is the game's spring lid, `VRSpringLatchedHinge`, the same as the Dreamcast's. No
+    door code of its own.
+  - **EJECT** unlatches it (`open()`) and the spring swings it out and down to 68°. If a cassette
+    was playing, it stops first and then rides out in the door.
   - Over an open, empty door, a held cassette is taken and lies in it. A hand can take it back
-    until the door is shut. A **press on the door** pushes it shut, and only then does anything play.
-  - These are not the drawers of the NES console or the cassette deck: no motor, no animation of
-    the model.
+    until the door is shut.
+  - The open door shows the open hand. A hand (trigger, or grip) or the desktop pointer (drag,
+    wheel) pushes it shut: let go near closed, it latches; let go anywhere else, the spring takes it
+    back out. Latched shut, no hand can open it, only EJECT. Once it latches, the tape plays.
 - **Keys**: STOP, EJECT, REW. and PLAY on the top front of the chest. The four answer keys are on
   the base.
 - **Lamps**: two red eyes and a red mouth (emission).
