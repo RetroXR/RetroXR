@@ -30,6 +30,8 @@ const SETTINGS_PATH := "user://restella/settings.json"
 const MEMO_PATH := "user://restella/hashes.json"
 ## The systemid RomM downloads of a programme are filed under (the satellaview folder is what the scan reads).
 const DOWNLOAD_SYSTEMID := "satellaview"
+## The console a game that runs by itself is filed under.
+const GAME_SYSTEMID := "snes"
 
 ## Overridable for a suite: where the cache, memo and pamphlet live, which folders are scanned, the BIOS folder,
 ## the RomM index files, and the fetch (a func(rel) -> {ok, bytes, error}). Empty / invalid means the real one.
@@ -63,6 +65,7 @@ var _warned := false
 var _warn_pending := false
 var _requested := {}
 var _downloader_hooked := false
+var _cover_png := PackedByteArray()
 
 
 func _ready() -> void:
@@ -113,6 +116,30 @@ func is_tuned() -> bool:
 		if not is_instance_id_valid(id):
 			_tuned.erase(id)
 	return not _tuned.is_empty()
+
+
+## The BS-X shells the tuned Satellaviews' consoles run (each unit's `bsx_shells`), first tuned first: the BIOS the
+## schedule is chosen by. Paths only; the worker hashes them.
+func tuned_shells() -> PackedStringArray:
+	var out := PackedStringArray()
+	for id: int in _tuned.keys():
+		var unit := instance_from_id(id)
+		if unit != null and unit.has_method("bsx_shells"):
+			for path: String in PackedStringArray(unit.call("bsx_shells")):
+				if not out.has(path):
+					out.append(path)
+	return out
+
+
+## {kind: shell path}: one BS-X cartridge per BIOS language the player has (ReStellaBios.kinds over the last status's
+## scan of the system and satellaview folders). The Satellaview card's BS-X row offers one variant per entry.
+func cart_kinds() -> Dictionary:
+	return _status.get("carts", {})
+
+
+## The kind of the core's BS-X.bin: what a BS-X cartridge with no shell of its own runs ("" when unknown or absent).
+func cart_default_kind() -> String:
+	return str(_status.get("cart_default", ""))
 
 
 func _on_tick() -> void:
@@ -306,8 +333,17 @@ func _params(want: Dictionary) -> Dictionary:
 		"pamphlet": bool(want.get("pamphlet", false)), "tuned": tuned, "armed": _armed and _romm_configured(),
 		"rom_dirs": _rom_dirs(), "system_dir": _system_dir(), "romm_files": _romm_files(),
 		"memo_path": memo_path if not memo_path.is_empty() else MEMO_PATH, "pamphlet_path": the_pamphlet_path(),
-		"horizon": ReStellaRomm.HORIZON, "setting": _setting,
+		"horizon": ReStellaRomm.HORIZON, "setting": _setting, "shells": tuned_shells(),
+		"game_dirs": _game_dirs(),
+		"cover_png": _cover() if bool(want.get("pamphlet", false)) else PackedByteArray(),
 		"language": language_override if not language_override.is_empty() else OS.get_locale_language()}
+
+
+## The guide's cover as PNG bytes, read from the imported texture once a session (a load is main-thread work).
+func _cover() -> PackedByteArray:
+	if _cover_png.is_empty():
+		_cover_png = ReStellaPamphlet.cover_png()
+	return _cover_png
 
 
 func _job_done(r: Dictionary, p: Dictionary) -> void:
@@ -439,6 +475,13 @@ func _on_dl_finished(rom_id: int, ok: bool, _path: String, error: String) -> voi
 
 
 # ── paths, gathered on the main thread ───────────────────────────────────────
+
+## Where a game that runs by itself (a translation, an MSU-1 pack) is looked for by name: the Super Famicom's folder.
+func _game_dirs() -> PackedStringArray:
+	if rom_dirs_override != null:
+		return PackedStringArray()
+	return PackedStringArray([RomLibrary.rom_dir_for_system(GAME_SYSTEMID)])
+
 
 func _rom_dirs() -> PackedStringArray:
 	if rom_dirs_override != null:

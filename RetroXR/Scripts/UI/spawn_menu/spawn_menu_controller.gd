@@ -1655,6 +1655,16 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 		SpawnCatalog.TokenKind.EXPANSION:
 			var unit := EXPANSION_SCENE.instantiate() as RetroExpansion
 			unit.expansion_id = parsed["expansion_id"]
+			# A BS-X cartridge asked for in one BIOS language: the shell is that language's file, set before the
+			# cartridge enters the tree (its label and battery follow the shell). Not a colour, so not delivered as one.
+			# The row's first entry (a plain press, no variant) is the cartridge that runs BS-X.bin, as before.
+			var bios_kind := ReStellaBios.kind_of_variant(variant)
+			if unit.expansion_id == ReStellaBios.BSX_UNIT and not bios_kind.is_empty():
+				if bios_kind != Library.restella().cart_default_kind():
+					unit.rom_path = str(Library.restella().cart_kinds().get(bios_kind, ""))
+				print("[SpawnMenu] BS-X cartridge, %s shell: %s" % [bios_kind,
+					unit.rom_path if not unit.rom_path.is_empty() else "BS-X.bin"])
+				variant = ""
 			_deliver(capture, variant, unit, type)
 			return
 		# What the hold sub-menu asked a lead to be: a key of RcaJack.PLUG_COLORS

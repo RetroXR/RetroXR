@@ -529,6 +529,10 @@ func _update_label() -> void:
 	if _label == null:
 		return
 	_label.text = ExpansionCatalog.display_label_of(expansion_id)
+	# A BS-X cartridge says which shell it runs ("BS-X (English)"): each BIOS language is a cartridge of its own.
+	var shell_label := ReStellaBios.unit_label(expansion_id, rom_path)
+	if not shell_label.is_empty():
+		_label.text = shell_label
 	_fit_label()
 
 

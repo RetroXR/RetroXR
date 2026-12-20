@@ -118,6 +118,22 @@ func _exit_tree() -> void:
 		svc.set_tuned(self, false)
 
 
+## The BS-X shells the console under this unit runs: each BS-X cartridge bolted to it, its own shell (`rom_path`)
+## or, with none, the BS-X.bin snes9x would run. reStella chooses World or Japan by the first one's hash.
+func bsx_shells() -> PackedStringArray:
+	var out := PackedStringArray()
+	if not is_instance_valid(_host):
+		return out
+	for unit: RetroExpansion in _host.get_expansions():
+		if unit.expansion_id != ReStellaBios.BSX_UNIT:
+			continue
+		var shell := unit.rom_path if not unit.rom_path.is_empty() \
+			else ExpansionCatalog.firmware_rom_path(ReStellaBios.BSX_UNIT)
+		if not shell.is_empty():
+			out.append(shell)
+	return out
+
+
 ## The client, or null while the app is tearing down (Library may already be gone).
 func _restella() -> ReStellaService:
 	if not is_instance_valid(Library) or not Library.is_inside_tree():

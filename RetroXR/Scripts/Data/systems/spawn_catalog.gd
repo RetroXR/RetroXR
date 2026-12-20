@@ -1424,6 +1424,11 @@ static func _unit_item(id: String) -> Dictionary:
 		"spawn": "expansion:%s" % id}
 	# The finishes the unit comes in (the 64DD's development unit), offered when the row is held.
 	var variants := ExpansionCatalog.variants_of(id)
+	# The BS-X cartridge is one cartridge per BIOS language the player has (ReStellaBios): held, its row offers the
+	# Japanese, English and DRM-free English shells found in the system and satellaview folders, each spawning a
+	# cartridge that runs that shell and keeps a battery of its own. A plain press is the cartridge as before.
+	if id == ReStellaBios.BSX_UNIT and variants.is_empty() and is_instance_valid(Library) and Library.is_inside_tree():
+		variants = ReStellaBios.row_variants(Library.restella().cart_kinds(), Library.restella().cart_default_kind())
 	if not variants.is_empty():
 		item["variants"] = variants
 	var miss := ExpansionCatalog.missing_row(id)

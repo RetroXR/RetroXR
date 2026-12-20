@@ -446,7 +446,7 @@ func _sram_slot() -> String:
 	# save source.
 	var slot_battery := _expansion_holding_battery()
 	if slot_battery != null:
-		return "unit:%s" % slot_battery.expansion_id
+		return "unit:%s" % ReStellaBios.unit_save_key(slot_battery.expansion_id, slot_battery.rom_path)
 	if _host.get_snapped_cartridge() and "save_id" in _host.get_snapped_cartridge():
 		return str(_host.get_snapped_cartridge().get("save_id"))
 	return ""
@@ -523,7 +523,10 @@ func _compose_sram_path(resolved_core: String, slot := 0) -> String:
 	# new pack read as a different BS-X and the shell asked for a name again.
 	var battery := _expansion_holding_battery()
 	if battery != null:
-		return SramPaths.resolve_unit_save(_host.systemid, resolved_core, battery.expansion_id)
+		# A BS-X cartridge with a shell of its own keeps a battery per shell language (ReStellaBios.unit_save_key):
+		# the English shell is another program from the one that wrote the Japanese battery.
+		return SramPaths.resolve_unit_save(_host.systemid, resolved_core,
+			ReStellaBios.unit_save_key(battery.expansion_id, battery.rom_path))
 	var cart: Node3D = _host.get_snapped_cartridge()
 	if cart and "save_id" in cart:
 		return SramPaths.resolve_cart_save(SramPaths.media_systemid(cart, _host.systemid),

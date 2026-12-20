@@ -134,6 +134,49 @@ static func save_key(unit_id: String, kind: String) -> String:
 	return "%s_%s" % [unit_id, kind]
 
 
+## The BS-X cartridge's expansion id (ExpansionCatalog): its kinds, batteries and labels are worked out here.
+const BSX_UNIT := "bsx_cart"
+
+## path -> [size, mtime, kind]: a shell is hashed once a session, not every time a save path is asked for.
+static var _kind_memo: Dictionary = {}
+
+
+## The kind of the BS-X shell in this file (KIND_JA / KIND_EN / KIND_EN_DRM_FREE), "" for no file or a dump in no
+## table. Hashed once per size+mtime and remembered (main-thread callers: a save path, a label).
+static func kind_of_file(path: String, rows: Array[Dictionary] = KNOWN) -> String:
+	if path.is_empty() or not FileAccess.file_exists(path):
+		return ""
+	var size := FileAccess.get_size(path)
+	var mtime := FileAccess.get_modified_time(path)
+	var key := "%s|%d" % [path, rows.size()]
+	var kept: Variant = _kind_memo.get(key)
+	if kept is Array and int(kept[0]) == size and int(kept[1]) == mtime:
+		return str(kept[2])
+	var kind := ""
+	if size == SIZE or size == SIZE + 512:
+		kind = kind_of(identify(FileAccess.get_file_as_bytes(path), rows))
+	_kind_memo[key] = [size, mtime, kind]
+	return kind
+
+
+## The battery key of a BS-X cartridge whose shell is `shell_path` (the unit's own `rom_path`): save_key over the
+## shell's kind. A cartridge with no shell of its own (rom_path empty: snes9x runs BS-X.bin) keeps the key every BS-X
+## cartridge had, whatever that BS-X.bin is, so a battery written before the kinds existed is never orphaned.
+static func unit_save_key(unit_id: String, shell_path: String, rows: Array[Dictionary] = KNOWN) -> String:
+	if unit_id != BSX_UNIT or shell_path.is_empty():
+		return unit_id
+	return save_key(unit_id, kind_of_file(shell_path, rows))
+
+
+## The cartridge's name in the room: "BS-X (English)" for a known translated or original shell, "" when the unit
+## keeps its catalog label (not a BS-X cartridge, no shell of its own, an unknown dump).
+static func unit_label(unit_id: String, shell_path: String, rows: Array[Dictionary] = KNOWN) -> String:
+	if unit_id != BSX_UNIT or shell_path.is_empty():
+		return ""
+	var kind := kind_of_file(shell_path, rows)
+	return cart_label(kind) if not kind.is_empty() else ""
+
+
 ## Every BS-X shell among `dirs` (not recursive: the core's system folder holds every BIOS of every system),
 ## identified: [{"path", "id", "name", "language", "kind", "sha256"}], one per file, unknown dumps with kind "".
 ## Only 1 MiB files (with or without a copier header) with a BIOS extension are read, so a system folder of other
@@ -183,12 +226,22 @@ static func kinds(found: Array[Dictionary]) -> Dictionary:
 	return out
 
 
-## The BS-X row's variants, one per kind found ({id, label, color}): the spawn row's picker.
-static func row_variants(kinds_found: Dictionary) -> Array:
-	var out: Array = []
+## The BS-X row's variants, one per kind found ({id, label, color}): the spawn row's picker. The FIRST is what a plain
+## press spawns (the spawn menu sends no variant for it): the cartridge with no shell of its own, which runs BS-X.bin,
+## so the kind of BS-X.bin (`default_kind`) is listed first; the others follow in table order. Empty when there is
+## nothing to choose between (fewer than two kinds).
+static func row_variants(kinds_found: Dictionary, default_kind: String = "") -> Array:
+	if kinds_found.size() < 2:
+		return []
+	var order: Array[String] = []
+	if kinds_found.has(default_kind):
+		order.append(default_kind)
 	for k: String in [KIND_JA, KIND_EN, KIND_EN_DRM_FREE]:
-		if kinds_found.has(k):
-			out.append({"id": VARIANT_PREFIX + k, "label": label_of_kind(k), "color": KIND_COLORS[k]})
+		if kinds_found.has(k) and not order.has(k):
+			order.append(k)
+	var out: Array = []
+	for k: String in order:
+		out.append({"id": VARIANT_PREFIX + k, "label": label_of_kind(k), "color": KIND_COLORS[k]})
 	return out
 
 
