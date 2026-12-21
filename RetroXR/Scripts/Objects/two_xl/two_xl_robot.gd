@@ -191,9 +191,16 @@ func _ready() -> void:
 		nl.visible = false
 	print("[2-XL] %s: a %s robot, the core %s" % [name, model_id.capitalize(),
 		"installed" if TwoXlCore.installed() else "NOT installed (%s)" % CoreDownloadManager.default_cores_dir()])
-	# A robot spawned from the menu comes with its cells in, as a power brick does.
-	if is_in_group("spawned"):
-		(func() -> void: print("[2-XL] %s: came with its cells in (%d)" % [name, BatteryBay.fill(self)])).call_deferred()
+	# A robot spawned from the menu comes with its cells in, as a power brick does. Asked a frame later: the menu puts
+	# the robot in "spawned" only after it has entered the room (so at _ready it never was, and the bay stayed empty).
+	_fill_bay.call_deferred()
+
+
+## Every seat filled, for a robot fresh from the spawn menu (in "spawned", not a save's, not a menu picture's).
+func _fill_bay() -> void:
+	if not is_inside_tree() or has_meta(CoverSlots.RESTORING) or not is_in_group("spawned"):
+		return
+	print("[2-XL] %s: came with its cells in (%d)" % [name, BatteryBay.fill(self)])
 
 
 ## The body's and the pointer's boxes, one per block of the body (TwoXlTigerModel.collision_boxes): the keys stand

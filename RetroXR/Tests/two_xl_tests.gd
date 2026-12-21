@@ -40,6 +40,7 @@ func _ready() -> void:
 	if _wants("catalog"):
 		_test_catalog()
 		await _test_italian()
+		await _test_spawn_cells()
 	if _wants("door"):
 		await _test_door()
 	if _wants("music"):
@@ -368,6 +369,50 @@ func _test_backpack(r: TwoXlRobot, tape: AudioCassette) -> void:
 	_eq(TwoXlRobot.BATTERY_BAY["size"], "D", "D cells")
 	var spindles := ["SpindleL", "SpindleR"].all(func(n: String) -> bool: return r.get_node_or_null("Model/" + n) != null)
 	_ok(spindles, "the bay has its two spindles")
+
+
+## A robot from the spawn menu: the menu adds it to "spawned" only once it is in the room, and it still comes with its
+## four D cells lying flush in the base's pocket under its cover.
+func _test_spawn_cells() -> void:
+	var r := ROBOT.instantiate() as TwoXlRobot
+	add_child(r)
+	r.add_to_group("spawned")
+	r.freeze = true
+	r.global_position = Vector3(4, 0, -4)
+	for i in 4:
+		await get_tree().process_frame
+	var slots := CellSlots.of(r)
+	var cells := slots.cells() if slots else {}
+	_eq(cells.size(), 4, "a robot spawned from the menu comes with its four cells in")
+	var depth := BatteryBay.pocket_depth(BatteryBay.CELLS["D"] * 0.001)
+	var base_top := TwoXlTigerModel.Y(855.0)
+	var flush := true
+	for seat: String in slots.seats():
+		var c := slots.slot(seat).picked_up_object as Node3D
+		if c == null:
+			flush = false
+			continue
+		var at := r.global_transform.affine_inverse() * c.global_position
+		var axis := (r.global_basis.inverse() * c.global_basis.z).normalized()
+		var half := BatteryBay.CELLS["D"].x * 0.0005
+		flush = flush and at.y - half >= -0.0001 and at.y + half <= depth + 0.0001 and at.y + half < base_top \
+			and absf(axis.x) > 0.99
+	_ok(flush, "each cell lies along the base, inside its pocket", str(cells))
+	var covers := CoverSlots.of(r)
+	var cover := covers.slot(TwoXlRobot.BATTERY_COVER).picked_up_object as Node3D if covers else null
+	_ok(cover != null, "the cover is on")
+	if cover != null:
+		var at := r.global_transform.affine_inverse() * cover.global_position
+		_ok(absf(at.y - BatteryBay.COVER_THICK * 0.5) < 0.0005, "the cover is flush with the base's floor", str(at))
+	var gone: Array[Node] = [r]
+	for c: Variant in cells.values():
+		if c is Array and (c as Array)[0] is Node:
+			gone.append((c as Array)[0])
+	if cover != null:
+		gone.append(cover)
+	for n in gone:
+		n.queue_free()
+	await get_tree().process_frame
 
 
 ## The Italian edition: its answer plate in Italian, saved as its own kind.
