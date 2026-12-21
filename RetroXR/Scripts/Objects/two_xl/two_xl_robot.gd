@@ -21,7 +21,8 @@
 ## is pressed again or another of the group is; a running key (PLAY, REW) let up stops the tape, and comes up by
 ## itself when the tape stops under it (its end, the door opened, the power gone).
 ##
-## It runs on four D cells in its base (BatteryBay). The PHONES jack on the base's right side takes headphones. The blue
+## It runs on four D cells in its base (BatteryBay), or on an AC adapter in the DC IN on the base's left side (a 5.5 x 2.1
+## barrel, TwoXlTigerModel.DC_PLUG): either powers it. The PHONES jack on the base's right side takes headphones. The blue
 ## backpack on its back stores one cassette (a plain snap zone): stored there it does nothing.
 class_name TwoXlRobot
 extends RetroAudioPlayer
@@ -283,7 +284,8 @@ func backpack() -> XRToolsSnapZone:
 	return _backpack
 
 
-## Four D cells in a bay cut into the base's floor.
+## Four D cells in a bay cut into the base's floor, and a DC IN for an AC adapter on the base's left side: either one
+## powers it (PowerInput: live when any supply is).
 func _build_supply() -> PowerInput:
 	var body := _parts.get("base_body") as MeshInstance3D
 	if body != null:
@@ -292,6 +294,12 @@ func _build_supply() -> PowerInput:
 		print("[2-XL] %s: battery bay built, %d %s seats" % [name, seats, BATTERY_BAY["size"]])
 	var supply := PowerInput.on(self)
 	supply.label = "2-XL (%s)" % name
+	var dc := (load("res://Scenes/Objects/cables/barrel_dc_port.tscn") as PackedScene).instantiate() as DcPort
+	dc.name = ExpansionPower.INLET_NAME
+	dc.connector = TwoXlTigerModel.DC_PLUG
+	add_child(dc)
+	dc.transform = TwoXlTigerModel.dc_seat()
+	supply.add_inlet(dc)
 	return supply
 
 

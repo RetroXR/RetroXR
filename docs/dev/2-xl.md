@@ -174,6 +174,9 @@ reference pictures arrive.
   cover flush with the floor. The base's body runs down to the floor, with the skirt only round it,
   so the bay is on the underside. A robot spawned from the menu comes with its cells in and the
   cover on (the fill waits a frame: the menu adds it to `spawned` after it entered the room).
+  - Or an AC adapter: a DC IN (`PowerInlet`, a 5.5 x 2.1 mm barrel, `TwoXlTigerModel.DC_PLUG`) in a
+    square bezel on the base's left side wall. The real 2-XL took a 6 V adapter; any brick with a
+    5.5 x 2.1 plug fits (the HVC-002, for one). Either supply powers it (`PowerInput`).
 
 ### Not modelled yet (no reference)
 

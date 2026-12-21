@@ -109,9 +109,11 @@ const WHEEL_RIBS := 28
 ## y of the pivots; the handle's plane is HANDLE_Z behind the head's middle).
 const HANDLE_PIVOT_Y := 222.0
 const HANDLE_Z := -0.008
-## The PHONES jack on the base's sloped right side wall (the photos); a fraction of the way down the slope from its
-## top edge.
+## The jacks on the base's sloped side walls (the photos): PHONES on the right (+X), the DC IN for an AC adapter on
+## the left (-X); a fraction of the way down the slope from its top edge.
 const SIDE_JACK_AT := 0.4
+## The robot's DC IN takes a 5.5 x 2.1 mm barrel (the real 2-XL took a 6 V adapter; any 5.5 x 2.1 brick fits).
+const DC_PLUG := "barrel_5_5x2_1"
 
 ## The answer keys' middles across the base (drawing x 350 / 430.5 / 510.5 / 591).
 const ANSWER_X := [350.0, 430.5, 510.5, 591.0]
@@ -380,8 +382,8 @@ static func build(model: Node3D) -> Dictionary:
 	var at := wheel_at()
 	_box(model, "WheelSlot", Vector3(0.0012, WHEEL_R * 1.7, WHEEL_THICK + 0.003),
 		Vector3(X(720.5) + 0.0004, at.y, at.z), dark)
-	# --- The PHONES jack's square bezel on the base's right side.
-	for side in [1.0]:
+	# --- The jacks' square bezels on the base's sides: PHONES (right), DC IN (left).
+	for side in [-1.0, 1.0]:
 		var xf := side_jack(side)
 		var bezel := _box(model, "JackBezel%s" % ("L" if side < 0 else "R"), Vector3(0.013, 0.013, 0.002),
 			Vector3.ZERO, dark)
@@ -673,6 +675,11 @@ static func phones_seat() -> Transform3D:
 	return xf.translated(xf.basis.z * 0.0015)
 
 
+## Where the DC IN is: the base's left side wall, facing out.
+static func dc_seat() -> Transform3D:
+	return side_jack(-1.0)
+
+
 ## Where the volume wheel's axle is: inside the torso's right side wall, so an arc of its rim (WHEEL_OUT) stands out
 ## of the wall, behind the arm. Its axle is the knob's Z, front to back.
 static func wheel_at() -> Vector3:
@@ -755,7 +762,7 @@ static func collision_boxes() -> Array[AABB]:
 	var ears_x := HEAD_SIZE.x + 0.03
 	var hw := (HEAD_SIZE.x + 0.006) * 2.0 + 0.012
 	# The base: its middle block to the top, and either side the pods only up to under the jacks on their slopes, so
-	# the PHONES jack (side_jack) stands out of the boxes.
+	# the PHONES and DC IN jacks (side_jack) stand out of the boxes.
 	var mid_w := (X(757.0) - X(184.0)) + 0.004
 	var pod_h := Y(1010.0) + 0.006
 	var boxes: Array[AABB] = [

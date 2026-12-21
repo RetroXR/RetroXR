@@ -18,6 +18,8 @@ const TAPE := preload("res://Scenes/Objects/media/audio_cassette.tscn")
 const CART := preload("res://Scenes/Objects/media/cartridge.tscn")
 const DECK := preload("res://Scenes/Objects/appliances/cassette_player.tscn")
 const DIR := "user://two_xl_tests"
+const OUTLET := preload("res://Scenes/Objects/room/wall_outlet.tscn")
+const BRICK := preload("res://Scenes/Objects/power/power_brick.tscn")
 
 var _only := ""
 
@@ -41,6 +43,7 @@ func _ready() -> void:
 		_test_catalog()
 		await _test_italian()
 		await _test_spawn_cells()
+		await _test_dc_power()
 	if _wants("door"):
 		await _test_door()
 	if _wants("music"):
@@ -431,6 +434,47 @@ func _test_spawn_cells() -> void:
 	await get_tree().process_frame
 
 
+## An AC adapter in the DC IN powers the robot with no cells in it; out of the wall, it does not.
+func _test_dc_power() -> void:
+	var sim_before := AppPrefs.power_simulation
+	var region_before := AppPrefs.mains_region
+	AppPrefs.power_simulation = true
+	AppPrefs.mains_region = MainsRegions.DEFAULT
+	var plate := OUTLET.instantiate() as WallOutlet
+	add_child(plate)
+	plate.position = Vector3(6, 0.3, -1)
+	var r := _robot()
+	r.global_position = Vector3(6, 0, 0)
+	var brick := BRICK.instantiate() as PowerBrick
+	brick.brick_id = "hvc_ac_adapter"
+	brick.variant = "jpn"
+	brick.position = Vector3(6.3, 0.3, 0.3)
+	add_child(brick)
+	for i in 4:
+		await get_tree().process_frame
+	var jack := r.get_node_or_null("PowerInlet") as DcPort
+	var input := PowerInput.of(r)
+	_ok(jack != null and jack.connector == TwoXlTigerModel.DC_PLUG and input.inlets().has(jack),
+		"the robot has a 5.5 x 2.1 DC IN for an AC adapter")
+	_ok(CellSlots.of(r).cells().is_empty() and not input.supplied(), "no cells, no adapter: no power")
+	jack.pick_up_object(brick.dc_plug)
+	for i in 3:
+		await get_tree().process_frame
+	_ok(not input.supplied(), "the adapter out of the wall: still no power")
+	(plate.get_node("TopPort") as PowerPort).pick_up_object(brick.wall_plug)
+	for i in 3:
+		await get_tree().process_frame
+	_ok(input.supplied(), "the adapter in the wall: it runs with no cells", input.describe())
+	jack.drop_object()
+	(plate.get_node("TopPort") as XRToolsSnapZone).drop_object()
+	brick.queue_free()
+	r.queue_free()
+	plate.queue_free()
+	AppPrefs.power_simulation = sim_before
+	AppPrefs.mains_region = region_before
+	await get_tree().process_frame
+
+
 ## The Italian edition: its answer plate in Italian, saved as its own kind.
 func _test_italian() -> void:
 	var r := ROBOT_IT.instantiate() as TwoXlRobot
@@ -462,10 +506,14 @@ func _test_reach(r: TwoXlRobot) -> void:
 		controls.append(r.get_node(key) as Node3D)
 	controls.append(r.door_latch())
 	controls.append(r.get_node("PhonesOut") as Node3D)
-	# PHONES on the base's right side wall (the photos), facing out of it.
+	controls.append(r.get_node("PowerInlet") as Node3D)
+	# The jacks on the base's side walls (the photos): PHONES right, DC IN left, facing out of them.
 	var phones := r.get_node("PhonesOut") as Node3D
+	var dc := r.get_node("PowerInlet") as Node3D
 	_ok(phones.position.x > TwoXlTigerModel.X(757.0) and phones.basis.z.x > 0.8 and phones.position.y < TwoXlTigerModel.Y(855.0),
 		"PHONES is on the base's right side, facing out", str(phones.transform))
+	_ok(dc.position.x < -TwoXlTigerModel.X(757.0) and dc.basis.z.x < -0.8 and dc.position.y < TwoXlTigerModel.Y(855.0),
+		"the DC IN is on the base's left side, facing out", str(dc.transform))
 	# The volume wheel: upright in its slot (axle front to back), an arc of its rim out of the right side wall.
 	var knob := r.get_node("LevelKnob") as VRKnob
 	var rim := knob.position.x + TwoXlTigerModel.WHEEL_R
