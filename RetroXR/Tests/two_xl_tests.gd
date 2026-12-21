@@ -462,6 +462,28 @@ func _test_reach(r: TwoXlRobot) -> void:
 		controls.append(r.get_node(key) as Node3D)
 	controls.append(r.door_latch())
 	controls.append(r.get_node("PhonesOut") as Node3D)
+	# PHONES on the base's right side wall (the photos), facing out of it.
+	var phones := r.get_node("PhonesOut") as Node3D
+	_ok(phones.position.x > TwoXlTigerModel.X(757.0) and phones.basis.z.x > 0.8 and phones.position.y < TwoXlTigerModel.Y(855.0),
+		"PHONES is on the base's right side, facing out", str(phones.transform))
+	# The volume wheel: upright in its slot (axle front to back), an arc of its rim out of the right side wall.
+	var knob := r.get_node("LevelKnob") as VRKnob
+	var rim := knob.position.x + TwoXlTigerModel.WHEEL_R
+	_ok(absf(knob.basis.z.z - 1.0) < 0.001 and rim > TwoXlTigerModel.X(720.5) + 0.005 and knob.position.x < TwoXlTigerModel.X(720.5),
+		"the volume wheel stands in a slot in the right side, its rim out of the wall", str(knob.position))
+	# The handle's legs end in pivots on the head's shell, not over it.
+	var piv := r.get_node("Model/HandlePivotR") as Node3D
+	var shell := TwoXlTigerModel.shell_side(piv.position.y, piv.position.z)
+	_ok(piv.position.x - shell < 0.004 and piv.position.x > shell, "the handle pivots on the head's sides",
+		"%.4f vs shell %.4f" % [piv.position.x, shell])
+	# Off, the lamps are not seen (the visor's black, the speaker hole); lit, they are.
+	r._set_lamps(0.0, 0.0)
+	var eye := r.get_node("Model/EyeL") as Node3D
+	var mouth := r.get_node("Model/Mouth") as Node3D
+	_ok(not eye.visible and not mouth.visible, "unlit, the eyes and mouth do not show")
+	r._set_lamps(1.0, 1.0)
+	_ok(eye.visible and mouth.visible, "lit, they glow")
+	r._set_lamps(0.0, 0.0)
 	for c in controls:
 		var at := r.global_transform.affine_inverse() * c.global_position
 		var inside: Array[AABB] = boxes.filter(func(b: AABB) -> bool: return b.grow(-0.0005).has_point(at))
@@ -479,6 +501,12 @@ func _test_reach(r: TwoXlRobot) -> void:
 	var grabber := Node3D.new()
 	add_child(grabber)
 	var space := r.get_world_3d().direct_space_state
+	# The wheel's rim, from the robot's right side.
+	var wheel_at := r.global_transform * (knob.position + Vector3(TwoXlTigerModel.WHEEL_R - 0.002, 0, 0))
+	var tw := InteractionResolver.resolve_desktop(space, wheel_at + r.global_basis.x * 0.6, wheel_at - r.global_basis.x * 0.02,
+		grabber)
+	_ok(tw != null and (tw.action_node == knob or tw.highlight_node == knob), "the desktop pointer takes the volume wheel",
+		"took %s" % (str(tw.action_node.name) if tw != null and tw.action_node != null else "-"))
 	for key: String in ["StopButton", "RewindButton", "PlayButton", "Answer1", "Answer4"]:
 		var b := r.get_node(key) as VRButton
 		var cap := (b.get_node("ButtonMesh") as MeshInstance3D)

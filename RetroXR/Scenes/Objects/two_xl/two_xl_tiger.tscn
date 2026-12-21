@@ -73,12 +73,12 @@ collision_mask = 0
 [node name="CollisionShape3D" type="CollisionShape3D" parent="PointerArea"]
 shape = SubResource("Shape_pointer")
 
-; PHONES: a 3.5 mm jack on the front of the base. Headphones in it take the robot's voice (a music tape's
-; and the core's) instead of its speaker; placed at _ready (TwoXlTigerModel.phones_at).
+; PHONES: a 3.5 mm jack on the right side of the base. Headphones in it take the robot's voice (a music tape's
+; and the core's) instead of its speaker; placed at _ready (TwoXlTigerModel.phones_seat).
 [node name="PhonesOut" parent="." instance=ExtResource("5_trsport")]
 direction = 0
 
-; VOLUME: the thumbwheel out of the right side of the chest (TwoXlTigerModel.wheel_at).
+; VOLUME: the thumbwheel in a slot in the right side of the chest (TwoXlTigerModel.wheel_at); its box is fitted at _ready.
 [node name="LevelKnob" type="Area3D" parent="."]
 collision_layer = 1048576
 collision_mask = 0

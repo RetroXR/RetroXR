@@ -21,7 +21,7 @@
 ## is pressed again or another of the group is; a running key (PLAY, REW) let up stops the tape, and comes up by
 ## itself when the tape stops under it (its end, the door opened, the power gone).
 ##
-## It runs on four D cells in its base (BatteryBay), and its PHONES jack on the base takes headphones. The blue
+## It runs on four D cells in its base (BatteryBay). The PHONES jack on the base's right side takes headphones. The blue
 ## backpack on its back stores one cassette (a plain snap zone): stored there it does nothing.
 class_name TwoXlRobot
 extends RetroAudioPlayer
@@ -184,7 +184,7 @@ func _ready() -> void:
 		_emitter.speaker_separation = 0.01
 	var jack := get_node_or_null("PhonesOut") as Node3D
 	if jack:
-		jack.position = TwoXlTigerModel.phones_at()
+		jack.transform = TwoXlTigerModel.phones_seat()
 	_dress_wheel()
 	_fit_boxes()
 	_set_lamps(0.0, 0.0)
@@ -234,13 +234,21 @@ func body_boxes() -> Array[AABB]:
 	return TwoXlTigerModel.collision_boxes()
 
 
-## VOLUME: the thumbwheel on its right side, a VRKnob setting the output level (a music tape's and the core's).
+## VOLUME: the thumbwheel in a slot in its right side, a VRKnob setting the output level (a music tape's and the
+## core's). Its axle (the knob's Z) runs front to back; its grab box is the wheel's arc out of the wall.
 func _dress_wheel() -> void:
 	var knob := get_node_or_null("LevelKnob") as VRKnob
 	if knob == null:
 		return
 	knob.position = TwoXlTigerModel.wheel_at()
-	knob.basis = Basis(Vector3.UP, PI * 0.5)     # its +Z out of the robot's right side
+	knob.basis = Basis.IDENTITY
+	var col := knob.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if col:
+		var box := BoxShape3D.new()
+		box.size = Vector3(TwoXlTigerModel.WHEEL_OUT + 0.004, TwoXlTigerModel.WHEEL_R * 1.6,
+			TwoXlTigerModel.WHEEL_THICK + 0.004)
+		col.shape = box
+		col.position = Vector3(TwoXlTigerModel.WHEEL_R - (TwoXlTigerModel.WHEEL_OUT + 0.004) * 0.5 + 0.002, 0, 0)
 	(knob.get_node("KnobPivot") as Node3D).add_child(_parts["wheel"])
 	knob.value_changed.connect(_on_level)
 	_on_level(knob.value)
@@ -631,6 +639,10 @@ func _set_lamps(e: float, m: float) -> void:
 		return
 	(_parts["eye_mat"] as StandardMaterial3D).emission_energy_multiplier = e * 3.0
 	(_parts["mouth_mat"] as StandardMaterial3D).emission_energy_multiplier = m * 3.0
+	# Off, a lamp is not seen at all (behind the black visor, in the speaker hole); lit, it glows through.
+	for eye: Node3D in _parts["eye_lamps"]:
+		eye.visible = e > 0.01
+	(_parts["mouth_lamp"] as Node3D).visible = m > 0.01
 
 
 ## The lamps' levels (eyes, mouth), 0..1.

@@ -143,6 +143,9 @@ reference pictures arrive.
   chevron, a blue brow block with six horizontal ribs running up onto the crown, and a cream mouth
   plate with a round dark speaker hole (the mouth lamp is inside it). The ear cups have a boss and
   two ribs. These follow photos of the real toy.
+- **Handle**: a cream arch over the head; its legs follow the shell down the head's sides and end in
+  a pivot boss on each side, on the shell above and behind the ear cups (`HANDLE_PIVOT_Y`), as on
+  the toy. It does not float over the ears.
 - **Door lettering**: our own, not the toy's brand: a small blue italic `RetroXR` with an underline
   hook over a big italic `2-XR`, outlined light, then dark, and filled silver. One picture
   (`Textures/two_xl/door_logo.png`, drawn with ImageMagick from Inter Display Black Italic, OFL) on a
@@ -154,18 +157,23 @@ reference pictures arrive.
   there is inert: it is not the deck's slot and nothing plays it.
 - **Cassette**: while the core plays, the cassette's reels turn and its tape runs from one reel to
   the other, as in the deck (`CompactCassette.follow`).
-- **Lamps**: two red eyes and a red mouth (emission).
+- **Lamps**: two red eyes and a red mouth (emission). Unlit they are not seen at all: the visor is
+  plain glossy black and the mouth only the speaker hole; they show and glow while lit.
   - With a 2-XL cassette, they are the core's lamps.
   - With a music cassette, the eyes are lit while the tape runs and the mouth follows the sound
     level.
 - **Sound**: from the speaker behind the face, as a spatial emitter. The core's voices are placed
   the way the Game Boy Printer places its own.
-- **PHONES**: a 3.5 mm jack on the front of the base. Headphones in it take the robot's sound, both
-  music tapes and the core's voice.
-- **VOLUME**: the thumbwheel on the right side of the chest (`LevelKnob`).
-- **Power**: four D cells in a bay cut into the base's floor (`BatteryBay`, `"D"` x 4). The base's
-  body now runs down to the floor, with the skirt only round it, so the bay is on the underside. A
-  spawned robot comes with its cells in.
+- **PHONES**: a 3.5 mm jack in a small square bezel on the base's right side wall (`side_jack`),
+  facing out, as on the toy. Headphones in it take the robot's sound, both music tapes and the
+  core's voice.
+- **VOLUME**: a blue ribbed thumbwheel standing upright in a slot in the torso's right side, behind
+  the arm at mid-torso, only an arc of its rim out of the wall (`LevelKnob`, its axle front to back).
+  A hand or the pointer turns it.
+- **Power**: four D cells in a bay cut into the base's floor (`BatteryBay`, `"D"` x 4), under a
+  cover flush with the floor. The base's body runs down to the floor, with the skirt only round it,
+  so the bay is on the underside. A robot spawned from the menu comes with its cells in and the
+  cover on (the fill waits a frame: the menu adds it to `spawned` after it entered the room).
 
 ### Not modelled yet (no reference)
 

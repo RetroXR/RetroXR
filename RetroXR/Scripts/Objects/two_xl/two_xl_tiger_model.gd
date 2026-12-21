@@ -97,6 +97,22 @@ const SEAT_IN_DOOR := Vector3(0.0, 0.0453, 0.0068)
 ## How it lies there: as authored, head edge down, its label upright through the window.
 const SEAT_BASIS := Basis.IDENTITY
 
+## The volume thumbwheel (the photos): a blue ribbed disc standing upright in a slot in the torso's right side (+X),
+## its axle front to back, only an arc of its rim out of the wall, behind the arm at mid-torso.
+const WHEEL_R := 0.017
+const WHEEL_THICK := 0.006
+## How far its rim stands out of the side wall, and where its axle is along z (behind the arm).
+const WHEEL_OUT := 0.008
+const WHEEL_Z := -0.036
+const WHEEL_RIBS := 28
+## The handle's legs come down the head's sides to pivot bosses on the shell, above and behind the ear cups (drawing
+## y of the pivots; the handle's plane is HANDLE_Z behind the head's middle).
+const HANDLE_PIVOT_Y := 222.0
+const HANDLE_Z := -0.008
+## The PHONES jack on the base's sloped right side wall (the photos); a fraction of the way down the slope from its
+## top edge.
+const SIDE_JACK_AT := 0.4
+
 ## The answer keys' middles across the base (drawing x 350 / 430.5 / 510.5 / 591).
 const ANSWER_X := [350.0, 430.5, 510.5, 591.0]
 ## The deck keys on the chest, left to right. The EJECT lever in the drawing's gap between STOP and REW (EJECT_SPAN) is
@@ -293,9 +309,13 @@ static func build(model: Node3D) -> Dictionary:
 	var mouth_mat := _lamp_mat()
 	out["eye_mat"] = eye_mat
 	out["mouth_mat"] = mouth_mat
+	# Unlit, the lamps are not there to see: the visor is plain glossy black and the mouth only the speaker hole. The
+	# host shows them while lit (lamp_nodes).
+	var eyes: Array[Node3D] = []
 	for eye: Array in [["EyeL", 378.0], ["EyeR", 563.0]]:
-		_lamp(model, eye[0], on_head(X(eye[1]), Y(272.0), 0.0012), 0.0085, eye_mat)
-	_lamp(model, "Mouth", on_head(0.0, Y(MOUTH_HOLE.x), 0.0022), MOUTH_HOLE.y * S * 0.55, mouth_mat)
+		eyes.append(_lamp(model, eye[0], on_head(X(eye[1]), Y(272.0), 0.0012), 0.0085, eye_mat))
+	out["eye_lamps"] = eyes
+	out["mouth_lamp"] = _lamp(model, "Mouth", on_head(0.0, Y(MOUTH_HOLE.x), 0.0022), MOUTH_HOLE.y * S * 0.55, mouth_mat)
 	var speaker := Node3D.new()
 	speaker.name = "Speaker"
 	speaker.position = on_head(0.0, Y(MOUTH_HOLE.x), -0.01)
@@ -315,18 +335,17 @@ static func build(model: Node3D) -> Dictionary:
 		for k in 2:
 			_box(model, "EarRib%s%d" % [sfx, k], Vector3(0.002, 0.003, 50.0 * S),
 				Vector3(side * (HEAD_SIZE.x + 0.0225), ear_y + (k * 2 - 1) * 22.0 * S, HEAD_AT.z), cream)
-	# The handle: a cream arch from one ear's top to the other's (drawing x 243..698, top y 30), as drawn: straight
-	# over the head, rounding down into its knuckles at the ears (y 161).
-	var arch: Array[Vector2] = [Vector2(265, 175), Vector2(268, 128), Vector2(282, 88), Vector2(308, 57),
-		Vector2(345, 40), Vector2(400, 35), Vector2(470.5, 34), Vector2(541, 35), Vector2(596, 40), Vector2(633, 57),
-		Vector2(659, 88), Vector2(673, 128), Vector2(676, 175)]
+	# The handle: a cream arch over the head (drawing top y 30), as drawn: straight over the top, rounding down at the
+	# sides; its legs follow the shell down to a pivot boss on each side of the head, above and behind the ear cups.
+	var arch: Array[Vector2] = handle_line()
 	for i in arch.size() - 1:
-		var a3 := Vector3(X(arch[i].x), Y(arch[i].y), HEAD_AT.z)
-		var b3 := Vector3(X(arch[i + 1].x), Y(arch[i + 1].y), HEAD_AT.z)
-		_bar(model, "Handle%d" % i, a3, b3, Vector2(36.0 * S, 0.02), cream)
+		var a3 := Vector3(arch[i].x, arch[i].y, HEAD_AT.z + HANDLE_Z)
+		var b3 := Vector3(arch[i + 1].x, arch[i + 1].y, HEAD_AT.z + HANDLE_Z)
+		_bar(model, "Handle%d" % i, a3, b3, Vector2(HANDLE_W, 0.012), cream)
 	for side in [-1.0, 1.0]:
+		var py := Y(HANDLE_PIVOT_Y)
 		_drum(model, "HandlePivot%s" % ("L" if side < 0 else "R"),
-			Vector3(side * (X(676.0) + 0.004), Y(165.0), HEAD_AT.z), 22.0 * S, 0.012, cream)
+			Vector3(side * (shell_side(py, HEAD_AT.z + HANDLE_Z) + 0.002), py, HEAD_AT.z + HANDLE_Z), 0.0075, 0.007, cream)
 
 	# --- Arms (drawing: shoulder at the torso's top side, elbow x 75 / 866 y 600, claw x 170 / 771 y 790): a squared
 	# upper arm out and down to a grey elbow pin, the forearm in and down with its blue cuff, a three-plate claw on the
@@ -356,17 +375,17 @@ static func build(model: Node3D) -> Dictionary:
 			_bar(model, "Claw%s%d" % [sfx, int(f) + 1], wrist + Vector3(f * 0.006 * side, 0.004, 0), tip,
 				Vector2(0.004, 0.012), cream)
 
-	# --- Volume thumbwheel out of the torso's right side (drawing x 628..736, y 583..689).
-	var wheel := MeshInstance3D.new()
-	wheel.name = "VolumeWheel"
-	var wm := CylinderMesh.new()
-	wm.top_radius = 0.017
-	wm.bottom_radius = 0.017
-	wm.height = 0.005
-	wheel.mesh = wm
-	wheel.rotation = Vector3(PI * 0.5, 0, 0)    # its axis along the pivot's Z
-	wheel.material_override = _mat(WHITE, 0.5)
-	out["wheel"] = wheel
+	# --- Volume thumbwheel: a blue knurled disc upright in a dark slot in the torso's right side, an arc of it out.
+	out["wheel"] = _wheel(blue)
+	var at := wheel_at()
+	_box(model, "WheelSlot", Vector3(0.0012, WHEEL_R * 1.7, WHEEL_THICK + 0.003),
+		Vector3(X(720.5) + 0.0004, at.y, at.z), dark)
+	# --- The PHONES jack's square bezel on the base's right side.
+	for side in [1.0]:
+		var xf := side_jack(side)
+		var bezel := _box(model, "JackBezel%s" % ("L" if side < 0 else "R"), Vector3(0.013, 0.013, 0.002),
+			Vector3.ZERO, dark)
+		bezel.transform = Transform3D(xf.basis, xf.origin - xf.basis.z * 0.0008)
 	_backpack(model, blue, navy)
 	return out
 
@@ -634,14 +653,85 @@ static func _bold() -> FontVariation:
 	return _bold_font
 
 
-## Where the PHONES jack's mouth is (the base's right pod, on its front).
-static func phones_at() -> Vector3:
-	return Vector3(X(470.5) - X(380.0) + 0.012, 0.045, 0.0852)
+## A jack's place on the base's sloped side wall (`side` -1 left, +1 right), SIDE_JACK_AT down from its top edge:
+## +Z out of the wall (along its normal), +Y up the slope, as every socket is placed.
+static func side_jack(side: float) -> Transform3D:
+	var top := Vector2(X(757.0), Y(855.0))
+	var foot := Vector2(X(828.0), Y(1010.0))
+	var p := top.lerp(foot, SIDE_JACK_AT)
+	var d := (foot - top).normalized()
+	var n := Vector3(side * -d.y, d.x, 0.0).normalized()
+	var up := Vector3(-d.x * side, -d.y, 0.0).normalized()
+	var x := up.cross(n).normalized()
+	return Transform3D(Basis(x, up, n), Vector3(side * p.x, p.y, 0.0) + n * 0.0005)
 
 
-## Where the volume wheel's axis is (the torso's right side, the wheel half out of it).
+## Where the PHONES jack is: the base's right side wall (the photos), facing out.
+static func phones_seat() -> Transform3D:
+	# A TRS socket's origin is its collar's rim, 2 mm proud of the panel (trs_port.tscn).
+	var xf := side_jack(1.0)
+	return xf.translated(xf.basis.z * 0.0015)
+
+
+## Where the volume wheel's axle is: inside the torso's right side wall, so an arc of its rim (WHEEL_OUT) stands out
+## of the wall, behind the arm. Its axle is the knob's Z, front to back.
 static func wheel_at() -> Vector3:
-	return Vector3(X(720.5) + 0.001, Y(636.0), 0.02)
+	return Vector3(X(720.5) + WHEEL_OUT - WHEEL_R, Y(636.0), WHEEL_Z)
+
+
+## The thumbwheel's look, in the knob's pivot frame (its axle +Z): a blue disc with ribs round its rim.
+static func _wheel(blue: Material) -> Node3D:
+	var wheel := Node3D.new()
+	wheel.name = "VolumeWheel"
+	var disc := MeshInstance3D.new()
+	disc.name = "Disc"
+	var wm := CylinderMesh.new()
+	wm.top_radius = WHEEL_R - 0.0008
+	wm.bottom_radius = WHEEL_R - 0.0008
+	wm.height = WHEEL_THICK
+	wm.radial_segments = 48
+	disc.mesh = wm
+	disc.rotation = Vector3(PI * 0.5, 0, 0)    # its axis along the pivot's Z
+	disc.material_override = blue
+	wheel.add_child(disc)
+	for i in WHEEL_RIBS:
+		var a := TAU * i / WHEEL_RIBS
+		var rib := _box(wheel, "Rib%d" % i, Vector3(0.0016, 0.0016, WHEEL_THICK), Vector3.ZERO, blue)
+		rib.position = Vector3(cos(a), sin(a), 0.0) * (WHEEL_R - 0.0006)
+		rib.rotation.z = a
+	return wheel
+
+
+## The handle's line in the model's x / y (metres): the drawing's arch over the head, its legs then following the
+## shell down to the pivots, standing a bar's half width out of it so the bar's inner face lies on the shell.
+const HANDLE_W := 36.0 * S
+static func handle_line() -> Array[Vector2]:
+	var top: Array[Vector2] = [Vector2(268, 128), Vector2(282, 88), Vector2(308, 57), Vector2(345, 40), Vector2(400, 35),
+		Vector2(470.5, 34), Vector2(541, 35), Vector2(596, 40), Vector2(633, 57), Vector2(659, 88), Vector2(673, 128)]
+	var z := HEAD_AT.z + HANDLE_Z
+	var leg: Array[Vector2] = []
+	for dy: float in [HANDLE_PIVOT_Y, 200.0, 175.0]:
+		var y := Y(dy)
+		leg.append(Vector2(shell_side(y, z) + HANDLE_W * 0.5 - 0.0005, y))
+	var out: Array[Vector2] = []
+	for p: Vector2 in leg:
+		out.append(Vector2(-p.x, p.y))
+	for q: Vector2 in top:
+		out.append(Vector2(X(q.x), Y(q.y)))
+	leg.reverse()
+	for p: Vector2 in leg:
+		out.append(p)
+	return out
+
+
+## How far the head's shell reaches out to the side (|x|, model frame) at height `y` and depth `z`.
+static func shell_side(y: float, z: float) -> float:
+	var e := HEAD_EXP
+	var ry := pow(absf((y - HEAD_AT.y) / HEAD_SIZE.y), 2.0 / e.x)
+	if ry >= 1.0:
+		return 0.0
+	var t := pow(1.0 - ry, e.x / e.y) - pow(absf((z - HEAD_AT.z) / HEAD_SIZE.z), 2.0 / e.y)
+	return HEAD_SIZE.x * pow(t, e.y * 0.5) if t > 0.0 else 0.0
 
 
 ## The body's bounds (the door shut).
@@ -664,14 +754,20 @@ static func collision_boxes() -> Array[AABB]:
 		Vector3(HEAD_SIZE.x * 2.0, HEAD_AT.y + HEAD_SIZE.y - head_floor, HEAD_SIZE.z * 2.0))
 	var ears_x := HEAD_SIZE.x + 0.03
 	var hw := (HEAD_SIZE.x + 0.006) * 2.0 + 0.012
+	# The base: its middle block to the top, and either side the pods only up to under the jacks on their slopes, so
+	# the PHONES jack (side_jack) stands out of the boxes.
+	var mid_w := (X(757.0) - X(184.0)) + 0.004
+	var pod_h := Y(1010.0) + 0.006
 	var boxes: Array[AABB] = [
-		AABB(Vector3(-base_w * 0.5, 0.0, -0.088), Vector3(base_w, Y(848.0), 0.173)),
+		AABB(Vector3(-mid_w * 0.5, 0.0, -0.088), Vector3(mid_w, Y(848.0), 0.173)),
+		AABB(Vector3(-base_w * 0.5, 0.0, -0.088), Vector3(base_w, pod_h, 0.173)),
 		AABB(Vector3(-torso_w * 0.5, Y(848.0), -0.06), Vector3(torso_w, torso_h, 0.06 + TORSO_FRONT)),
 		head,
 		AABB(Vector3(X(BACKPACK[0]), Y(BACKPACK[3]), -TORSO_FRONT - BACKPACK_DEPTH),
 			Vector3((BACKPACK[1] - BACKPACK[0]) * S, (BACKPACK[3] - BACKPACK[2]) * S * BACKPACK_COVER, BACKPACK_DEPTH)),
 		AABB(Vector3(-ears_x, Y(281.0) - 0.021, HEAD_AT.z - 0.021), Vector3(ears_x * 2.0, 0.042, 0.042)),
-		AABB(Vector3(-hw * 0.5, Y(184.0), HEAD_AT.z - 0.011), Vector3(hw, Y(29.0) - Y(184.0), 0.022)),
+		AABB(Vector3(-hw * 0.5, Y(HANDLE_PIVOT_Y), HEAD_AT.z + HANDLE_Z - 0.008),
+			Vector3(hw, Y(29.0) - Y(HANDLE_PIVOT_Y), 0.016)),
 	]
 	var arm_out := X(470.5) - X(40.0) + 0.016
 	for side in [-1.0, 1.0]:
@@ -688,13 +784,16 @@ static func _mat(c: Color, rough: float) -> StandardMaterial3D:
 	return m
 
 
+## A lamp behind the smoked visor (the eyes) or in the speaker hole (the mouth): unlit it is the visor's glossy black
+## and cannot be told from it; lit, it glows red through.
 static func _lamp_mat() -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.35, 0.05, 0.05)
+	m.albedo_color = Color(0.015, 0.015, 0.02)
+	m.metallic_specular = 0.9
 	m.emission_enabled = true
 	m.emission = LAMP_RED
 	m.emission_energy_multiplier = 0.0
-	m.roughness = 0.2
+	m.roughness = 0.06
 	return m
 
 
@@ -711,7 +810,7 @@ static func _box(parent: Node3D, part: String, size: Vector3, at: Vector3, mat: 
 	return mi
 
 
-static func _lamp(parent: Node3D, part: String, at: Vector3, r: float, mat: Material) -> void:
+static func _lamp(parent: Node3D, part: String, at: Vector3, r: float, mat: Material) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = part
 	var sm := SphereMesh.new()
@@ -725,6 +824,8 @@ static func _lamp(parent: Node3D, part: String, at: Vector3, r: float, mat: Mate
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
+	mi.visible = false
+	return mi
 
 
 static func _limb(parent: Node3D, part: String, a: Vector3, b: Vector3, r: float, mat: Material) -> void:
