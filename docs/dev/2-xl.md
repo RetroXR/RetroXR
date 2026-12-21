@@ -138,9 +138,10 @@ reference pictures arrive.
   chevron, a blue brow block with six horizontal ribs running up onto the crown, and a cream mouth
   plate with a round dark speaker hole (the mouth lamp is inside it). The ear cups have a boss and
   two ribs. These follow photos of the real toy.
-- **Door lettering**: our own, not the toy's brand. A small blue `RetroXR` wordmark with an underline
-  swoosh, and a big, wide `2-XR` in dark letters with a light outline (Label3D over a FontVariation
-  of the default font).
+- **Door lettering**: our own, not the toy's brand: a small blue italic `RetroXR` with an underline
+  hook over a big italic `2-XR`, outlined light, then dark, and filled silver. One picture
+  (`Textures/two_xl/door_logo.png`, drawn with ImageMagick from Inter Display Black Italic, OFL) on a
+  quad over the window.
 - **Cassette bay**: two short cream spindles with six teeth each on the bay's back wall, at the hubs
   of a cassette lying in the shut door. They are shapes only, with no collision.
 - **Backpack**: a blue pouch on the torso's back, open at the top: one compact cassette drops in standing, its top over the front panel (`BackpackSlot`,

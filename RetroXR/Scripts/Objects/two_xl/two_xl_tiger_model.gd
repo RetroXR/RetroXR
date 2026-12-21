@@ -58,8 +58,8 @@ const PLATE_WORDS := {
 	"it": [["DOMANDA", "A", "B", "C"], ["SÌ", "NO", "VERO", "FALSO"]],
 }
 ## The door's lettering (our own, not the toy's brand): the small blue wordmark and the big outlined name.
-const DOOR_MARK := "RetroXR"
-const DOOR_NAME := "2-XR"
+const DOOR_LOGO := "res://Textures/two_xl/door_logo.png"
+const DOOR_LOGO_W := 0.085
 ## The deck's spindles on the bay's back wall, where the hubs of the cassette lying in the shut door are
 ## (CompactCassette.HUB_SUPPLY / HUB_TAKEUP, mm from its middle).
 const SPINDLE_R := 0.0036
@@ -230,7 +230,7 @@ static func build(model: Node3D) -> Dictionary:
 	gm.roughness = 0.05
 	gm.metallic_specular = 0.9
 	glass.material_override = gm
-	_door_lettering(hinge, win_mid, win_h, DOOR_DEPTH + DOOR_THICK + 0.0018)
+	_door_lettering(hinge, win_mid, win_h, DOOR_DEPTH + DOOR_THICK + 0.0026)
 	# The door's face: the spring lid's grab box is fitted to it (shown by its outline only).
 	var face := _box(hinge, "DoorFace", Vector3(door_w, door_h, DOOR_THICK),
 		Vector3(0, door_h * 0.5, DOOR_DEPTH + DOOR_THICK * 0.5), null)
@@ -819,43 +819,26 @@ static func _spindles(model: Node3D) -> void:
 			tooth.rotation.z = a - PI * 0.5
 
 
-## The door's lettering on its window: the small blue wordmark with its underline swoosh, and the big name in
-## light outlined wide letters (FontVariation over the default font; Label3D, opaque so the glass does not hide it).
-static func _door_lettering(hinge: Node3D, win_mid: float, win_h: float, z: float) -> void:
-	var blue := Color(0.22, 0.42, 0.95)
-	var mark := _word(hinge, "DoorMark", DOOR_MARK, Vector3(-0.012, win_mid + win_h * 0.5 + 0.0075, z), 0.0085,
-		blue, Color(0, 0, 0, 0), 1.25, 0)
-	mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var swoosh := _mat(blue, 0.4)
-	_box(hinge, "DoorMarkLine", Vector3(0.05, 0.0011, 0.0005), Vector3(-0.004, win_mid + win_h * 0.5 + 0.0018, z),
-		swoosh)
-	_box(hinge, "DoorMarkHook", Vector3(0.0011, 0.006, 0.0005), Vector3(0.0205, win_mid + win_h * 0.5 + 0.0044, z),
-		swoosh)
-	_word(hinge, "DoorName", DOOR_NAME, Vector3(0.0, win_mid - 0.002, z), 0.03, Color(0.07, 0.1, 0.18),
-		Color(0.86, 0.88, 0.9), 1.55, 10)
 
-
-static func _word(parent: Node3D, part: String, text: String, at: Vector3, height: float, fill: Color, line: Color,
-		wide: float, outline: int) -> Label3D:
-	var lbl := Label3D.new()
-	lbl.name = part
-	lbl.text = text
-	var f := FontVariation.new()
-	f.base_font = ThemeDB.fallback_font
-	f.variation_embolden = 1.0
-	f.variation_transform = Transform2D(Vector2(wide, 0), Vector2(-0.12, 1), Vector2.ZERO)
-	f.spacing_glyph = 2
-	lbl.font = f
-	lbl.font_size = 64
-	lbl.pixel_size = height / 64.0
-	lbl.modulate = fill
-	lbl.outline_size = outline
-	lbl.outline_modulate = line
-	lbl.double_sided = false
-	lbl.alpha_cut = Label3D.ALPHA_CUT_OPAQUE_PREPASS
-	lbl.position = at
-	parent.add_child(lbl)
-	return lbl
+## The door's lettering on its window (our own, not the toy's brand): a picture with the small blue wordmark and its
+## underline hook over the big name, outlined twice and filled silver (DOOR_LOGO), on a quad over the glass.
+static func _door_lettering(hinge: Node3D, win_mid: float, _win_h: float, z: float) -> void:
+	var mi := MeshInstance3D.new()
+	mi.name = "DoorLogo"
+	var q := QuadMesh.new()
+	q.size = Vector2(DOOR_LOGO_W, DOOR_LOGO_W * 500.0 / 900.0)
+	mi.mesh = q
+	# The picture's name sits 0.66 down it: its middle is on the window's.
+	mi.position = Vector3(0.0, win_mid + (0.66 - 0.5) * q.size.y, z)
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load(DOOR_LOGO)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	m.alpha_scissor_threshold = 0.4
+	m.metallic = 0.3
+	m.roughness = 0.3
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hinge.add_child(mi)
 
 
 ## A star-shaped outline (drawing units, in order round it) laid on the head's front, `out_by` over it.
