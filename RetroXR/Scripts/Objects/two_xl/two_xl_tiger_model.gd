@@ -46,13 +46,16 @@ const BROW := [385.0, 556.0, 122.0, 196.0]
 const MOUTH_PLATE := [362.0, 578.0, 338.0, 395.0]
 ## The deck keys' words: [word, drawing x].
 const KEY_WORDS := {
-	"StopButton": ["STOP", 363.5], "EjectButton": ["EJECT", 436.5], "RewindButton": ["REW.", 503.0],
+	"StopButton": ["STOP", 367.0], "RewindButton": ["REW.", 503.0],
 	"PlayButton": ["PLAY", 578.5],
 }
 
 ## The torso's front face and the door on it (the door's hinge is its bottom edge).
 const TORSO_FRONT := 0.06
 const DOOR_THICK := 0.006
+## The door's dark navy and its raised window frame.
+const DOOR_NAVY := Color(0.07, 0.11, 0.19)
+const DOOR_RIM := Color(0.12, 0.17, 0.27)
 ## The door is a shallow tray: its face stands this far out of the chest when shut, the cassette lying in the gap
 ## between the chest and the face (behind the window), not sunk into the torso where nothing showed it.
 const DOOR_DEPTH := 0.014
@@ -60,7 +63,7 @@ const DOOR_DEPTH := 0.014
 ## so the cassette lying in it is in plain view and can be taken.
 const DOOR_OPEN_DEG := 68.0
 ## Where the cassette's middle lies in the door's hinge frame, side A out.
-const SEAT_IN_DOOR := Vector3(0.0, 0.0463, 0.0068)
+const SEAT_IN_DOOR := Vector3(0.0, 0.0453, 0.0068)
 ## How it lies there: as authored, head edge down, its label upright through the window.
 const SEAT_BASIS := Basis.IDENTITY
 
@@ -69,7 +72,7 @@ const ANSWER_X := [350.0, 430.5, 510.5, 591.0]
 ## The deck keys on the chest, left to right. EJECT stands in the drawing's gap between STOP and REW:
 ## the drawing has no eject key and a reference of the real key is still to come (docs/dev/2-xl.md).
 const DECK_KEYS := {
-	"StopButton": [333.0, 403.0], "EjectButton": [407.0, 466.0], "RewindButton": [470.0, 536.0],
+	"StopButton": [333.0, 403.0], "EjectButton": [418.0, 453.0], "RewindButton": [470.0, 536.0],
 	"PlayButton": [544.0, 610.0],
 }
 
@@ -98,44 +101,62 @@ static func build(model: Node3D) -> Dictionary:
 	var tan := _mat(TAN, 0.7)
 	var dark := _mat(DARK, 0.9)
 
-	# --- Base: centre deck, two pods, the recessed answer panel, the skirt (drawing y 848..1070).
-	var base_w := X(828.0) - X(113.0)
-	var base := _box(model, "BaseBody", Vector3(base_w, Y(848.0), 0.17), Vector3(0, Y(848.0) * 0.5, 0), cream)
+	# --- Base (drawing y 855..1068): a truncated pyramid (the deck x 184..757 on top, x 113..828 at its foot) over a
+	# skirt, the tan answer panel let into its front between the pods, three vent slots on each pod.
+	var deck_w := X(757.0) - X(184.0)
+	var base_h := Y(855.0) - Y(1010.0)
+	var base := _box(model, "BaseBody", Vector3(deck_w, base_h, 0.17), Vector3(0, Y(1010.0) + base_h * 0.5, 0), cream)
 	out["base_body"] = base
-	_box(model, "Skirt", Vector3(base_w + 0.008, 0.012, 0.176), Vector3(0, 0.006, 0), cream)
-	var panel_w := X(670.0) - X(271.0)
-	_box(model, "AnswerPanel", Vector3(panel_w, Y(882.0) - Y(1011.0), 0.002),
-		Vector3(0, (Y(882.0) + Y(1011.0)) * 0.5, 0.0851), tan)
+	for side in [-1.0, 1.0]:
+		# The sloped outer flank of each pod (its front a right triangle, extruded through the base).
+		var x_in := X(757.0) if side > 0 else X(184.0)
+		var x_out := X(828.0) if side > 0 else X(113.0)
+		_prism(model, "PodSlope%s" % ("L" if side < 0 else "R"), [
+			Vector2(x_in, Y(855.0)), Vector2(x_in, Y(1010.0)), Vector2(x_out, Y(1010.0))], 0.17, cream)
+		for v in 3:
+			var vx := X(215.0 + v * 9.0) if side < 0 else X(726.0 - v * 9.0)
+			_box(model, "Vent%s%d" % ["L" if side < 0 else "R", v], Vector3(60.0 * S, 5.0 * S, 0.001),
+				Vector3(vx, Y(958.0 + v * 12.0), 0.0851), dark)
+	_box(model, "Skirt", Vector3(X(836.0) - X(105.0), Y(1010.0) - Y(1062.0), 0.178),
+		Vector3(0, (Y(1010.0) + Y(1062.0)) * 0.5, 0), cream)
+	_box(model, "AnswerPanel", Vector3(X(663.0) - X(278.0), Y(865.0) - Y(1003.0), 0.002),
+		Vector3(0, (Y(865.0) + Y(1003.0)) * 0.5, 0.0851), tan)
 	_answer_plate(model)
 	for i in 4:
 		var key := _box(model, "Answer%dCap" % (i + 1), Vector3(32.0 * S, 47.0 * S, 0.008),
 			Vector3(X(ANSWER_X[i]), Y(942.0), 0.0872), blue)
 		(out["keys"] as Dictionary)["Answer%d" % (i + 1)] = key
-	# Pods: the sloped corner blocks under the claws.
+
+	# --- Torso (drawing x 220..720, y 435..853): its front outline as drawn, the shoulders sloping in to the top.
+	_prism(model, "Torso", [
+		Vector2(X(252.0), Y(435.0)), Vector2(X(689.0), Y(435.0)), Vector2(X(711.0), Y(460.0)), Vector2(X(720.5), Y(570.0)),
+		Vector2(X(720.5), Y(853.0)), Vector2(X(220.5), Y(853.0)), Vector2(X(220.5), Y(570.0)), Vector2(X(230.0), Y(460.0))],
+		TORSO_FRONT * 2.0, cream)
+	var door_w := X(661.0) - X(280.0)
+	var door_h := Y(545.0) - Y(832.0)
+	_box(model, "DoorWell", Vector3(door_w - 0.004, door_h - 0.004, 0.001),
+		Vector3(0, Y(832.0) + door_h * 0.5, TORSO_FRONT + 0.0004), dark)
+	# The blue notch plates either side of the door, three blocks each (drawing x 238..280 / 661..703, y 617..742).
 	for side in [-1.0, 1.0]:
-		_box(model, "Pod%s" % ("L" if side < 0 else "R"), Vector3(0.034, 0.012, 0.16),
-			Vector3(side * (base_w * 0.5 - 0.017), Y(848.0) + 0.006, 0), cream)
+		var px := X(259.0) if side < 0 else X(682.0)
+		_box(model, "NotchPlate%s" % ("L" if side < 0 else "R"), Vector3(30.0 * S, 192.0 * S, 0.003),
+			Vector3(px, Y(677.0), TORSO_FRONT + 0.0015), navy)
+		for k in 3:
+			_box(model, "Notch%s%d" % ["L" if side < 0 else "R", k], Vector3(42.0 * S, 38.0 * S, 0.008),
+				Vector3(px, Y(638.0 + k * 42.0), TORSO_FRONT + 0.004), blue)
 
-	# --- Torso (drawing x 229..712, y 427..848), its dark well behind the door.
-	var torso_w := X(712.0) - X(229.0)
-	var torso_h := Y(427.0) - Y(848.0)
-	_box(model, "Torso", Vector3(torso_w, torso_h, 0.12), Vector3(0, Y(848.0) + torso_h * 0.5, 0), cream)
-	var door_w := X(704.0) - X(238.0)
-	var door_h := Y(545.0) - Y(834.0)
-	_box(model, "DoorWell", Vector3(door_w - 0.006, door_h - 0.004, 0.001),
-		Vector3(0, Y(834.0) + door_h * 0.5, TORSO_FRONT + 0.0004), dark)
-
-	# --- The door: hinged at its bottom edge, its window over the cassette's.
+	# --- The door: hinged at its bottom edge, dark navy, its wide window over the whole cassette (x 322..618,
+	# y 636..745), the cassette lying behind it.
 	var hinge := Node3D.new()
 	hinge.name = "DoorHinge"
-	hinge.position = Vector3(0, Y(834.0), TORSO_FRONT)
+	hinge.position = Vector3(0, Y(832.0), TORSO_FRONT)
 	model.add_child(hinge)
 	out["door_hinge"] = hinge
-	var win_w := X(567.5) - X(373.5)
-	var win_h := 62.0 * S
-	var win_mid := Y(691.0) - Y(834.0)     # the window's middle over the hinge (drawing y 660..722)
+	var door_mat := _mat(DOOR_NAVY, 0.35)
+	var win_w := X(618.0) - X(322.0)
+	var win_h := Y(636.0) - Y(745.0)
+	var win_mid := Y(690.5) - Y(832.0)
 	var frame_parts := [
-		# [name, size, centre] of the frame round the window
 		["DoorBottom", Vector3(door_w, win_mid - win_h * 0.5, DOOR_THICK), Vector3(0, (win_mid - win_h * 0.5) * 0.5, 0)],
 		["DoorTop", Vector3(door_w, door_h - win_mid - win_h * 0.5, DOOR_THICK),
 			Vector3(0, (door_h + win_mid + win_h * 0.5) * 0.5, 0)],
@@ -143,17 +164,28 @@ static func build(model: Node3D) -> Dictionary:
 		["DoorRight", Vector3((door_w - win_w) * 0.5, win_h, DOOR_THICK), Vector3((door_w + win_w) * 0.25, win_mid, 0)],
 	]
 	for p: Array in frame_parts:
-		_box(hinge, p[0], p[1], p[2] + Vector3(0, 0, DOOR_DEPTH + DOOR_THICK * 0.5), blue)
-	# The tray's floor (the hinge edge) and sides, closing the gap the cassette lies in.
-	_box(hinge, "DoorFloor", Vector3(door_w, 0.004, DOOR_DEPTH), Vector3(0, 0.002, DOOR_DEPTH * 0.5), blue)
+		_box(hinge, p[0], p[1], p[2] + Vector3(0, 0, DOOR_DEPTH + DOOR_THICK * 0.5), door_mat)
+	# A raised inner frame round the window, and its four screws.
+	var rim := _mat(DOOR_RIM, 0.4)
+	for rp: Array in [["RimTop", Vector3(win_w + 0.01, 0.003, 0.002), Vector3(0, win_mid + win_h * 0.5 + 0.0015, 0)],
+			["RimBottom", Vector3(win_w + 0.01, 0.003, 0.002), Vector3(0, win_mid - win_h * 0.5 - 0.0015, 0)],
+			["RimLeft", Vector3(0.003, win_h, 0.002), Vector3(-win_w * 0.5 - 0.0015, win_mid, 0)],
+			["RimRight", Vector3(0.003, win_h, 0.002), Vector3(win_w * 0.5 + 0.0015, win_mid, 0)]]:
+		_box(hinge, rp[0], rp[1], rp[2] + Vector3(0, 0, DOOR_DEPTH + DOOR_THICK + 0.001), rim)
+	for sx in [-1.0, 1.0]:
+		for sy in [-1.0, 1.0]:
+			_disc(hinge, "Screw%s%s" % ["L" if sx < 0 else "R", "B" if sy < 0 else "T"],
+				Vector3(sx * door_w * 0.43, door_h * 0.5 + sy * door_h * 0.42, DOOR_DEPTH + DOOR_THICK + 0.0005),
+				0.0018, 0.001, dark)
+	_box(hinge, "DoorFloor", Vector3(door_w, 0.004, DOOR_DEPTH), Vector3(0, 0.002, DOOR_DEPTH * 0.5), door_mat)
 	for side in [-1.0, 1.0]:
 		_box(hinge, "DoorSide%s" % ("L" if side < 0 else "R"), Vector3(0.004, door_h, DOOR_DEPTH),
-			Vector3(side * (door_w * 0.5 - 0.002), door_h * 0.5, DOOR_DEPTH * 0.5), blue)
+			Vector3(side * (door_w * 0.5 - 0.002), door_h * 0.5, DOOR_DEPTH * 0.5), door_mat)
 	var glass := _box(hinge, "DoorGlass", Vector3(win_w, win_h, 0.0015), Vector3(0, win_mid, DOOR_DEPTH + DOOR_THICK * 0.7),
 		null)
 	var gm := StandardMaterial3D.new()
 	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	gm.albedo_color = Color(0.25, 0.3, 0.4, 0.28)
+	gm.albedo_color = Color(0.2, 0.25, 0.35, 0.3)
 	gm.roughness = 0.05
 	gm.metallic_specular = 0.9
 	glass.material_override = gm
@@ -163,18 +195,26 @@ static func build(model: Node3D) -> Dictionary:
 	face.visible = false
 	out["door_face"] = face
 
-	# --- Deck keys on the chest's top front edge, pressed down.
+	# --- Deck keys at the chest's top front (drawing y 440..493), standing out of it; EJECT is the blue lever
+	# between STOP and REW. (x 418..453, y 452..523) on its dark foot.
 	for key_name: String in DECK_KEYS:
 		var span: Array = DECK_KEYS[key_name]
 		var w := (float(span[1]) - float(span[0])) * S
 		var mid := X((float(span[0]) + float(span[1])) * 0.5)
-		var cap := _box(model, key_name.replace("Button", "Cap"), Vector3(w - 0.001, 0.009, 0.022),
-			Vector3(mid, Y(427.0) + 0.0045, TORSO_FRONT - 0.012), dark if key_name == "EjectButton" else blue)
+		var cap: MeshInstance3D
+		if key_name == "EjectButton":
+			cap = _box(model, "EjectCap", Vector3(w, 0.02, 0.012), Vector3(mid, Y(435.0) - 0.004, TORSO_FRONT + 0.004), blue)
+		else:
+			# On the chest's top front edge, pressed down: their middles stand above the top, so a hand and the
+			# pointer reach them from above (the body's boxes end at the top).
+			cap = _box(model, key_name.replace("Button", "Cap"), Vector3(w - 0.001, 0.014, 0.026),
+				Vector3(mid, Y(435.0) + 0.003, TORSO_FRONT - 0.008), blue)
 		(out["keys"] as Dictionary)[key_name] = cap
+	_box(model, "EjectFoot", Vector3(46.0 * S, 24.0 * S, 0.006), Vector3(X(435.5), Y(435.0) - 0.017, TORSO_FRONT + 0.003), navy)
 	# Their words under them, printed as the drawing prints them (bold, 18 units, #122744, at its own x).
 	for key_name: String in KEY_WORDS:
 		var word: Array = KEY_WORDS[key_name]
-		_print(model, key_name.replace("Button", "Word"), word[0], Vector2(word[1], 516.0), 18.0, INK,
+		_print(model, key_name.replace("Button", "Word"), word[0], Vector2(word[1], 478.0), 18.0, INK,
 			TORSO_FRONT + 0.0006)
 
 	# --- Head (drawing x 262..678, y 116..440): an oval shell (a superellipsoid, HEAD_EXP), the navy visor, the blue
@@ -200,37 +240,55 @@ static func build(model: Node3D) -> Dictionary:
 	speaker.position = on_head(0.0, Y(385.0), -0.01)
 	model.add_child(speaker)
 	out["speaker"] = speaker
-	# Ears: blue drums on the head's sides (drawing x 212..293, y 176..386).
+	# Ears: big cream cups on the head's sides (drawing x 183..265, y 252..342), a blue ring round each and the dark
+	# toothed cushion between the cup and the head.
 	for side in [-1.0, 1.0]:
-		var ear := MeshInstance3D.new()
-		ear.name = "Ear%s" % ("L" if side < 0 else "R")
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.021
-		cm.bottom_radius = 0.021
-		cm.height = 0.016
-		ear.mesh = cm
-		ear.rotation = Vector3(0, 0, PI * 0.5)
-		ear.position = Vector3(side * (HEAD_SIZE.x + 0.006), Y(281.0), HEAD_AT.z)
-		ear.material_override = blue
-		model.add_child(ear)
-	# Handle over the head (drawing y 29..184), its posts down into the ears.
-	var post_x := HEAD_SIZE.x + 0.006
-	var hw := post_x * 2.0 + 0.012
-	_box(model, "HandleTop", Vector3(hw, 0.012, 0.022), Vector3(0, Y(29.0) - 0.006, HEAD_AT.z), cream)
+		var sfx := "L" if side < 0 else "R"
+		var ear_y := Y(297.0)
+		_drum(model, "EarCushion" + sfx, Vector3(side * (HEAD_SIZE.x - 0.002), ear_y, HEAD_AT.z), 50.0 * S, 0.008, navy)
+		_drum(model, "EarRing" + sfx, Vector3(side * (HEAD_SIZE.x + 0.004), ear_y, HEAD_AT.z), 47.0 * S, 0.006, blue)
+		_drum(model, "Ear" + sfx, Vector3(side * (HEAD_SIZE.x + 0.013), ear_y, HEAD_AT.z), 43.0 * S, 0.014, cream)
+		_drum(model, "EarCap" + sfx, Vector3(side * (HEAD_SIZE.x + 0.021), ear_y, HEAD_AT.z), 30.0 * S, 0.002, blue)
+	# The handle: a cream arch from one ear's top to the other's (drawing x 243..698, top y 30), as drawn: straight
+	# over the head, rounding down into its knuckles at the ears (y 161).
+	var arch: Array[Vector2] = [Vector2(265, 175), Vector2(268, 128), Vector2(282, 88), Vector2(308, 57),
+		Vector2(345, 40), Vector2(400, 35), Vector2(470.5, 34), Vector2(541, 35), Vector2(596, 40), Vector2(633, 57),
+		Vector2(659, 88), Vector2(673, 128), Vector2(676, 175)]
+	for i in arch.size() - 1:
+		var a3 := Vector3(X(arch[i].x), Y(arch[i].y), HEAD_AT.z)
+		var b3 := Vector3(X(arch[i + 1].x), Y(arch[i + 1].y), HEAD_AT.z)
+		_bar(model, "Handle%d" % i, a3, b3, Vector2(36.0 * S, 0.02), cream)
 	for side in [-1.0, 1.0]:
-		_box(model, "HandlePost%s" % ("L" if side < 0 else "R"), Vector3(0.012, Y(29.0) - Y(281.0), 0.022),
-			Vector3(side * post_x, (Y(29.0) + Y(281.0)) * 0.5, HEAD_AT.z), cream)
+		_drum(model, "HandlePivot%s" % ("L" if side < 0 else "R"),
+			Vector3(side * (X(676.0) + 0.004), Y(165.0), HEAD_AT.z), 22.0 * S, 0.012, cream)
 
-	# --- Arms: shoulder, elbow, the claw resting on its pod (drawing: arm x 29..250, claws y 723..839).
+	# --- Arms (drawing: shoulder at the torso's top side, elbow x 75 / 866 y 600, claw x 170 / 771 y 790): a squared
+	# upper arm out and down to a grey elbow pin, the forearm in and down with its blue cuff, a three-plate claw on the
+	# pod.
+	var pin := _mat(Color(0.72, 0.72, 0.74), 0.3)
 	for side in [-1.0, 1.0]:
-		var shoulder := Vector3(side * (torso_w * 0.5 + 0.008), Y(470.0), 0.0)
-		var elbow := Vector3(side * (X(470.5) - X(40.0)), Y(620.0), 0.015)
-		var hand := Vector3(side * (X(470.5) - X(158.0)), Y(800.0), 0.045)
-		_limb(model, "UpperArm%s" % ("L" if side < 0 else "R"), shoulder, elbow, 0.016, cream)
-		_limb(model, "Forearm%s" % ("L" if side < 0 else "R"), elbow, hand, 0.014, cream)
-		_box(model, "Band%s" % ("L" if side < 0 else "R"), Vector3(0.032, 0.012, 0.032), elbow, blue)
-		_box(model, "Claw%s" % ("L" if side < 0 else "R"), Vector3(0.03, 0.03, 0.018),
-			hand + Vector3(0, -0.012, 0.004), cream)
+		var sfx := "L" if side < 0 else "R"
+		var shoulder := Vector3(side * (X(720.5) - 0.006), Y(495.0), 0.0)
+		var elbow := Vector3(side * (X(470.5) + 395.0 * S), Y(600.0), 0.01)
+		var wrist := Vector3(side * (X(470.5) + 312.0 * S), Y(770.0), 0.035)
+		_bar(model, "UpperArm" + sfx, shoulder, elbow, Vector2(0.024, 0.026), cream)
+		_bar(model, "Forearm" + sfx, elbow, wrist, Vector2(0.024, 0.026), cream)
+		var elbow_ball := MeshInstance3D.new()
+		elbow_ball.name = "Elbow" + sfx
+		var sm := SphereMesh.new()
+		sm.radius = 0.0155
+		sm.height = 0.031
+		elbow_ball.mesh = sm
+		elbow_ball.position = elbow
+		elbow_ball.material_override = cream
+		model.add_child(elbow_ball)
+		_disc(model, "ElbowPin" + sfx, elbow + Vector3(0, 0, 0.0155), 0.0065, 0.003, pin)
+		_bar(model, "Cuff" + sfx, elbow.lerp(wrist, 0.45), elbow.lerp(wrist, 0.75), Vector2(0.028, 0.03), blue)
+		# The claw: two hooks and a centre blade, pointing down onto the pod.
+		for f in [-1.0, 0.0, 1.0]:
+			var tip := wrist + Vector3(f * 0.009 * side, -0.026, 0.004 + absf(f) * -0.004)
+			_bar(model, "Claw%s%d" % [sfx, int(f) + 1], wrist + Vector3(f * 0.006 * side, 0.004, 0), tip,
+				Vector2(0.004, 0.012), cream)
 
 	# --- Volume thumbwheel out of the torso's right side (drawing x 628..736, y 583..689).
 	var wheel := MeshInstance3D.new()
@@ -378,6 +436,93 @@ static func _pill(parent: Node3D, part: String, x0: float, x1: float, y0: float,
 	_disc(parent, part + "R", Vector3(X(x1 - r), y, z), r * S, depth, mat)
 
 
+## A convex outline (model x / y, in order round it) extruded `depth` through z, centred on z 0.
+static func _prism(parent: Node3D, part: String, pts: Array, depth: float, mat: Material) -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := pts.size()
+	var zf := depth * 0.5
+	var c := Vector2.ZERO
+	for q: Vector2 in pts:
+		c += q
+	c /= n
+	var p0: Vector2 = pts[0]
+	var p1: Vector2 = pts[1]
+	var p2: Vector2 = pts[2]
+	var cw: bool = (p1 - p0).cross(p2 - p1) < 0.0
+	for i in n:
+		var a: Vector2 = pts[i]
+		var b: Vector2 = pts[(i + 1) % n]
+		if cw:
+			var t := a
+			a = b
+			b = t
+		# front and back caps (a fan from the middle)
+		st.set_normal(Vector3.BACK)
+		for v in [c, b, a]:
+			st.add_vertex(Vector3(v.x, v.y, zf))
+		st.set_normal(Vector3.FORWARD)
+		for v in [c, a, b]:
+			st.add_vertex(Vector3(v.x, v.y, -zf))
+		# the side
+		var nrm := Vector3(b.y - a.y, a.x - b.x, 0).normalized()
+		st.set_normal(nrm)
+		for v in [Vector3(a.x, a.y, zf), Vector3(b.x, b.y, -zf), Vector3(a.x, a.y, -zf),
+				Vector3(a.x, a.y, zf), Vector3(b.x, b.y, zf), Vector3(b.x, b.y, -zf)]:
+			st.add_vertex(v)
+	var mi := MeshInstance3D.new()
+	mi.name = part
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	parent.add_child(mi)
+	return mi
+
+
+## A bar of section `section` (across, deep) from a to b, its ends rounded by a disc each.
+static func _bar(parent: Node3D, part: String, a: Vector3, b: Vector3, section: Vector2, mat: Material) -> void:
+	var mi := MeshInstance3D.new()
+	mi.name = part
+	var bm := BoxMesh.new()
+	bm.size = Vector3(section.x, a.distance_to(b), section.y)
+	mi.mesh = bm
+	var up := (b - a).normalized()
+	var side := up.cross(Vector3.BACK)
+	if side.length() < 0.01:
+		side = Vector3.RIGHT
+	side = side.normalized()
+	mi.transform = Transform3D(Basis(side, up, side.cross(up)), (a + b) * 0.5)
+	mi.material_override = mat
+	parent.add_child(mi)
+	for end: Vector3 in [a, b]:
+		var d := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = section.x * 0.5
+		cm.bottom_radius = section.x * 0.5
+		cm.height = section.y
+		cm.radial_segments = 20
+		d.mesh = cm
+		d.rotation = Vector3(PI * 0.5, 0, 0)
+		d.position = end
+		d.material_override = mat
+		parent.add_child(d)
+
+
+## A drum whose axis runs across (x): an ear cup, a ring, a pivot.
+static func _drum(parent: Node3D, part: String, at: Vector3, r: float, width: float, mat: Material) -> void:
+	var mi := MeshInstance3D.new()
+	mi.name = part
+	var cm := CylinderMesh.new()
+	cm.top_radius = r
+	cm.bottom_radius = r
+	cm.height = width
+	cm.radial_segments = 32
+	mi.mesh = cm
+	mi.rotation = Vector3(0, 0, PI * 0.5)
+	mi.position = at
+	mi.material_override = mat
+	parent.add_child(mi)
+
+
 ## A flat disc facing +Z.
 static func _disc(parent: Node3D, part: String, at: Vector3, r: float, depth: float, mat: Material) -> void:
 	var mi := MeshInstance3D.new()
@@ -429,7 +574,7 @@ static func phones_at() -> Vector3:
 
 ## Where the volume wheel's axis is (the torso's right side, the wheel half out of it).
 static func wheel_at() -> Vector3:
-	return Vector3((X(712.0) - X(229.0)) * 0.5 + 0.001, Y(636.0), 0.02)
+	return Vector3(X(720.5) + 0.001, Y(636.0), 0.02)
 
 
 ## The body's bounds (the door shut).
@@ -447,7 +592,7 @@ static func collision_boxes() -> Array[AABB]:
 	var torso_w := X(712.0) - X(229.0)
 	var torso_h := Y(427.0) - Y(848.0)
 	var head := AABB(HEAD_AT - HEAD_SIZE, HEAD_SIZE * 2.0 + Vector3(0, 0, 0.004))
-	var ears_x := HEAD_SIZE.x + 0.014
+	var ears_x := HEAD_SIZE.x + 0.03
 	var hw := (HEAD_SIZE.x + 0.006) * 2.0 + 0.012
 	var boxes: Array[AABB] = [
 		AABB(Vector3(-base_w * 0.5, 0.0, -0.088), Vector3(base_w, Y(848.0), 0.173)),
