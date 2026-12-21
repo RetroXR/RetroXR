@@ -318,13 +318,17 @@ static func rows_for_setting(rows: Array, loaded_setting: String, setting: Strin
 	return out
 
 
-## What the panel adds about how a programme plays: a game that runs by itself is a Super Famicom cartridge (BS data
-## is received through the BS-X), and an MSU-1 pack's music, when some of it is not beside the ROM or the ROM was
+## What the panel adds about how a programme plays: a game that runs by itself is a Super Famicom cartridge, standalone
+## only, never in the town's directory; any other ready programme is BS data whose files the BS-X town receives
+## (the Go client's "Standalone only" / "BS-X files ready"); and an MSU-1 pack's music, when some of it is not beside the ROM or the ROM was
 ## renamed. "" when there is nothing to say.
 static func pack_note(r: Dictionary) -> String:
 	var bits := PackedStringArray()
+	# Go f8189a0: a ready programme says whether the BS-X town receives it or it only plays standalone.
 	if str(r.get("load_mode", "")) == "rom":
-		bits.append("plays as a Super Famicom cartridge")
+		bits.append("standalone only: plays as a Super Famicom cartridge, not offered to the BS-X")
+	else:
+		bits.append("BS-X files ready")
 	var missing: Array = r.get("audio_missing", [])
 	var bad: Array = r.get("audio_bad", [])
 	if not missing.is_empty():

@@ -328,7 +328,7 @@ func stage_town(shell: String) -> String:
 		push_warning("[ReStella] no broadcast for this boot: %s" % r["error"])
 		return ""
 	_offered = {"key": str(r["key"]), "at": int(p["now"]), "shell": path, "listed": int(r["listed"]),
-		"revision": int(r["revision"])}
+		"revision": int(r["revision"]), "offered": r["offered"]}
 	status_changed.emit()
 	print("[ReStella] broadcast staged: %d programme(s) on air, %d file(s) in %s" % [r["listed"], r["files"], out])
 	return str(r["content"])
@@ -343,8 +343,9 @@ func _town_params(shell: String, now: int) -> Dictionary:
 		"system_dir": _system_dir(), "shell": shell}
 
 
-## The broadcast the BS-X was last handed this session (Go Game.offered/offeredKey), as one card row: when it was
-## prepared and how many programmes it lists, or, once the schedule moved on (a programme started or ended in some
+## The broadcast the BS-X was last handed this session (Go Game.offered/offeredKey), as card rows: when it was
+## prepared and its revision, then one row per file, captioned with the building it was really exported under: "<title> to HH:MM", or "No native
+## programmes exported" when it listed none, or, once the schedule moved on (a programme started or ended in some
 ## building, or the variant changed: ReStellaTown.current_key differs from the key stage_town kept), the warning
 ## that what the town receives is no longer what is on air, so the player saves before switching the BS-X off and
 ## on (the RetroXR way to rebuild the town, like the Go client's Reset). [] before any town was prepared.
@@ -357,8 +358,16 @@ func offered_info(now: int = -1) -> Array:
 	if key != str(_offered["key"]):
 		return [["BS-X broadcast", "Broadcast changed. Save your game, then switch the BS-X off and on to receive it."]]
 	var at := Time.get_datetime_dict_from_unix_time(int(_offered["at"]) + int(Time.get_time_zone_from_system().get("bias", 0)) * 60)
-	return [["BS-X broadcast", "Offered at %02d:%02d (revision %d, %d programme(s)). Switch the BS-X off and on to refresh."
-		% [int(at["hour"]), int(at["minute"]), int(_offered["revision"]), int(_offered["listed"])]]]
+	var hm := "%02d:%02d" % [int(at["hour"]), int(at["minute"])]
+	var rows: Array = []
+	# Go 0c81cc6: an empty export says so, and each file is named with the building it was really exported under.
+	if int(_offered["listed"]) == 0:
+		return [["BS-X broadcast", "No native programmes exported at %s. Switch the BS-X off and on to refresh." % hm]]
+	rows.append(["BS-X broadcast", "Offered at %s (revision %d). Switch the BS-X off and on to refresh."
+		% [hm, int(_offered["revision"])]])
+	for row: Array in _offered["offered"]:
+		rows.append(row.duplicate())
+	return rows
 
 
 ## The paths a `bsx` subsystem load (a Memory Pack in the BS-X cartridge's bay) hands the core, with the shell -- the

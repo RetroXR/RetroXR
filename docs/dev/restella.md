@@ -230,6 +230,11 @@ on. The identity is `ReStellaTown.broadcast_key` (variant + per slot the entry o
 by `stage_town` and compared with `ReStellaTown.current_key` read from the cache at draw time, so it follows the
 clock, not the refresh interval.
 
+Below that row each file the town was handed is listed under the building it was really exported in (`<title> to
+HH:MM`), and an export with no programme says "No native programmes exported at HH:MM" (Go 0c81cc6). A ready
+programme's row says "BS-X files ready", or "standalone only" for `load_mode: rom` games, which play as a cartridge
+and are never in the town's directory (Go f8189a0).
+
 Not done / known limits:
 - The pack boot with the broadcast is not yet run in the real emulator from RetroXR (only the paths are tested).
 - Built at power-on only (like the Go client's Reset): a programme that starts while the BS-X runs appears after a

@@ -387,10 +387,13 @@ static func stage(p: Dictionary) -> Dictionary:
 	f.store_buffer(FileAccess.get_file_as_bytes(shell))
 	f.close()
 	var listed := 0
+	var offered: Array = []
 	for fo: Dictionary in b["folders"]:
 		listed += (fo["files"] as Array).size()
+		for fd: Dictionary in fo["files"]:
+			offered.append([str(fo["name"]), "%s to %02d:%02d" % [str(fd["name"]), int(fd["end_h"]), int(fd["end_m"])]])
 	return {"content": content, "files": (r["written"] as PackedStringArray).size(), "listed": listed, "error": "",
-		"revision": int(b["export_id"]), "key": broadcast_key(str(bun["variant"]),
+		"revision": int(b["export_id"]), "offered": offered, "key": broadcast_key(str(bun["variant"]),
 			slot_ids(bun["station"], resolved["entries"]), resolved["entries"], now)}
 
 

@@ -30,7 +30,7 @@ const TOWN_FIXTURE := "res://Tests/fixtures/restella_town/town_fixture.json"
 const TOWN_GOLDEN := "res://Tests/fixtures/restella_town/town_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 555
+const EXPECTED_CASES := 559
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -666,9 +666,9 @@ func _panel_cases() -> void:
 	_ok(str(rows[1][1]).contains("2026-W51") and str(rows[1][1]).contains("offline"), "panel/the schedule row says the week and that it is offline")
 	_eq(rows[2], ["ROMs for this schedule", "4: 2 verified, 1 found but not verified, 1 missing"], "panel/the counts")
 	_eq(rows[3], ["Alpha", "Missing (NTSC-J, rev 1)"], "panel/missing first, described by region and revision")
-	_eq(rows[4], ["Mid", "Found, not verified"], "panel/then found")
-	_eq(rows[5], ["Beta", "Verified, on your RomM server"], "panel/a RomM file says so")
-	_eq(rows[6], ["Zeta", "Verified, local"], "panel/a local one says so")
+	_eq(rows[4], ["Mid", "Found, not verified; BS-X files ready"], "panel/then found")
+	_eq(rows[5], ["Beta", "Verified, on your RomM server; BS-X files ready"], "panel/a RomM file says so")
+	_eq(rows[6], ["Zeta", "Verified, local; BS-X files ready"], "panel/a local one says so")
 	var many: Array[Dictionary] = []
 	for i in STATUS.PANEL_LISTED + 5:
 		many.append({"id": str(i), "title": "T%03d" % i, "state": STATUS.State.VERIFIED, "origin": STATUS.Origin.LOCAL, "files": []})
@@ -1320,7 +1320,8 @@ func _msu_cases() -> void:
 	_eq(int(r["state"]), STATUS.State.VERIFIED, "msu/the pack is VERIFIED by its ROM's hash alone")
 	_eq((r["files"] as Array).size(), 1, "msu/the companions are not hash-checked")
 	_eq([(r["companions"] as Array).size(), (r["audio_missing"] as Array).size()], [3, 0], "msu/every companion is found beside the ROM by name and size")
-	_eq(STATUS.pack_note(r), "; plays as a Super Famicom cartridge; MSU-1 music being verified", "msu/the panel says how it plays, and that its music is not hashed yet")
+	_eq(STATUS.pack_note(r), "; standalone only: plays as a Super Famicom cartridge, not offered to the BS-X; MSU-1 music being verified", "msu/the panel says how it plays, and that its music is not hashed yet")
+	_eq(STATUS.pack_note({"load_mode": "bsx_rom"}), "; BS-X files ready", "msu/a BS programme's files are ready for the BS-X town")
 
 	DirAccess.remove_absolute(games.path_join("Game-1.pcm"))
 	_write(games.path_join("Game.msu"), _rom(3, 6))
@@ -1840,8 +1841,15 @@ func _town_cases() -> void:
 	_eq(FileAccess.get_file_as_bytes(pack), pack_before, "town/pack: the pack itself is not touched")
 	# The card's broadcast row (Go 037be07/6d80606): what was offered, then the warning once the schedule moved on.
 	var offered := svc.offered_info(now)
-	_ok(offered.size() == 1 and str(offered[0][1]).begins_with("Offered at"), "town/card: the prepared broadcast is on the card", str(offered))
+	_ok(offered.size() == 2 and str(offered[0][1]).begins_with("Offered at"), "town/card: the prepared broadcast is on the card", str(offered))
+	_eq(str(offered[1][0]) if offered.size() == 2 else "", "Plaza", "town/card: each file under the building it was exported in")
+	_ok(offered.size() == 2 and str(offered[1][1]).begins_with("Prog to "), "town/card: with its title and end", str(offered))
 	_ok(svc.options_info().has(offered[0]), "town/card: among the Satellaview card's rows")
+	var kept_offer: Dictionary = svc._offered
+	svc._offered = kept_offer.merged({"listed": 0, "offered": []}, true)
+	_ok(str(svc.offered_info(now)[0][1]).begins_with("No native programmes exported at"),
+		"town/card: a town that lists nothing says so, not as if the BS-X had not started")
+	svc._offered = kept_offer
 	_ok(str(svc.offered_info(now + 700)[0][1]).begins_with("Broadcast changed"),
 		"town/card: once the programme on air ended, the card warns that the town is not what is on air")
 	_ok(not FileAccess.file_exists(root.path_join("svc_town").path_join(pack.get_file())), "town/pack: the pack is not copied")
