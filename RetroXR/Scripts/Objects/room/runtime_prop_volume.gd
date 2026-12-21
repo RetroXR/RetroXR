@@ -94,13 +94,21 @@ func _lights() -> Array[Light3D]:
 		_lights_dirty = false
 		_all_lights.clear()
 		for n in room.find_children("*", "Light3D", true, false):
-			_all_lights.append(n as Light3D)
+			if not _of_a_screen(n):
+				_all_lights.append(n as Light3D)
 	var out: Array[Light3D] = []
 	for l in _all_lights:
 		if is_instance_valid(l) and l.is_visible_in_tree() and l.light_energy > 0.0 and not l.light_negative \
 				and (l.light_cull_mask & INTERIOR_LAYER) != 0:
 			out.append(l)
 	return out
+
+
+## A screen's glow (ScreenCastLight, and the two side lights under it) is no part of a room's light: it changes with
+## the picture, twice a second here, and has a place. One lit set in passthrough gave the volume an edge 1.2 m across,
+## with everything outside it on the prop shader's `outside_light` (2026-12-21).
+static func _of_a_screen(light: Node) -> bool:
+	return light is ScreenCastLight or light.get_parent() is ScreenCastLight
 
 
 func _fingerprint() -> String:

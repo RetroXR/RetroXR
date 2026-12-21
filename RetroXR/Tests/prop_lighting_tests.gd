@@ -73,6 +73,20 @@ func _ready() -> void:
 			break
 		await get_tree().process_frame
 	_ok(not built.is_empty() and bool(built["unbounded"]), "unbounded/a sun-lit room's volume is built without an edge")
+	var lights_were := QualityManager.screen_lights_enabled
+	QualityManager.screen_lights_enabled = true
+	var glow := ScreenCastLight.new()
+	pt_room.add_child(glow)
+	glow.show_solid(Color(0.3, 0.4, 1.0))
+	var lamp := OmniLight3D.new()
+	pt_room.add_child(lamp)
+	vol.set("_lights_dirty", true)
+	var counted: Array = vol.call("_lights")
+	_ok(glow.is_visible_in_tree() and counted.size() == 2 and counted.has(sun) and counted.has(lamp),
+		"unbounded/a lit television's glow is no part of the room's light; a lamp is", str(counted))
+	glow.free()
+	lamp.free()
+	QualityManager.screen_lights_enabled = lights_were
 	var irr_tex := built.get("irr") as ImageTexture3D
 	_ok(irr_tex != null and irr_tex.get_width() == 2 and irr_tex.get_height() == 2 and irr_tex.get_depth() == 2,
 		"unbounded/...as one 2x2x2 value, not a grid over the room")

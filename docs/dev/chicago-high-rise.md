@@ -76,6 +76,8 @@ same at every point, so `RuntimePropVolume.is_uniform` builds it 2x2x2 and marks
 (`gi_unbounded`) never fades it to `outside_light`. Fitted to bounds it was 1.2 m across (the origin, the light,
 `PAD`) and a 2 m table in passthrough drew its middle lit and its ends and legs near black. A room with a lamp still
 needs its bounds, and they are still measured ONCE: a prop spawned later beyond them still goes flat.
+A screen's glow (`ScreenCastLight`) is left out of the volume: one lit set in passthrough gave it that edge again
+(2026-12-21).
 `prop_lighting_tests unbounded/`.
 
 **The volume follows a wall switch in the same frame.** The set calls `RuntimePropVolume.refresh()` from
