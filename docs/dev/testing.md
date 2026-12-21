@@ -37,6 +37,12 @@ first. **A timer or timeout started before the first frame has passed is charged
 (compiling the ~1500 scripts and resources the autoloads pull in), which is ~24 of
 the 46 minutes; that, not the checks, is what the parallelism buys back.
 
+**`--jobs` is lowered to what the free memory holds** (2026-12-21, `fit_jobs`). A suite peaks at up to 985 MB
+(measured over all 184), so 19 at once want ~17 GB; on the 32 GB desktop with 14 GB of commit left, 13 suites
+died together 0xC0000005 about 19 s in, each with `Parameter "mem" is null` in its log and all 13 green at 8 jobs.
+The runner prints `19 jobs asked, 13 fit` when it lowers the number, and says OUT OF MEMORY beside a crash with
+that line in it. It counts once, at the start: something big opened during a run can still take suites down.
+
 **A case count that DROPS fails the run.** `Tools/test_baseline.json` records each
 suite's count, and the runner compares against it — because a suite whose group
 quietly stops running still passes every case it did run and still exits 0,

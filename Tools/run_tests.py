@@ -44,6 +44,7 @@ script's `--only`, which picks whole suites.
 from __future__ import annotations
 
 import argparse
+import ctypes
 import html
 import json
 import os
@@ -352,6 +353,46 @@ def github_report(results: list[tuple[str, str, int, int, float]], outputs: dict
         print(f"[tests] could not write the job summary: {exc}")
 
 
+# What one suite may take, in MB: the biggest measured was 985 (184 suites, 2026-12-21).
+SUITE_MB = 1000
+# Left for everything else on the machine while the suites run.
+SPARE_MB = 1000
+
+# Godot's own words for a malloc that returned null, just before it dies of it.
+OUT_OF_MEMORY = re.compile(r'Parameter "mem(?:_new)?" is null|Out of memory', re.IGNORECASE)
+
+
+def free_memory_mb() -> int | None:
+    """Memory new processes can still be given, in MB, or None where it is not known.
+
+    On Windows that is free COMMIT (RAM and page file less what is promised), not
+    free RAM: an allocation fails when the commit runs out, whatever RAM is free.
+    """
+    if os.name == "nt":
+        class Status(ctypes.Structure):
+            _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong)] + [
+                (n, ctypes.c_ulonglong) for n in (
+                    "ullTotalPhys", "ullAvailPhys", "ullTotalPageFile", "ullAvailPageFile",
+                    "ullTotalVirtual", "ullAvailVirtual", "ullAvailExtendedVirtual")]
+        st = Status()
+        st.dwLength = ctypes.sizeof(st)
+        if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)):
+            return None
+        return st.ullAvailPageFile >> 20
+    try:
+        info = dict(re.findall(r"^(\w+):\s+(\d+) kB", Path("/proc/meminfo").read_text(), re.MULTILINE))
+        return (int(info["MemAvailable"]) + int(info.get("SwapFree", 0))) // 1024
+    except (OSError, KeyError):
+        return None
+
+
+def fit_jobs(jobs: int, free_mb: int | None) -> int:
+    """`jobs`, or as many as the free memory holds when that is fewer (never under 1)."""
+    if free_mb is None:
+        return jobs
+    return max(1, min(jobs, (free_mb - SPARE_MB) // SUITE_MB))
+
+
 def scratch_env(home: Path) -> dict[str, str]:
     """An environment whose user://, data root and temp folder all live in `home`."""
     env = dict(os.environ)
@@ -428,6 +469,8 @@ def run_one(godot: str, name: str, timeout: int, extra: list[str],
         print(f"{head}    TIMEOUT after {timeout}s", flush=True)
     else:
         note = f"  <-- exit 0x{code:08X}" if status == "CRASH" else ""
+        if status == "CRASH" and OUT_OF_MEMORY.search(clean):
+            note += ", OUT OF MEMORY (fewer --jobs, or close something)"
         if hidden:
             note = f"  <-- {hidden} SCRIPT ERROR(s) in a suite that exited 0"
         print(f"{head}    {status}  {checks} checks, {failures} failed  {secs:.1f}s{note}", flush=True)
@@ -477,6 +520,15 @@ def main() -> int:
 
     print(f"[tests] {godot}")
     jobs = max(1, args.jobs)
+    if jobs > 1:
+        # 19 suites at once on a machine with 14 GB left took 13 of them down with
+        # access violations that read as thirteen broken suites (2026-12-21).
+        free = free_memory_mb()
+        fits = fit_jobs(jobs, free)
+        if fits < jobs:
+            print(f"[tests] {jobs} jobs asked, {fits} fit in the {free / 1024:.1f} GB of memory "
+                  f"left (~{SUITE_MB / 1000:.0f} GB a suite)")
+            jobs = fits
     mode = "sequential" if jobs == 1 else f"{jobs} at once, isolated"
     print(f"[tests] {len(suites)} suite(s), {mode}"
           + (f", forwarding {' '.join(extra)}" if extra else ""))
@@ -546,6 +598,10 @@ def main() -> int:
               "case it did run. If the drop is deliberate, rerun with\n"
               "--update-baseline and commit Tools/test_baseline.json with it.")
         return 1
+
+    if not partial and (new := [r[0] for r in results if r[0] not in load_baseline()]):
+        print(f"\n{len(new)} suite(s) not in {BASELINE.name}, so a drop in their count goes unseen "
+              f"(--update-baseline adds them): {', '.join(new)}")
 
     print(f"\nall {len(results)} suites OK -- {total} checks in {elapsed:.0f}s"
           + (f" of suite time, {wall:.0f}s wall clock" if jobs > 1 else ""))
