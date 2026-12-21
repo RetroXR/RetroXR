@@ -24,11 +24,13 @@ const TOWN := preload("res://Scripts/Data/satellaview/restella/restella_town.gd"
 const PACK := preload("res://Scripts/Data/satellaview/restella/restella_pack.gd")
 const LAUNCH := preload("res://Scripts/Data/satellaview/restella/restella_launch.gd")
 const COMPANIONS := preload("res://Scripts/Data/satellaview/restella/restella_companions.gd")
+const RECEIVE := preload("res://Scripts/Data/satellaview/restella/restella_receive.gd")
+const RECEIVE_SCREEN := preload("res://Scripts/Data/satellaview/restella/restella_receive_screen.gd")
 const TOWN_FIXTURE := "res://Tests/fixtures/restella_town/town_fixture.json"
 const TOWN_GOLDEN := "res://Tests/fixtures/restella_town/town_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 467
+const EXPECTED_CASES := 528
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -56,6 +58,7 @@ func _ready() -> void:
 	_sjis_cases()
 	_town_golden_cases()
 	_town_cases()
+	_receive_cases()
 	await _service_cases()
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
 	_finish()
@@ -850,9 +853,156 @@ func _service_cases() -> void:
 	svc._fetch_packs([{"id": "tr_game", "rom_id": 31, "manifest": pm}])
 	await get_tree().process_frame
 	_eq(fake.asked.size(), asked_before, "service/pack: each pack is asked for once a session")
+	await _boot_receive_cases(svc, st)
 	svc.queue_free()
 	await get_tree().process_frame
 	_rm(root)
+
+
+# ---- power-on: the broadcast received first, on the console's own screen ----
+
+## A Satellaview unit as the service sees one: it names the console it is bolted under.
+class FakeUnit extends Node:
+	var host: Object = null
+	func console() -> Object:
+		return host
+
+
+## A glyph strip with every cell lit, so any character drawn paints its whole 6 x 11 cell.
+func _solid_font() -> Image:
+	var img := Image.create_empty(RECEIVE_SCREEN.CELL.x * RECEIVE_SCREEN.GLYPHS.length(), RECEIVE_SCREEN.CELL.y, false,
+		Image.FORMAT_RGBA8)
+	img.fill(Color.WHITE)
+	return img
+
+
+func _receive_cases() -> void:
+	_ok(RECEIVE.BOOT_WAIT_SECONDS > 0.0 and RECEIVE.BOOT_WAIT_SECONDS <= 3.0, "receive/a power-on waits at most 3 seconds")
+	_ok(RECEIVE.MIN_SHOW_SECONDS < RECEIVE.BOOT_WAIT_SECONDS, "receive/the shortest showing is inside the wait")
+	_ok(RECEIVE.wants_boot_refresh("bsx", true, false), "receive/a BS-X under a tuned Satellaview waits for the broadcast")
+	_ok(not RECEIVE.wants_boot_refresh("bsx", false, false), "receive/no tuned Satellaview on this console: no wait")
+	_ok(not RECEIVE.wants_boot_refresh("", true, false), "receive/no BS-X: no wait")
+	_ok(not RECEIVE.wants_boot_refresh("sufami", true, false), "receive/another pairing: no wait")
+	_ok(not RECEIVE.wants_boot_refresh("bsx", true, true), "receive/netplay: every peer boots at once")
+	_eq([RECEIVE.phase_of(CACHE.INDEX), RECEIVE.phase_of(CACHE.STATION)], [RECEIVE.SIGNAL, RECEIVE.SIGNAL],
+		"receive/the index and the station are the signal")
+	_eq(RECEIVE.phase_of("schedules/world/2026-W52.json"), RECEIVE.TOWN, "receive/a weekly schedule is the town news")
+	_eq([RECEIVE.phase_of(CACHE.CATALOG), RECEIVE.phase_of("fallback.json")], [RECEIVE.PROGRAMS, RECEIVE.PROGRAMS],
+		"receive/the catalog and the fallback are the programs")
+	var st := RECEIVE.new_state()
+	_eq(Array(RECEIVE.phase_states(st)), [RECEIVE.RUNNING, RECEIVE.WAITING, RECEIVE.WAITING], "receive/at first the signal is searched")
+	_eq(RECEIVE.blocks(st), 2, "receive/and two blocks are lit")
+	RECEIVE.note_fetch(st, CACHE.INDEX)
+	RECEIVE.note_fetch(st, CACHE.CATALOG)
+	_eq(Array(RECEIVE.phase_states(st)), [RECEIVE.DONE, RECEIVE.WAITING, RECEIVE.RUNNING],
+		"receive/the catalog asked for: the signal is locked, the programs are coming")
+	RECEIVE.note_fetch(st, "schedules/world/2026-W52.json")
+	_eq(Array(RECEIVE.phase_states(st)), [RECEIVE.DONE, RECEIVE.RUNNING, RECEIVE.RUNNING], "receive/a week asked for: town news coming")
+	_eq(RECEIVE.blocks(st), 9, "receive/the bar grows with the phases")
+	RECEIVE.note_synced(st, {"ok": true, "offline": false})
+	_eq(Array(RECEIVE.phase_states(st)), [RECEIVE.DONE, RECEIVE.DONE, RECEIVE.RUNNING],
+		"receive/the fetch over: town news received, the programs still being read")
+	_ok(not RECEIVE.should_boot(st, 2.9), "receive/still under way before the time is up: wait")
+	_ok(RECEIVE.should_boot(st, RECEIVE.BOOT_WAIT_SECONDS), "receive/the time is up: boot on the cache")
+	var v := RECEIVE.view(st, "WORLD SCHEDULE  WEEK 52")
+	_eq((v["lines"] as Array).map(func(l: Dictionary) -> String: return str(l["text"])),
+		["SIGNAL     LOCKED", "TOWN NEWS  RECEIVED", "PROGRAMS   RECEIVING..."], "receive/the three phase lines, as the mockup")
+	_eq((v["lines"] as Array).map(func(l: Dictionary) -> bool: return bool(l["done"])), [true, true, false],
+		"receive/done lines green, the running one gold")
+	RECEIVE.note_finished(st)
+	_eq(RECEIVE.blocks(st), RECEIVE.BLOCKS, "receive/everything received: the whole bar")
+	_ok(not RECEIVE.should_boot(st, 0.1), "receive/finished at once: the screen still shows a moment")
+	_ok(RECEIVE.should_boot(st, RECEIVE.MIN_SHOW_SECONDS), "receive/then the machine boots")
+	var off := RECEIVE.new_state()
+	RECEIVE.note_synced(off, {"ok": true, "offline": true})
+	RECEIVE.note_finished(off)
+	var ov := RECEIVE.view(off, "")
+	_eq((ov["lines"] as Array).map(func(l: Dictionary) -> String: return str(l["text"])),
+		["SIGNAL     NO SIGNAL", "TOWN NEWS  STORED", "PROGRAMS   STORED"], "receive/offline: said plainly, the stored broadcast airs")
+	_ok(not bool((ov["lines"] as Array)[0]["done"]), "receive/offline lines are not green")
+	var bad := RECEIVE.new_state()
+	RECEIVE.note_synced(bad, {"ok": false})
+	_ok(bool(bad["offline"]), "receive/a refresh that brought nothing usable counts as no signal")
+	_eq(RECEIVE.schedule_line(BIOSM.WORLD, "2026-W52"), "WORLD SCHEDULE  WEEK 52", "receive/the schedule line, World")
+	_eq(RECEIVE.schedule_line(BIOSM.JAPAN, "2027-W01"), "JAPAN SCHEDULE  WEEK 1", "receive/the schedule line, Japan")
+	_eq(RECEIVE.schedule_line("", ""), "SCHEDULE", "receive/nothing known yet: no week, no variant")
+	for line: Dictionary in v["lines"]:
+		for word: String in ["json", ".bin", "error", "http"]:
+			_ok(not str(line["text"]).to_lower().contains(word), "receive/no technical word on screen: %s in %s" % [word, line["text"]])
+
+	# The screen: the dynamic half drawn over the background, pixels read back.
+	var img := RECEIVE_SCREEN.compose(null, _solid_font(), v)
+	_eq(img.get_size(), RECEIVE_SCREEN.SIZE, "receive/screen: a 256x224 Super Famicom frame")
+	var first := RECEIVE_SCREEN.BAR_AT + Vector2i(2, 2)
+	var last := RECEIVE_SCREEN.BAR_AT + Vector2i(15 * RECEIVE_SCREEN.BLOCK_STEP + 2, 2)
+	_eq(img.get_pixelv(first).to_html(false), RECEIVE_SCREEN.GOLD.to_html(false), "receive/screen: a lit block is gold")
+	_eq(img.get_pixelv(last).to_html(false), RECEIVE_SCREEN.UNLIT.to_html(false), "receive/screen: an unlit one is dark")
+	_eq(img.get_pixelv(RECEIVE_SCREEN.LINES_AT + Vector2i(1, 1)).to_html(false), RECEIVE_SCREEN.GREEN.to_html(false),
+		"receive/screen: a line done is green")
+	_eq(img.get_pixelv(RECEIVE_SCREEN.LINES_AT + Vector2i(1, 2 * RECEIVE_SCREEN.LINE_STEP + 1)).to_html(false),
+		RECEIVE_SCREEN.GOLD.to_html(false), "receive/screen: the running line is gold")
+	var screen := RECEIVE_SCREEN.new(Image.create_empty(256, 224, false, Image.FORMAT_RGBA8), _solid_font())
+	_ok(screen.texture() == null, "receive/screen: no picture before the first frame")
+	screen.show(v)
+	var tex := screen.texture()
+	_ok(tex != null and tex.get_size() == Vector2(256, 224), "receive/screen: a texture the console's screens can sample")
+	screen.show(v)
+	_ok(screen.texture() == tex, "receive/screen: the same picture is not redrawn into a new texture")
+	# The committed pictures (Tools/gen/gen_restella_receiving_screen.py).
+	var real := RECEIVE_SCREEN.new()
+	_ok(real._bg != null and real._bg.get_size() == RECEIVE_SCREEN.SIZE, "receive/the committed background is 256x224")
+	_ok(real._font != null and real._font.get_width() == RECEIVE_SCREEN.CELL.x * RECEIVE_SCREEN.GLYPHS.length(),
+		"receive/the committed glyph strip holds every glyph")
+
+
+## The service's side: which console waits, and the wait itself against the fake station.
+func _boot_receive_cases(svc: Node, st: FakeStation) -> void:
+	var console := Node.new()
+	var other := Node.new()
+	var unit := FakeUnit.new()
+	unit.host = console
+	# An empty cache: the index is due, so the power-on's refresh really asks the station.
+	var kept_cache: String = svc.cache_dir
+	svc.cache_dir = _tmp_dir()
+	svc.set_tuned(unit, true)
+	_ok(svc.tuned_on(console), "boot/the console the tuned Satellaview sits under is tuned")
+	_ok(not svc.tuned_on(other), "boot/another console is not, though the network is open")
+	await _wait_until(func() -> bool: return not svc._busy)
+	st.asked.clear()
+	var screen := RECEIVE_SCREEN.new(null, _solid_font())
+	var t0 := Time.get_ticks_msec()
+	var got: Dictionary = await svc.receive_for_boot(screen)
+	var took := float(Time.get_ticks_msec() - t0) / 1000.0
+	_ok(bool(got["finished"]), "boot/the station answered: the broadcast was received before the boot")
+	_ok(st.asked.has(CACHE.INDEX), "boot/the power-on asked the station for the schedule")
+	_ok(took < RECEIVE.BOOT_WAIT_SECONDS + 0.5, "boot/and did not wait past the limit (%.2f s)" % took)
+	_eq(int(screen._last.get("blocks", 0)), RECEIVE.BLOCKS, "boot/the screen's bar ended full")
+	_ok(svc._boot_watch.is_empty(), "boot/nothing is watched after the wait")
+	# A station that never answers in time: the worker is kept busy, the clock runs out, the boot goes on.
+	svc._busy = true
+	var fake_clock := [0.0]
+	var slow: Dictionary = await svc.receive_for_boot(null, func() -> float:
+		fake_clock[0] += 0.5
+		return fake_clock[0])
+	_ok(not bool(slow["finished"]), "boot/no answer in time: the boot goes on with the cache")
+	_ok(fake_clock[0] >= RECEIVE.BOOT_WAIT_SECONDS and fake_clock[0] < RECEIVE.BOOT_WAIT_SECONDS + 1.0,
+		"boot/after exactly the time allowed")
+	svc._busy = false
+	svc._want.clear()
+	# Offline: the fetch fails at once, the wait ends with the stored broadcast and no error is raised.
+	st.down = true
+	var fresh: String = svc.cache_dir
+	svc.cache_dir = _tmp_dir()
+	var off: Dictionary = await svc.receive_for_boot(null)
+	_ok(bool(off["finished"]) and bool(off["offline"]), "boot/offline: the wait ends on the stored broadcast")
+	st.down = false
+	_rm(svc.cache_dir)
+	_rm(fresh)
+	svc.cache_dir = kept_cache
+	svc.set_tuned(unit, false)
+	unit.free()
+	console.free()
+	other.free()
 
 
 # ---- several memory packs: each its own medium, each kept filled ----

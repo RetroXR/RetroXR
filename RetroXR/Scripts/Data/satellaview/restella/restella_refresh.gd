@@ -23,6 +23,7 @@ extends RefCounted
 ## looked for there by name), companion_memo_path (the MSU-1 companions' hash memo, ReStellaCompanions), verify (bool:
 ## hash the schedule's packs' companions still Unverified, streamed, then check again -- the slow pass the service asks
 ## for after a status reports some pending; never the console's ROM library), abort (a one-element Array, set on quit).
+## on_synced (optional Callable(report), called on this thread as soon as the fetch is over, before the status).
 ## Returns {"sync": report|{}, "status": {...}|{}, "pamphlet": {"ok", "path"}|{}, "variant": String}.
 static func run(p: Dictionary, fetch: Callable) -> Dictionary:
 	var out := {"sync": {}, "status": {}, "pamphlet": {}, "variant": ""}
@@ -35,6 +36,9 @@ static func run(p: Dictionary, fetch: Callable) -> Dictionary:
 		ReStellaBios.language_of_kind(str(bios.get("kind", ""))))
 	if bool(p.get("sync", false)) and bool(p.get("tuned", false)):
 		out["sync"] = ReStellaSync.run(dir, now, fetch, bool(p.get("force", false)), str(choice[0]))
+		var synced: Variant = p.get("on_synced")
+		if synced is Callable and (synced as Callable).is_valid():
+			(synced as Callable).call(out["sync"])
 	if not bool(p.get("status", false)) and not bool(p.get("pamphlet", false)):
 		return out
 

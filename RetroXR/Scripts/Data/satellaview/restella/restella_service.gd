@@ -133,6 +133,18 @@ func is_tuned() -> bool:
 	return not _tuned.is_empty()
 
 
+## Is a tuned Satellaview under `console`? Asked of each tuned unit (SatellaviewPanel.console); the network gate
+## (is_tuned) stays global, this is what one console's power-on asks.
+func tuned_on(console: Object) -> bool:
+	if console == null or not is_tuned():
+		return false
+	for id: int in _tuned.keys():
+		var unit := instance_from_id(id)
+		if unit != null and unit.has_method("console") and unit.call("console") == console:
+			return true
+	return false
+
+
 ## The BS-X shells the tuned Satellaviews' consoles run (each unit's `bsx_shells`), first tuned first: the BIOS the
 ## schedule is chosen by. Paths only; the worker hashes them.
 func tuned_shells() -> PackedStringArray:
@@ -341,6 +353,54 @@ static func with_broadcast(ident: String, paths: PackedStringArray, stage: Calla
 	return out
 
 
+# ── power-on: the broadcast received first ──────────────────────────────────
+
+## ReStellaReceive's state while a console waits for the broadcast at power-on ({} when none waits).
+var _boot_watch: Dictionary = {}
+
+
+## A console with a tuned Satellaview and a BS-X is switching on: refresh the schedule (on the worker, as every
+## refresh) and show how it goes on `screen` (ReStellaReceiveScreen) every frame, for at most
+## ReStellaReceive.BOOT_WAIT_SECONDS; then the caller stages the broadcast from whatever the cache holds and boots.
+## Offline, slow or failing station: the wait just ends and the last broadcast received is what airs; nothing is
+## shown but the screen. `clock` (seconds since the wait began) can be handed in by a suite. Returns the final
+## ReStellaReceive state (`finished` false = booted on the cache after the time ran out).
+func receive_for_boot(screen: ReStellaReceiveScreen, clock: Callable = Callable()) -> Dictionary:
+	var state := ReStellaReceive.new_state()
+	_boot_watch = state
+	var t0 := Time.get_ticks_msec()
+	var now := func() -> float:
+		return float(clock.call()) if clock.is_valid() else float(Time.get_ticks_msec() - t0) / 1000.0
+	var week := ReStellaSchedule.iso_week_id(int(Time.get_unix_time_from_system()))
+	print("[ReStella] power-on: receiving the broadcast (at most %.0f s)" % ReStellaReceive.BOOT_WAIT_SECONDS)
+	_queue({"sync": true, "status": true})
+	while is_inside_tree():
+		var el: float = now.call()
+		if screen != null:
+			# The variant the status names: the one this refresh lands, once it has.
+			var info: Dictionary = _status.get("info", {})
+			screen.show(ReStellaReceive.view(state, ReStellaReceive.schedule_line(str(info.get("variant", "")), week)))
+		if ReStellaReceive.should_boot(state, el):
+			break
+		await get_tree().process_frame
+	if is_same(_boot_watch, state):
+		_boot_watch = {}
+	print("[ReStella] power-on: %s" % ("broadcast received" if bool(state["finished"]) else
+		"no answer in time, the last broadcast received airs"))
+	return state
+
+
+## A file the worker is fetching (deferred from the worker): the screen's phases follow it.
+func _on_fetching(rel: String) -> void:
+	if not _boot_watch.is_empty():
+		ReStellaReceive.note_fetch(_boot_watch, rel)
+
+
+func _on_synced(report: Dictionary) -> void:
+	if not _boot_watch.is_empty():
+		ReStellaReceive.note_synced(_boot_watch, report)
+
+
 # ── MSU-1 packs under another name ──────────────────────────────────────────
 
 ## A Super Famicom cartridge is booting `rom_path` (the cartridge's own file, before any unpacking): when it is an
@@ -435,6 +495,16 @@ func _kick() -> void:
 		if not f.is_valid():
 			https = ReStellaHttps.new(ReStellaSchedule.BASE_URL, box)
 			f = https.fetch
+		var raw: Callable = f
+		f = func(rel: String) -> Variant:
+			var w: Object = me.get_ref()
+			if w != null:
+				w.call_deferred("_on_fetching", rel)
+			return raw.call(rel)
+		p["on_synced"] = func(rep: Dictionary) -> void:
+			var w: Object = me.get_ref()
+			if w != null:
+				w.call_deferred("_on_synced", rep.duplicate(true))
 		var r := ReStellaRefresh.run(p, f)
 		if https != null:
 			https.close()
@@ -475,6 +545,8 @@ func _job_done(r: Dictionary, p: Dictionary) -> void:
 	var sync: Dictionary = r.get("sync", {})
 	if bool(p.get("sync", false)):
 		_report_sync(sync)
+		if not _boot_watch.is_empty():
+			ReStellaReceive.note_finished(_boot_watch)
 	var status: Dictionary = r.get("status", {})
 	if not status.is_empty():
 		_status = status
