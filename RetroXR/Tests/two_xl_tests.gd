@@ -550,7 +550,7 @@ func _test_reach(r: TwoXlRobot) -> void:
 	_ok(not glow.is_visible_in_tree(), "unlit, no glow either")
 	# The head as on the toy: wider than the torso's top, its chin over the deck keys.
 	var torso_w := TwoXlTigerModel.X(712.0) - TwoXlTigerModel.X(229.0)
-	_ok(TwoXlTigerModel.HEAD_SIZE.x * 2.0 > torso_w * 1.1, "the head is wider than the torso's top",
+	_ok(TwoXlTigerModel.HEAD_SIZE.x * 2.0 > torso_w, "the head is wider than the torso's top",
 		"%.3f vs %.3f" % [TwoXlTigerModel.HEAD_SIZE.x * 2.0, torso_w])
 	for c in controls:
 		var at := r.global_transform.affine_inverse() * c.global_position

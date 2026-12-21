@@ -26,8 +26,10 @@ const DARK := Color(0.04, 0.04, 0.05)
 const WHITE := Color(0.95, 0.95, 0.93)
 const LAMP_RED := Color(1.0, 0.12, 0.08)
 ## The lamps: the eyes' core radius (m, before HEAD_SCALE) and each glow's radius over its core's.
-const EYE_R := 0.0085
-const EYE_GLOW := 2.6
+const EYE_R := 0.0045
+const EYE_GLOW := 2.3
+## The eyes' middles, drawing x (the toy's eyes sit closer than the visor's ends: spacing ~0.17 of its height).
+const EYE_X := [396.0, 545.0]
 const MOUTH_GLOW := 2.8
 ## The drawing's print: the deck keys' words (#122744), the answer plate's navy frame, its dark pill, its yellow header
 ## words, the red dots under the keys.
@@ -48,7 +50,7 @@ const NECK_LIFT := 0.008
 ## The head is bigger than the drawing's, as on the toy (the photos: wider than the torso's top, and large): the head
 ## and all on it (visor, brow, mouth plate, lamps, ears, handle) scale by HEAD_SCALE about the chin (HEAD_CHIN, drawing
 ## y), which stays where it was, clear of the deck keys. HX / HY / HS map the drawing onto the scaled head.
-const HEAD_SCALE := Vector3(1.4, 1.2, 1.2)
+const HEAD_SCALE := Vector3(1.25, 1.1, 1.2)
 const HEAD_CHIN := 440.0
 ## Its face stands where the drawing-sized head's did (z 0.0515), the bigger shell growing backwards: forward it would
 ## hang over the deck keys and the pointer would meet the head before them.
@@ -359,7 +361,7 @@ static func build(model: Node3D) -> Dictionary:
 	out["eye_glow_mat"] = eye_glow
 	out["mouth_glow_mat"] = mouth_glow
 	var eyes: Array[Node3D] = []
-	for eye: Array in [["EyeL", 378.0], ["EyeR", 563.0]]:
+	for eye: Array in [["EyeL", EYE_X[0]], ["EyeR", EYE_X[1]]]:
 		var at := Vector2(HX(eye[1]), HY(272.0))
 		var lamp := _lamp(model, eye[0], on_head(at.x, at.y, 0.0012), EYE_R * HEAD_SCALE.x, eye_mat, 0.45)
 		_lamp_glow(lamp, at, EYE_R * HEAD_SCALE.x * EYE_GLOW, eye_glow)

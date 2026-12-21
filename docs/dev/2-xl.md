@@ -144,7 +144,8 @@ reference pictures arrive.
   chevron, a blue brow block with six horizontal ribs running up onto the crown, and a cream mouth
   plate with a round dark speaker hole (the mouth lamp is inside it). The ear cups have a boss and
   two ribs. These follow photos of the real toy.
-  It is bigger than the drawing's, as in the photos: `HEAD_SCALE` (1.4 wide, 1.2 tall and deep)
+  It is bigger than the drawing's, as in the photos: `HEAD_SCALE` (1.25 wide, 1.1 tall, 1.2 deep,
+  measured against the toy: head about 0.47 of the robot's height wide)
   scales the shell and everything on it (visor, brow, mouth plate, lamps, ears, handle, the head's
   and ears' collision boxes) about the chin (`HEAD_CHIN`), which stays clear of the deck keys. It
   grows backwards: its face stays where the smaller head's was, so the pointer still meets the deck
@@ -168,6 +169,8 @@ reference pictures arrive.
   an emissive core (the mouth's fills the whole speaker hole) and a `Glow` child: a quad laid on the
   head along its normal with an additive, unshaded shader (`LAMP_GLOW_SHADER`) whose light falls off
   outwards to nothing (`EYE_GLOW` / `MOUTH_GLOW` times the core's radius), at the lamp's level.
+  The eyes are small as on the toy (glow about 0.075 of the robot's height across, `EYE_X` about
+  0.17 apart).
   - With a 2-XL cassette, they are the core's lamps.
   - With a music cassette, the eyes are lit while the tape runs and the mouth follows the sound
     level.
