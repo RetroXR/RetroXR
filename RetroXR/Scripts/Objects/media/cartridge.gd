@@ -207,6 +207,10 @@ func desktop_click_action() -> void:
 		host.toggle_cart_tray()
 
 
+## The pose a hand let it go at (release_basis_in).
+var _hand_basis := Basis()
+
+
 func _ready() -> void:
 	if save_id.is_empty():
 		save_id = "%08x%08x" % [randi(), randi()]
@@ -843,6 +847,28 @@ func tape_shell() -> CompactCassette:
 	return get_node_or_null("TapeShell") as CompactCassette
 
 
+## A 2-XL cassette is two-sided to a deck (MediaSide), as a music cassette is: let go side B out, the deck plays side B.
+## Every other cartridge has no side A face, so it always seats as it did (side A).
+func let_go(by: Node3D, p_linear_velocity: Vector3, p_angular_velocity: Vector3) -> void:
+	if not (by is XRToolsSnapZone):
+		_hand_basis = global_basis.orthonormalized()
+	super(by, p_linear_velocity, p_angular_velocity)
+
+
+## The pose it was let go at, in the frame of `bay` (MediaSide.side_by_hand).
+func release_basis_in(bay: Node3D) -> Basis:
+	return bay.global_basis.orthonormalized().inverse() * _hand_basis
+
+
+## Side A's face: a 2-XL cassette's label out along +Z, as a music cassette's; none for any other cartridge.
+func side_a_axis() -> Vector3:
+	return Vector3.BACK if SystemIds.canonical(systemid) == TwoXlCassette.SYSTEMID else Vector3.ZERO
+
+
+func flip_axis() -> Vector3:
+	return Vector3.UP
+
+
 ## What an ordinary cassette deck plays off this tape: a 2-XL cassette's two sides as a deck reads them
 ## (TwoXlDeckTape); "" for every other cartridge.
 func get_album_path() -> String:
@@ -1049,6 +1075,9 @@ func _minifloppy_disc(parent: Node3D, node_name: String, radius: float, through:
 ## reached the cartridge first. A handheld's slot sizes it for its own mouth
 ## (see set_seated_grab_stub).
 func _on_picked_up(_p: Variant) -> void:
+	# A 2-XL cassette taken up where a cassette deck stands: its sides for the deck are written ahead (TwoXlDeckTape).
+	if SystemIds.canonical(systemid) == TwoXlCassette.SYSTEMID and not (get_picked_up_by() is XRToolsSnapZone):
+		TwoXlDeckTape.prepare(self)
 	if _stub_seated:
 		return          # a handheld slot has already sized this for its mouth
 	if _snap_zone_holder() != null:
