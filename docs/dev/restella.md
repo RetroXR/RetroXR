@@ -211,6 +211,13 @@ no shell or a failed export: the pairing is handed over unchanged (`ReStellaServ
 Program numbers start at 1 (`ReStellaTown.FIRST_PROGRAM`, Go `town.FirstProgram`): the real BS-X BIOS never lists
 a file carrying program number 0 (SatellaWave's first allocation), so the first building would look empty.
 
+A full Memory Pack with no BS header the BIOS accepts (an interrupted download erased its header block) would stop
+the BS-X at "Error 08, Memory pack not correctly inserted" on every start. Before the subsystem load
+(`ExpansionLaunch.start_subsystem_content`) `BsxPack.replace_unusable` renames such a pack to `<pack>.corrupt-<unix>`
+beside it (kept, never deleted, no `.bs` so no shelf lists it) and writes a blank formatted pack in its place, as the
+Go client's `libretro.LoadBSX`. Only an image of exactly 1 MiB is judged. The wiring itself is not covered by a test
+(no fake libretro node with `SetPackPath`); `packs/` covers the rule.
+
 Not done / known limits:
 - The pack boot with the broadcast is not yet run in the real emulator from RetroXR (only the paths are tested).
 - Built at power-on only (like the Go client's Reset): a programme that starts while the BS-X runs appears after a

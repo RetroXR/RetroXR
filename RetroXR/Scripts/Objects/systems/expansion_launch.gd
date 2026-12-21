@@ -400,6 +400,12 @@ func start_subsystem_content(dir: String, core: String, spec: Dictionary) -> boo
 	# the recipe knows which half of a pairing is the medium.
 	var writable := int(sub.get("writable", -1))
 	if writable >= 0 and writable < paths.size() and _host.get_libretro_node().has_method("SetPackPath"):
+		# A Memory Pack whose header an interrupted download erased would stop the BS-X at Error 08 on every
+		# start: it is set aside (kept, renamed) and a blank one boots in its place (BsxPack.replace_unusable).
+		if BsxPack.is_pack_path(paths[writable]):
+			var backup := BsxPack.replace_unusable(paths[writable])
+			if not backup.is_empty():
+				push_warning("[RetroSystem] the Memory Pack %s was damaged (an interrupted download) and was replaced by a blank one; the old one is kept as %s" % [paths[writable].get_file(), backup.get_file()])
 		_host.get_libretro_node().SetPackPath(paths[writable])
 	# A second cartridge has a second battery, and the core keeps it in a region
 	# of its own. Set before the load, because the bridge reads the file back

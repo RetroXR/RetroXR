@@ -30,7 +30,7 @@ const TOWN_FIXTURE := "res://Tests/fixtures/restella_town/town_fixture.json"
 const TOWN_GOLDEN := "res://Tests/fixtures/restella_town/town_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 530
+const EXPECTED_CASES := 536
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -1033,6 +1033,21 @@ func _pack_cases() -> void:
 	_eq(BsxPack.free_blocks(FileAccess.get_file_as_bytes(two)), 4, "packs/its blocks are spent, the rest free")
 	_ok(ROMM.pack_slot(one) != ROMM.pack_slot(two) and ROMM.pack_slot(two) != ROMM.pack_slot(three),
 		"packs/each pack backs up to a RomM slot of its own")
+	# A pack whose header block an interrupted download erased (BIOS Error 08 at every start) is replaced, kept aside.
+	var broken := BsxPack.blank_image()
+	for i in 32:
+		broken[BsxPack.HEADER + i] = 0xFF
+	broken[0x1234] = 0x5A
+	_write(three, broken)
+	var backup := BsxPack.replace_unusable(three, 1700000000)
+	_eq(backup, three + ".corrupt-1700000000", "packs/a pack the BIOS cannot accept is set aside under a dated name")
+	_eq(FileAccess.get_file_as_bytes(backup), broken, "packs/the old pack is kept byte for byte, never destroyed")
+	_eq(FileAccess.get_file_as_bytes(three), BsxPack.blank_image(), "packs/a blank formatted pack takes its place")
+	_eq(BsxPack.replace_unusable(two), "", "packs/a pack with a programme on it is left alone")
+	_eq(BsxPack.replace_unusable(one), "", "packs/a blank pack is usable and left alone")
+	var carved := dir.path_join("carved.bs")
+	_write(carved, PackedByteArray([0xFF, 0xFF, 0xFF, 0xFF]))
+	_eq(BsxPack.replace_unusable(carved), "", "packs/an image that is not a whole pack is never judged")
 	_rm(dir)
 
 

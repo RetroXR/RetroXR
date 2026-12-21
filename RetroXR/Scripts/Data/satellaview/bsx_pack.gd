@@ -360,6 +360,37 @@ static func _clean_title(raw: PackedByteArray) -> String:
 	clean = clean.strip_edges()
 	return clean if clean.length() >= 3 else ""
 
+## A full pack the BS-X BIOS cannot accept is replaced by a blank one before it boots, and the old file is kept.
+##
+## A download cut short (power off, a crash, a closed window) can leave the pack with its header block erased and
+## never rewritten: no valid BS header at 0x7FC0 nor 0xFFC0, which is what snes9x's is_bsx checks. The BIOS then stops
+## at "Error 08, Memory pack not correctly inserted" on EVERY start, whatever is on air, and nothing in the town can
+## fix it. Same rule as the reStella View Go client (libretro.LoadBSX, PackUsable): only an image of exactly SIZE is
+## judged (a programme carved out of a pack is left alone, whatever its header), the old file is RENAMED to
+## `<pack>.corrupt-<unix time>` beside it (never deleted: the user's data stays, only out of the way, and the name
+## ends in no `.bs` so no shelf lists it as a pack), then a blank formatted pack (blank_image: erased 0xFF flash with
+## the MEMORY PACK header; an all-0xFF image would fail the same check) is written at the original path. If the rename
+## fails nothing is written, so the old pack is never overwritten. `now` is the unix time used in the backup's name.
+## Returns the backup's path, "" when the pack was usable, absent, of another size or could not be moved.
+static func replace_unusable(path: String, now: int = -1) -> String:
+	if path.is_empty() or not FileAccess.file_exists(path):
+		return ""
+	var data := FileAccess.get_file_as_bytes(path)
+	if data.size() != SIZE or is_pack_image(data):
+		return ""
+	var stamp := now if now >= 0 else int(Time.get_unix_time_from_system())
+	var backup := "%s.corrupt-%d" % [path, stamp]
+	if DirAccess.rename_absolute(path, backup) != OK:
+		return ""
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		push_error("[BsxPack] cannot write a blank pack at %s (the old one is %s)" % [path, backup])
+		return backup
+	f.store_buffer(blank_image())
+	f.close()
+	return backup
+
+
 ## True when `path` is a pack rather than the BS-X shell that reads one. Both live
 ## in the satellaview folder and only the extension separates them, which is the
 ## same rule MediaDimensions.cart_size uses to size them.
