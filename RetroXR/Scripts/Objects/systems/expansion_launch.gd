@@ -409,6 +409,27 @@ func start_subsystem_content(dir: String, core: String, spec: Dictionary) -> boo
 	return true
 
 
+## What a single-path load hands the core for this stack: `rom_path`, or, for a
+## BS-X cartridge booting its shell under a tuned Satellaview, the copy of that
+## shell reStella staged beside the broadcast on air now (ReStellaService.stage_town).
+## libretro snes9x reads the broadcast (BSX<LCI>-<n>.bin) from the directory of
+## the content it was handed, and only on this load: its subsystem load
+## (retro_load_game_special, a memory pack in the bay) never sets that directory,
+## so a BS-X with a pack in it is booted as before and receives nothing.
+## `rom_path` empty is a cartridge with no shell of its own: snes9x runs BS-X.bin.
+func broadcast_content(spec: Dictionary, rom_path: String) -> String:
+	if str((spec.get("subsystem", {}) as Dictionary).get("ident", "")) != "bsx":
+		return rom_path
+	var library := _host.get_node_or_null("/root/Library")
+	if library == null or not library.has_method("restella"):
+		return rom_path
+	var restella: Object = library.call("restella")
+	if restella == null or not restella.has_method("stage_town"):
+		return rom_path
+	var staged := str(restella.call("stage_town", rom_path))
+	return staged if not staged.is_empty() else rom_path
+
+
 ## The GBA cartridge's save file for this run, created empty when it does not
 ## exist yet. "" when no GBA cartridge is seated, so the pairing comes up short
 ## and the plain load is taken instead.

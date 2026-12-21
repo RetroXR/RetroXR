@@ -2195,7 +2195,13 @@ func power_on() -> void:
 	# drive is about to lose.
 	if not _expansion_launch.start_subsystem_content(resolved_dir, resolved_core, stack_spec):
 		_expansion_launch.warn_missing_sidecar(stack_spec)
-		_libretro.StartContent(resolved_dir, resolved_core, rom_path)
+		# A BS-X under a tuned Satellaview boots a staged copy of its shell that
+		# has the broadcast beside it; anything else is rom_path unchanged.
+		var content := _expansion_launch.broadcast_content(stack_spec, rom_path)
+		if content != rom_path and no_content:
+			ClassDB.class_call_static("Libretro", "SetNoContentPassesNull", false)
+			no_content = false
+		_libretro.StartContent(resolved_dir, resolved_core, content)
 	if no_content:
 		ClassDB.class_call_static("Libretro", "SetNoContentPassesNull", false)
 	_disc_tray.started_without_content = no_content
