@@ -116,9 +116,9 @@ const HANDLE_PIVOT_Y := 236.0
 const HANDLE_Z := -0.008
 const HANDLE_T := 0.008
 const HANDLE_D := 0.032
-const HANDLE_GAP := 0.007
-const HANDLE_R := 0.032
-const HANDLE_LEG_X := 0.088
+const HANDLE_GAP := 0.016
+const HANDLE_R := 0.042
+const HANDLE_LEG_X := 0.074
 ## The jacks on the base's sloped side walls (the photos): PHONES on the right (+X), the DC IN for an AC adapter on
 ## the left (-X); a fraction of the way down the slope from its top edge.
 const SIDE_JACK_AT := 0.4
@@ -734,10 +734,10 @@ static func handle_line() -> Array[Vector2]:
 	var top := HEAD_AT.y + HEAD_SIZE.y + HANDLE_GAP + HANDLE_T * 0.5
 	var py := HY(HANDLE_PIVOT_Y)
 	# The leg's foot stands a little over the pivot, the step running down and in onto it.
-	var foot := py + 0.006
+	var foot := py + 0.012
 	var pivot_x := shell_side(py, HEAD_AT.z + HANDLE_Z) - 0.001
 	var right: Array[Vector2] = [Vector2(pivot_x, py), Vector2(HANDLE_LEG_X, foot)]
-	var steps := 5
+	var steps := 12
 	for k in steps + 1:
 		var a := PI * 0.5 * float(k) / steps
 		right.append(Vector2(HANDLE_LEG_X - HANDLE_R + HANDLE_R * cos(a), top - HANDLE_R + HANDLE_R * sin(a)))
