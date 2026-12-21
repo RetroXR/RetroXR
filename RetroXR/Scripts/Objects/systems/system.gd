@@ -1371,6 +1371,9 @@ func audio_speakers() -> Dictionary:
 ## Null before the first frame and while nothing is running, and a different object
 ## after a resolution change, so callers read it per frame instead of caching it.
 func get_video_texture() -> Texture2D:
+	# A BS-X waiting for the broadcast shows reStella's receiving screen before its core exists.
+	if _receiving != null:
+		return _receiving.texture()
 	return _libretro.GetVideoTexture() if _libretro != null else null
 
 
@@ -2142,6 +2145,9 @@ func power_on() -> void:
 
 	print("[RetroSystem] Powering on: core=%s dir=%s rom=%s" % [resolved_core, resolved_dir, rom_path])
 
+	# The cartridge's own file, before an archive is unpacked over rom_path: an
+	# MSU-1 pack's ROM is recognised by it (ExpansionLaunch.msu_content).
+	var cart_rom := rom_path
 	# The core is handed rom_path verbatim: nothing downstream unpacks an archive
 	# the core cannot read, so without this the machine sits powered on and black.
 	if not _resolve_content(resolved_core):
@@ -2195,7 +2201,17 @@ func power_on() -> void:
 	# drive is about to lose.
 	if not _expansion_launch.start_subsystem_content(resolved_dir, resolved_core, stack_spec):
 		_expansion_launch.warn_missing_sidecar(stack_spec)
-		_libretro.StartContent(resolved_dir, resolved_core, rom_path)
+		# A BS-X under a tuned Satellaview boots a staged copy of its shell that
+		# has the broadcast beside it; anything else is rom_path unchanged.
+		var content := _expansion_launch.broadcast_content(stack_spec, rom_path)
+		# A renamed or zipped MSU-1 pack's ROM boots from a tree under the pack's
+		# names, so its music is found; anything else is rom_path unchanged.
+		if content == rom_path:
+			content = _expansion_launch.msu_content(cart_rom, rom_path)
+		if content != rom_path and no_content:
+			ClassDB.class_call_static("Libretro", "SetNoContentPassesNull", false)
+			no_content = false
+		_libretro.StartContent(resolved_dir, resolved_core, content)
 	if no_content:
 		ClassDB.class_call_static("Libretro", "SetNoContentPassesNull", false)
 	_disc_tray.started_without_content = no_content
@@ -2205,6 +2221,35 @@ func power_on() -> void:
 	# the lid is a whole tray cycle rather than a swap under a closed tray.
 	if _disc_tray.open:
 		_disc_tray.sync_core()
+
+
+## The receiving screen while a BS-X under a tuned Satellaview waits for the broadcast at power-on (null otherwise).
+var _receiving: ReStellaReceiveScreen = null
+
+
+## A player's power-on of a console with a tuned Satellaview and a BS-X: the schedule is refreshed first, with
+## reStella's receiving screen on this console's own screen (get_video_texture), for at most
+## ReStellaReceive.BOOT_WAIT_SECONDS, then power_on stages the broadcast from the cache and boots. True when that
+## began (the boot follows on its own); false for every other machine, which boots at once. Only the player's
+## press comes here: a save-state load or a disc restart calls power_on directly and never waits.
+func _receive_broadcast_first() -> bool:
+	if not _power_ctl.allows_power_on() or attract_applies():
+		return false
+	var restella := _expansion_launch.broadcast_receiver(NetworkManager.is_active())
+	if restella == null:
+		return false
+	_receive_then_power_on(restella)
+	return true
+
+
+func _receive_then_power_on(restella: Object) -> void:
+	var screen := ReStellaReceiveScreen.new()
+	_receiving = screen
+	await (restella as ReStellaService).receive_for_boot(screen)
+	if _receiving != screen or not is_inside_tree():
+		return
+	_receiving = null
+	power_on()
 
 
 ## Refuse the power-on when a storage says another machine holds what this run
@@ -2450,6 +2495,8 @@ func _release_cache_protection() -> void:
 ## method to call; a player's intent goes through toggle_power.
 func power_off() -> void:
 	_core_menu_open = false
+	# A boot still receiving the broadcast is called off: its wait ends with nothing to start.
+	_receiving = null
 	if attracting:
 		_leave_attract()
 		return
@@ -2558,9 +2605,13 @@ func toggle_power() -> void:
 			# Non-netplay core: emulation runs on the host only — send the intent.
 			NetworkManager.report_event(NetEvents.Event.EV_SYS_POWER, {"sys": self})
 			return
-	if is_powered_on or attracting:
+	if _receiving != null:
+		# Pressed again while the broadcast was being received: the boot is called off.
+		print("[RetroSystem] power-on called off while receiving the broadcast")
+		_receiving = null
+	elif is_powered_on or attracting:
 		power_off()
-	else:
+	elif not _receive_broadcast_first():
 		power_on()
 	# Host in a session: tell clients the new state (placeholder screens).
 	if NetworkManager.is_active() and NetworkManager.is_host() \

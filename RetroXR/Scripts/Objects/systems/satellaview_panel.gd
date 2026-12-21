@@ -1,4 +1,4 @@
-## SatellaviewPanel — the two lamps on the front of a Satellaview, and only those.
+## SatellaviewPanel — the face of a Satellaview: its two lamps, and its tuner's link to reStella View.
 ##
 ## The real unit wears POWER and ACCESS. Both report the MACHINE: POWER follows
 ## the console the unit is bolted under, and ACCESS is the hardware's own -- the
@@ -21,6 +21,12 @@
 ## LampAccess: the lenses in the bosses on its face, their names molded beside
 ## them) has those lit instead, and the stand-in domes and plates are not made.
 ## Not AccessLed: RetroExpansion paints any lamp of that name the 64DD's red.
+##
+## The tuner is the satellite module: bolted under a console it TUNES IN to reStella View (ReStellaService.set_tuned),
+## and only then may the client go on the network; taken off, it is offline and the player's BS ROMs play as they
+## always did. Its console switching on is the program starting (`program_started`, the once-a-session warning when
+## the schedule needs ROMs the player has not got). The unit's menu (ObjectOptionsPanel, through RetroExpansion's
+## options_* calls) shows the service's BIOS section and its RomM row; this face only hands them on.
 class_name SatellaviewPanel
 extends Node3D
 
@@ -93,6 +99,69 @@ func _on_host_changed(sys: RetroSystem) -> void:
 	# does with its own idle process.
 	set_process(sys != null)
 	_update_lamps()
+	# Bolted under a console is connected: the one gate on reStella's network traffic.
+	var svc := _restella()
+	if svc != null:
+		svc.set_tuned(self, sys != null)
+
+
+## A unit carried out of the tree and back (a reparent) keeps what it was: _ready does not run again.
+func _enter_tree() -> void:
+	var svc := _restella()
+	if _unit != null and svc != null:
+		svc.set_tuned(self, is_instance_valid(_host))
+
+
+func _exit_tree() -> void:
+	var svc := _restella()
+	if _unit != null and svc != null:
+		svc.set_tuned(self, false)
+
+
+## The BS-X shells the console under this unit runs: each BS-X cartridge bolted to it, its own shell (`rom_path`)
+## or, with none, the BS-X.bin snes9x would run. reStella chooses World or Japan by the first one's hash.
+func bsx_shells() -> PackedStringArray:
+	var out := PackedStringArray()
+	if not is_instance_valid(_host):
+		return out
+	for unit: RetroExpansion in _host.get_expansions():
+		if unit.expansion_id != ReStellaBios.BSX_UNIT:
+			continue
+		var shell := unit.rom_path if not unit.rom_path.is_empty() \
+			else ExpansionCatalog.firmware_rom_path(ReStellaBios.BSX_UNIT)
+		if not shell.is_empty():
+			out.append(shell)
+	return out
+
+
+## The console this unit is bolted under, or null (ReStellaService.tuned_on asks it at that console's power-on).
+func console() -> RetroSystem:
+	return _host if is_instance_valid(_host) else null
+
+
+## The client, or null while the app is tearing down (Library may already be gone).
+func _restella() -> ReStellaService:
+	if not is_instance_valid(Library) or not Library.is_inside_tree():
+		return null
+	return Library.restella()
+
+
+# ── the unit's menu: reStella's BIOS section and RomM row (ReStellaService) ──
+
+func options_info() -> Array:
+	var svc := _restella()
+	return svc.options_info() if svc != null else []
+
+
+func options_choices() -> Array:
+	var svc := _restella()
+	return svc.options_choices() if svc != null else []
+
+
+func options_choose(row: int, item: int) -> void:
+	var svc := _restella()
+	if svc != null:
+		svc.options_choose(row, item)
 
 
 ## Follow the console's core so the ACCESS lamp is driven by the emulated machine.
@@ -196,7 +265,11 @@ func _is_powered() -> bool:
 ## The colors are the manual's (the Satellaview set's, p.18): POWER lights red
 ## while the console is on, ACCESS green while the tuner moves data.
 func _update_lamps() -> void:
+	var was_powered := _lamp_powered
 	_lamp_powered = _is_powered()
+	# The console under a tuned unit coming on is the BS-X program starting.
+	if _lamp_powered and not was_powered and _restella() != null:
+		_restella().program_started()
 	_set_led(_led_power_mat, Color(1.0, 0.08, 0.04), 2.5 if _lamp_powered else 0.0)
 	_set_led(_led_access_mat, Color(0.10, 1.0, 0.20), 3.0 if _access_on else 0.0)
 

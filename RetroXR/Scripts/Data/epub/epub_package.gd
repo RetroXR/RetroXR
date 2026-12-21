@@ -121,6 +121,26 @@ func chapter_text(index: int, body_px: int = XHTML.DEFAULT_BODY_PX) -> String:
 	return XHTML.convert(data.get_string_from_utf8(), body_px)
 
 
+## The book's paper and ink, when its first chapter colours its <body> (inline `style`, hex colours only):
+## {"paper": Color, "ink": Color}, either key absent when not set. Read once per open, from one chapter: a book is
+## printed on one paper.
+func page_colors() -> Dictionary:
+	if spine.is_empty() or path.is_empty():
+		return {}
+	var zip := ZIPReader.new()
+	if zip.open(path) != OK:
+		return {}
+	var data := zip.read_file(spine[0])
+	zip.close()
+	var out := {}
+	var style := XHTML.body_style(data.get_string_from_utf8())
+	if style.has("background-color"):
+		out["paper"] = Color.html(str(style["background-color"]))
+	if style.has("color"):
+		out["ink"] = Color.html(str(style["color"]))
+	return out
+
+
 func cover_image() -> Image:
 	if cover_path.is_empty() or path.is_empty():
 		return null

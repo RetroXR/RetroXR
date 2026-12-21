@@ -1655,6 +1655,24 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 		SpawnCatalog.TokenKind.EXPANSION:
 			var unit := EXPANSION_SCENE.instantiate() as RetroExpansion
 			unit.expansion_id = parsed["expansion_id"]
+			# A BS-X cartridge asked for in one BIOS language: the shell is that language's file, set before the
+			# cartridge enters the tree (its label and battery follow the shell). Not a colour, so not delivered as one.
+			# The row's first entry (a plain press, no variant) is the cartridge that runs BS-X.bin, as before.
+			var bios_kind := ReStellaBios.kind_of_variant(variant)
+			if unit.expansion_id == ReStellaBios.BSX_UNIT and not bios_kind.is_empty():
+				if bios_kind != Library.restella().cart_default_kind():
+					unit.rom_path = str(Library.restella().cart_kinds().get(bios_kind, ""))
+					# That language's shell is not there: a cartridge with no shell would run BS-X.bin, another
+					# language under this one's name. The row already says which file is missing; say it again.
+					if unit.rom_path.is_empty() and not capture.is_valid():
+						unit.free()
+						MenuTileStage.forget_press()
+						Activity.note("%s: add %s first" % [ReStellaBios.cart_label(bios_kind),
+							str(ReStellaBios.KIND_FILES[bios_kind])])
+						return
+				print("[SpawnMenu] BS-X cartridge, %s shell: %s" % [bios_kind,
+					unit.rom_path if not unit.rom_path.is_empty() else "BS-X.bin"])
+				variant = ""
 			_deliver(capture, variant, unit, type)
 			return
 		# What the hold sub-menu asked a lead to be: a key of RcaJack.PLUG_COLORS
@@ -1791,6 +1809,21 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 	# then vanishes on the next load; see the note on PLAIN_SCENES for the third
 	# site (net_events.gd) that goes with them.
 	match type:
+		# reStella View's programme guide (the Satellaview card): a plain PDFBook on the EPUB the client writes. The
+		# guide is rewritten BEFORE the book is made, so it opens on this week's schedule (from the cache when no
+		# Satellaview is tuned); a picture of the row does not wait for that. Saved as an ordinary book, and put
+		# back in its group on a restore (ScenePersistence._load_book), where the guide is rewritten again.
+		ReStellaPamphlet.SPAWN_TOKEN:
+			var guide := Library.restella()
+			if not capture.is_valid():
+				await guide.write_pamphlet_now()
+				if not is_inside_tree():
+					return
+			var pamphlet := BOOK_SCENE.instantiate() as PDFBook
+			pamphlet.add_to_group(ReStellaPamphlet.GROUP)
+			pamphlet.pdf_path = guide.the_pamphlet_path()
+			_deliver(capture, variant, pamphlet, "book")
+			return
 		# The Family Computer Robot: R.O.B. in its colors, chosen before _ready builds it.
 		"famicom_robot":
 			await ScenePersistence.acquire_type(NesRob.SAVE_TYPE)

@@ -5266,6 +5266,11 @@ func _load_book(data: Dictionary) -> Node3D:
 	book.pdf_path = RomLibrary.relocate(str(data.get("pdf_path", "")))
 	# Applied after the PDF loads (stashed while _page_count == 0).
 	book.set_page(int(data.get("page_state", 0)), int(data.get("page_leaf", 0)))
+	# reStella View's programme guide comes back as this week's: the client rewrites the EPUB (from its cache, and
+	# after a refresh when a Satellaview is tuned) and reopens every book in the group on the page it was at.
+	if ReStellaPamphlet.is_pamphlet_path(book.pdf_path):
+		book.add_to_group(ReStellaPamphlet.GROUP)
+		Library.restella().request_pamphlet()
 	return book
 
 

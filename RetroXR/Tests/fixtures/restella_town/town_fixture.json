@@ -1,0 +1,53 @@
+{
+  "comment": "Shared input of the BS-X town golden: Tools/gen/gen_restella_town_golden.sh feeds it to the reStella View Go exporter (client/internal/town + bsx) and restella_tests feeds it to ReStellaTown/ReStellaBsxExport. ROM bytes are generated: byte i = (i * seed + (i >> 8)) & 0xff, then the optional BS header.",
+  "now": "2026-12-24T22:30:00Z",
+  "bias": 60,
+  "cases": [
+    {"name": "world_en", "lang": "en", "variant": "world"},
+    {"name": "jp_ja", "lang": "ja", "variant": "jp"}
+  ],
+  "roms": {
+    "prog_a.bs": {"size": 262144, "seed": 3, "bs_header": true},
+    "prog_b (BS SoundLink).bs": {"size": 589824, "seed": 5, "bs_header": false},
+    "prog_c.bs": {"size": 131072, "seed": 7, "bs_header": false}
+  },
+  "station": {
+    "name": "reStella View",
+    "slots": [
+      {"id": "plaza", "name": "Event Plaza with a very long name", "building_id": 2, "mugshot": 16,
+       "greeting": {"en": "Hello from the plaza! Today we have a lot of programmes for you, so stay tuned and enjoy them all.", "ja": "広場へようこそ！"}},
+      {"id": "radio", "name": "ラジオ局", "building_id": 1, "mugshot": 3, "greeting": {"en": "Radio here."}}
+    ],
+    "dialogue": {
+      "welcome": {"en": "W"},
+      "program_start": {"en": "Now on air: {title}", "ja": "放送中：{title}～"}
+    }
+  },
+  "catalog": [
+    {"id": "prog_a", "title": "Prog A", "description": "", "load_mode": "bsx_rom", "core": {"id": "snes9x"},
+     "files": [{"role": "rom", "name": "prog_a.bs", "sha256": "@prog_a.bs", "source": "user_provided"}]},
+    {"id": "prog_b", "title": "Prog B", "description": "Originally accompanied by SoundLink audio", "load_mode": "bsx_rom",
+     "files": [{"role": "rom", "name": "prog_b (BS SoundLink).bs", "sha256": "@prog_b (BS SoundLink).bs", "source": "user_provided"}],
+     "dialogue": {"character": "stella", "text": {"en": "SoundLink time! Listen closely to the radio while you play.", "ja": "サウンドリンクの時間だよ！"}}},
+    {"id": "prog_c", "title": "Prog C", "description": "", "load_mode": "bsx_rom",
+     "files": [{"role": "rom", "name": "prog_c.bs", "sha256": "@prog_c.bs", "source": "user_provided"}]},
+    {"id": "prog_rom", "title": "A game", "description": "", "load_mode": "rom",
+     "files": [{"role": "rom", "name": "prog_a.bs", "sha256": "@prog_a.bs", "source": "user_provided"}]},
+    {"id": "prog_missing", "title": "Missing", "description": "", "load_mode": "bsx_rom",
+     "files": [{"role": "rom", "name": "missing.bs", "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "source": "user_provided"}]}
+  ],
+  "schedule": {
+    "protocol_version": 1,
+    "town": [
+      {"start": "2026-12-24T00:00:00Z", "end": "2026-12-25T00:00:00Z", "fountain": 12, "season": 4, "npcs": [1, 2, 5, 39, 18, 63, 70]}
+    ],
+    "entries": [
+      {"id": "a1", "start": "2026-12-24T22:00:00Z", "end": "2026-12-24T23:30:00Z", "slot": "plaza", "content_id": "prog_a", "title": "Prog A", "say": "program_start", "host": "stella"},
+      {"id": "a2", "start": "2026-12-24T22:00:00Z", "end": "2026-12-24T23:00:00Z", "slot": "plaza", "content_id": "prog_rom", "title": "A game", "host": "stella"},
+      {"id": "a3", "start": "2026-12-24T22:00:00Z", "end": "2026-12-24T23:00:00Z", "slot": "plaza", "content_id": "prog_missing", "title": "Missing", "host": "stella"},
+      {"id": "a4", "start": "2026-12-24T23:30:00Z", "end": "2026-12-25T00:30:00Z", "slot": "plaza", "content_id": "prog_a", "title": "Prog A again", "host": "stella"},
+      {"id": "a5", "start": "2026-12-24T21:00:00Z", "end": "2026-12-24T22:50:00Z", "content_id": "prog_c", "title": "サテラビュー特別番組スペシャル", "host": "stella"},
+      {"id": "b1", "start": "2026-12-24T22:15:00Z", "end": "2026-12-24T22:45:00Z", "slot": "radio", "content_id": "prog_b", "title": "Prog B", "host": "stella"}
+    ]
+  }
+}

@@ -915,6 +915,12 @@ func _populate_bios_tab() -> void:
 			"badge": badge,
 		})
 
+	# The Satellaview has a tile of its own, apart from the Super Famicom's: RomM files its BIOS under its own
+	# platform (bios/satellaview), and its shells (one BS-X cartridge per language) are no core's declared files.
+	systems = systems.filter(func(s: Dictionary) -> bool: return str(s["systemid"]) != SATELLAVIEW)
+	systems.append({"systemid": SATELLAVIEW, "name": "Satellaview",
+		"badge": str(FirmwareState.summarise(_satellaview_rows())["badge"])})
+
 	_bios_browser.set_systems(systems)
 
 
@@ -952,6 +958,9 @@ func _bios_rows_for_core(core_name: String) -> Array[Dictionary]:
 ## Grouped by core, with the heading shown only when there is more than one —
 ## the requirements genuinely differ between cores for the same machine.
 func _populate_bios_detail(systemid: String, vbox: VBoxContainer) -> void:
+	if systemid == SATELLAVIEW:
+		_populate_satellaview_bios(vbox)
+		return
 	if systemid == "wii" and not _bios_cores_by_system.has("wii"):
 		vbox.add_child(_build_wii_menu_row())
 		return
@@ -994,6 +1003,81 @@ func _populate_bios_detail(systemid: String, vbox: VBoxContainer) -> void:
 				vbox.add_child(_build_bios_picker(r, systemid))
 
 		vbox.add_child(HSeparator.new())
+
+
+const SATELLAVIEW := "satellaview"
+
+
+## The Satellaview's BIOS rows (ReStellaBios.firmware_rows): its three BS-X shells, offered from RomM's satellaview
+## platform and installed into its own folder.
+func _satellaview_rows() -> Array[Dictionary]:
+	var svc := Library.restella()
+	var entries: Array = romm_firmware.find_for_system(SATELLAVIEW) if romm_firmware != null else []
+	return ReStellaBios.firmware_rows(svc.cart_kinds(), svc.satellaview_bios_dir(), entries)
+
+
+func _populate_satellaview_bios(vbox: VBoxContainer) -> void:
+	var lbl := Label.new()
+	lbl.text = "Files go in:  %s\nOne BS-X cartridge per BIOS language: each shell here is a cartridge on the Satellaview card. The Super Famicom core's own BS-X.bin stays on the Super Famicom page." \
+		% Library.restella().satellaview_bios_dir()
+	lbl.add_theme_font_size_override("font_size", 14)
+	lbl.add_theme_color_override("font_color", MenuStyle.COLOR_DESC)
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vbox.add_child(lbl)
+	vbox.add_child(HSeparator.new())
+	for r: Dictionary in _satellaview_rows():
+		var desc := str(r["desc"])
+		if not str(r["where"]).is_empty():
+			desc += " (found: %s)" % str(r["where"])
+		var row := FirmwareRow.build(r, desc)
+		row.add_child(_satellaview_action(r))
+		var gutter := Control.new()
+		gutter.custom_minimum_size = Vector2(44, 0)
+		gutter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(gutter)
+		vbox.add_child(row)
+
+
+func _satellaview_action(r: Dictionary) -> Control:
+	var cell := HBoxContainer.new()
+	cell.custom_minimum_size = Vector2(230, 0)
+	cell.alignment = BoxContainer.ALIGNMENT_END
+	if int(r["status"]) == FirmwareState.Status.PRESENT:
+		return cell
+	var hit: Dictionary = r["romm"]
+	if hit.is_empty() or romm_config == null or not romm_config.is_configured():
+		var note := Label.new()
+		note.text = "Not on RomM" if _romm_ready() else ""
+		note.add_theme_font_size_override("font_size", 14)
+		note.add_theme_color_override("font_color", MenuIcons.TINT_MUTED)
+		cell.add_child(note)
+		return cell
+	var key := "bios:file:%s:%s" % [SATELLAVIEW, str(r["path"])]
+	var running := _firmware_installer != null and _firmware_installer.is_queued(key)
+	var btn := Button.new()
+	btn.add_theme_font_override("font", MenuIcons.symbols())
+	btn.add_theme_font_size_override("font_size", 22)
+	btn.custom_minimum_size = Vector2(110, 48)
+	btn.text = String.chr(MenuIcons.BUSY if running else MenuIcons.DOWNLOAD)
+	btn.add_theme_color_override("font_color", MenuIcons.TINT_BUSY if running else MenuIcons.TINT_DOWNLOAD)
+	if running:
+		_bios_job_buttons[key] = btn
+	btn.tooltip_text = "Download %s from RomM's Satellaview BIOS (%s)" % [str(hit["file_name"]), String.humanize_size(int(hit["size"]))]
+	var dests: Array[String] = [str(r["dest"])]
+	btn.pressed.connect(func() -> void:
+		if _firmware_installer == null:
+			return
+		if _firmware_installer.is_queued(key):
+			_firmware_installer.cancel(key)
+			return
+		_bios_job_buttons[key] = btn
+		_firmware_installer.enqueue_file(key, str(r["path"]), romm_config.base_url,
+			RommFirmware.content_path(int(hit["id"]), str(hit["file_name"])), romm_config.auth_headers(), dests,
+			int(hit["size"]), str(hit["md5"]))
+		btn.text = "0%"
+		btn.add_theme_color_override("font_color", MenuIcons.TINT_BUSY))
+	cell.add_child(btn)
+	return cell
 
 
 ## Cores that belong to a machine without being its emulator: a peripheral with a

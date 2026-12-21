@@ -391,6 +391,9 @@ func start_subsystem_content(dir: String, core: String, spec: Dictionary) -> boo
 	var paths := expansion_roms(sub, core)
 	if paths.size() != wanted.size():
 		return false
+	# A BS-X with a Memory Pack in the bay under a tuned Satellaview: the shell (the
+	# first path) becomes the copy staged beside the broadcast; the pack stays put.
+	paths = broadcast_paths(ident, paths)
 	# One of the pair can be a WRITABLE medium rather than a read-only ROM: a
 	# BS-X memory pack is flash, and the .bs handed over IS the flash, so what the
 	# core writes has to go back to that same file. Named by index because only
@@ -407,6 +410,75 @@ func start_subsystem_content(dir: String, core: String, spec: Dictionary) -> boo
 	print("[RetroSystem] subsystem load: %s %s <- %s" % [core, ident, str(paths)])
 	_host.get_libretro_node().StartSubsystemContent(dir, core, _host.rom_path, ident, PackedStringArray(paths))
 	return true
+
+
+## What a single-path load hands the core for this stack: `rom_path`, or, for a
+## BS-X cartridge booting its shell under a tuned Satellaview, the copy of that
+## shell reStella staged beside the broadcast on air now (ReStellaService.stage_town).
+## libretro snes9x reads the broadcast (BSX<LCI>-<n>.bin) from the directory of
+## the content it was handed. The subsystem load (a memory pack in the bay) gets
+## the same through broadcast_paths: RetroXR's snes9x takes that directory from
+## the subsystem's first path, the shell.
+## `rom_path` empty is a cartridge with no shell of its own: snes9x runs BS-X.bin.
+func broadcast_content(spec: Dictionary, rom_path: String) -> String:
+	if str((spec.get("subsystem", {}) as Dictionary).get("ident", "")) != "bsx":
+		return rom_path
+	var restella := _restella()
+	if restella == null or not restella.has_method("stage_town"):
+		return rom_path
+	var staged := str(restella.call("stage_town", rom_path))
+	return staged if not staged.is_empty() else rom_path
+
+
+## The reStella service when this power-on should first receive the broadcast (ReStellaReceive.wants_boot_refresh:
+## a BS-X boot, plain or with a Memory Pack in the bay, on a console a tuned Satellaview sits under, outside netplay),
+## else null. Asked before the boot, so the console can show the receiving screen while the schedule is refreshed.
+func broadcast_receiver(netplay: bool) -> Object:
+	var ident := str((expansion_boot().get("subsystem", {}) as Dictionary).get("ident", ""))
+	if ident != "bsx":
+		return null
+	var restella := _restella()
+	if restella == null or not restella.has_method("receive_for_boot") or not restella.has_method("tuned_on"):
+		return null
+	var here := bool(restella.call("tuned_on", _host))
+	return restella if ReStellaReceive.wants_boot_refresh(ident, here, netplay) else null
+
+
+## The subsystem load's paths with the broadcast staged for a `bsx` pairing (ReStellaService.broadcast_paths): the
+## shell, first, swapped for its copy beside the broadcast; the Memory Pack, second, untouched. RetroXR's snes9x
+## sets the content directory from the subsystem's first path, so the pack in the bay no longer costs the broadcast.
+## Any other pairing, or no reStella service, comes back as it was.
+func broadcast_paths(ident: String, paths: Array[String]) -> Array[String]:
+	if ident != "bsx":
+		return paths
+	var restella := _restella()
+	if restella == null or not restella.has_method("broadcast_paths"):
+		return paths
+	var out: Array[String] = []
+	out.assign(Array(PackedStringArray(restella.call("broadcast_paths", ident, PackedStringArray(paths)))))
+	return out if out.size() == paths.size() else paths
+
+
+## What a Super Famicom hands its core for cartridge file `cart_rom` (rom_path before it was unpacked) when it boots
+## as `content`: an MSU-1 pack's ROM that is renamed or zipped boots from the tree reStella links under the pack's
+## names (ReStellaService.launchable), so Snes9x finds `<name>-<n>.pcm`. Anything else, and every other console,
+## gets `content` back.
+func msu_content(cart_rom: String, content: String) -> String:
+	if str(_host.systemid) != "snes" or cart_rom.is_empty():
+		return content
+	var restella := _restella()
+	if restella == null or not restella.has_method("launchable"):
+		return content
+	var tree := str(restella.call("launchable", cart_rom))
+	return tree if not tree.is_empty() else content
+
+
+## Library's reStella View service (Library.restella()), reached by path and duck typing, or null.
+func _restella() -> Object:
+	var library := _host.get_node_or_null("/root/Library")
+	if library == null or not library.has_method("restella"):
+		return null
+	return library.call("restella") as Object
 
 
 ## The GBA cartridge's save file for this run, created empty when it does not

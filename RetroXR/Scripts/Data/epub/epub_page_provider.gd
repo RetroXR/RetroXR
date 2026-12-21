@@ -12,7 +12,9 @@ var cover: Image
 ## Bumped when the text layout changes (the converter, the renderer's page,
 ## margins or fonts): part of the book's page cache name, so pages laid out the
 ## old way are not shown.
-const LAYOUT_VERSION := 4
+const LAYOUT_VERSION := 5
+## The paper and ink of a book that does not set its own.
+const PAPER := Color(0.95, 0.93, 0.87)
 
 
 func prepare(path: String) -> bool:
@@ -20,7 +22,9 @@ func prepare(path: String) -> bool:
 		return false
 	renderer = RENDERER.create()
 	add_child(renderer)
-	renderer.configure(Vector2(0.65, 1.0), Color(0.95, 0.93, 0.87))
+	# A book that colours its own <body> (background-color, color) is printed on that paper in that ink.
+	var colors := package.page_colors()
+	renderer.configure(Vector2(0.65, 1.0), colors.get("paper", PAPER), 1.0, colors.get("ink", RENDERER.INK))
 	cover = package.cover_image()
 	if cover != null:
 		pages.append({"cover": true})

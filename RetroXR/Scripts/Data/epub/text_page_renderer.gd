@@ -81,8 +81,9 @@ static func create() -> SubViewport:
 
 
 ## Sizes the page for a kind: `page_size_m` fixes the aspect, `paper` the background,
-## `text_scale` the body size relative to the default (pocket books run smaller).
-func configure(page_size_m: Vector2, paper: Color, text_scale: float = 1.0) -> void:
+## `text_scale` the body size relative to the default (pocket books run smaller), `ink` the text's colour (a book
+## that sets its own on <body>, EpubPackage.page_colors: reStella View's guide is light type on its night blue).
+func configure(page_size_m: Vector2, paper: Color, text_scale: float = 1.0, ink: Color = INK) -> void:
 	var aspect: float = page_size_m.x / maxf(page_size_m.y, 0.001)
 	_page_px = Vector2i(maxi(int(round(BASE_HEIGHT_PX * aspect)), 64), BASE_HEIGHT_PX)
 	size = _page_px
@@ -97,7 +98,7 @@ func configure(page_size_m: Vector2, paper: Color, text_scale: float = 1.0) -> v
 	_body_px = font_px
 	for override_name in ["normal_font_size", "bold_font_size", "italics_font_size", "bold_italics_font_size", "mono_font_size"]:
 		_label.add_theme_font_size_override(override_name, font_px)
-	_label.add_theme_color_override("default_color", INK)
+	_label.add_theme_color_override("default_color", ink)
 	var faces := book_faces()
 	for slot: String in faces:
 		_label.add_theme_font_override(slot, faces[slot])
@@ -106,7 +107,7 @@ func configure(page_size_m: Vector2, paper: Color, text_scale: float = 1.0) -> v
 	_label.position = Vector2.ZERO
 	_label.size = Vector2(_clip.size.x, 1000000.0)
 	_folio.add_theme_font_size_override("font_size", maxi(int(font_px * 0.75), 8))
-	_folio.add_theme_color_override("font_color", INK.lerp(paper, 0.35))
+	_folio.add_theme_color_override("font_color", ink.lerp(paper, 0.35))
 	_folio.position = Vector2(0.0, _page_px.y * (1.0 - MARGIN_BOTTOM * 0.7))
 	_folio.size = Vector2(_page_px.x, font_px)
 	_current_text = ""
