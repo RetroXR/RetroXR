@@ -22,12 +22,13 @@ const SJIS := preload("res://Scripts/Data/satellaview/restella/restella_sjis.gd"
 const BSX := preload("res://Scripts/Data/satellaview/restella/restella_bsx_export.gd")
 const TOWN := preload("res://Scripts/Data/satellaview/restella/restella_town.gd")
 const PACK := preload("res://Scripts/Data/satellaview/restella/restella_pack.gd")
+const LAUNCH := preload("res://Scripts/Data/satellaview/restella/restella_launch.gd")
 const COMPANIONS := preload("res://Scripts/Data/satellaview/restella/restella_companions.gd")
 const TOWN_FIXTURE := "res://Tests/fixtures/restella_town/town_fixture.json"
 const TOWN_GOLDEN := "res://Tests/fixtures/restella_town/town_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 447
+const EXPECTED_CASES := 467
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -1161,7 +1162,7 @@ func _msu_cases() -> void:
 	_write(games.path_join("Renamed.sfc"), rom)
 	var renamed_local := LOCAL.scan(PackedStringArray(), {}, PackedStringArray([games.path_join("Renamed.sfc")]))
 	r = STATUS.check_rom(m, renamed_local)
-	_ok(bool(r["renamed"]) and STATUS.pack_note(r).contains("rename the ROM to Game.smc"), "msu/a renamed ROM is told the name its music needs")
+	_ok(bool(r["renamed"]) and STATUS.pack_note(r).contains("plays from a linked copy named Game.smc"), "msu/a renamed ROM is said to play its music from a copy under the pack's name")
 
 	var zip_path := dir.path_join("satellaview").path_join("Game.zip")
 	DirAccess.make_dir_recursive_absolute(zip_path.get_base_dir())
@@ -1172,7 +1173,7 @@ func _msu_cases() -> void:
 	zp.close_file()
 	zp.close()
 	r = STATUS.check_rom(m, LOCAL.scan(PackedStringArray([zip_path.get_base_dir()])))
-	_eq([int(r["state"]), (r["audio_missing"] as Array).size()], [STATUS.State.VERIFIED, 3], "msu/a ROM in a ZIP has no folder beside it: its music is missing")
+	_eq([int(r["state"]), (r["audio_missing"] as Array).size()], [STATUS.State.VERIFIED, 3], "msu/a ROM in a ZIP with no tracks beside the archive: its music is missing")
 	r = STATUS.check_rom(m, {})
 	_eq([int(r["state"]), (r["audio_missing"] as Array).size()], [STATUS.State.MISSING, 3], "msu/no ROM, no music")
 
@@ -1182,6 +1183,7 @@ func _msu_cases() -> void:
 		"msu/RomM is matched on the ROM only, never on a companion")
 	_verify_cases(dir)
 	_romm_pack_cases()
+	_launch_cases()
 
 	_eq(REFRESH.translations({"tr_game": m, "bs_game": {"id": "bs_game"}}), {"tr_game": true}, "msu/the translations in the catalog")
 	var station := {"name": "reStella View", "slots": [{"id": "a", "name": "Stadium"}]}
@@ -1336,6 +1338,96 @@ func _romm_pack_cases() -> void:
 		"romm_pack/not armed: nothing")
 	_eq(ROMM.due_packs([res] as Array[Dictionary], entries, now + 3600, ROMM.HORIZON, true, {"tr_game": m}, {sha1: 9}).size(), 0,
 		"romm_pack/a pack that already aired is not fetched")
+	_rm(root)
+
+
+## A renamed or zipped pack's ROM boots from a tree linked under the pack's names (resolve.Launchable); a Bad track is
+## left out; with no symlinks the small ROM is copied beside its tracks instead; the player's files are never changed.
+func _launch_cases() -> void:
+	var root := _tmp_dir()
+	var lib := root.path_join("lib")
+	var cache := root.path_join("msu")
+	var rom := _rom(101)
+	var msu := _rom(102, 64)
+	var t1 := _rom(103, 500)
+	var t2 := _rom(104, 500)
+	_write(lib.path_join("Renamed.sfc"), rom)
+	_write(lib.path_join("Game.msu"), msu)
+	_write(lib.path_join("Game-1.pcm"), t1)
+	_write(lib.path_join("Game-2.pcm"), t2)
+	var good := _verified_manifest(rom, msu, t1, t2)
+	var with_bad := _verified_manifest(rom, msu, t1, _rom(105, 500))
+	var renamed := LOCAL.scan(PackedStringArray(), {}, PackedStringArray([lib.path_join("Renamed.sfc")]))
+	var cmemo := {}
+	COMPANIONS.verify([STATUS.check_rom(good, renamed)] as Array[Dictionary], cmemo)
+	var r := STATUS.check_rom(with_bad, renamed, {}, cmemo)
+	var plan := LAUNCH.launchable(r, cache)
+	var tree := str(plan["path"]).get_base_dir()
+	_eq([str(plan["mode"]), str(plan["path"]).get_file()], ["tree", "Game.smc"], "launch/a renamed ROM boots from a tree, under the pack's name")
+	_eq(FileAccess.get_file_as_bytes(str(plan["path"])), rom, "launch/the tree's ROM is the player's ROM")
+	var td := DirAccess.open(tree)
+	_ok(td.is_link("Game.smc") and td.read_link("Game.smc") == lib.path_join("Renamed.sfc"), "launch/the ROM is linked, not copied")
+	_ok(td.is_link("Game.msu") and td.is_link("Game-1.pcm"), "launch/each good companion is linked under the pack's name")
+	_ok(not FileAccess.file_exists(tree.path_join("Game-2.pcm")) and not td.is_link("Game-2.pcm"), "launch/a Bad track is not in the tree")
+	_eq(LAUNCH.launchable(r, cache)["path"], plan["path"], "launch/a second boot finds the same tree")
+	_ok(FileAccess.file_exists(lib.path_join("Renamed.sfc")) and not FileAccess.file_exists(lib.path_join("Game.smc")), "launch/the player's files are not touched")
+
+	# Named as the pack names it: as it is; with a Bad track beside it, a tree all the same, without that track.
+	_write(lib.path_join("Game.smc"), rom)
+	var named := LOCAL.scan(PackedStringArray(), {}, PackedStringArray([lib.path_join("Game.smc")]))
+	_eq(LAUNCH.launchable(STATUS.check_rom(good, named, {}, cmemo), cache)["mode"], "as_is", "launch/a ROM under the pack's name with good tracks boots as it is")
+	var bad_plan := LAUNCH.launchable(STATUS.check_rom(with_bad, named, {}, cmemo), cache)
+	_ok(bad_plan["mode"] == "tree" and not FileAccess.file_exists(str(bad_plan["path"]).get_base_dir().path_join("Game-2.pcm")),
+		"launch/in place but with a Bad track: a tree without it, so the bad track is never handed over")
+	DirAccess.remove_absolute(lib.path_join("Game.smc"))
+
+	# Zipped: the tracks beside the archive, the ROM written out of it into the tree.
+	var zip_path := lib.path_join("Pack.zip")
+	var zp := ZIPPacker.new()
+	zp.open(zip_path)
+	zp.start_file("whatever.sfc")
+	zp.write_file(rom)
+	zp.close_file()
+	zp.close()
+	var zr := STATUS.check_rom(good, LOCAL.scan(PackedStringArray(), {}, PackedStringArray([zip_path])), {}, cmemo)
+	_eq([bool(zr["zipped"]), (zr["companions"] as Array).size()], [true, 3], "launch/a zipped ROM's tracks are found beside the archive")
+	var zplan := LAUNCH.launchable(zr, cache)
+	_ok(zplan["mode"] == "tree" and FileAccess.get_file_as_bytes(str(zplan["path"])) == rom
+		and not DirAccess.open(str(zplan["path"]).get_base_dir()).is_link("Game.smc"), "launch/the zipped ROM is written out into its tree")
+	DirAccess.remove_absolute(zip_path)
+
+	# No symlinks (Android): only the small ROM is copied, beside its tracks, under the pack's name.
+	var no_link := func(_a: String, _b: String) -> Error: return FAILED
+	var bplan := LAUNCH.launchable(STATUS.check_rom(good, renamed, {}, cmemo), root.path_join("msu_nolink"), no_link)
+	_eq([str(bplan["mode"]), str(bplan["path"])], ["beside", lib.path_join("Game.smc")], "launch/no symlinks: the ROM is copied beside its tracks")
+	_eq(FileAccess.get_file_as_bytes(lib.path_join("Game.smc")), rom, "launch/the copy is the ROM; the tracks are never copied")
+	_ok(not FileAccess.file_exists(root.path_join("msu_nolink").path_join("x")) and FileAccess.get_file_as_bytes(lib.path_join("Game-1.pcm")) == t1,
+		"launch/no symlinks: the tracks stay where they are")
+	DirAccess.remove_absolute(lib.path_join("Game.smc"))
+	_eq(LAUNCH.launchable(STATUS.check_rom(with_bad, renamed, {}, cmemo), root.path_join("msu_nolink2"), no_link)["mode"], "as_is",
+		"launch/no symlinks and a Bad track: the ROM boots as it is, the bad track never played")
+	_write(lib.path_join("Game.smc"), _rom(106))
+	var clash := LAUNCH.launchable(STATUS.check_rom(good, renamed, {}, cmemo), root.path_join("msu_nolink3"), no_link)
+	_ok(clash["mode"] == "as_is" and FileAccess.get_file_as_bytes(lib.path_join("Game.smc")) == _rom(106),
+		"launch/no symlinks: another file under the pack's name is never overwritten")
+	DirAccess.remove_absolute(lib.path_join("Game.smc"))
+
+	# From the cartridge's path alone, and through the service.
+	_eq(LAUNCH.for_rom(lib.path_join("Renamed.sfc"), [with_bad], {}, cmemo, cache)["path"], plan["path"], "launch/a cartridge's file is matched to its pack by content")
+	_write(lib.path_join("Other.sfc"), _rom(107))
+	_eq(LAUNCH.for_rom(lib.path_join("Other.sfc"), [with_bad], {}, cmemo, cache)["mode"], "as_is", "launch/a ROM that is no pack's boots as it is")
+	var svc := SERVICE.new()
+	svc.autostart_timer = false
+	svc.cache_dir = root.path_join("cache")
+	svc.launch_dir_override = root.path_join("svc_msu")
+	svc.companion_memo_path = root.path_join("c.json")
+	AtomicFile.write_text(svc.companion_memo_path, JSON.stringify(cmemo), "")
+	CACHE.store(svc.cache_dir, CACHE.CATALOG, JSON.stringify({"items": [with_bad]}).to_utf8_buffer())
+	var booted := svc.launchable(lib.path_join("Renamed.sfc"))
+	_ok(booted.begins_with(root.path_join("svc_msu")) and booted.get_file() == "Game.smc"
+		and not FileAccess.file_exists(booted.get_base_dir().path_join("Game-2.pcm")), "launch/service: the cartridge boots its pack's tree")
+	_eq(svc.launchable(lib.path_join("Other.sfc")), "", "launch/service: any other ROM boots unchanged")
+	svc.free()
 	_rm(root)
 
 

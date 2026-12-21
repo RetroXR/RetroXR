@@ -445,6 +445,20 @@ func broadcast_paths(ident: String, paths: Array[String]) -> Array[String]:
 	return out if out.size() == paths.size() else paths
 
 
+## What a Super Famicom hands its core for cartridge file `cart_rom` (rom_path before it was unpacked) when it boots
+## as `content`: an MSU-1 pack's ROM that is renamed or zipped boots from the tree reStella links under the pack's
+## names (ReStellaService.launchable), so Snes9x finds `<name>-<n>.pcm`. Anything else, and every other console,
+## gets `content` back.
+func msu_content(cart_rom: String, content: String) -> String:
+	if str(_host.systemid) != "snes" or cart_rom.is_empty():
+		return content
+	var restella := _restella()
+	if restella == null or not restella.has_method("launchable"):
+		return content
+	var tree := str(restella.call("launchable", cart_rom))
+	return tree if not tree.is_empty() else content
+
+
 ## Library's reStella View service (Library.restella()), reached by path and duck typing, or null.
 func _restella() -> Object:
 	var library := _host.get_node_or_null("/root/Library")

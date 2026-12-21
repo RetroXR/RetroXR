@@ -134,8 +134,9 @@ pipeline (which reads `station.json`), not yet by the card.
 
 `ReStellaStatus.check_rom` hashes only a manifest's ROM; an MSU-1 pack's `.msu` (`role: data`) and `.pcm`
 (`role: audio`) are looked for beside the found ROM by exact name and size, as the Go client's `resolve.Check`. Missing
-music never makes a programme MISSING (the card says "MSU-1 music incomplete"), a renamed ROM is told the name its
-tracks need, and RomM matches the ROM only. `load_mode: rom` games are looked up by name in the snes ROM folder, never
+music never makes a programme MISSING (the card says "MSU-1 music incomplete"), a renamed or zipped ROM is booted
+from a linked tree (below), and RomM matches the ROM only. A ZIP's companions are looked for beside the archive
+(`zipped`; the Go client calls them all missing). `load_mode: rom` games are looked up by name in the snes ROM folder, never
 by hashing it. The guide marks a translation World airs in an original's place "[English translation]".
 
 Companions are verified in the background (`ReStellaCompanions`, Go's `resolve/verify.go`): a status only LOOKS UP
@@ -160,8 +161,17 @@ own falls back to the plain ROM download. Requests go only to RommConfig's `base
 (`restella:pack:<id>`). Tests drive `fetch` with an injected fake RomM (`FakeRomm`); `romm_api` over a real socket is
 not exercised by a test.
 
-NOT done (the Go client has it): linking a pack tree under the pack's names for a renamed or zipped ROM
-(`resolve.Launchable`).
+A renamed or zipped pack ROM boots from a tree under the pack's names (`ReStellaLaunch`, Go's `resolve.Launchable`):
+at power-on a Super Famicom asks `ExpansionLaunch.msu_content(cart_rom, content)` (only when no broadcast was staged;
+`cart_rom` is `rom_path` before `_resolve_content` unpacks it), which calls `ReStellaService.launchable`: the cartridge's
+file is hashed once a session (one ROM, at most 16 MiB, on the main thread) and matched by content to a cached
+catalog manifest with companions; companions' states come from the background memo, never hashed here. A ROM under
+the pack's name with no Bad track boots as it is. Otherwise `user://restella/msu/<sha256[:16]>-<names key>/` gets the
+ROM (symlinked, or written out of the ZIP) and every good companion SYMLINKED under the manifest's names (a Bad track
+is left out), and that path is booted; `rom_path`, SRAM and the player's files are unchanged. Godot has no hardlink API
+and tracks are never copied. Where `DirAccess.create_link` fails (Android, Windows without symlink rights) the small ROM
+alone is copied beside its tracks under the pack's name ("beside"), never over another file of that name, and not at
+all with a Bad track (then it boots as it is, silent). Tested in `launch/`; not run in the real emulator.
 
 ## The broadcast (BS-X town)
 

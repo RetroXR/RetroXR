@@ -10,7 +10,8 @@
 ## programme's identity), the `.msu` data and the `.pcm` tracks (`role: data` / `audio`). Only the ROM is matched by
 ## hash: the companions are gigabytes, so they are looked for BESIDE the found ROM, by exact name and size, as the
 ## Go reference client does, and a pack missing some still plays, without its music (`audio_missing`). Snes9x finds
-## the tracks as `<rom name>-<n>.pcm`, so a ROM renamed from the pack's name is reported (`renamed`). A companion's
+## the tracks as `<rom name>-<n>.pcm`, so a ROM renamed from the pack's name, or zipped, is reported (`renamed`,
+## `zipped`) and booted from a linked tree under the pack's names (ReStellaLaunch). A companion's
 ## hash is never computed here: `companion_memo` holds what the background pass hashed (ReStellaCompanions), so each
 ## one is Unverified, Verified or Bad (`audio_bad`: never handed to the core).
 class_name ReStellaStatus
@@ -75,7 +76,7 @@ static func check_rom(manifest: Dictionary, local: Dictionary, romm: Dictionary 
 		"region": str(manifest.get("region", "")), "revision": str(manifest.get("revision", "")),
 		"state": worst, "origin": origin, "files": files, "load_mode": str(manifest.get("load_mode", "")),
 		"translation_of": str(manifest.get("translation_of", "")), "companions": [], "audio_missing": [],
-		"audio_bad": [], "audio_unverified": 0, "renamed": false}
+		"audio_bad": [], "audio_unverified": 0, "renamed": false, "zipped": false}
 	_find_companions(manifest, files, out, companion_memo)
 	return out
 
@@ -88,8 +89,9 @@ static func is_companion(file: Dictionary) -> bool:
 
 ## The pack's companions beside the found ROM, by exact name and size (a size of 0 in the manifest matches any), as
 ## {"name", "path", "size", "sha256", "state"} (state: ReStellaCompanions.State from `memo`). A Bad one is listed in
-## `audio_bad`, not in `companions`. A ROM inside a ZIP, on the RomM server only, or not found has no folder of its
-## own: every companion is missing.
+## `audio_bad`, not in `companions`. A ROM inside a ZIP has its companions looked for beside the archive (`zipped`:
+## ReStellaLaunch boots it from a linked tree under the pack's names); one on the RomM server only, or not found, has
+## no folder of its own: every companion is missing.
 static func _find_companions(manifest: Dictionary, files: Array[Dictionary], out: Dictionary, memo: Dictionary) -> void:
 	var wanted: Array[Dictionary] = []
 	var rom_name := ""
@@ -106,9 +108,9 @@ static func _find_companions(manifest: Dictionary, files: Array[Dictionary], out
 	var dir := ""
 	var rom_path := ""
 	var member := ""
-	if not files.is_empty() and int(files[0]["origin"]) == Origin.LOCAL and int(files[0]["state"]) != State.MISSING \
-			and str(files[0].get("member", "")).is_empty():
+	if not files.is_empty() and int(files[0]["origin"]) == Origin.LOCAL and int(files[0]["state"]) != State.MISSING:
 		rom_path = str(files[0]["path"])
+		member = str(files[0].get("member", ""))
 		dir = rom_path.get_base_dir()
 	var found: Array = out["companions"]
 	var missing: Array = out["audio_missing"]
@@ -129,6 +131,7 @@ static func _find_companions(manifest: Dictionary, files: Array[Dictionary], out
 			out["audio_unverified"] = int(out["audio_unverified"]) + 1
 		found.append({"name": name, "path": p, "size": FileAccess.get_size(p), "sha256": sha, "state": st})
 	var good := not found.is_empty() or not bad.is_empty()
+	out["zipped"] = good and not member.is_empty()
 	out["renamed"] = good and not rom_name.is_empty() and member.is_empty() and rom_path.get_file() != rom_name
 	out["rom_name"] = rom_name
 
@@ -330,8 +333,8 @@ static func pack_note(r: Dictionary) -> String:
 		bits.append("MSU-1 music: %d file(s) are not the published ones and are left out" % bad.size())
 	if int(r.get("audio_unverified", 0)) > 0:
 		bits.append("MSU-1 music being verified")
-	if missing.is_empty() and bool(r.get("renamed", false)):
-		bits.append("rename the ROM to %s for its MSU-1 music" % str(r.get("rom_name", "")))
+	if missing.is_empty() and (bool(r.get("renamed", false)) or bool(r.get("zipped", false))):
+		bits.append("its MSU-1 music plays from a linked copy named %s" % str(r.get("rom_name", "")))
 	return "" if bits.is_empty() else "; " + "; ".join(bits)
 
 

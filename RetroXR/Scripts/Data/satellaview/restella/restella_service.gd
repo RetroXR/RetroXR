@@ -289,6 +289,10 @@ func _say_warning() -> void:
 const TOWN_DIR := "user://restella/town"
 ## A suite points the staging folder elsewhere.
 var town_dir_override := ""
+## A suite points the MSU-1 trees elsewhere (ReStellaLaunch.CACHE_DIR otherwise).
+var launch_dir_override := ""
+## ROM hashes for `launchable`, this session only (the worker owns the file memo).
+var _launch_memo := {}
 
 
 ## A BS-X cartridge is booting with `shell` (its own shell, or the core's BS-X.bin when it has none) and a
@@ -335,6 +339,29 @@ static func with_broadcast(ident: String, paths: PackedStringArray, stage: Calla
 	var out := PackedStringArray(paths)
 	out[0] = staged
 	return out
+
+
+# ── MSU-1 packs under another name ──────────────────────────────────────────
+
+## A Super Famicom cartridge is booting `rom_path` (the cartridge's own file, before any unpacking): when it is an
+## MSU-1 pack's ROM (by content, in the cached catalog) that is renamed or zipped, or has a Bad track, the path of a
+## tree linked under the pack's names (ReStellaLaunch) for the core to boot, so the music plays. "" = boot it as it is.
+## On the main thread at power-on: one ROM (at most 16 MiB) hashed once a session (`_launch_memo`), small JSON read,
+## links made; companions are never read here (their states come from the background pass's memo).
+func launchable(rom_path: String) -> String:
+	if rom_path.is_empty():
+		return ""
+	var items: Array = ReStellaCache.load_doc(cache_dir if not cache_dir.is_empty() else ReStellaCache.default_dir(),
+		ReStellaCache.CATALOG).get("items", [])
+	var cmemo := ReStellaCompanions.load_memo(companion_memo_path if not companion_memo_path.is_empty() else COMPANION_MEMO)
+	var root := launch_dir_override if not launch_dir_override.is_empty() else ProjectSettings.globalize_path(ReStellaLaunch.CACHE_DIR)
+	var r := ReStellaLaunch.for_rom(rom_path, items, _launch_memo, cmemo, root)
+	if not str(r["error"]).is_empty():
+		push_warning("[ReStella] MSU-1 pack %s: %s" % [rom_path.get_file(), r["error"]])
+	if str(r["path"]).is_empty():
+		return ""
+	print("[ReStella] MSU-1 pack %s boots as %s (%s)" % [rom_path.get_file(), str(r["path"]), r["mode"]])
+	return str(r["path"])
 
 
 # ── the pamphlet ─────────────────────────────────────────────────────────────

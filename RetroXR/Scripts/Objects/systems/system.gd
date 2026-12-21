@@ -2142,6 +2142,9 @@ func power_on() -> void:
 
 	print("[RetroSystem] Powering on: core=%s dir=%s rom=%s" % [resolved_core, resolved_dir, rom_path])
 
+	# The cartridge's own file, before an archive is unpacked over rom_path: an
+	# MSU-1 pack's ROM is recognised by it (ExpansionLaunch.msu_content).
+	var cart_rom := rom_path
 	# The core is handed rom_path verbatim: nothing downstream unpacks an archive
 	# the core cannot read, so without this the machine sits powered on and black.
 	if not _resolve_content(resolved_core):
@@ -2198,6 +2201,10 @@ func power_on() -> void:
 		# A BS-X under a tuned Satellaview boots a staged copy of its shell that
 		# has the broadcast beside it; anything else is rom_path unchanged.
 		var content := _expansion_launch.broadcast_content(stack_spec, rom_path)
+		# A renamed or zipped MSU-1 pack's ROM boots from a tree under the pack's
+		# names, so its music is found; anything else is rom_path unchanged.
+		if content == rom_path:
+			content = _expansion_launch.msu_content(cart_rom, rom_path)
 		if content != rom_path and no_content:
 			ClassDB.class_call_static("Libretro", "SetNoContentPassesNull", false)
 			no_content = false
