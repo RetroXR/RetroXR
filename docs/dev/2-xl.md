@@ -79,7 +79,7 @@ take.
 | --- | --- |
 | Answer keys 1-4 (YES/NO/TRUE/FALSE) | RetroPad Y, X, B, A (by position), held at least 120 ms |
 | PLAY / STOP / REW | a touch on the key drawn in the core's own picture (`SetPointerState`). The joypad has only Start (a PLAY/STOP toggle) and L (REW) |
-| EJECT | `StopContent`: the cassette is unloaded |
+| The door opened (by hand) | `StopContent`: the cassette is unloaded |
 | Eyes / mouth lamps | read off the core's picture, 20 times a second (`GetVideoImage`, 3×3 pixels at each lamp) |
 | Selected answer | read off the same picture: the answer tile with the light glow on its left edge |
 | Tape position | read off the same picture: the player bar's knob (row 549, x 374.6 at the start .. 880.5 at the end) |
@@ -112,17 +112,22 @@ reference pictures arrive.
 
 - **Door**: the cassette door on the chest, hinged at its bottom edge. The cassette lies in the
   door, side A out.
-  - The door is the game's spring lid, `VRSpringLatchedHinge`, the same as the Dreamcast's. No
-    door code of its own.
-  - **EJECT** unlatches it (`open()`) and the spring swings it out and down to 68°. If a cassette
-    was playing, it stops first and then rides out in the door.
+  - The door is the game's spring lid, `VRSpringLatchedHinge`, set `push_push` as a cartridge tray
+    is. No door code of its own. There is no EJECT key: the door opens and shuts by hand only.
+  - A hand (trigger, or grip) or the desktop pointer (hold, then drag or wheel) taking hold of the
+    latched door lets it go, and the spring swings it out and down to 68°. Opening it does what an
+    eject does: what plays stops, a 2-XL cassette is unloaded from the core, a music tape is parked,
+    and the deck keys come up. The cassette rides out in the door. A remote's eject and
+    `remove_media()` open it the same way (`open_door()`).
   - Over an open, empty door, a held cassette is taken and lies in it. A hand can take it back
     until the door is shut.
-  - The open door shows the open hand. A hand (trigger, or grip) or the desktop pointer (drag,
-    wheel) pushes it shut: let go near closed, it latches; let go anywhere else, the spring takes it
-    back out. Latched shut, no hand can open it, only EJECT. Once it latches, the tape plays.
-- **Keys**: STOP, EJECT, REW. and PLAY on the top front of the chest, their words printed bold under
-  them as in the drawing. The four answer keys are on the base, on the drawing's plate: a navy pill
+  - The hand or the pointer pushes it shut: let go near closed, it latches; let go anywhere else,
+    the spring takes it back out. Once it latches, the tape plays.
+  - Why push-push and not a plain `VRHinge`: the door keeps its latch state (shut means latched),
+    which the save, netplay and the "plays only behind a shut door" rule already read, and a door
+    let go half way still springs open instead of hanging at an angle.
+- **Keys**: STOP, REW. and PLAY on the top front of the chest, their words printed bold under
+  them as in the drawing. Between STOP and REW the blue EJECT lever is fixed plastic, not a key. The four answer keys are on the base, on the drawing's plate: a navy pill
   with QUESTION / A / B / C in yellow, a tab under each key with YES / NO / TRUE / FALSE and a red
   dot numbered 1-4.
   - The answer keys are interlocked, as on the toy: the one pressed stays down and the others come
@@ -131,8 +136,8 @@ reference pictures arrive.
   own, apart from the answer keys. The key pressed stays down until it is pressed again or another
   of the group is pressed. PLAY and REW let up stop the tape; STOP let up does nothing. A running
   key (PLAY, REW) comes up by itself when its music tape stops, or when the 2-XL cassette is
-  unloaded (EJECT, power gone). The core sends no "tape end" state, so PLAY stays down while the
-  core waits for an answer. EJECT lets every deck key up.
+  unloaded (the door opened, power gone). The core sends no "tape end" state, so PLAY stays down
+  while the core waits for an answer. Opening the door lets every deck key up.
 - **Head**: an oval cream shell (a superellipsoid, `TwoXlTigerModel.HEAD_EXP`) set forward over the
   deck keys' back edge, on a collar. On its front: a glossy black visor whose top edge is a wide
   chevron, a blue brow block with six horizontal ribs running up onto the crown, and a cream mouth
@@ -170,7 +175,7 @@ These are guesses, to check against the pictures when they arrive:
 - the speaker's real position;
 - the battery bay's exact place under the base;
 - the claws, made as one block each;
-- the EJECT key, placed in the drawing's gap between STOP and REW because the drawing has none.
+- the EJECT lever's shape, placed in the drawing's gap between STOP and REW because the drawing has none.
 
 ## A 2-XL cassette in an ordinary cassette deck
 

@@ -9,15 +9,17 @@
 ##     mouth follows the sound's level.
 ## Anything else is refused at the door (the zone's filter) and stays in the hand.
 ##
-## The door is hinged at its bottom and the cassette lies in it, side A out. It is the game's spring lid
-## (VRSpringLatchedHinge, the Dreamcast's): EJECT unlatches it (open()) and the spring takes it out and down to
-## DOOR_OPEN_DEG with the tape in it, and whatever plays stops. A tape let go over the open door lies in it; the hand
-## (trigger / grip, the open-hand hint) or the desktop pointer (drag, wheel) pushes it shut and it latches, and only
-## then does anything play. The latch, the tape's state in the MediaSlot and what plays move together.
+## The door is hinged at its bottom and the cassette lies in it, side A out. It opens and shuts by hand only: the
+## EJECT lever on the chest is moulded plastic, no key. The door is the game's spring lid (VRSpringLatchedHinge) set
+## push-push, as a cartridge tray is: a hand (trigger / grip) or the desktop pointer (drag, wheel) taking hold of the
+## latched door lets it go, and the spring takes it out and down to DOOR_OPEN_DEG with the tape in it; whatever plays
+## stops, a 2-XL cassette is unloaded, a music tape parked, the deck keys come up. A tape let go over the open door
+## lies in it; the hand or the pointer pushes the door shut and it latches, and only then does anything play. The
+## latch, the tape's state in the MediaSlot and what plays move together.
 ##
 ## The deck keys (STOP / REW / PLAY) are a latching group, as the answer keys are: the one pressed stays down until it
 ## is pressed again or another of the group is; a running key (PLAY, REW) let up stops the tape, and comes up by
-## itself when the tape stops under it (its end, EJECT, the power gone).
+## itself when the tape stops under it (its end, the door opened, the power gone).
 ##
 ## It runs on four D cells in its base (BatteryBay), and its PHONES jack on the base takes headphones. The blue
 ## backpack on its back stores one cassette (a plain snap zone): stored there it does nothing.
@@ -32,7 +34,7 @@ enum Door { SHUT, OPEN }
 @export var language := "en"
 
 const BATTERY_BAY := {"size": "D", "count": 4, "along": "x", "at": [0.0, 0.0]}
-## The deck keys that latch (EJECT is a lever, it springs back).
+## The deck keys that latch (the EJECT lever beside them is fixed plastic).
 const DECK_GROUP := ["StopButton", "RewindButton", "PlayButton"]
 const BATTERY_COVER := "two_xl_battery_cover"
 ## How long a press of an answer key is held at the core at least (s): it sees the edge.
@@ -48,6 +50,8 @@ var door_angle: float:
 		return rad_to_deg(_hinge.rotation.x) if _hinge else 0.0
 ## The door's spring lid (the game's own).
 var _door_latch: VRSpringLatchedHinge = null
+## The door was latched shut when last looked at (its opening is what stops the tape).
+var _was_shut := true
 
 var _slot: MediaSlot = null
 var _parts: Dictionary = {}
@@ -99,8 +103,8 @@ func _build_body() -> void:
 
 
 ## The door's spring lid: a VRSpringLatchedHinge driving the door's hinge node about its X (+ swings the top out and
-## down), its grab box over the door's face, riding the door. As the Dreamcast's lid: latched shut at the start,
-## EJECT opens it, a hand or the pointer pushes it shut.
+## down), its grab box over the door's face, riding the door. Latched shut at the start; push-push, so the hand or the
+## pointer opens it (taking hold of it unlatches it) and pushes it shut. No key opens it.
 func _build_door_latch() -> void:
 	var face := _parts["door_face"] as MeshInstance3D
 	var latch := VRSpringLatchedHinge.new()
@@ -109,6 +113,7 @@ func _build_door_latch() -> void:
 	latch.min_deg = 0.0
 	latch.max_deg = TwoXlTigerModel.DOOR_OPEN_DEG
 	latch.start_closed = true
+	latch.push_push = true
 	latch.grip_engages = true
 	latch.collision_layer = 1 | (1 << 20)
 	latch.collision_mask = 0
@@ -171,7 +176,6 @@ func _ready() -> void:
 		if _two_xl:
 			_set_lamps(e, m))
 	_core.answer_changed.connect(_latch_answer)
-	(get_node("EjectButton") as VRButton).button_pressed.connect(_on_eject_pressed)
 	for i in 4:
 		_answer_buttons[i].button_pressed.connect(_on_answer_pressed.bind(i + 1))
 	# The voice of a music tape comes from the speaker in its head, a single small cone.
@@ -325,6 +329,7 @@ func _ride_media(media: Node3D, to_seat: bool, instant: bool) -> void:
 		_slot.end_ride()
 		return
 	if not to_seat:
+		_was_shut = false      # this eject is the door's opening (or the core refused the tape): nothing more to stop
 		_spring_open()
 		_slot.end_ride()
 		return
@@ -408,18 +413,6 @@ func _on_mains_changed(live: bool) -> void:
 
 
 # --- Keys ---
-
-func _on_eject_pressed() -> void:
-	_log_event("pressed EJECT")
-	_set_deck_down("")
-	if door != Door.SHUT:
-		_log_event("EJECT: the door is already open")
-		return
-	if _slot.has_media() and not _slot.is_parked():
-		_slot.eject()          # stops what plays (removed), the door springs open with the tape (_ride_media)
-	else:
-		_spring_open()
-
 
 ## The deck keys latch (DECK_GROUP): a press of the key that is down lets it up; a running key let up stops the tape.
 func _on_play_pressed() -> void:
@@ -548,14 +541,37 @@ func _two_xl_shell() -> CompactCassette:
 # --- The door ---
 
 func _spring_open() -> void:
-	_log_event("the door springs open")
-	_door_latch.open()
+	if _door_latch.is_latched_closed():
+		_log_event("the door springs open")
+		_door_latch.open()
+	_check_door()
 	_sync_zone()
+
+
+## Open the door as a hand would (remove_media, a remote's eject): it unlatches, and the tape stops and is let out.
+func open_door() -> void:
+	_spring_open()
+
+
+## The door came unlatched (a hand took hold of it, or open_door): what played stops, a 2-XL cassette is unloaded and a
+## music tape parked in the door (it lies there to take), the deck keys come up.
+func _check_door() -> void:
+	var shut := door == Door.SHUT
+	if shut == _was_shut:
+		return
+	_was_shut = shut
+	if shut or _slot == null:
+		return
+	_log_event("the door is opened")
+	_set_deck_down("")
+	if _slot.has_media() and not _slot.is_parked():
+		_slot.eject()          # stops what plays (removed); the tape stays in the open door (_ride_media)
 
 
 ## The door's latch reports: latched shut (a hand pushed it home, or a restore), or swinging. Shut over a tape, the
 ## tape is taken in and plays; open, the empty door takes a tape.
 func _on_door_swung(_deg: float) -> void:
+	_check_door()
 	_sync_zone()
 	if door != Door.SHUT or _slot == null:
 		return
@@ -588,6 +604,7 @@ func _door_shut() -> void:
 
 func _process(delta: float) -> void:
 	super._process(delta)
+	_check_door()
 	if door == Door.OPEN and not _media_slot.enabled and not _slot.has_media() \
 			and door_angle > TwoXlTigerModel.DOOR_OPEN_DEG * 0.5:
 		_sync_zone()
@@ -666,7 +683,7 @@ func _side_length(a_s: float, b_s: float) -> float:
 
 func remove_media() -> void:
 	if _slot and _slot.has_media() and not _slot.is_parked():
-		_on_eject_pressed()
+		open_door()
 
 
 func remote_can_eject() -> bool:
@@ -674,7 +691,7 @@ func remote_can_eject() -> bool:
 
 
 func remote_eject() -> void:
-	_on_eject_pressed()
+	open_door()
 
 
 func remote_level_knob() -> VRKnob:

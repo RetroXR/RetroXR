@@ -1,10 +1,10 @@
 ## 2-XL self-tests — the talking robot (docs/dev/2-xl.md).
 ##
 ## What a 2-XL cassette is (TwoXlCassette, the twixel core's rules restated), which media the Tiger
-## takes, the door (EJECT springs it open past 45 degrees, a press shuts it, a tape lies in it), a
-## music cassette played behind a shut door and stopped by EJECT, and the spawn / save wiring. With the
+## takes, the door (a hand opens it, the spring takes it past 45 degrees, a push shuts it, a tape lies in it), a
+## music cassette played behind a shut door and stopped by opening it, and the spawn / save wiring. With the
 ## twixel core installed (a local build in the cores folder, never shipped) and a real cassette in the
-## 2-xl ROM folder, the core group also runs one: PLAY lights the eyes, EJECT stops it.
+## 2-xl ROM folder, the core group also runs one: PLAY lights the eyes, opening the door unloads it.
 ##
 ##     "$godot" --headless --path RetroXR res://Tests/two_xl_tests.tscn
 ##     "$godot" --headless --path RetroXR res://Tests/two_xl_tests.tscn -- --only=door
@@ -211,6 +211,18 @@ func _run_door(r: TwoXlRobot, seconds: float) -> void:
 		t += 1.0 / 60.0
 
 
+## A hand (the desktop pointer's hold) takes the latched door, which lets it go, swings it out to `deg` and lets go: the
+## spring takes it the rest of the way (VRSpringLatchedHinge, push-push).
+func _hand_open(r: TwoXlRobot, deg := 30.0) -> void:
+	var latch := r.door_latch()
+	latch._pointer_held = true
+	latch._process(1.0 / 60.0)
+	latch._apply(deg, true)
+	latch._pointer_held = false
+	latch._process(1.0 / 60.0)
+	r._process(1.0 / 60.0)
+
+
 ## A hand pushes the door to `deg` and lets go there (what VRHinge does on a grab and its release).
 func _push_door(r: TwoXlRobot, deg: float) -> void:
 	var latch := r.door_latch()
@@ -227,9 +239,12 @@ func _test_door() -> void:
 	var latch := r.door_latch()
 	_ok(latch is VRSpringLatchedHinge and latch.target == r.get_node("Model/DoorHinge"),
 		"the door is the game's spring lid (VRSpringLatchedHinge) on the door's hinge")
-	_ok(latch.is_latched_closed() and not latch._can_engage(), "latched shut, a hand cannot prise it open")
-	(r.get_node("EjectButton") as VRButton).button_pressed.emit()
-	_eq(r.door, TwoXlRobot.Door.OPEN, "EJECT unlatches the door")
+	_ok(r.get_node_or_null("EjectButton") == null and r.get_node_or_null("Model/EjectCap") != null,
+		"EJECT is a fixed plastic lever, not a key")
+	_ok(latch.is_latched_closed() and latch.push_push and latch._can_engage(),
+		"latched shut, a hand may take hold of it (push-push)")
+	_hand_open(r)
+	_eq(r.door, TwoXlRobot.Door.OPEN, "taken by a hand, the door unlatches")
 	_ok(latch._can_engage(), "an open door can be taken by a hand (the open-hand hint)")
 	_run_door(r, 2.0)
 	_ok(r.door_angle > 45.0, "the spring takes it past 45 degrees", "%.1f" % r.door_angle)
@@ -296,9 +311,9 @@ func _test_door() -> void:
 	_push_door(r, 4.0)
 	_eq(r.door, TwoXlRobot.Door.SHUT, "pushed home by a hand, the door latches shut")
 	_ok(not music.enabled, "the tape is out of reach behind it")
-	(r.get_node("EjectButton") as VRButton).button_pressed.emit()
+	_hand_open(r)
 	_run_door(r, 2.0)
-	_ok(r._slot.is_parked() and music.enabled, "EJECT opens it with the tape in it, to take")
+	_ok(r._slot.is_parked() and music.enabled, "opened by hand with the tape in it, to take")
 	r._slot.call("_on_media_taken", music)
 	await get_tree().process_frame
 	_ok(not r._slot.has_media() and r._media_slot.enabled, "the tape taken, the empty door takes another")
@@ -341,8 +356,9 @@ func _test_deck_keys(r: TwoXlRobot) -> void:
 	_eq(r.answer_down, answer_before, "the deck keys leave the answer keys as they were")
 	r._answer_buttons[0].button_pressed.emit()
 	_eq(r.deck_down, "PlayButton", "an answer key leaves the deck keys as they were")
-	(r.get_node("EjectButton") as VRButton).button_pressed.emit()
-	_ok(r.deck_down == "" and downs.call() == [false, false, false], "EJECT lets every deck key up")
+	_hand_open(r)
+	_ok(r.deck_down == "" and downs.call() == [false, false, false], "opening the door lets every deck key up")
+	_push_door(r, 2.0)
 	r._latch_answer(4)
 
 
@@ -442,8 +458,7 @@ func _test_reach(r: TwoXlRobot) -> void:
 	_ok(boxes.size() > 1 and (r.get_node("PointerArea") as Node).get_child_count() == boxes.size(),
 		"the pointer meets one box per block of the body", "%d boxes" % boxes.size())
 	var controls: Array[Node3D] = []
-	for key: String in ["StopButton", "EjectButton", "RewindButton", "PlayButton", "Answer1", "Answer2", "Answer3",
-			"Answer4"]:
+	for key: String in ["StopButton", "RewindButton", "PlayButton", "Answer1", "Answer2", "Answer3", "Answer4"]:
 		controls.append(r.get_node(key) as Node3D)
 	controls.append(r.door_latch())
 	controls.append(r.get_node("PhonesOut") as Node3D)
@@ -452,7 +467,7 @@ func _test_reach(r: TwoXlRobot) -> void:
 		var inside: Array[AABB] = boxes.filter(func(b: AABB) -> bool: return b.grow(-0.0005).has_point(at))
 		_ok(inside.is_empty(), "%s stands out of the body's boxes" % c.name, "at %s" % at)
 	# The chest keys' tops are above the torso, open to a finger and to the pointer from above.
-	for key: String in ["StopButton", "EjectButton", "RewindButton", "PlayButton"]:
+	for key: String in ["StopButton", "RewindButton", "PlayButton"]:
 		var b := r.get_node(key) as Node3D
 		var cap := (b.get_node("ButtonMesh") as MeshInstance3D).get_aabb()
 		var top := r.global_transform.affine_inverse() * (b.global_transform * (cap.get_center()
@@ -464,7 +479,7 @@ func _test_reach(r: TwoXlRobot) -> void:
 	var grabber := Node3D.new()
 	add_child(grabber)
 	var space := r.get_world_3d().direct_space_state
-	for key: String in ["StopButton", "EjectButton", "RewindButton", "PlayButton", "Answer1", "Answer4"]:
+	for key: String in ["StopButton", "RewindButton", "PlayButton", "Answer1", "Answer4"]:
 		var b := r.get_node(key) as VRButton
 		var cap := (b.get_node("ButtonMesh") as MeshInstance3D)
 		var box := cap.global_transform * cap.get_aabb()
@@ -501,8 +516,13 @@ func _test_music_tape() -> void:
 	r.is_playing = false
 	r._process(0.05)
 	_ok(r.lamps().x < 0.5, "and dark when it stops")
-	(r.get_node("EjectButton") as VRButton).button_pressed.emit()
-	_ok(not r.is_playing and r._slot.is_parked(), "EJECT stops the tape and opens the door")
+	r.is_playing = true
+	_hand_open(r)
+	_ok(not r.is_playing and r._slot.is_parked(), "opening the door by hand stops the tape and parks it in the door")
+	_push_door(r, 2.0)
+	_eq(r.door, TwoXlRobot.Door.SHUT, "pushed shut over the tape, it latches")
+	r.remote_eject()
+	_ok(r.door == TwoXlRobot.Door.OPEN and r._slot.is_parked(), "a remote's eject opens the door as a hand does")
 	r.queue_free()
 	music.queue_free()
 	await get_tree().process_frame
@@ -600,7 +620,7 @@ func _test_core() -> void:
 	cart.rom_path = rom
 	add_child(cart)
 	await get_tree().process_frame
-	(r.get_node("EjectButton") as VRButton).button_pressed.emit()
+	_hand_open(r)
 	_run_door(r, 2.0)
 	_ok(r._accepts(cart), "the door takes a real 2-XL cassette")
 	r._slot.call("_accept", cart, false)
@@ -633,8 +653,8 @@ func _test_core() -> void:
 	r._on_stop_pressed()
 	var dark := await _wait_until(func() -> bool: return r.lamps().x < 0.5, 4.0)
 	_ok(dark, "STOP: the tape stops, the eyes go dark", str(r.lamps()))
-	(r.get_node("EjectButton") as VRButton).button_pressed.emit()
-	_ok(not r.is_two_xl_playing() and r.lamps() == Vector2.ZERO, "EJECT unloads the cassette, lamps off")
+	_hand_open(r)
+	_ok(not r.is_two_xl_playing() and r.lamps() == Vector2.ZERO, "opening the door unloads the cassette, lamps off")
 	_run_door(r, 2.0)
 	_ok(r._slot.is_parked(), "the cassette lies in the open door")
 	r.queue_free()

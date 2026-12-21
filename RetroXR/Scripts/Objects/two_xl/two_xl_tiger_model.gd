@@ -99,14 +99,15 @@ const SEAT_BASIS := Basis.IDENTITY
 
 ## The answer keys' middles across the base (drawing x 350 / 430.5 / 510.5 / 591).
 const ANSWER_X := [350.0, 430.5, 510.5, 591.0]
-## The deck keys on the chest, left to right. EJECT stands in the drawing's gap between STOP and REW:
-## the drawing has no eject key and a reference of the real key is still to come (docs/dev/2-xl.md).
+## The deck keys on the chest, left to right. The EJECT lever in the drawing's gap between STOP and REW (EJECT_SPAN) is
+## moulded plastic, not a key: the door opens and shuts by hand (docs/dev/2-xl.md).
 ## A deck key's cap (x: set by its span): short, as on the toy.
 const KEY_CAP := Vector3(0.0, 0.009, 0.016)
 const DECK_KEYS := {
-	"StopButton": [333.0, 403.0], "EjectButton": [418.0, 453.0], "RewindButton": [470.0, 536.0],
-	"PlayButton": [544.0, 610.0],
+	"StopButton": [333.0, 403.0], "RewindButton": [470.0, 536.0], "PlayButton": [544.0, 610.0],
 }
+## The EJECT lever's span (drawing x): a fixed decoration.
+const EJECT_SPAN := [418.0, 453.0]
 
 
 static func X(x: float) -> float:
@@ -123,7 +124,7 @@ static func Y(y: float) -> float:
 ##   eye_mat, mouth_mat   StandardMaterial3D   the lamps (emission energy is the lamp's level)
 ##   base_body   MeshInstance3D   the base's box (the battery bay is cut into its floor)
 ##   speaker     Node3D   where the voice comes from
-##   keys        {name: MeshInstance3D}   each key's cap (deck keys, Answer1..4)
+##   keys        {name: MeshInstance3D}   each key's cap (deck keys, Answer1..4; not the EJECT lever, which is fixed)
 ##   wheel       MeshInstance3D   the volume thumbwheel
 static func build(model: Node3D) -> Dictionary:
 	var out := {"keys": {}}
@@ -237,21 +238,19 @@ static func build(model: Node3D) -> Dictionary:
 	face.visible = false
 	out["door_face"] = face
 
-	# --- Deck keys at the chest's top front (drawing y 440..493), standing out of it; EJECT is the blue lever
-	# between STOP and REW. (x 418..453, y 452..523) on its dark foot.
+	# --- Deck keys at the chest's top front (drawing y 440..493), standing out of it; between STOP and REW the blue
+	# EJECT lever (x 418..453, y 452..523) on its dark foot, fixed plastic (no key: the door opens by hand).
 	for key_name: String in DECK_KEYS:
 		var span: Array = DECK_KEYS[key_name]
 		var w := (float(span[1]) - float(span[0])) * S
 		var mid := X((float(span[0]) + float(span[1])) * 0.5)
-		var cap: MeshInstance3D
-		if key_name == "EjectButton":
-			cap = _box(model, "EjectCap", Vector3(w, 0.02, 0.012), Vector3(mid, Y(435.0) - 0.004, TORSO_FRONT + 0.004), blue)
-		else:
-			# On the chest's top front edge, short, pressed down: their middles stand just above the top, so a hand
-			# and the pointer reach them from above (the body's boxes end at the top).
-			cap = _box(model, key_name.replace("Button", "Cap"), KEY_CAP - Vector3(0.001 - w, 0, 0),
-				Vector3(mid, Y(435.0) + KEY_CAP.y * 0.5 - 0.0015, TORSO_FRONT - KEY_CAP.z * 0.5 - 0.001), blue)
+		# On the chest's top front edge, short, pressed down: their middles stand just above the top, so a hand
+		# and the pointer reach them from above (the body's boxes end at the top).
+		var cap := _box(model, key_name.replace("Button", "Cap"), KEY_CAP - Vector3(0.001 - w, 0, 0),
+			Vector3(mid, Y(435.0) + KEY_CAP.y * 0.5 - 0.0015, TORSO_FRONT - KEY_CAP.z * 0.5 - 0.001), blue)
 		(out["keys"] as Dictionary)[key_name] = cap
+	_box(model, "EjectCap", Vector3((EJECT_SPAN[1] - EJECT_SPAN[0]) * S, 0.02, 0.012),
+		Vector3(X((EJECT_SPAN[0] + EJECT_SPAN[1]) * 0.5), Y(435.0) - 0.004, TORSO_FRONT + 0.004), blue)
 	_box(model, "EjectFoot", Vector3(46.0 * S, 24.0 * S, 0.006), Vector3(X(435.5), Y(435.0) - 0.017, TORSO_FRONT + 0.003), navy)
 	# Their words under them, printed as the drawing prints them (bold, 18 units, #122744, at its own x).
 	for key_name: String in KEY_WORDS:
