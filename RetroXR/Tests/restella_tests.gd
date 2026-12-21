@@ -28,9 +28,11 @@ const RECEIVE := preload("res://Scripts/Data/satellaview/restella/restella_recei
 const RECEIVE_SCREEN := preload("res://Scripts/Data/satellaview/restella/restella_receive_screen.gd")
 const TOWN_FIXTURE := "res://Tests/fixtures/restella_town/town_fixture.json"
 const TOWN_GOLDEN := "res://Tests/fixtures/restella_town/town_golden.json"
+const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
+const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 564
+const EXPECTED_CASES := 569
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -58,6 +60,7 @@ func _ready() -> void:
 	_sjis_cases()
 	_town_golden_cases()
 	_six_buildings_cases()
+	_export_golden_cases()
 	_town_cases()
 	_receive_cases()
 	await _service_cases()
@@ -1719,6 +1722,78 @@ func _town_golden_cases() -> void:
 		_eq(listed, 3, "town/%s lists the three programmes on air the player owns, not the future, ROM or missing ones" % name)
 		_eq(at_home, [true, true, false] as Array[bool], "town/%s a SoundLink game is not bookable at home" % name)
 	_rm(root)
+
+
+## Byte for byte against Go's bsx.Export alone, for what station data cannot produce yet (include chains, shop
+## items): Tests/fixtures/restella_town/export_golden.json is what Go wrote for export_fixture.json.
+func _export_golden_cases() -> void:
+	var fx: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(EXPORT_FIXTURE))
+	var golden: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(EXPORT_GOLDEN))
+	var roms := _town_roms(fx)
+	for c: Dictionary in fx["cases"]:
+		var name := str(c["name"])
+		var r := BSX.render(_go_broadcast(c["broadcast"], roms))
+		var want: Dictionary = golden[name]
+		_eq(str(r["error"]), str(want.get(":error", "")), "export/%s fails exactly where Go fails" % name)
+		var files: Dictionary = r["files"]
+		var names := PackedStringArray(files.keys())
+		names.sort()
+		if not want.has(":error"):
+			_eq(",".join(names), str(want[":files"]), "export/%s writes the same files as Go" % name)
+		var detail := ""
+		for f: String in names:
+			if _sha(files[f]) != str(want.get(f, "")):
+				detail += " %s" % f
+				if want.has(f + ":hex"):
+					detail += " got %s want %s" % [(files[f] as PackedByteArray).hex_encode(), want[f + ":hex"]]
+		_ok(detail.is_empty() or want.has(":error"), "export/%s every file is byte-exact with the Go exporter" % name, detail)
+
+
+## A Go bsx.Broadcast as JSON (field names as Go marshals them) turned into ReStellaBsxExport's dictionary, with
+## Go's zero values filled in and a Path "@name" replaced by that generated ROM's bytes.
+func _go_broadcast(g: Dictionary, roms: Dictionary) -> Dictionary:
+	var keys := {"ExportID": "export_id", "WelcomeTx": "welcome_text", "TownFountain": "fountain",
+		"TownSeason": "season", "TownApu": "town_apu", "TownRadio": "town_radio"}
+	var b := {"export_id": 0, "welcome_text": "", "town_apu": 0, "town_radio": 0, "fountain": 0, "season": 0,
+		"folders": [], "extra": []}
+	for k: String in g.keys():
+		match k:
+			"Welcome", "Town", "Dir":
+				b[k.to_lower()] = _go_file(g[k], roms)
+			"Extra":
+				for ch: Dictionary in g[k]:
+					b["extra"].append(_go_file(ch, roms))
+			"Folders":
+				for fo: Dictionary in g[k]:
+					var out := {"name": str(fo.get("Name", "")), "message": str(fo.get("Message", "")),
+						"type": int(fo.get("Type", 0)), "id": int(fo.get("ID", 0)), "mugshot": int(fo.get("Mugshot", 0)),
+						"purpose": int(fo.get("Purpose", 0)), "files": [], "items": []}
+					for f: Dictionary in fo.get("Files", []):
+						out["files"].append(_go_file(f, roms))
+					for it: Dictionary in fo.get("Items", []):
+						out["items"].append({"id": int(it.get("ID", 0)), "name": str(it.get("Name", "")),
+							"desc": str(it.get("Desc", "")), "usage": str(it.get("Usage", "")),
+							"price": int(it.get("Price", 0)), "one_use": bool(it.get("OneUse", false))})
+					b["folders"].append(out)
+			_:
+				b[keys.get(k, k.to_lower())] = g[k]
+	return b
+
+
+## A Go Channel or File (the File embeds the Channel) as ReStellaBsxExport's dictionary.
+func _go_file(g: Dictionary, roms: Dictionary) -> Dictionary:
+	var f := {"service": int(g.get("Service", 0)), "program": int(g.get("Program", 0)), "name": str(g.get("Name", "")),
+		"lci": int(g.get("LCI", 0)), "timeout": int(g.get("Timeout", 0)), "type": int(g.get("Type", 0)),
+		"id": int(g.get("ID", 0)), "desc": str(g.get("Desc", "")), "autostart": int(g.get("Autostart", 0)),
+		"dest": int(g.get("Dest", 0)), "at_home": bool(g.get("AtHome", false)), "streamed": bool(g.get("Streamed", false)),
+		"month": int(g.get("Month", 0)), "day": int(g.get("Day", 0)), "start_h": int(g.get("StartH", 0)),
+		"start_m": int(g.get("StartM", 0)), "end_h": int(g.get("EndH", 0)), "end_m": int(g.get("EndM", 0)),
+		"includes": []}
+	var path := str(g.get("Path", ""))
+	f["data"] = roms.get(path.substr(1), PackedByteArray()) if path.begins_with("@") else PackedByteArray()
+	for inc: Dictionary in g.get("Includes", []):
+		f["includes"].append(_go_file(inc, roms))
+	return f
 
 
 ## Six programmes on air at once, one per building (Go ed1dca7 TestNativeBroadcastAcrossBuildings): each building's

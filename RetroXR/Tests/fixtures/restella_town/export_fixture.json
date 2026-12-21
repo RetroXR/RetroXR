@@ -1,0 +1,292 @@
+{
+  "comment": "Input of the exporter-only golden: broadcasts the station data cannot produce yet (include chains, shop items) fed straight to the Go bsx.Export (Tools/gen/gen_restella_town_golden.sh writes export_golden.json) and to ReStellaBsxExport.render by restella_tests. Field names are Go's (bsx.Broadcast); a Path \"@name\" is the generated ROM of that name (same rule as town_fixture.json).",
+  "roms": {
+    "parent.bs": {
+      "size": 131072,
+      "seed": 5,
+      "bs_header": true
+    },
+    "inc1.bin": {
+      "size": 5000,
+      "seed": 9,
+      "bs_header": false
+    },
+    "inc2.bin": {
+      "size": 40000,
+      "seed": 13,
+      "bs_header": false
+    },
+    "solo.bs": {
+      "size": 131072,
+      "seed": 21,
+      "bs_header": true
+    }
+  },
+  "cases": [
+    {
+      "name": "includes",
+      "broadcast": {
+        "ExportID": 3,
+        "Welcome": {
+          "Service": 257,
+          "Program": 4,
+          "Name": "Welcome Message",
+          "LCI": 288,
+          "Timeout": 10,
+          "Type": 1
+        },
+        "WelcomeTx": "Hello",
+        "Town": {
+          "Service": 257,
+          "Program": 5,
+          "Name": "Town Status",
+          "LCI": 289,
+          "Timeout": 10,
+          "Type": 2
+        },
+        "TownApu": 3,
+        "Dir": {
+          "Service": 257,
+          "Program": 6,
+          "Name": "Directory",
+          "LCI": 290,
+          "Timeout": 10,
+          "Type": 3
+        },
+        "Extra": [
+          {
+            "Service": 257,
+            "Program": 8,
+            "Name": "Time Channel [BS-X]",
+            "Timeout": 10
+          }
+        ],
+        "Folders": [
+          {
+            "Name": "Plaza",
+            "Message": "Hi",
+            "Type": 0,
+            "ID": 2,
+            "Mugshot": 16,
+            "Purpose": 0,
+            "Files": [
+              {
+                "Service": 259,
+                "Program": 256,
+                "Name": "Parent",
+                "LCI": 291,
+                "Timeout": 10,
+                "Type": 5,
+                "ID": 0,
+                "Desc": "With two includes",
+                "Path": "@parent.bs",
+                "Autostart": 1,
+                "Dest": 1,
+                "AtHome": true,
+                "Month": 12,
+                "Day": 21,
+                "StartH": 12,
+                "StartM": 0,
+                "EndH": 13,
+                "EndM": 30,
+                "Includes": [
+                  {
+                    "Service": 259,
+                    "Program": 512,
+                    "Name": "Inc 1",
+                    "LCI": 293,
+                    "Timeout": 10,
+                    "Type": 6,
+                    "ID": 1,
+                    "Desc": "",
+                    "Path": "@inc1.bin",
+                    "Autostart": 0,
+                    "Dest": 3,
+                    "Month": 12,
+                    "Day": 21
+                  },
+                  {
+                    "Service": 259,
+                    "Program": 768,
+                    "Name": "Inc 2",
+                    "LCI": 294,
+                    "Timeout": 10,
+                    "Type": 6,
+                    "ID": 2,
+                    "Desc": "",
+                    "Path": "@inc2.bin",
+                    "Autostart": 0,
+                    "Dest": 3,
+                    "Month": 12,
+                    "Day": 21
+                  }
+                ]
+              },
+              {
+                "Service": 259,
+                "Program": 1024,
+                "Name": "Solo",
+                "LCI": 295,
+                "Timeout": 10,
+                "Type": 5,
+                "ID": 3,
+                "Desc": "No includes",
+                "Path": "@solo.bs",
+                "Autostart": 1,
+                "Dest": 1,
+                "AtHome": false,
+                "Month": 12,
+                "Day": 21,
+                "StartH": 12,
+                "StartM": 15,
+                "EndH": 23,
+                "EndM": 59
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "nested_include_refused",
+      "broadcast": {
+        "ExportID": 3,
+        "Welcome": {
+          "Service": 257,
+          "Program": 4,
+          "Name": "Welcome Message",
+          "LCI": 288,
+          "Timeout": 10,
+          "Type": 1
+        },
+        "WelcomeTx": "Hello",
+        "Town": {
+          "Service": 257,
+          "Program": 5,
+          "Name": "Town Status",
+          "LCI": 289,
+          "Timeout": 10,
+          "Type": 2
+        },
+        "TownApu": 3,
+        "Dir": {
+          "Service": 257,
+          "Program": 6,
+          "Name": "Directory",
+          "LCI": 290,
+          "Timeout": 10,
+          "Type": 3
+        },
+        "Extra": [
+          {
+            "Service": 257,
+            "Program": 8,
+            "Name": "Time Channel [BS-X]",
+            "Timeout": 10
+          }
+        ],
+        "Folders": [
+          {
+            "Name": "Plaza",
+            "Message": "Hi",
+            "Type": 0,
+            "ID": 2,
+            "Mugshot": 16,
+            "Purpose": 0,
+            "Files": [
+              {
+                "Service": 259,
+                "Program": 256,
+                "Name": "Parent",
+                "LCI": 291,
+                "Timeout": 10,
+                "Type": 5,
+                "ID": 0,
+                "Desc": "With two includes",
+                "Path": "@parent.bs",
+                "Autostart": 1,
+                "Dest": 1,
+                "AtHome": true,
+                "Month": 12,
+                "Day": 21,
+                "StartH": 12,
+                "StartM": 0,
+                "EndH": 13,
+                "EndM": 30,
+                "Includes": [
+                  {
+                    "Service": 259,
+                    "Program": 512,
+                    "Name": "Inc 1",
+                    "LCI": 293,
+                    "Timeout": 10,
+                    "Type": 6,
+                    "ID": 1,
+                    "Desc": "",
+                    "Path": "@inc1.bin",
+                    "Autostart": 0,
+                    "Dest": 3,
+                    "Month": 12,
+                    "Day": 21,
+                    "Includes": [
+                      {
+                        "Service": 259,
+                        "Program": 768,
+                        "Name": "Inc 2",
+                        "LCI": 294,
+                        "Timeout": 10,
+                        "Type": 6,
+                        "ID": 2,
+                        "Desc": "",
+                        "Path": "@inc2.bin",
+                        "Autostart": 0,
+                        "Dest": 3,
+                        "Month": 12,
+                        "Day": 21
+                      }
+                    ]
+                  },
+                  {
+                    "Service": 259,
+                    "Program": 768,
+                    "Name": "Inc 2",
+                    "LCI": 294,
+                    "Timeout": 10,
+                    "Type": 6,
+                    "ID": 2,
+                    "Desc": "",
+                    "Path": "@inc2.bin",
+                    "Autostart": 0,
+                    "Dest": 3,
+                    "Month": 12,
+                    "Day": 21
+                  }
+                ]
+              },
+              {
+                "Service": 259,
+                "Program": 1024,
+                "Name": "Solo",
+                "LCI": 295,
+                "Timeout": 10,
+                "Type": 5,
+                "ID": 3,
+                "Desc": "No includes",
+                "Path": "@solo.bs",
+                "Autostart": 1,
+                "Dest": 1,
+                "AtHome": false,
+                "Month": 12,
+                "Day": 21,
+                "StartH": 12,
+                "StartM": 15,
+                "EndH": 23,
+                "EndM": 59
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

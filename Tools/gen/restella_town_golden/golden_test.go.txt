@@ -136,3 +136,70 @@ func TestGoldenExport(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestGoldenExportSpec feeds broadcasts the station data cannot produce yet (include chains, shop items) straight to
+// bsx.Export: export_fixture.json holds them with Go's field names, a Path "@name" being the generated ROM of that name.
+func TestGoldenExportSpec(t *testing.T) {
+	if os.Getenv("EXPORT_FIXTURE") == "" {
+		t.Skip("EXPORT_FIXTURE not set")
+	}
+	raw, err := os.ReadFile(os.Getenv("EXPORT_FIXTURE"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fx struct {
+		Roms map[string]struct {
+			Size     int  `json:"size"`
+			Seed     int  `json:"seed"`
+			BSHeader bool `json:"bs_header"`
+		} `json:"roms"`
+		Cases []struct {
+			Name      string          `json:"name"`
+			Broadcast json.RawMessage `json:"broadcast"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(raw, &fx); err != nil {
+		t.Fatal(err)
+	}
+	roms := t.TempDir()
+	for name, r := range fx.Roms {
+		if err := os.WriteFile(filepath.Join(roms, name), romBytes(r.Size, r.Seed, r.BSHeader), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out := map[string]map[string]string{}
+	for _, c := range fx.Cases {
+		s := string(c.Broadcast)
+		for name := range fx.Roms {
+			p, _ := json.Marshal(filepath.Join(roms, name))
+			s = strings.ReplaceAll(s, `"@`+name+`"`, string(p))
+		}
+		var b bsx.Broadcast
+		if err := json.Unmarshal([]byte(s), &b); err != nil {
+			t.Fatal(err)
+		}
+		dir := t.TempDir()
+		got := map[string]string{}
+		if _, err := bsx.Export(&b, dir); err != nil {
+			got[":error"] = err.Error()
+		}
+		files, _ := os.ReadDir(dir)
+		names := []string{}
+		for _, f := range files {
+			data, _ := os.ReadFile(filepath.Join(dir, f.Name()))
+			sum := sha256.Sum256(data)
+			got[f.Name()] = hex.EncodeToString(sum[:])
+			if len(data) <= 4096 {
+				got[f.Name()+":hex"] = hex.EncodeToString(data)
+			}
+			names = append(names, f.Name())
+		}
+		sort.Strings(names)
+		got[":files"] = strings.Join(names, ",")
+		out[c.Name] = got
+	}
+	js, _ := json.MarshalIndent(out, "", "  ")
+	if err := os.WriteFile(os.Getenv("EXPORT_OUT"), append(js, '\n'), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}

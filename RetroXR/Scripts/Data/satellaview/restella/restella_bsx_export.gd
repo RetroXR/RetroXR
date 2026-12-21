@@ -102,8 +102,20 @@ static func _file_entry(f: Dictionary, size: int) -> PackedByteArray:
 	var sm := int(f["start_m"])
 	c.append_array([(int(f["start_h"]) << 3 | sm >> 3) & 0xFF, (sm << 5 | int(f["end_h"])) & 0xFF,
 		(int(f["end_m"]) << 2) & 0xFF])
-	c.append_array([0, 0, 0, 0, 0, 0])   # no include files
+	c.append_array([0, 0, 0, 0, 0, 0])   # the next include file's channel, set by _link_include
 	return c
+
+
+## Points a directory entry at the next file of its include chain: its service and program go into the entry's
+## last six bytes (Go linkInclude; the two after them stay 0).
+static func _link_include(entry: PackedByteArray, next: Dictionary) -> void:
+	var at := entry.size() - 6
+	var svc := int(next["service"])
+	var prog := int(next["program"])
+	entry[at] = (svc >> 8) & 0xFF
+	entry[at + 1] = svc & 0xFF
+	entry[at + 2] = (prog >> 8) & 0xFF
+	entry[at + 3] = prog & 0xFF
 
 
 ## The image a download file carries, and its directory size: Go Export's per-file block (BS header found, size
@@ -149,14 +161,31 @@ static func _file_image(f: Dictionary) -> Dictionary:
 ## BS-X passed) "files" holds what was made before it, as Go's Export has written by then.
 static func render(b: Dictionary) -> Dictionary:
 	var files := {}
+	# Linked include files (Go c50650a/c1ecffc): a file's `includes` are received with it, one level deep. In the
+	# channel map they come BEFORE their parent, as SatellaWave orders them; in the directory they sit in one extra,
+	# hidden folder ("Include", purpose/type byte 0x04 at building 0x15) after the real ones.
 	var all_files: Array = []
+	var chains: Array = []
+	var include_count := 0
 	for fo: Dictionary in b["folders"]:
-		all_files.append_array(fo["files"])
+		for f: Dictionary in fo["files"]:
+			var inc: Array = f.get("includes", [])
+			for child: Variant in inc:
+				if not child is Dictionary or not ((child as Dictionary).get("includes", []) as Array).is_empty():
+					return {"files": files, "error": "invalid nested include chain"}
+			if not inc.is_empty():
+				chains.append(inc)
+				include_count += inc.size()
+				all_files.append_array(inc)
+			all_files.append(f)
 	var file_ids := PackedByteArray()
 	var folders: Array = b["folders"]
+	var folder_count := folders.size() + (1 if include_count > 0 else 0)
+	if include_count > 255 or folder_count > 255:
+		return {"files": files, "error": "too many include files or folders"}
 	# Byte 0 is the directory's revision (export_id, Go Broadcast.ExportID), shared with the town status.
 	var rev := int(b.get("export_id", 0)) & 0xFF
-	var d := PackedByteArray([rev, folders.size() & 0xFF, 0, 0, 0])
+	var d := PackedByteArray([rev, folder_count & 0xFF, 0, 0, 0])
 	for fo: Dictionary in folders:
 		var fl: Array = fo["files"]
 		if fl.size() >= 256:
@@ -175,7 +204,30 @@ static func render(b: Dictionary) -> Dictionary:
 				return {"files": files, "error": img["error"]}
 			files.merge(channel_files(img["data"], int(f["lci"])), true)
 			file_ids.append(int(f["id"]) & 0xFF)
-			d.append_array(_file_entry(f, int(img["size"])))
+			var entry := _file_entry(f, int(img["size"]))
+			var inc: Array = f.get("includes", [])
+			if not inc.is_empty():
+				_link_include(entry, inc[0])
+			d.append_array(entry)
+	if include_count > 0:
+		d.append_array([0, include_count])
+		d.append_array(_fixed("Include".to_ascii_buffer(), 20))
+		d.append_array([0, 14])
+		d.append_array("Include Files".to_ascii_buffer())
+		d.append_array([0, 4, 0x15, 0, 0, 16, 0, 0, 0])
+		for chain: Array in chains:
+			for i in chain.size():
+				var cf: Dictionary = chain[i]
+				var raw: PackedByteArray = cf["data"]
+				var dest := int(cf["dest"])
+				if (DEST_LIMITS.has(dest) and raw.size() > int(DEST_LIMITS[dest])) or raw.size() > 0xFFFFFF:
+					return {"files": files, "error": "include file exceeds destination capacity"}
+				files.merge(channel_files(raw, int(cf["lci"])), true)
+				var entry := _file_entry(cf, raw.size())
+				entry[0] = 1
+				if i + 1 < chain.size():
+					_link_include(entry, chain[i + 1])
+				d.append_array(entry)
 	d.append(0)
 	if d.size() > MAX_DIRECTORY:
 		return {"files": files, "error": "broadcast too big for the BS-X directory"}
