@@ -345,7 +345,7 @@ func _test_deck_keys(r: TwoXlRobot) -> void:
 	r._latch_answer(4)
 
 
-## The backpack stores a cassette and does nothing with it; the base holds three D cells.
+## The backpack stores a cassette and does nothing with it; the base holds four D cells.
 func _test_backpack(r: TwoXlRobot, tape: AudioCassette) -> void:
 	var zone := r.backpack()
 	_ok(zone != null and zone.snap_require == CompactCassette.GROUP and zone.is_in_group(ScenePersistence.MOD_ZONE_GROUP),
@@ -363,7 +363,7 @@ func _test_backpack(r: TwoXlRobot, tape: AudioCassette) -> void:
 	zone.drop_object()
 	spare.queue_free()
 	var cells := CellSlots.of(r)
-	_ok(cells != null and cells.seats().size() == 3, "the base takes three cells",
+	_ok(cells != null and cells.seats().size() == 4, "the base takes four cells",
 		str(cells.seats() if cells else []))
 	_eq(TwoXlRobot.BATTERY_BAY["size"], "D", "D cells")
 	var spindles := ["SpindleL", "SpindleR"].all(func(n: String) -> bool: return r.get_node_or_null("Model/" + n) != null)

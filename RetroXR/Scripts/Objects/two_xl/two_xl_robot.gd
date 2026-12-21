@@ -19,7 +19,7 @@
 ## is pressed again or another of the group is; a running key (PLAY, REW) let up stops the tape, and comes up by
 ## itself when the tape stops under it (its end, EJECT, the power gone).
 ##
-## It runs on three D cells in its base (BatteryBay), and its PHONES jack on the base takes headphones. The blue
+## It runs on four D cells in its base (BatteryBay), and its PHONES jack on the base takes headphones. The blue
 ## backpack on its back stores one cassette (a plain snap zone): stored there it does nothing.
 class_name TwoXlRobot
 extends RetroAudioPlayer
@@ -31,7 +31,7 @@ enum Door { SHUT, OPEN }
 ## The answer plate's language (TwoXlTigerModel.PLATE_WORDS): "en" (the Tiger's) or "it" (the Italian edition).
 @export var language := "en"
 
-const BATTERY_BAY := {"size": "D", "count": 3, "along": "x", "at": [0.0, 0.0]}
+const BATTERY_BAY := {"size": "D", "count": 4, "along": "x", "at": [0.0, 0.0]}
 ## The deck keys that latch (EJECT is a lever, it springs back).
 const DECK_GROUP := ["StopButton", "RewindButton", "PlayButton"]
 const BATTERY_COVER := "two_xl_battery_cover"
@@ -264,7 +264,7 @@ func backpack() -> XRToolsSnapZone:
 	return _backpack
 
 
-## Three D cells in a bay cut into the base's floor.
+## Four D cells in a bay cut into the base's floor.
 func _build_supply() -> PowerInput:
 	var body := _parts.get("base_body") as MeshInstance3D
 	if body != null:

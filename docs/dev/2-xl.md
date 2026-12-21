@@ -157,7 +157,7 @@ reference pictures arrive.
 - **PHONES**: a 3.5 mm jack on the front of the base. Headphones in it take the robot's sound, both
   music tapes and the core's voice.
 - **VOLUME**: the thumbwheel on the right side of the chest (`LevelKnob`).
-- **Power**: three D cells in a bay cut into the base's floor (`BatteryBay`, `"D"` x 3). The base's
+- **Power**: four D cells in a bay cut into the base's floor (`BatteryBay`, `"D"` x 4). The base's
   body now runs down to the floor, with the skirt only round it, so the bay is on the underside. A
   spawned robot comes with its cells in.
 
