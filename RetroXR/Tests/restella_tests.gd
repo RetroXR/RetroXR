@@ -30,7 +30,7 @@ const TOWN_FIXTURE := "res://Tests/fixtures/restella_town/town_fixture.json"
 const TOWN_GOLDEN := "res://Tests/fixtures/restella_town/town_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 559
+const EXPECTED_CASES := 561
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -57,6 +57,7 @@ func _ready() -> void:
 	_msu_cases()
 	_sjis_cases()
 	_town_golden_cases()
+	_six_buildings_cases()
 	_town_cases()
 	_receive_cases()
 	await _service_cases()
@@ -1717,6 +1718,42 @@ func _town_golden_cases() -> void:
 		_eq(zero, 0, "town/%s no file carries program number 0, which the BS-X BIOS never lists" % name)
 		_eq(listed, 3, "town/%s lists the three programmes on air the player owns, not the future, ROM or missing ones" % name)
 		_eq(at_home, [true, true, false] as Array[bool], "town/%s a SoundLink game is not bookable at home" % name)
+	_rm(root)
+
+
+## Six programmes on air at once, one per building (Go ed1dca7 TestNativeBroadcastAcrossBuildings): each building's
+## folder lists exactly its own programme, every file id is distinct, and the export renders.
+func _six_buildings_cases() -> void:
+	var root := _tmp_dir()
+	var now := SCHED.parse_ts("2026-12-21T12:00:00Z")
+	var slots: Array = []
+	var catalog := {}
+	var entries: Array[Dictionary] = []
+	var buildings: Array[int] = [2, 1, 10, 7, 12, 15]
+	for i in buildings.size():
+		var name := "slot%d" % buildings[i]
+		var rom := PackedByteArray()
+		rom.resize(0x40000)
+		rom[100] = i + 1
+		_write(root.path_join(name + ".sfc"), rom)
+		var m := _manifest(name, name, rom)
+		m["load_mode"] = "bsx_rom"
+		catalog[name] = m
+		slots.append({"id": name, "name": name, "building_id": buildings[i], "mugshot": 0})
+		entries.append({"id": name, "slot": name, "content_id": name, "title": name, "s": now, "e": now + 3600})
+	var b := TOWN.build({"station": {"slots": slots}, "catalog": catalog, "entries": entries, "towns": [], "now": now,
+		"bias": 0, "lang": "en", "variant": "world", "local": LOCAL.scan(PackedStringArray([root])), "system_dir": root})
+	var right := 0
+	var ids := {}
+	for fo: Dictionary in b["folders"]:
+		if int(fo.get("type", 0)) != 0:
+			continue
+		var fl: Array = fo["files"]
+		if fl.size() == 1 and str(fl[0]["name"]) == "slot%d" % int(fo["id"]):
+			right += 1
+			ids[int(fl[0]["id"])] = true
+	_eq([right, ids.size()], [6, 6], "town/six buildings: each lists its own programme, with distinct file ids")
+	_eq(str(BSX.render(b)["error"]), "", "town/six buildings: the broadcast renders")
 	_rm(root)
 
 
