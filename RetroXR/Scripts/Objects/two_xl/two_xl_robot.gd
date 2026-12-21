@@ -17,9 +17,9 @@
 ## lies in it; the hand or the pointer pushes the door shut and it latches, and only then does anything play. The
 ## latch, the tape's state in the MediaSlot and what plays move together.
 ##
-## The deck keys (STOP / REW / PLAY) are a latching group, as the answer keys are: the one pressed stays down until it
-## is pressed again or another of the group is; a running key (PLAY, REW) let up stops the tape, and comes up by
-## itself when the tape stops under it (its end, the door opened, the power gone).
+## The deck keys: REW and PLAY latch (the one pressed stays down until it is pressed again, the other is pressed, STOP
+## is pressed or the tape stops under it: its end, the door opened, the power gone; let up, it stops the tape). STOP is
+## momentary: it springs back up at once, letting REW / PLAY up and stopping the tape. The answer keys latch apart.
 ##
 ## It runs on four D cells in its base (BatteryBay), or on an AC adapter in the DC IN on the base's left side (a 5.5 x 2.1
 ## barrel, TwoXlTigerModel.DC_PLUG): either powers it. The PHONES jack on the base's right side takes headphones. The blue
@@ -35,8 +35,9 @@ enum Door { SHUT, OPEN }
 @export var language := "en"
 
 const BATTERY_BAY := {"size": "D", "count": 4, "along": "x", "at": [0.0, 0.0]}
-## The deck keys that latch (the EJECT lever beside them is fixed plastic).
+## The deck keys (the EJECT lever beside them is fixed plastic). REW and PLAY latch (DECK_LATCHING); STOP springs back.
 const DECK_GROUP := ["StopButton", "RewindButton", "PlayButton"]
+const DECK_LATCHING := ["RewindButton", "PlayButton"]
 const BATTERY_COVER := "two_xl_battery_cover"
 ## How long a press of an answer key is held at the core at least (s): it sees the edge.
 const ANSWER_HOLD := 0.12
@@ -430,7 +431,7 @@ func _on_mains_changed(live: bool) -> void:
 
 # --- Keys ---
 
-## The deck keys latch (DECK_GROUP): a press of the key that is down lets it up; a running key let up stops the tape.
+## REW and PLAY latch (DECK_LATCHING): a press of the key that is down lets it up and stops the tape.
 func _on_play_pressed() -> void:
 	if _deck_release("PlayButton"):
 		return
@@ -442,10 +443,9 @@ func _on_play_pressed() -> void:
 	super._on_play_pressed()
 
 
+## STOP is momentary: it springs back (VRButton's own travel), lets REW / PLAY up and stops the tape.
 func _on_stop_pressed() -> void:
-	if _deck_release("StopButton"):
-		return
-	_set_deck_down("StopButton")
+	_set_deck_down("")
 	_transport_stop()
 
 
@@ -468,8 +468,7 @@ func _deck_release(key: String) -> bool:
 	if deck_down != key:
 		return false
 	_set_deck_down("")
-	if key != "StopButton":
-		_transport_stop()
+	_transport_stop()
 	return true
 
 
@@ -481,11 +480,11 @@ func _transport_stop() -> void:
 	super._on_stop_pressed()
 
 
-## `key` down and the rest of the group up ("" all up).
+## `key` (REW or PLAY) down and the other up ("" both up). STOP never latches.
 func _set_deck_down(key: String) -> void:
 	deck_down = key
 	_deck_ran = false
-	for k: String in DECK_GROUP:
+	for k: String in DECK_LATCHING:
 		var b := get_node_or_null(k) as VRButton
 		if b:
 			b.set_latched_pressed(k == key)
@@ -724,6 +723,17 @@ func has_own_speaker() -> bool:
 
 func has_track_skip() -> bool:
 	return false
+
+
+## A music tape winds back on REW (the robot has no FF key): the base winds only where has_scan() says so.
+func has_scan() -> bool:
+	return true
+
+
+func remote_cell_enabled(id: String) -> bool:
+	if id == "ff":
+		return false
+	return super.remote_cell_enabled(id)
 
 
 func _tape() -> Node:

@@ -50,6 +50,9 @@ func _ready() -> void:
 		await _test_music_tape()
 	if _wants("deck"):
 		await _test_deck_tape()
+	if _wants("insert"):
+		await _test_insert_music()
+		await _test_insert_deck()
 	if _wants("core"):
 		await _test_core()
 	_clear()
@@ -339,8 +342,8 @@ func _test_door() -> void:
 	await get_tree().process_frame
 
 
-## The deck keys latch as a group, apart from the answer keys: the one pressed stays down until it is pressed again
-## or another of the group is.
+## The deck keys: REW and PLAY latch (the one pressed stays down until it is pressed again or the other, or STOP, is),
+## STOP springs back up at once and lets them up. Apart from the answer keys.
 func _test_deck_keys(r: TwoXlRobot) -> void:
 	var downs := func() -> Array:
 		return TwoXlRobot.DECK_GROUP.map(func(k: String) -> bool: return (r.get_node(k) as VRButton)._latched_pressed)
@@ -352,10 +355,14 @@ func _test_deck_keys(r: TwoXlRobot) -> void:
 		str(downs.call()))
 	(r.get_node("RewindButton") as VRButton).button_pressed.emit()
 	_ok(r.deck_down == "" and downs.call() == [false, false, false], "REW pressed again comes up", str(downs.call()))
-	(r.get_node("StopButton") as VRButton).button_pressed.emit()
-	_ok(r.deck_down == "StopButton" and downs.call() == [true, false, false], "STOP pressed stays down")
 	(r.get_node("PlayButton") as VRButton).button_pressed.emit()
-	_ok(r.deck_down == "PlayButton" and downs.call() == [false, false, true], "PLAY pressed lets STOP up")
+	(r.get_node("StopButton") as VRButton).button_pressed.emit()
+	_ok(r.deck_down == "" and downs.call() == [false, false, false], "STOP springs back up and lets PLAY up",
+		str(downs.call()))
+	(r.get_node("StopButton") as VRButton).button_pressed.emit()
+	_ok(r.deck_down == "" and downs.call() == [false, false, false], "STOP never stays down", str(downs.call()))
+	(r.get_node("PlayButton") as VRButton).button_pressed.emit()
+	_ok(r.deck_down == "PlayButton" and downs.call() == [false, false, true], "PLAY after STOP goes down")
 	_eq(r.answer_down, answer_before, "the deck keys leave the answer keys as they were")
 	r._answer_buttons[0].button_pressed.emit()
 	_eq(r.deck_down, "PlayButton", "an answer key leaves the deck keys as they were")
@@ -682,6 +689,111 @@ func _test_deck_tape() -> void:
 		TwoXlDeckTape._remove(dir)
 	await get_tree().process_frame
 
+
+
+## A tape let go in a bay's grab sphere, as a hand does: the zone's own tests on entering (snap_require, snap_filter),
+## then the drop (XRToolsSnapZone._on_target_dropped, deferred).
+func _let_go_in(zone: XRToolsSnapZone, obj: XRToolsPickable) -> void:
+	zone._on_snap_zone_body_entered(obj)
+	obj.dropped.emit(obj)
+	for i in 3:
+		await get_tree().process_frame
+
+
+## A music cassette into a spawned robot by hand: the door opened, the tape let go over it, the door pushed shut, PLAY
+## and REW. A tape wound past its music (on blank tape) winds back on REW.
+func _test_insert_music() -> void:
+	var album := DIR.path_join("album")
+	DirAccess.make_dir_recursive_absolute(album)
+	var pcm := PackedByteArray()
+	pcm.resize(TwoXlDeckTape.DECK_RATE * 3)
+	pcm.fill(128)
+	TwoXlDeckTape.write_wav(album.path_join("01 Song.wav"), pcm, pcm, false)
+	var r := _robot()
+	r.add_to_group("spawned")
+	await get_tree().process_frame
+	var music := TAPE.instantiate() as AudioCassette
+	music.album_path = ProjectSettings.globalize_path(album)
+	add_child(music)
+	music.freeze = true
+	await get_tree().process_frame
+	_hand_open(r)
+	_run_door(r, 2.0)
+	_ok(r._media_slot.enabled and r._media_slot._fits_kind(music) and r._accepts(music),
+		"insert/the open door's zone takes a music cassette", r._media_slot._why_no_preview(music))
+	await _let_go_in(r._media_slot, music)
+	_ok(r._slot.get_media() == music, "insert/let go over the open door, it lies in it")
+	_push_door(r, 2.0)
+	await get_tree().process_frame
+	_eq(r.door, TwoXlRobot.Door.SHUT, "insert/pushed shut by hand, the door latches")
+	_ok(r._snapped_media == music and not r._two_xl and r.album_path == music.album_path,
+		"insert/behind the shut door the robot holds the music tape's album", r.album_path)
+	(r.get_node("StopButton") as VRButton).button_pressed.emit()
+	_ok(not r.is_playing, "insert/STOP stops it")
+	(r.get_node("PlayButton") as VRButton).button_pressed.emit()
+	_ok(r.is_playing and r.deck_down == "PlayButton", "insert/PLAY plays the music tape, the key stays down")
+	(r.get_node("StopButton") as VRButton).button_pressed.emit()
+	_ok(not r.is_playing and r.deck_down == "", "insert/STOP stops it and lets PLAY up")
+	_ok(r.has_scan() and not r.remote_cell_enabled("ff") and r.remote_cell_enabled("rew"),
+		"insert/the robot winds on REW, and has no FF")
+	# Left past its music, on the blank tape after the side's last track (as a tape played out in another deck).
+	music.set("tape_track", 1)
+	music.set("tape_time", 3.0)
+	(r.get_node("RewindButton") as VRButton).button_pressed.emit()
+	_ok(r.is_playing and r._scan_dir == -1, "insert/REW from stop winds the tape back off the blank tape",
+		"playing %s, scan %d" % [r.is_playing, r._scan_dir])
+	(r.get_node("StopButton") as VRButton).button_pressed.emit()
+	_hand_open(r)
+	r.queue_free()
+	music.queue_free()
+	await get_tree().process_frame
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(album.path_join("01 Song.wav")))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(album))
+
+
+## A 2-XL cassette into an ordinary cassette deck by hand: its bay takes the music cassettes' group, which a 2-XL
+## cassette joins; with a real cassette it is let go in the open door and the deck plays its sides.
+func _test_insert_deck() -> void:
+	var real := _real_cassette()
+	var cart := CART.instantiate() as RetroCartridge
+	cart.systemid = TwoXlCassette.SYSTEMID
+	cart.rom_path = real if not real.is_empty() else _zip("four.zip", {"Track1.mp3": "a", "Track2.mp3": "b",
+		"Track3.mp3": "c", "Track4.mp3": "d"})
+	add_child(cart)
+	cart.freeze = true
+	cart.global_position = Vector3(3, 0.5, 3)
+	await get_tree().process_frame
+	_ok(cart.is_in_group(TwoXlCassette.DECK_GROUP) and cart.is_in_group(CompactCassette.GROUP),
+		"insert/a 2-XL cassette is in the music cassettes' group as well as the compact cassettes'")
+	var deck := DECK.instantiate() as CassettePlayer
+	add_child(deck)
+	deck.global_position = Vector3(3, 0, 3)
+	await get_tree().process_frame
+	deck._drawer.press()
+	for i in 120:
+		deck._drawer.step(0.05)
+		await get_tree().process_frame
+		if not deck._drawer.is_moving():
+			break
+	_ok(deck._media_slot.enabled and deck._media_slot._fits_kind(cart), "insert/the deck's open door takes a 2-XL cassette",
+		deck._media_slot._why_no_preview(cart))
+	var nes := CART.instantiate() as RetroCartridge
+	nes.systemid = "nes"
+	add_child(nes)
+	_ok(not deck._media_slot._fits_kind(nes), "insert/and still refuses a NES cartridge")
+	nes.queue_free()
+	if real.is_empty():
+		print("[two-xl] SKIP  a real 2-XL cassette into the deck: none in the 2-xl folder")
+	else:
+		var dir := TwoXlDeckTape.album_dir(real)
+		TwoXlDeckTape.write(real)
+		await _let_go_in(deck._media_slot, cart)
+		_ok(deck._slot.get_media() == cart, "insert/let go in the deck's door, it goes in")
+		_eq(deck.album_path, ProjectSettings.globalize_path(dir), "insert/the deck plays its sides")
+		_ok(deck._tracks.size() == 1, "insert/a side's track found", str(deck._tracks))
+	deck.queue_free()
+	cart.queue_free()
+	await get_tree().process_frame
 
 func _test_core() -> void:
 	var rom := _real_cassette()

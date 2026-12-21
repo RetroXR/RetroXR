@@ -132,9 +132,10 @@ reference pictures arrive.
   dot numbered 1-4.
   - The answer keys are interlocked, as on the toy: the one pressed stays down and the others come
     up. With a 2-XL cassette the key down is the core's selected answer (answer 1 at every load).
-- **Deck keys** (STOP / REW / PLAY, short caps on the chest's top edge): a latching group of their
-  own, apart from the answer keys. The key pressed stays down until it is pressed again or another
-  of the group is pressed. PLAY and REW let up stop the tape; STOP let up does nothing. A running
+- **Deck keys** (STOP / REW / PLAY, short caps on the chest's top edge), apart from the answer
+  keys. REW and PLAY latch: the one pressed stays down until it is pressed again, the other is
+  pressed, STOP is pressed or the tape stops under it; let up, it stops the tape. STOP is momentary:
+  it springs back up at once, lets REW / PLAY up and stops the tape. A running
   key (PLAY, REW) comes up by itself when its music tape stops, or when the 2-XL cassette is
   unloaded (the door opened, power gone). The core sends no "tape end" state, so PLAY stays down
   while the core waits for an answer. Opening the door lets every deck key up.
@@ -229,6 +230,14 @@ would need:
    need re-encoding to MP3, which Godot cannot do.
 
 There is no interactivity on such a tape: the keys only switch what is heard.
+
+The decks' bays take the music cassettes' group (`audio_cassette`: `cassette_player.tscn`'s MediaSlot, a mod's hi-fi
+TapeSlot), and a 2-XL cassette was only a `compact_cassette`, so every deck refused it at the door ("takes
+audio_cassette only"). The 2-XL side fixes it, not the decks: a 2-XL cassette joins `TwoXlCassette.DECK_GROUP`
+(`audio_cassette`) when it puts on its shell (`RetroCartridge._apply_tape_shell`). In the robot, REW winds a music tape
+back from stop (`TwoXlRobot.has_scan()` true; the base winds only on decks with an FF key, and the robot has none, so a
+tape left on its blank tape stayed there and PLAY played silence). `two_xl_tests --only=insert` lets both kinds go in
+through the zones' own acceptance and drop path.
 
 ## The Mego is not built
 

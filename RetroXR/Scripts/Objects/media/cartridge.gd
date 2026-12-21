@@ -820,10 +820,14 @@ func _apply_tape_shell() -> void:
 		var tape := CompactCassette.new()
 		tape.name = "TapeShell"
 		# A 2-XL cassette's hubs are black, as its shell is (TwoXlCassette).
-		if SystemIds.canonical(systemid) == TwoXlCassette.SYSTEMID:
+		var two_xl := SystemIds.canonical(systemid) == TwoXlCassette.SYSTEMID
+		if two_xl:
 			tape.hub_color = TwoXlCassette.HUB_COLOR
 		add_child(tape)
 		add_to_group(CompactCassette.GROUP)
+		# A 2-XL cassette is a compact cassette to an ordinary deck too: its tape bay takes the music cassettes' group.
+		if two_xl:
+			add_to_group(TwoXlCassette.DECK_GROUP)
 		print_verbose("[Media] %s: a tape, wearing the compact cassette" % rom_path.get_file())
 	for n: String in ["CartridgeMesh", "LabelMesh"]:
 		var hide := get_node_or_null(n) as Node3D

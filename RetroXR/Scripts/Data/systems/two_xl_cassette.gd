@@ -26,6 +26,9 @@ extends RefCounted
 
 const SYSTEMID := "2-xl"
 const CORE := "twixel"
+## The group an ordinary cassette deck's bay takes (cassette_player.tscn, a mod's hi-fi): a 2-XL cassette joins it
+## (RetroCartridge._apply_tape_shell), so a deck takes it as it takes a music tape and plays its sides (TwoXlDeckTape).
+const DECK_GROUP := &"audio_cassette"
 
 ## What a medium is to a 2-XL robot.
 const FORMAT_FOUR_TRACK := "2xl_four_track"   # a twixel cassette (a 2-xl ROM the core loads)
