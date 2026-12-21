@@ -270,6 +270,8 @@ var _toggled: Dictionary = {}
 var _caps_led: MeshInstance3D = null
 var _eject_cap: MeshInstance3D = null
 var _lamp_frame: MeshInstance3D = null
+## The left edge of the word POWER beside the lamp, and a little over (m).
+const POWER_WORD_LEFT := 0.187
 
 
 func _init() -> void:
@@ -684,6 +686,7 @@ func configure_buttons(power_btn: VRButton, reset_btn: VRButton, eject_btn: VRBu
 		power_btn.transform = _lamp_frame.transform
 		power_btn.set_button_mesh(_lamp_frame)
 		power_btn.depress_axis = Vector3.DOWN
+		_fit_power_box(power_btn)
 	if eject_btn != null and _eject_cap != null:
 		eject_btn.set_active(true)
 		eject_btn.depress_depth = 0.003
@@ -697,6 +700,22 @@ func configure_buttons(power_btn: VRButton, reset_btn: VRButton, eject_btn: VRBu
 		var lbl := btn.get_node_or_null("ButtonLabel") as Label3D
 		if lbl != null:
 			lbl.hide()
+
+
+## The button's box over the word POWER too, printed left of the lamp: the scene's own ended at the lamp's edge, and
+## aimed at the word the desktop pointer took the computer.
+func _fit_power_box(power_btn: VRButton) -> void:
+	var col := power_btn.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if col == null or not (col.shape is BoxShape3D):
+		push_warning("[%s] the POWER button has no box to fit" % log_tag)
+		return
+	var size := (col.shape as BoxShape3D).size
+	var left := POWER_WORD_LEFT - led_at.x
+	var right := size.x * 0.5
+	var box := BoxShape3D.new()
+	box.size = Vector3(right - left, size.y, size.z)
+	col.shape = box
+	col.position = Vector3((left + right) * 0.5, 0.0, 0.0)
 
 
 # --- the drive ----------------------------------------------------------------------

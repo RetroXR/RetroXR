@@ -43,9 +43,11 @@ var covers_card_slot: bool = false
 var cable_anchor: Vector3 = Vector3.ZERO
 
 ## Which way the cord leaves, in this plug's frame. Fed to VerletRope's
-## plug_exit_axis so an angled connector can say so in its asset. Vector3.BACK
+## end_exit_axis so an angled connector can say so in its asset. Vector3.FORWARD
 ## (-Z) for every straight plug, which is what the rope assumed globally before.
-var cable_exit_axis: Vector3 = Vector3.BACK
+## Read by the mice and the receivers alone: a pad's rope keeps -Z, because the
+## published N64 pad mod sets this to Vector3.BACK, which is +Z, into the plug.
+var cable_exit_axis: Vector3 = Vector3.FORWARD
 
 ## The generic plug's own exit, read from its CordExit marker at _ready and kept
 ## so removing a bespoke connector can put it back.
@@ -142,7 +144,7 @@ func set_plug_shape(mesh: Mesh, exit: Transform3D) -> void:
 	add_child(mi)
 	cable_anchor = exit.origin
 	# -Z of the marker's own frame: the direction the cord leaves along. A straight
-	# plug lands on Vector3.BACK, which is what every connector said implicitly
+	# plug lands on Vector3.FORWARD, which is what every connector said implicitly
 	# before any of them could say otherwise.
 	cable_exit_axis = -exit.basis.z.normalized()
 

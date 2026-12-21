@@ -35,7 +35,7 @@ const MARKER := "CordExit"
 
 ## The cord exit for a connector resource, in the plug's own frame.
 ##
-## `basis.z` is the direction the cord LEAVES along, so a straight plug authored
+## `-basis.z` is the direction the cord LEAVES along, so a straight plug authored
 ## the project's way (connector on +Z, cable trailing -Z) has an identity-ish
 ## basis and a right-angle plug says so in the asset instead of in code.
 static func of_resource(res: Resource) -> Transform3D:

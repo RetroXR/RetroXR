@@ -1059,6 +1059,8 @@ shared with its details) in `_rear_frame` / `_right_frame`, the socket's mouth o
   a `VRButton` on each `Key_<n>` cap under `Key_<n>Pivot`, sending through the host's
   `_core_key` only while it is plugged in and the computer is ON (released at power-off), CAPS
   LOCK's lamp from the core's word.
+  Its body and pointer boxes are a strip per key row, just under the caps (`_step_case`): one box
+  to the back row's height hid every front key from the desktop pointer.
 
 The A500 draws its supply (`amiga500_power_supply`, 312503-01, square DIN with round pins)
 and the A1000 a C14 (power.md). `amiga_tests` holds all of it; `expansion_tests lead/ body/`,

@@ -41,7 +41,7 @@
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 122
+const EXPECTED_CASES := 126
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const RockerChecks := preload("res://Tests/power_rocker_checks.gd")
 const CART_SCENE := preload("res://Scenes/Objects/media/cartridge.tscn")
@@ -647,6 +647,8 @@ func _a1000() -> void:
 	if keys == null:
 		await _clear()
 		return
+	var missed := await _unaimed(keys.key_buttons())
+	_ok(missed.is_empty(), "a1000/every key of it is taken by the desktop pointer aimed at its cap, from low to high", str(missed).left(300))
 	var sent: Array = []
 	sys.core_key_sink = func(code: int, down: bool) -> void: sent.append([code, down])
 	var a := codes[RK_A] as VRButton
@@ -734,6 +736,13 @@ func _mouse() -> void:
 				and ((col.shape as BoxShape3D).size - Vector3(0.0686, 0.0346, 0.1194)).length() < 0.001
 				and mouse.find_child("LeftButton", true, false) != null and mouse.find_child("RightButton", true, false) != null,
 			"mouse/the %s tank mouse: a two-button DE-9 mouse at its size" % edition)
+		if edition == "amiga1000":
+			var plug := mouse.get("_cable_plug") as ControllerPlug
+			var rope := mouse.get("_cable_rope") as VerletRope
+			_ok(plug != null and rope != null and rope.end_exit_axis.is_equal_approx(plug.cable_exit_axis)
+					and rope.end_exit_axis.y < -0.8 and absf(rope.end_exit_axis.z) < 0.1,
+				"mouse/the A1000's cord leaves its right-angle plug out of the neck, down, not out of the block's back",
+				str(rope.end_exit_axis) if rope != null else "no rope")
 	await _clear()
 
 
@@ -981,6 +990,25 @@ func _monitors() -> void:
 
 
 ## What `node` draws (its visible meshes' bounds), in `frame`'s own frame.
+## The keys the desktop pointer does not take when aimed at the middle of their boxes' tops from in front.
+func _unaimed(keys: Array[VRButton]) -> Array:
+	var grabber := Node3D.new()
+	add_child(grabber)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var out: Array = []
+	for key in keys:
+		var space := key.get_world_3d().direct_space_state
+		for pitch: float in [30.0, 45.0, 60.0, 85.0]:
+			var from := Vector3(0.0, sin(deg_to_rad(pitch)), cos(deg_to_rad(pitch)))
+			var got := InteractionResolver.resolve_desktop(space, key.global_position + from * 0.6,
+				key.global_position - from * 0.05, grabber).action_node
+			if got != key:
+				out.append("%s at %d: %s" % [key.name, pitch, got.name if got != null else "nothing"])
+	grabber.queue_free()
+	return out
+
+
 func _local_bounds(frame: Node3D, node: Node3D) -> AABB:
 	var out := AABB()
 	var first := true
@@ -1018,6 +1046,19 @@ func _trapdoor() -> void:
 	var slot := sys.get_model().port_cover_slot("amiga_trapdoor")
 	var cover := slot.picked_up_object as PortCover if slot != null else null
 	_ok(trap != null and cover != null and not trap.enabled, "trapdoor/a fresh A500's cover is on and its bay shut")
+	var power := sys.get_node("PowerButton") as VRButton
+	var word := sys.get_model().get_node("Legend_POWER") as Node3D
+	var eye := Node3D.new()
+	add_child(eye)
+	_spawned.append(eye)
+	await get_tree().physics_frame
+	var aims: Array = []
+	for at: Vector3 in [power.global_position, word.global_position, word.to_global(Vector3(-0.0038, 0, 0)), word.to_global(Vector3(0.0038, 0, 0))]:
+		var way := Vector3(0.0, 0.7, 0.7)
+		aims.append(InteractionResolver.resolve_desktop(sys.get_world_3d().direct_space_state, at + way, at - way * 0.05, eye).action_node)
+	_ok(aims.all(func(n: Variant) -> bool: return n == power), "system/the A500's POWER is pressed at its lamp and at the word beside it", str(aims))
+	var a500_missed := await _unaimed((sys.get_model() as RetroSystemModelAmiga500).key_buttons())
+	_ok(a500_missed.is_empty(), "system/and every key of the A500 is still taken", str(a500_missed).left(300))
 	if trap == null or cover == null:
 		await _clear()
 		return

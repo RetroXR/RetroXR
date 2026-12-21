@@ -193,6 +193,8 @@ func _add_cable_to_scene() -> void:
 	# SEATING reference, buried up at the collar, so a zero offset runs the tube
 	# out through the barrel.
 	_cable_rope.end_anchor_offset = _cable_plug.cable_anchor
+	# And the way it leaves: the Amiga 1000's plug is a right-angle block, its cord out of the neck at the bottom.
+	_cable_rope.end_exit_axis = _cable_plug.cable_exit_axis
 	_cable_rope._init_points()
 	_max_rope_length = _cable_rope.segment_count * _cable_rope.segment_length
 

@@ -24,6 +24,10 @@ const KEY_MIN_HOLD := 0.1
 const KEY_TWEEN := 0.04
 const KEY_REACH := 0.009
 const KEY_META := &"unit_key_code"
+## The case's boxes stop this far under the caps' tops (m): under the keys' own boxes.
+const CASE_UNDER := 0.007
+## Caps this near in depth are one row (m).
+const ROW_SAME := 0.005
 
 ## `keyboard` value -> [the key table (AmigaKeycaps rows), how far a cap goes down (m),
 ## RETURN's upper row in key units (AmigaKeycaps.RETURN_UPPER_U)].
@@ -68,7 +72,55 @@ static func build(u: RetroExpansion) -> UnitKeyboard:
 	kb._return_upper = float(layout[2])
 	u.add_child(kb)
 	kb._wire(layout[0])
+	kb._step_case(layout[0])
 	return kb
+
+
+## The unit's body and pointer boxes stepped down under the caps, a strip a row. One box to the back row's height
+## stood over the sloping front rows, deeper than InteractionResolver lets a control win from inside its host
+## (ENCLOSURE_DEPTH), so the desktop pointer took the keyboard for every key toward the typist.
+func _step_case(table: Array) -> void:
+	var body := unit.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	var target := unit.get_node_or_null("PointerArea/CollisionShape3D") as CollisionShape3D
+	if body == null or target == null or not (body.shape is BoxShape3D):
+		push_warning("[UnitKeyboard] %s: no box of its own to step under the caps" % unit.expansion_id)
+		return
+	# [middle of the row, its lowest cap top], back to front. RETURN is two rows deep and is in neither.
+	var rows: Array[Vector2] = []
+	for row: Array in table:
+		var entry: Variant = _caps.get(int(row[2]))
+		if entry == null or float(row[5]) > 1.0:
+			continue
+		var at := unit.global_transform.affine_inverse() * ((entry as Array)[0] as Node3D).global_position
+		var found := false
+		for i in rows.size():
+			if absf(rows[i].x - at.z) < ROW_SAME:
+				rows[i].y = minf(rows[i].y, at.y)
+				found = true
+				break
+		if not found:
+			rows.append(Vector2(at.z, at.y))
+	if rows.is_empty():
+		return
+	rows.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.x < b.x)
+	var size := (body.shape as BoxShape3D).size
+	var whole := AABB(body.position - size * 0.5, size)
+	for i in rows.size():
+		var back := whole.position.z if i == 0 else (rows[i - 1].x + rows[i].x) * 0.5
+		var front := whole.end.z if i == rows.size() - 1 else (rows[i].x + rows[i + 1].x) * 0.5
+		var top := clampf(rows[i].y - CASE_UNDER, whole.position.y + 0.002, whole.end.y)
+		var strip := AABB(Vector3(whole.position.x, whole.position.y, back), Vector3(size.x, top - whole.position.y, front - back))
+		for first: CollisionShape3D in [body, target]:
+			var col := first
+			if i > 0:
+				col = CollisionShape3D.new()
+				col.name = "%sRow%d" % [first.name, i + 1]
+				first.get_parent().add_child(col)
+			var box := BoxShape3D.new()
+			box.size = strip.size
+			col.shape = box
+			col.position = strip.get_center()
+	print("[UnitKeyboard] %s: its case stepped under %d rows of caps" % [unit.expansion_id, rows.size()])
 
 
 func _wire(table: Array) -> void:
