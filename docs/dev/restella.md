@@ -241,6 +241,10 @@ rotating one per 2-hour block, else `npc_<id>`, else a plain hello, in Japanese 
 and Saint Lucy's Day for the Kimono Girl (13 December, Japan time) are prefixed by `festive_line`, as in Go. The
 golden fixture carries rotating, single and broken (`npc_18_2` without `_1`) lines and a script id.
 
+A programme's manifest may carry its own BS-X portrait (`mugshot` 0..16, Go 1c2e482): the first programme listed in a
+building sets that building's face; out of range or absent keeps the slot's. Covered by the golden (a valid, an
+out-of-range and a second-in-folder portrait).
+
 Not done / known limits:
 - The pack boot with the broadcast is not yet run in the real emulator from RetroXR (only the paths are tested).
 - Built at power-on only (like the Go client's Reset): a programme that starts while the BS-X runs appears after a

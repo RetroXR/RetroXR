@@ -30,12 +30,12 @@
     }
   },
   "catalog": [
-    {"id": "prog_a", "title": "Prog A", "description": "", "load_mode": "bsx_rom", "core": {"id": "snes9x"},
+    {"id": "prog_a", "title": "Prog A", "description": "", "mugshot": 3, "load_mode": "bsx_rom", "core": {"id": "snes9x"},
      "files": [{"role": "rom", "name": "prog_a.bs", "sha256": "@prog_a.bs", "source": "user_provided"}]},
-    {"id": "prog_b", "title": "Prog B", "description": "Originally accompanied by SoundLink audio", "load_mode": "bsx_rom",
+    {"id": "prog_b", "title": "Prog B", "mugshot": 5, "description": "Originally accompanied by SoundLink audio", "load_mode": "bsx_rom",
      "files": [{"role": "rom", "name": "prog_b (BS SoundLink).bs", "sha256": "@prog_b (BS SoundLink).bs", "source": "user_provided"}],
      "dialogue": {"character": "stella", "text": {"en": "SoundLink time! Listen closely to the radio while you play.", "ja": "サウンドリンクの時間だよ！"}}},
-    {"id": "prog_c", "title": "Prog C", "description": "", "load_mode": "bsx_rom",
+    {"id": "prog_c", "title": "Prog C", "mugshot": 99, "description": "", "load_mode": "bsx_rom",
      "files": [{"role": "rom", "name": "prog_c.bs", "sha256": "@prog_c.bs", "source": "user_provided"}]},
     {"id": "prog_rom", "title": "A game", "description": "", "load_mode": "rom",
      "files": [{"role": "rom", "name": "prog_a.bs", "sha256": "@prog_a.bs", "source": "user_provided"}]},

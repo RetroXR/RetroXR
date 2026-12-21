@@ -286,6 +286,11 @@ static func build(p: Dictionary) -> Dictionary:
 				"autostart": 1, "dest": 2 if data.size() > SMALL_PACK else 1, "at_home": not is_soundlink(m),
 				"streamed": false, "month": st["month"], "day": st["day"], "start_h": st["hour"],
 				"start_m": st["minute"], "end_h": eh, "end_m": em})
+			# A programme may carry its own BS-X portrait (manifest `mugshot` 0..16, Go 1c2e482): the folder's first
+			# programme sets the building's face; out of range or absent keeps the slot's.
+			var face: Variant = (m as Dictionary).get("mugshot", null)
+			if listed.is_empty() and (face is int or face is float) and int(face) >= 0 and int(face) <= 16:
+				fo["mugshot"] = int(face)
 			listed.append(f)
 			next_prog += 1
 			next_id += 1
