@@ -106,6 +106,34 @@ static func _file_entry(f: Dictionary, size: int) -> PackedByteArray:
 	return c
 
 
+## The most a shop item can cost: the price is twelve ASCII digits.
+const MAX_PRICE := 999999999999
+
+
+## A shop item's 171-byte directory record (Go itemEntry, bade108): id, 0, name (20, Shift-JIS, cut), 0, 0x79,
+## description (36, line breaks as spaces), 0, usage text (70, BS-X dialogue), 0, the price as twelve ASCII digits,
+## 0 for a one-use item else 1, then 26 zero bytes. Empty when the price does not fit.
+## `item`: {id, name, desc, usage, price, one_use}.
+static func item_entry(item: Dictionary) -> PackedByteArray:
+	var price := int(item.get("price", 0))
+	if price > MAX_PRICE or price < 0:
+		return PackedByteArray()
+	var c := PackedByteArray([int(item.get("id", 0)) & 0xFF, 0])
+	c.append_array(_fixed(ReStellaSjis.encode(ReStellaSjis.cut(str(item.get("name", "")), 20)), 20))
+	c.append_array([0, 0x79])
+	var desc := str(item.get("desc", "")).replace("\r", " ").replace("\n", " ")
+	c.append_array(_fixed(ReStellaSjis.encode(ReStellaSjis.cut(desc, 36)), 36))
+	c.append(0)
+	c.append_array(_fixed(ReStellaSjis.encode(ReStellaSjis.dialogue(str(item.get("usage", "")), 70)), 70))
+	c.append(0)
+	c.append_array(("%012d" % price).to_ascii_buffer())
+	c.append(0 if bool(item.get("one_use", false)) else 1)
+	var tail := PackedByteArray()
+	tail.resize(26)
+	c.append_array(tail)
+	return c
+
+
 ## Points a directory entry at the next file of its include chain: its service and program go into the entry's
 ## last six bytes (Go linkInclude; the two after them stay 0).
 static func _link_include(entry: PackedByteArray, next: Dictionary) -> void:
@@ -188,9 +216,13 @@ static func render(b: Dictionary) -> Dictionary:
 	var d := PackedByteArray([rev, folder_count & 0xFF, 0, 0, 0])
 	for fo: Dictionary in folders:
 		var fl: Array = fo["files"]
-		if fl.size() >= 256:
+		var items: Array = fo.get("items", [])
+		# A shop (purpose 1) lists items, any other folder files: never both (Go bade108).
+		if (int(fo.get("purpose", 0)) == 1 and not fl.is_empty()) or (int(fo.get("purpose", 0)) != 1 and not items.is_empty()):
+			return {"files": files, "error": "folder %s mixes shop and download entries" % JSON.stringify(str(fo["name"]))}
+		if fl.size() + items.size() >= 256:
 			return {"files": files, "error": "folder \"%s\" has more than 255 files" % fo["name"]}
-		d.append_array([0, fl.size()])
+		d.append_array([0, fl.size() + items.size()])
 		d.append_array(_fixed(ReStellaSjis.encode(str(fo["name"])), 20))
 		d.append(0)
 		var msg := ReStellaSjis.encode(ReStellaSjis.dialogue(str(fo["message"]), 254))
@@ -198,6 +230,11 @@ static func render(b: Dictionary) -> Dictionary:
 		d.append_array(msg)
 		d.append_array([0, (int(fo.get("purpose", 0)) | int(fo.get("type", 0)) << 1) & 0xFF, int(fo["id"]) & 0xFF,
 			0, 0, int(fo["mugshot"]) & 0xFF, 0, 0, 0])
+		for it: Dictionary in items:
+			var rec := item_entry(it)
+			if rec.is_empty():
+				return {"files": files, "error": "item price exceeds 12 digits"}
+			d.append_array(rec)
 		for f: Dictionary in fl:
 			var img := _file_image(f)
 			if not str(img["error"]).is_empty():

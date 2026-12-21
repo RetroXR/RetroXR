@@ -32,7 +32,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 569
+const EXPECTED_CASES := 576
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z

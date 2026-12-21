@@ -287,6 +287,478 @@
           }
         ]
       }
+    },
+    {
+      "name": "shop",
+      "broadcast": {
+        "ExportID": 3,
+        "Welcome": {
+          "Service": 257,
+          "Program": 4,
+          "Name": "Welcome Message",
+          "LCI": 288,
+          "Timeout": 10,
+          "Type": 1
+        },
+        "WelcomeTx": "Hello",
+        "Town": {
+          "Service": 257,
+          "Program": 5,
+          "Name": "Town Status",
+          "LCI": 289,
+          "Timeout": 10,
+          "Type": 2
+        },
+        "TownApu": 3,
+        "Dir": {
+          "Service": 257,
+          "Program": 6,
+          "Name": "Directory",
+          "LCI": 290,
+          "Timeout": 10,
+          "Type": 3
+        },
+        "Extra": [
+          {
+            "Service": 257,
+            "Program": 8,
+            "Name": "Time Channel [BS-X]",
+            "Timeout": 10
+          }
+        ],
+        "Folders": [
+          {
+            "Name": "Plaza",
+            "Message": "Hi",
+            "Type": 0,
+            "ID": 2,
+            "Mugshot": 16,
+            "Purpose": 0,
+            "Files": [
+              {
+                "Service": 259,
+                "Program": 256,
+                "Name": "Parent",
+                "LCI": 291,
+                "Timeout": 10,
+                "Type": 5,
+                "ID": 0,
+                "Desc": "With two includes",
+                "Path": "@parent.bs",
+                "Autostart": 1,
+                "Dest": 1,
+                "AtHome": true,
+                "Month": 12,
+                "Day": 21,
+                "StartH": 12,
+                "StartM": 0,
+                "EndH": 13,
+                "EndM": 30,
+                "Includes": [
+                  {
+                    "Service": 259,
+                    "Program": 512,
+                    "Name": "Inc 1",
+                    "LCI": 293,
+                    "Timeout": 10,
+                    "Type": 6,
+                    "ID": 1,
+                    "Desc": "",
+                    "Path": "@inc1.bin",
+                    "Autostart": 0,
+                    "Dest": 3,
+                    "Month": 12,
+                    "Day": 21
+                  },
+                  {
+                    "Service": 259,
+                    "Program": 768,
+                    "Name": "Inc 2",
+                    "LCI": 294,
+                    "Timeout": 10,
+                    "Type": 6,
+                    "ID": 2,
+                    "Desc": "",
+                    "Path": "@inc2.bin",
+                    "Autostart": 0,
+                    "Dest": 3,
+                    "Month": 12,
+                    "Day": 21
+                  }
+                ]
+              },
+              {
+                "Service": 259,
+                "Program": 1024,
+                "Name": "Solo",
+                "LCI": 295,
+                "Timeout": 10,
+                "Type": 5,
+                "ID": 3,
+                "Desc": "No includes",
+                "Path": "@solo.bs",
+                "Autostart": 1,
+                "Dest": 1,
+                "AtHome": false,
+                "Month": 12,
+                "Day": 21,
+                "StartH": 12,
+                "StartM": 15,
+                "EndH": 23,
+                "EndM": 59
+              }
+            ]
+          },
+          {
+            "Name": "Shop",
+            "Message": "Welcome to the shop!",
+            "Type": 0,
+            "ID": 7,
+            "Mugshot": 3,
+            "Purpose": 1,
+            "Items": [
+              {
+                "ID": 1,
+                "Name": "Healing herb",
+                "Desc": "Restores\nhealth",
+                "Usage": "You feel better. A very long usage text that the BS-X must wrap into its dialogue box lines.",
+                "Price": 1234,
+                "OneUse": true
+              },
+              {
+                "ID": 2,
+                "Name": "サテラ帽子",
+                "Desc": "かっこいい帽子",
+                "Usage": "かぶった！",
+                "Price": 999999999999,
+                "OneUse": false
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "shop_with_files_refused",
+      "broadcast": {
+        "ExportID": 3,
+        "Welcome": {
+          "Service": 257,
+          "Program": 4,
+          "Name": "Welcome Message",
+          "LCI": 288,
+          "Timeout": 10,
+          "Type": 1
+        },
+        "WelcomeTx": "Hello",
+        "Town": {
+          "Service": 257,
+          "Program": 5,
+          "Name": "Town Status",
+          "LCI": 289,
+          "Timeout": 10,
+          "Type": 2
+        },
+        "TownApu": 3,
+        "Dir": {
+          "Service": 257,
+          "Program": 6,
+          "Name": "Directory",
+          "LCI": 290,
+          "Timeout": 10,
+          "Type": 3
+        },
+        "Extra": [
+          {
+            "Service": 257,
+            "Program": 8,
+            "Name": "Time Channel [BS-X]",
+            "Timeout": 10
+          }
+        ],
+        "Folders": [
+          {
+            "Name": "Plaza",
+            "Message": "Hi",
+            "Type": 0,
+            "ID": 2,
+            "Mugshot": 16,
+            "Purpose": 0,
+            "Files": [
+              {
+                "Service": 259,
+                "Program": 256,
+                "Name": "Parent",
+                "LCI": 291,
+                "Timeout": 10,
+                "Type": 5,
+                "ID": 0,
+                "Desc": "With two includes",
+                "Path": "@parent.bs",
+                "Autostart": 1,
+                "Dest": 1,
+                "AtHome": true,
+                "Month": 12,
+                "Day": 21,
+                "StartH": 12,
+                "StartM": 0,
+                "EndH": 13,
+                "EndM": 30,
+                "Includes": [
+                  {
+                    "Service": 259,
+                    "Program": 512,
+                    "Name": "Inc 1",
+                    "LCI": 293,
+                    "Timeout": 10,
+                    "Type": 6,
+                    "ID": 1,
+                    "Desc": "",
+                    "Path": "@inc1.bin",
+                    "Autostart": 0,
+                    "Dest": 3,
+                    "Month": 12,
+                    "Day": 21
+                  },
+                  {
+                    "Service": 259,
+                    "Program": 768,
+                    "Name": "Inc 2",
+                    "LCI": 294,
+                    "Timeout": 10,
+                    "Type": 6,
+                    "ID": 2,
+                    "Desc": "",
+                    "Path": "@inc2.bin",
+                    "Autostart": 0,
+                    "Dest": 3,
+                    "Month": 12,
+                    "Day": 21
+                  }
+                ]
+              },
+              {
+                "Service": 259,
+                "Program": 1024,
+                "Name": "Solo",
+                "LCI": 295,
+                "Timeout": 10,
+                "Type": 5,
+                "ID": 3,
+                "Desc": "No includes",
+                "Path": "@solo.bs",
+                "Autostart": 1,
+                "Dest": 1,
+                "AtHome": false,
+                "Month": 12,
+                "Day": 21,
+                "StartH": 12,
+                "StartM": 15,
+                "EndH": 23,
+                "EndM": 59
+              }
+            ]
+          },
+          {
+            "Name": "Shop",
+            "Message": "Welcome to the shop!",
+            "Type": 0,
+            "ID": 7,
+            "Mugshot": 3,
+            "Purpose": 1,
+            "Items": [
+              {
+                "ID": 1,
+                "Name": "Healing herb",
+                "Desc": "Restores\nhealth",
+                "Usage": "You feel better. A very long usage text that the BS-X must wrap into its dialogue box lines.",
+                "Price": 1234,
+                "OneUse": true
+              },
+              {
+                "ID": 2,
+                "Name": "サテラ帽子",
+                "Desc": "かっこいい帽子",
+                "Usage": "かぶった！",
+                "Price": 999999999999,
+                "OneUse": false
+              }
+            ],
+            "Files": [
+              {
+                "Service": 259,
+                "Program": 1024,
+                "Name": "Solo",
+                "LCI": 295,
+                "Timeout": 10,
+                "Type": 5,
+                "ID": 3,
+                "Desc": "No includes",
+                "Path": "@solo.bs",
+                "Autostart": 1,
+                "Dest": 1,
+                "AtHome": false,
+                "Month": 12,
+                "Day": 21,
+                "StartH": 12,
+                "StartM": 15,
+                "EndH": 23,
+                "EndM": 59
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "shop_price_too_big",
+      "broadcast": {
+        "ExportID": 3,
+        "Welcome": {
+          "Service": 257,
+          "Program": 4,
+          "Name": "Welcome Message",
+          "LCI": 288,
+          "Timeout": 10,
+          "Type": 1
+        },
+        "WelcomeTx": "Hello",
+        "Town": {
+          "Service": 257,
+          "Program": 5,
+          "Name": "Town Status",
+          "LCI": 289,
+          "Timeout": 10,
+          "Type": 2
+        },
+        "TownApu": 3,
+        "Dir": {
+          "Service": 257,
+          "Program": 6,
+          "Name": "Directory",
+          "LCI": 290,
+          "Timeout": 10,
+          "Type": 3
+        },
+        "Extra": [
+          {
+            "Service": 257,
+            "Program": 8,
+            "Name": "Time Channel [BS-X]",
+            "Timeout": 10
+          }
+        ],
+        "Folders": [
+          {
+            "Name": "Plaza",
+            "Message": "Hi",
+            "Type": 0,
+            "ID": 2,
+            "Mugshot": 16,
+            "Purpose": 0,
+            "Files": [
+              {
+                "Service": 259,
+                "Program": 256,
+                "Name": "Parent",
+                "LCI": 291,
+                "Timeout": 10,
+                "Type": 5,
+                "ID": 0,
+                "Desc": "With two includes",
+                "Path": "@parent.bs",
+                "Autostart": 1,
+                "Dest": 1,
+                "AtHome": true,
+                "Month": 12,
+                "Day": 21,
+                "StartH": 12,
+                "StartM": 0,
+                "EndH": 13,
+                "EndM": 30,
+                "Includes": [
+                  {
+                    "Service": 259,
+                    "Program": 512,
+                    "Name": "Inc 1",
+                    "LCI": 293,
+                    "Timeout": 10,
+                    "Type": 6,
+                    "ID": 1,
+                    "Desc": "",
+                    "Path": "@inc1.bin",
+                    "Autostart": 0,
+                    "Dest": 3,
+                    "Month": 12,
+                    "Day": 21
+                  },
+                  {
+                    "Service": 259,
+                    "Program": 768,
+                    "Name": "Inc 2",
+                    "LCI": 294,
+                    "Timeout": 10,
+                    "Type": 6,
+                    "ID": 2,
+                    "Desc": "",
+                    "Path": "@inc2.bin",
+                    "Autostart": 0,
+                    "Dest": 3,
+                    "Month": 12,
+                    "Day": 21
+                  }
+                ]
+              },
+              {
+                "Service": 259,
+                "Program": 1024,
+                "Name": "Solo",
+                "LCI": 295,
+                "Timeout": 10,
+                "Type": 5,
+                "ID": 3,
+                "Desc": "No includes",
+                "Path": "@solo.bs",
+                "Autostart": 1,
+                "Dest": 1,
+                "AtHome": false,
+                "Month": 12,
+                "Day": 21,
+                "StartH": 12,
+                "StartM": 15,
+                "EndH": 23,
+                "EndM": 59
+              }
+            ]
+          },
+          {
+            "Name": "Shop",
+            "Message": "Welcome to the shop!",
+            "Type": 0,
+            "ID": 7,
+            "Mugshot": 3,
+            "Purpose": 1,
+            "Items": [
+              {
+                "ID": 1,
+                "Name": "Healing herb",
+                "Desc": "Restores\nhealth",
+                "Usage": "You feel better. A very long usage text that the BS-X must wrap into its dialogue box lines.",
+                "Price": 1000000000000,
+                "OneUse": true
+              },
+              {
+                "ID": 2,
+                "Name": "サテラ帽子",
+                "Desc": "かっこいい帽子",
+                "Usage": "かぶった！",
+                "Price": 999999999999,
+                "OneUse": false
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }
