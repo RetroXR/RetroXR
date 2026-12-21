@@ -819,7 +819,15 @@ func _apply_tape_shell() -> void:
 	if get_node_or_null("TapeShell") == null:
 		var tape := CompactCassette.new()
 		tape.name = "TapeShell"
+		# A 2-XL cassette's hubs are black, as its shell is (TwoXlCassette).
+		var two_xl := SystemIds.canonical(systemid) == TwoXlCassette.SYSTEMID
+		if two_xl:
+			tape.hub_color = TwoXlCassette.HUB_COLOR
 		add_child(tape)
+		add_to_group(CompactCassette.GROUP)
+		# A 2-XL cassette is a compact cassette to an ordinary deck too: its tape bay takes the music cassettes' group.
+		if two_xl:
+			add_to_group(TwoXlCassette.DECK_GROUP)
 		print_verbose("[Media] %s: a tape, wearing the compact cassette" % rom_path.get_file())
 	for n: String in ["CartridgeMesh", "LabelMesh"]:
 		var hide := get_node_or_null(n) as Node3D
@@ -833,6 +841,14 @@ func _apply_tape_shell() -> void:
 ## The cassette a tape piece wears, or null.
 func tape_shell() -> CompactCassette:
 	return get_node_or_null("TapeShell") as CompactCassette
+
+
+## What an ordinary cassette deck plays off this tape: a 2-XL cassette's two sides as a deck reads them
+## (TwoXlDeckTape); "" for every other cartridge.
+func get_album_path() -> String:
+	if SystemIds.canonical(systemid) != TwoXlCassette.SYSTEMID:
+		return ""
+	return TwoXlDeckTape.album_for(self)
 
 
 ## A 3.5-inch disk instead of a moulded cartridge, for the machines that loaded
@@ -1328,6 +1344,15 @@ func _apply_label_art() -> void:
 		if from_other and not for_picture:
 			print("[Cartridge] %s: no label scan, its %s %s is the label" % [rom_path.get_file(),
 				"cover" if from_cover else "wheel", paths[0].get_file()])
+	if paths.is_empty() and SystemIds.canonical(systemid) == TwoXlCassette.SYSTEMID:
+		# A 2-XL cassette carries its own cover in its zip (front.jpg, the core's pick): extracted once and worn as the
+		# label. None (or a broken zip) leaves the title on plain paper; the label is optional.
+		var own := TwoXlCassette.cover_file(rom_path)
+		if not own.is_empty():
+			paths = PackedStringArray([own])
+			from_other = true
+			if not for_picture:
+				print("[Cartridge] %s: no label scan, the cassette's own cover is the label" % rom_path.get_file())
 	if paths.is_empty():
 		if not for_picture:
 			print("[Cartridge] %s: no label scan in media/label of %s" % [rom_path.get_file(),
@@ -1389,6 +1414,9 @@ func _dress_label_art(tex: Texture2D) -> void:
 		if not tape.is_node_ready():
 			await tape.ready
 		tape.set_label("LabelA", tex, _LABEL_PAPER)
+		# A 2-XL cassette has no label on its back: side B is the black shell.
+		if SystemIds.canonical(systemid) == TwoXlCassette.SYSTEMID:
+			tape.blank_label("LabelB", TwoXlCassette.SHELL_COLOR)
 		var title := get_node_or_null("GameLabel") as Label3D
 		if title != null:
 			title.visible = tex == null

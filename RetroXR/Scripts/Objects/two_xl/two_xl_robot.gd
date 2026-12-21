@@ -1,0 +1,759 @@
+## TwoXlRobot — the Tiger 2-XL talking robot (docs/dev/2-xl.md): a cassette player with a face.
+##
+## It takes two kinds of tape in the door on its chest (TwoXlCassette.ACCEPTS):
+##   - a 2-XL cassette (a `2-xl` ROM, four MP3 tracks): played by the twixel core (TwoXlCore). The four
+##     answer keys on its base reach the core, as do PLAY / STOP / REW; its eyes and mouth are the
+##     core's own lamps, read off the core's picture.
+##   - a music cassette (AudioCassette): played as the cassette deck plays it (RetroAudioPlayer, VLC):
+##     PLAY / STOP / REW work, the answer keys do nothing, the eyes are lit while the tape runs and the
+##     mouth follows the sound's level.
+## Anything else is refused at the door (the zone's filter) and stays in the hand.
+##
+## The door is hinged at its bottom and the cassette lies in it, side A out. It opens and shuts by hand only: the
+## EJECT lever on the chest is moulded plastic, no key. The door is the game's spring lid (VRSpringLatchedHinge) set
+## push-push, as a cartridge tray is: a hand (trigger / grip) or the desktop pointer (drag, wheel) taking hold of the
+## latched door lets it go, and the spring takes it out and down to DOOR_OPEN_DEG with the tape in it; whatever plays
+## stops, a 2-XL cassette is unloaded, a music tape parked, the deck keys come up. A tape let go over the open door
+## lies in it; the hand or the pointer pushes the door shut and it latches, and only then does anything play. The
+## latch, the tape's state in the MediaSlot and what plays move together.
+##
+## The deck keys: REW and PLAY latch (the one pressed stays down until it is pressed again, the other is pressed, STOP
+## is pressed or the tape stops under it: its end, the door opened, the power gone; let up, it stops the tape). STOP is
+## momentary: it springs back up at once, letting REW / PLAY up and stopping the tape. The answer keys latch apart.
+##
+## It runs on four D cells in its base (BatteryBay), or on an AC adapter in the DC IN on the base's left side (a 5.5 x 2.1
+## barrel, TwoXlTigerModel.DC_PLUG): either powers it. The PHONES jack on the base's right side takes headphones. The blue
+## backpack on its back stores one cassette (a plain snap zone): stored there it does nothing.
+class_name TwoXlRobot
+extends RetroAudioPlayer
+
+enum Door { SHUT, OPEN }
+
+## Which robot this is (TwoXlCassette.ACCEPTS): only the Tiger is built.
+@export var model_id := "tiger"
+## The answer plate's language (TwoXlTigerModel.PLATE_WORDS): "en" (the Tiger's) or "it" (the Italian edition).
+@export var language := "en"
+
+const BATTERY_BAY := {"size": "D", "count": 4, "along": "x", "at": [0.0, 0.0]}
+## The deck keys (the EJECT lever beside them is fixed plastic). REW and PLAY latch (DECK_LATCHING); STOP springs back.
+const DECK_GROUP := ["StopButton", "RewindButton", "PlayButton"]
+const DECK_LATCHING := ["RewindButton", "PlayButton"]
+const BATTERY_COVER := "two_xl_battery_cover"
+## How long a press of an answer key is held at the core at least (s): it sees the edge.
+const ANSWER_HOLD := 0.12
+
+## SHUT while the door's latch holds it, OPEN otherwise (springing out, held by a hand, or out).
+var door: Door:
+	get:
+		return Door.SHUT if _door_latch == null or _door_latch.is_latched_closed() else Door.OPEN
+## The door's angle (degrees, 0 shut).
+var door_angle: float:
+	get:
+		return rad_to_deg(_hinge.rotation.x) if _hinge else 0.0
+## The door's spring lid (the game's own).
+var _door_latch: VRSpringLatchedHinge = null
+## The door was latched shut when last looked at (its opening is what stops the tape).
+var _was_shut := true
+
+var _slot: MediaSlot = null
+var _parts: Dictionary = {}
+var _hinge: Node3D = null
+var _core: TwoXlCore = null
+## The tape is a 2-XL cassette the core plays (else a music cassette, or none).
+var _two_xl := false
+var _answer_left := [0.0, 0.0, 0.0, 0.0]
+var _answer_buttons: Array[VRButton] = []
+var _toast: Node = null
+var _refused_at := {}
+var _eyes := 0.0
+var _mouth := 0.0
+## The answer key that is down (1..4; 0 none yet): the four are interlocked, as on the toy, one stays down.
+var answer_down := 0
+## The deck key that is down ("" none): StopButton, RewindButton or PlayButton.
+var deck_down := ""
+## The tape ran under the deck key that is down (so its stopping lets the key up).
+var _deck_ran := false
+## The backpack's holder: a cassette stored there is only kept.
+var _backpack: XRToolsSnapZone = null
+## Where a 2-XL cassette's reels are (0..1) and how long its tape runs (s), for the reels to turn between the core's
+## reads of its tape (its player bar moves in whole pixels, a few seconds apart at play speed).
+var _reel_at := -1.0
+var _tape_secs := 0.0
+var _last_bar := -1.0
+var _reel_dir := 1.0
+
+
+func _init() -> void:
+	super._init()
+	_build_body()
+
+
+## The body and every key, made before _ready so the base finds its buttons.
+func _build_body() -> void:
+	var model := Node3D.new()
+	model.name = "Model"
+	add_child(model)
+	_parts = TwoXlTigerModel.build(model)
+	_hinge = _parts["door_hinge"]
+	var keys: Dictionary = _parts["keys"]
+	# The keys are the robot's own children (the base looks them up by name).
+	for key_name: String in TwoXlTigerModel.DECK_KEYS:
+		_make_button(key_name, keys[key_name], Vector3.DOWN, self)
+	for i in 4:
+		_answer_buttons.append(_make_button("Answer%d" % (i + 1), keys["Answer%d" % (i + 1)], Vector3.FORWARD, self))
+	_build_door_latch()
+
+
+## The door's spring lid: a VRSpringLatchedHinge driving the door's hinge node about its X (+ swings the top out and
+## down), its grab box over the door's face, riding the door. Latched shut at the start; push-push, so the hand or the
+## pointer opens it (taking hold of it unlatches it) and pushes it shut. No key opens it.
+func _build_door_latch() -> void:
+	var face := _parts["door_face"] as MeshInstance3D
+	var latch := VRSpringLatchedHinge.new()
+	latch.name = "DoorLatch"
+	latch.target = _hinge
+	latch.min_deg = 0.0
+	latch.max_deg = TwoXlTigerModel.DOOR_OPEN_DEG
+	latch.start_closed = true
+	latch.push_push = true
+	latch.grip_engages = true
+	latch.collision_layer = 1 | (1 << 20)
+	latch.collision_mask = 0
+	latch.engage_radius = 0.05
+	latch.state_log_name = "2-XL door"
+	var col := CollisionShape3D.new()
+	col.name = "CollisionShape3D"
+	var box := BoxShape3D.new()
+	var size := (face.mesh as BoxMesh).size
+	box.size = Vector3(size.x, size.y, size.z + 0.01)
+	col.shape = box
+	latch.add_child(col)
+	latch.position = face.position
+	_hinge.add_child(latch)
+	latch.place_hint(Vector3(0.0, size.y * 0.5 + 0.015, 0.01))
+	latch.rotation_changed.connect(_on_door_swung)
+	_door_latch = latch
+
+
+## A VRButton over `cap` (which moves into the body along `travel` when pressed), a child of `holder`. The cap's
+## parent (the model, at the robot's origin, or the door's hinge) has the same frame as `holder`.
+func _make_button(button_name: String, cap: MeshInstance3D, travel: Vector3, holder: Node3D) -> VRButton:
+	var b := VRButton.new()
+	b.name = button_name
+	b.require_trigger = true
+	b.depress_depth = 0.003
+	b.collision_layer = 0
+	b.collision_mask = 0
+	var col := CollisionShape3D.new()
+	col.name = "CollisionShape3D"
+	var shape := BoxShape3D.new()
+	shape.size = (cap.mesh as BoxMesh).size
+	col.shape = shape
+	b.add_child(col)
+	var parent := cap.get_parent()
+	parent.remove_child(cap)
+	b.add_child(cap)
+	b.position = cap.position
+	cap.position = Vector3.ZERO
+	cap.name = "ButtonMesh"
+	b.depress_axis = travel
+	# The robot's keys keep their own colours (the base would tint PLAY green, STOP red).
+	b.state_tint = false
+	holder.add_child(b)
+	return b
+
+
+func _ready() -> void:
+	_media_group = CompactCassette.GROUP
+	wants_levels = true
+	super._ready()
+	add_to_group("two_xl_robot")
+	_core = TwoXlCore.new()
+	_core.name = "TwixelCore"
+	_core.speaker = _parts["speaker"]
+	_core.phones = phones_sink
+	add_child(_core)
+	_core.load_failed.connect(_on_core_refused)
+	_core.lamps_changed.connect(func(e: float, m: float) -> void:
+		if _two_xl:
+			_set_lamps(e, m))
+	_core.answer_changed.connect(_latch_answer)
+	for i in 4:
+		_answer_buttons[i].button_pressed.connect(_on_answer_pressed.bind(i + 1))
+	# The voice of a music tape comes from the speaker in its head, a single small cone.
+	if _emitter:
+		_emitter.position = (_parts["speaker"] as Node3D).position
+		_emitter.speaker_separation = 0.01
+	var jack := get_node_or_null("PhonesOut") as Node3D
+	if jack:
+		jack.transform = TwoXlTigerModel.phones_seat()
+	_dress_wheel()
+	_fit_boxes()
+	_set_lamps(0.0, 0.0)
+	TwoXlTigerModel.label_plate(get_node("Model"), language)
+	_build_backpack()
+	var nl := get_node_or_null("NameLabel") as Label3D
+	if nl:
+		nl.visible = false
+	print("[2-XL] %s: a %s robot, the core %s" % [name, model_id.capitalize(),
+		"installed" if TwoXlCore.installed() else "NOT installed (%s)" % CoreDownloadManager.default_cores_dir()])
+	# A robot spawned from the menu comes with its cells in, as a power brick does. Asked a frame later: the menu puts
+	# the robot in "spawned" only after it has entered the room (so at _ready it never was, and the bay stayed empty).
+	_fill_bay.call_deferred()
+
+
+## Every seat filled, for a robot fresh from the spawn menu (in "spawned", not a save's, not a menu picture's).
+func _fill_bay() -> void:
+	if not is_inside_tree() or has_meta(CoverSlots.RESTORING) or not is_in_group("spawned"):
+		return
+	print("[2-XL] %s: came with its cells in (%d)" % [name, BatteryBay.fill(self)])
+
+
+## The body's and the pointer's boxes, one per block of the body (TwoXlTigerModel.collision_boxes): the keys stand
+## out of them, so a hand and the pointer reach them.
+func _fit_boxes() -> void:
+	var boxes := TwoXlTigerModel.collision_boxes()
+	for holder: Node in [self, get_node_or_null("PointerArea")]:
+		if holder == null:
+			continue
+		var first := holder.get_node_or_null("CollisionShape3D") as CollisionShape3D
+		if first == null:
+			continue
+		for i in boxes.size():
+			var col := first
+			if i > 0:
+				col = CollisionShape3D.new()
+				col.name = "CollisionShape3D%d" % i
+				holder.add_child(col)
+			var shape := BoxShape3D.new()
+			shape.size = boxes[i].size
+			col.shape = shape
+			col.position = boxes[i].get_center()
+
+
+## The boxes of the body the pointer meets, in the robot's frame.
+func body_boxes() -> Array[AABB]:
+	return TwoXlTigerModel.collision_boxes()
+
+
+## VOLUME: the thumbwheel in a slot in its right side, a VRKnob setting the output level (a music tape's and the
+## core's). Its axle (the knob's Z) runs front to back; its grab box is the wheel's arc out of the wall.
+func _dress_wheel() -> void:
+	var knob := get_node_or_null("LevelKnob") as VRKnob
+	if knob == null:
+		return
+	knob.position = TwoXlTigerModel.wheel_at()
+	knob.basis = Basis.IDENTITY
+	var col := knob.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if col:
+		var box := BoxShape3D.new()
+		box.size = Vector3(TwoXlTigerModel.WHEEL_OUT + 0.004, TwoXlTigerModel.WHEEL_R * 1.6,
+			TwoXlTigerModel.WHEEL_THICK + 0.004)
+		col.shape = box
+		col.position = Vector3(TwoXlTigerModel.WHEEL_R - (TwoXlTigerModel.WHEEL_OUT + 0.004) * 0.5 + 0.002, 0, 0)
+	(knob.get_node("KnobPivot") as Node3D).add_child(_parts["wheel"])
+	knob.value_changed.connect(_on_level)
+	_on_level(knob.value)
+
+
+func _on_level(v: float) -> void:
+	set_output_level(v)
+	if _core:
+		_core.volume = v
+
+
+## The backpack's holder: a snap zone for one cassette on the back, saved with the room as a case's seats are
+## (ScenePersistence.MOD_ZONE_GROUP). It is not the deck's slot: nothing reads what is in it.
+func _build_backpack() -> void:
+	var zone := (load("res://addons/godot-xr-tools/objects/snap_zone.tscn") as PackedScene).instantiate() as XRToolsSnapZone
+	zone.name = "BackpackSlot"
+	zone.add_to_group(ScenePersistence.MOD_ZONE_GROUP)
+	zone.grab_distance = 0.07
+	zone.snap_require = CompactCassette.GROUP
+	zone.transform = TwoXlTigerModel.backpack_seat()
+	add_child(zone)
+	zone.has_picked_up.connect(func(what: Node3D) -> void:
+		if what is PhysicsBody3D:
+			add_collision_exception_with(what)
+		_log_event("stored on the back: %s" % what.name))
+	zone.has_dropped.connect(func() -> void: _log_event("taken off the back"))
+	_backpack = zone
+
+
+## The backpack's holder.
+func backpack() -> XRToolsSnapZone:
+	return _backpack
+
+
+## Four D cells in a bay cut into the base's floor, and a DC IN for an AC adapter on the base's left side: either one
+## powers it (PowerInput: live when any supply is).
+func _build_supply() -> PowerInput:
+	var body := _parts.get("base_body") as MeshInstance3D
+	if body != null:
+		var box := body.transform * body.get_aabb()
+		var seats := BatteryBay.build(get_node("Model"), box, BATTERY_BAY, BATTERY_COVER, TwoXlTigerModel.CREAM, body)
+		print("[2-XL] %s: battery bay built, %d %s seats" % [name, seats, BATTERY_BAY["size"]])
+	var supply := PowerInput.on(self)
+	supply.label = "2-XL (%s)" % name
+	var dc := (load("res://Scenes/Objects/cables/barrel_dc_port.tscn") as PackedScene).instantiate() as DcPort
+	dc.name = ExpansionPower.INLET_NAME
+	dc.connector = TwoXlTigerModel.DC_PLUG
+	add_child(dc)
+	dc.transform = TwoXlTigerModel.dc_seat()
+	supply.add_inlet(dc)
+	return supply
+
+
+## The door bay: a MediaSlot whose zone rides on the door (so does the tape lying in it), driven by the door.
+func _setup_loader() -> void:
+	_media_slot.reparent(_hinge, false)
+	_media_slot.transform = Transform3D(Basis(), TwoXlTigerModel.SEAT_IN_DOOR)
+	_media_slot.snap_require = CompactCassette.GROUP
+	_media_slot.snap_filter = _accepts
+	_slot = MediaSlot.new()
+	_slot.name = "DoorSlot"
+	_slot.host = self
+	_slot.slot = _media_slot
+	_slot.insert_depth = 0.0
+	_slot.media_local_basis = TwoXlTigerModel.SEAT_BASIS
+	_slot.ride_driver = _ride_media
+	add_child(_slot)
+	_slot.inserted.connect(_media_loaded)
+	_slot.removed.connect(_media_unloaded)
+	_sync_zone()
+
+
+## Whether the door takes `obj`: this robot's kinds of tape only. A refusal is said once in a while.
+func _accepts(obj: Node3D) -> bool:
+	var what := TwoXlCassette.classify(obj)
+	if TwoXlCassette.accepts(model_id, str(what["format"])):
+		return true
+	var now := Time.get_ticks_msec()
+	var key := obj.get_instance_id()
+	if now - int(_refused_at.get(key, -100000)) > 4000:
+		_refused_at[key] = now
+		var why := str(what["why"])
+		print("[2-XL] %s: refused %s: %s" % [name, obj.name, why])
+		_notice("Not for this robot", why)
+	return false
+
+
+## The slot hands a tape to the door: in (`to_seat`) or out, or seated at once (a restore).
+func _ride_media(media: Node3D, to_seat: bool, instant: bool) -> void:
+	media.transform = Transform3D(_slot.seat_basis(), Vector3.ZERO)
+	if instant:
+		_door_latch.latch_closed()
+		_slot.end_ride()
+		return
+	if not to_seat:
+		_was_shut = false      # this eject is the door's opening (or the core refused the tape): nothing more to stop
+		_spring_open()
+		_slot.end_ride()
+		return
+	if door == Door.SHUT:
+		# A reload (the door latched shut over a parked tape).
+		_slot.end_ride()
+		return
+	# Let go over the open door: it lies in it, and a hand may take it back until the door is shut.
+	_log_event("a tape lies in the open door: %s" % media.name)
+	_slot.end_ride()
+	_slot.set_media_interactive(true)
+
+
+func _media_loaded(media: Node3D) -> void:
+	_two_xl = TwoXlCassette.classify(media)["format"] == TwoXlCassette.FORMAT_FOUR_TRACK
+	if _two_xl:
+		_snapped_media = media
+		album_path = ""
+		_log_event("in: a 2-XL cassette %s" % str(media.get("rom_path")).get_file())
+		NetworkManager.report_event(NetEvents.Event.EV_AUDIO_INSERT,
+			{"player": self, "media": media, "yaw": 0.0, "side": _slot.seated_side})
+		_maybe_start()
+		_update_status()
+		return
+	super._media_loaded(media)
+
+
+## A music tape starts only behind a shut door.
+func _autoplay_on_load() -> bool:
+	return door == Door.SHUT
+
+
+func _media_unloaded() -> void:
+	if _two_xl:
+		_two_xl = false
+		_core.stop()
+		_snapped_media = null
+		_log_event("out (2-XL cassette)")
+		NetworkManager.report_event(NetEvents.Event.EV_AUDIO_REMOVE, {"player": self})
+		_set_lamps(0.0, 0.0)
+		_update_status()
+		return
+	super._media_unloaded()
+	_set_lamps(0.0, 0.0)
+
+
+## Behind a shut door with a 2-XL cassette and power: the core loads it.
+func _maybe_start() -> void:
+	if not _two_xl or door != Door.SHUT or not _slot.has_media() or _slot.is_parked():
+		return
+	if _core.running:
+		return
+	if not mains_live():
+		_log_event("a 2-XL cassette in, no power (%s)" % _mains.why_not())
+		return
+	if not TwoXlCore.installed():
+		_notice("2-XL core missing", "The twixel core is not installed in %s." % CoreDownloadManager.default_cores_dir())
+		return
+	var rom := str(_snapped_media.get("rom_path"))
+	_tape_secs = TwoXlCassette.tape_seconds(rom)
+	_reel_at = -1.0
+	_last_bar = -1.0
+	_reel_dir = 1.0
+	if not _core.start(rom):
+		_notice("2-XL", "The cassette could not be started.")
+
+
+## The core would not load the cassette (an MP3 it cannot read...): out it comes, the robot as it was.
+func _on_core_refused(reason: String) -> void:
+	_notice("This cassette does not play", reason)
+	if _slot.has_media() and not _slot.is_parked():
+		_slot.eject()
+
+
+func _on_mains_changed(live: bool) -> void:
+	super._on_mains_changed(live)
+	if not live and _core and _core.running:
+		_core.stop()
+	elif live:
+		_maybe_start()
+
+
+# --- Keys ---
+
+## REW and PLAY latch (DECK_LATCHING): a press of the key that is down lets it up and stops the tape.
+func _on_play_pressed() -> void:
+	if _deck_release("PlayButton"):
+		return
+	_set_deck_down("PlayButton")
+	if _two_xl:
+		if _mains_gate("PLAY") and _core.running:
+			_core.tap_key("play")
+		return
+	super._on_play_pressed()
+
+
+## STOP is momentary: it springs back (VRButton's own travel), lets REW / PLAY up and stops the tape.
+func _on_stop_pressed() -> void:
+	_set_deck_down("")
+	_transport_stop()
+
+
+func _on_rewind_pressed() -> void:
+	if _deck_release("RewindButton"):
+		return
+	_set_deck_down("RewindButton")
+	if _two_xl:
+		if _mains_gate("REW") and _core.running:
+			_core.tap_key("rew")
+		return
+	# A music tape rewinds from stop (REW takes PLAY's place, it does not review while playing).
+	if is_playing and _scan_dir == 0:
+		super._on_stop_pressed()
+	super._on_rewind_pressed()
+
+
+## `key` was the one down: it comes up, and a running key's tape stops. False when it was not down.
+func _deck_release(key: String) -> bool:
+	if deck_down != key:
+		return false
+	_set_deck_down("")
+	_transport_stop()
+	return true
+
+
+func _transport_stop() -> void:
+	if _two_xl:
+		if _core.running:
+			_core.tap_key("stop")
+		return
+	super._on_stop_pressed()
+
+
+## `key` (REW or PLAY) down and the other up ("" both up). STOP never latches.
+func _set_deck_down(key: String) -> void:
+	deck_down = key
+	_deck_ran = false
+	for k: String in DECK_LATCHING:
+		var b := get_node_or_null(k) as VRButton
+		if b:
+			b.set_latched_pressed(k == key)
+
+
+## Whether the tape runs under the deck keys: the core's cassette moving, or a music tape playing.
+func _tape_runs() -> bool:
+	if _two_xl:
+		return _core != null and _core.tape_moving()
+	return is_playing
+
+
+## A running key (PLAY, REW) comes up once the tape it ran has stopped by itself.
+func _sync_deck_keys() -> void:
+	if deck_down != "PlayButton" and deck_down != "RewindButton":
+		return
+	var runs := _tape_runs()
+	if runs:
+		_deck_ran = true
+	elif _deck_ran and not (_two_xl and _core != null and _core.running):
+		_log_event("the tape stopped: %s comes up" % deck_down)
+		_set_deck_down("")
+
+
+func _on_answer_pressed(n: int) -> void:
+	_latch_answer(n)
+	if not _two_xl or not _core.running:
+		_log_event("answer %d: %s" % [n, "no 2-XL cassette playing" if not _two_xl else "the core is not running"])
+		return
+	_log_event("answer %d" % n)
+	_core.set_answer(n, true)
+	_answer_left[n - 1] = ANSWER_HOLD
+
+
+## Answer `n`'s key down and the others up (the core picking one, or a press).
+func _latch_answer(n: int) -> void:
+	answer_down = n
+	for i in _answer_buttons.size():
+		_answer_buttons[i].set_latched_pressed(i + 1 == n)
+
+
+## A 2-XL cassette's reels while the core runs it: on the core's tape position (its player bar), and between two of its
+## steps turning at play speed (its MP3s' length), never more than a step away from where the core says it is. As in
+## the deck: the reels show where the tape is and turn while it runs.
+func _drive_reels(delta: float) -> void:
+	var shell := _two_xl_shell()
+	if shell == null or not _core.running or _core.tape < 0.0:
+		return
+	var bar := _core.tape
+	var step := 1.0 / (TwoXlCore.BAR_X1 - TwoXlCore.BAR_X0)
+	if _last_bar >= 0.0 and not is_equal_approx(bar, _last_bar):
+		_reel_dir = signf(bar - _last_bar)
+	_last_bar = bar
+	if _reel_at < 0.0:
+		_reel_at = bar
+	if _core.tape_moving() and _reel_dir > 0.0 and _tape_secs > 0.0:
+		_reel_at += delta / _tape_secs
+	else:
+		_reel_at = bar
+	_reel_at = clampf(_reel_at, bar - step, bar + step)
+	shell.follow = clampf(_reel_at, 0.0, 1.0)
+
+
+func _two_xl_shell() -> CompactCassette:
+	var cart := _snapped_media as RetroCartridge
+	return cart.tape_shell() if _two_xl and is_instance_valid(cart) else null
+
+
+# --- The door ---
+
+func _spring_open() -> void:
+	if _door_latch.is_latched_closed():
+		_log_event("the door springs open")
+		_door_latch.open()
+	_check_door()
+	_sync_zone()
+
+
+## Open the door as a hand would (remove_media, a remote's eject): it unlatches, and the tape stops and is let out.
+func open_door() -> void:
+	_spring_open()
+
+
+## The door came unlatched (a hand took hold of it, or open_door): what played stops, a 2-XL cassette is unloaded and a
+## music tape parked in the door (it lies there to take), the deck keys come up.
+func _check_door() -> void:
+	var shut := door == Door.SHUT
+	if shut == _was_shut:
+		return
+	_was_shut = shut
+	if shut or _slot == null:
+		return
+	_log_event("the door is opened")
+	_set_deck_down("")
+	if _slot.has_media() and not _slot.is_parked():
+		_slot.eject()          # stops what plays (removed); the tape stays in the open door (_ride_media)
+
+
+## The door's latch reports: latched shut (a hand pushed it home, or a restore), or swinging. Shut over a tape, the
+## tape is taken in and plays; open, the empty door takes a tape.
+func _on_door_swung(_deg: float) -> void:
+	_check_door()
+	_sync_zone()
+	if door != Door.SHUT or _slot == null:
+		return
+	_log_event("the door is shut")
+	if _slot.is_parked():
+		_slot.reload()
+	_door_shut()
+
+
+## A tape goes in only onto the open, empty door, swung out past half way.
+func _sync_zone() -> void:
+	if _media_slot and _slot:
+		_media_slot.enabled = door == Door.OPEN and door_angle > TwoXlTigerModel.DOOR_OPEN_DEG * 0.5 \
+			and not _slot.has_media()
+
+
+## Shut over a tape: it plays (a 2-XL cassette through the core, a music tape from where it stood).
+func _door_shut() -> void:
+	if not _slot.has_media() or _slot.is_parked():
+		return
+	_slot.set_media_interactive(false)
+	if _two_xl:
+		_maybe_start()
+	elif not is_playing and not NetworkManager.is_active():
+		if tape_at_end():
+			_log_event("the tape is at its end: not played (rewind it)")
+		else:
+			play()
+
+
+func _process(delta: float) -> void:
+	super._process(delta)
+	_check_door()
+	if door == Door.OPEN and not _media_slot.enabled and not _slot.has_media() \
+			and door_angle > TwoXlTigerModel.DOOR_OPEN_DEG * 0.5:
+		_sync_zone()
+	_drive_reels(delta)
+	_sync_deck_keys()
+	for i in 4:
+		if _answer_left[i] > 0.0:
+			_answer_left[i] -= delta
+			if _answer_left[i] <= 0.0 and not _answer_buttons[i].is_held():
+				_core.set_answer(i + 1, false)
+			elif _answer_left[i] <= 0.0:
+				_answer_left[i] = 0.02
+	if not _two_xl:
+		# A music tape: the eyes while it runs, the mouth on its level.
+		var running := is_playing and not _paused
+		var level := clampf(maxf(levels.x, levels.y) * 3.0, 0.0, 1.0) if running else 0.0
+		_set_lamps(1.0 if running else 0.0, lerpf(_mouth, level, minf(1.0, delta * 18.0)))
+
+
+func _set_lamps(e: float, m: float) -> void:
+	_eyes = e
+	_mouth = m
+	if _parts.is_empty():
+		return
+	(_parts["eye_mat"] as StandardMaterial3D).emission_energy_multiplier = e * 3.0
+	(_parts["mouth_mat"] as StandardMaterial3D).emission_energy_multiplier = m * 3.0
+	(_parts["eye_glow_mat"] as ShaderMaterial).set_shader_parameter("level", e)
+	(_parts["mouth_glow_mat"] as ShaderMaterial).set_shader_parameter("level", m)
+	# Off, a lamp is not seen at all (behind the black visor, in the speaker hole); lit, it glows through.
+	for eye: Node3D in _parts["eye_lamps"]:
+		eye.visible = e > 0.01
+	(_parts["mouth_lamp"] as Node3D).visible = m > 0.01
+
+
+## The lamps' levels (eyes, mouth), 0..1.
+func lamps() -> Vector2:
+	return Vector2(_eyes, _mouth)
+
+
+func is_two_xl_playing() -> bool:
+	return _two_xl and _core != null and _core.running
+
+
+func _notice(title: String, text: String) -> void:
+	if not is_inside_tree():
+		return
+	if not is_instance_valid(_toast):
+		_toast = AchievementToast.attach_to_machine(self)
+	if _toast != null:
+		_toast.show_notice("2-XL", title, text)
+
+
+func _exit_tree() -> void:
+	if _core:
+		_core.stop()
+	super._exit_tree()
+
+
+# --- The deck contract ---
+
+func restore_media(media: Node3D, _yaw: float = 0.0, side_out: int = 0) -> void:
+	if _slot:
+		_slot.restore(media, 0.0, side_out)
+
+
+## A music tape plays the side facing out; a 2-XL cassette is the core's (it has one side here).
+func plays_sides() -> bool:
+	return not _two_xl
+
+
+func _seated_side() -> int:
+	return _slot.seated_side if _slot else 0
+
+
+func _side_length(a_s: float, b_s: float) -> float:
+	var minutes := TapeSides.tape_minutes(a_s, b_s)
+	var tape := _tape()
+	if tape != null and "tape_minutes" in tape:
+		tape.set("tape_minutes", minutes)
+	return TapeSides.side_s(minutes)
+
+
+func remove_media() -> void:
+	if _slot and _slot.has_media() and not _slot.is_parked():
+		open_door()
+
+
+func remote_can_eject() -> bool:
+	return true
+
+
+func remote_eject() -> void:
+	open_door()
+
+
+func remote_level_knob() -> VRKnob:
+	return get_node_or_null("LevelKnob") as VRKnob
+
+
+func has_own_speaker() -> bool:
+	return true
+
+
+func has_track_skip() -> bool:
+	return false
+
+
+## A music tape winds back on REW (the robot has no FF key): the base winds only where has_scan() says so.
+func has_scan() -> bool:
+	return true
+
+
+func remote_cell_enabled(id: String) -> bool:
+	if id == "ff":
+		return false
+	return super.remote_cell_enabled(id)
+
+
+func _tape() -> Node:
+	return null if _two_xl else super._tape()
+
+
+## The door's spring lid.
+func door_latch() -> VRSpringLatchedHinge:
+	return _door_latch
+
+
+func is_door_open() -> bool:
+	return door != Door.SHUT
+
+
+func _log_tag() -> String:
+	return "2-XL"
+
+
+func deck_save_type() -> String:
+	return "two_xl_%s%s" % [model_id, "" if language == "en" else "_" + language]

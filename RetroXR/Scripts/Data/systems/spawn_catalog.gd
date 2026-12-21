@@ -829,6 +829,11 @@ static func _with_offered_variants(items: Array, systemid: String = "") -> Array
 
 
 static func _items_for(systemid: String) -> Array:
+	# The 2-XL's card is its robot, nothing else: its cassettes are no console's games and it takes no pad or set
+	# (docs/dev/2-xl.md). The Mego robot is not built (its eight-track cartridges have no core).
+	if systemid == TwoXlCassette.SYSTEMID:
+		return [{"kind": "peripheral", "label": "2-XL (Tiger)", "spawn": "two_xl_tiger", "needs_core": TwoXlCassette.CORE},
+			{"kind": "peripheral", "label": "2-XL (Tiger, Italiano)", "spawn": "two_xl_tiger_it", "needs_core": TwoXlCassette.CORE}]
 	# An expansion with a card of its own IS this card, and is the whole of it.
 	#
 	# Almost every unit is also a systemid -- a 64DD's disks are "n64dd",
@@ -1518,6 +1523,9 @@ const ELECTRONICS := [
 	["DVD Player",      "dvd_player"],
 	["CD Player",       "cd_player"],
 	["Cassette Player", "cassette_player"],
+	# The talking robot: its own 2-XL cassettes (the twixel core) and music cassettes (docs/dev/2-xl.md).
+	["2-XL (Tiger)", "two_xl_tiger"],
+	["2-XL (Tiger, Italiano)", "two_xl_tiger_it"],
 	["Record Player",   "record_player"],
 	# Four composite inputs, one TO TV: the slide on the front picks which one the set sees.
 	["AV Switch",       "av_switch"],

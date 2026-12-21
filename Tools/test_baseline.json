@@ -99,5 +99,6 @@
     "update_tests": 114,
     "web_server_tests": 73,
     "xbox_tests": 176
-  }
+  },
+  "two_xl_tests": 162
 }

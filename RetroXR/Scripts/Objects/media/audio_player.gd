@@ -93,7 +93,8 @@ const LEVEL_FALL := 1.8           # per second
 @onready var _media_slot: XRToolsSnapZone = $MediaSlot
 @onready var _name_label: Label3D = $NameLabel
 @onready var _play_button: VRButton = $PlayButton
-@onready var _pause_button: VRButton = $PauseButton
+## Optional: a machine with no PAUSE key (the 2-XL robot: PLAY, STOP, REW) has none.
+@onready var _pause_button: VRButton = get_node_or_null("PauseButton")
 @onready var _stop_button: VRButton = $StopButton
 @onready var _rewind_button: VRButton = get_node_or_null("RewindButton")
 @onready var _ff_button: VRButton = get_node_or_null("FastForwardButton")
@@ -116,10 +117,12 @@ func _ready() -> void:
 	# call _media_loaded/_media_unloaded for the transport-side state.
 	_setup_loader()
 	_play_button.button_pressed.connect(_on_play_pressed)
-	_pause_button.button_pressed.connect(_on_pause_pressed)
+	if _pause_button:
+		_pause_button.button_pressed.connect(_on_pause_pressed)
 	_stop_button.button_pressed.connect(_on_stop_pressed)
 	_play_button.set_color(Color(0.0, 0.9, 0.0))     # green
-	_pause_button.set_color(Color(0.9, 0.8, 0.0))     # amber
+	if _pause_button:
+		_pause_button.set_color(Color(0.9, 0.8, 0.0))     # amber
 	_stop_button.set_color(Color(0.9, 0.1, 0.1))      # red
 	# Scan is optional hardware: a turntable has no FF/REW at all — you move the
 	# needle instead. Same shape as prev/next below.
@@ -149,8 +152,13 @@ func _ready() -> void:
 	_setup_audio()
 	_update_status()
 	# Its own mains cord, from the model's PowerCordExit (docs/dev/power.md).
-	_mains = ApplianceMains.hook_up(self, get_node_or_null("Model"))
+	_mains = _build_supply()
 	_mains.power_changed.connect(_on_mains_changed)
+
+
+## What the deck runs on: its own mains cord. A battery machine (the 2-XL robot) builds its bay instead.
+func _build_supply() -> PowerInput:
+	return ApplianceMains.hook_up(self, get_node_or_null("Model"))
 
 
 ## Whether the deck has power (its own mains cord, docs/dev/power.md).
@@ -1421,6 +1429,12 @@ var _sink_right := -1
 var _own_volume := 1.0
 
 
+## A machine with a speaker of its own (the 2-XL robot) plays from it while no lead carries its sound, PHONES jack
+## or not; a deck has none and is silent then.
+func has_own_speaker() -> bool:
+	return false
+
+
 func has_line_out() -> bool:
 	return get_node_or_null("AudioLOut") is RcaPort or get_node_or_null("AudioROut") is RcaPort 		or get_node_or_null("PhonesOut") is RcaPort
 
@@ -1492,7 +1506,8 @@ func _route_sound(sink: Node3D, l: int, r: int) -> void:
 				_emitter.clear_speaker_positions()
 				_emitter.clear_emit_position()
 			print("[%s] %s: no lead carries the sound now: %s%s" % [_log_tag(), name,
-				"silent" if has_line_out() else "on its own speakers (it has no outputs)",
+				"silent" if has_line_out() and not has_own_speaker() else "on its own speaker%s" % (
+					"" if has_own_speaker() else "s (it has no outputs)"),
 				" (was %s)" % previous.name if previous != null else ""])
 	if _sound_sink == null and _emitter:
 		_emitter.unit_size = UNIT_SIZE
@@ -1506,7 +1521,7 @@ func _apply_channel_gains() -> void:
 	if _emitter == null:
 		return
 	var cabled := _sound_sink != null
-	if not cabled and has_line_out():
+	if not cabled and has_line_out() and not has_own_speaker():
 		_emitter.set_channel_gains(0.0, 0.0)
 		return
 	var g := (phones_level if cabled and _via_phones else 1.0) * output_level

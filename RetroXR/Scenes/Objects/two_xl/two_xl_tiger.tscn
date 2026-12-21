@@ -1,0 +1,93 @@
+[gd_scene format=3 uid="uid://twoxltiger0001"]
+
+[ext_resource type="Script" path="res://Scripts/Objects/two_xl/two_xl_robot.gd" id="1_robot"]
+[ext_resource type="PackedScene" uid="uid://ce7vysyvondf8" path="res://addons/godot-xr-tools/objects/snap_zone.tscn" id="2_snapzone"]
+[ext_resource type="Script" uid="uid://dgp6irihw103g" path="res://Scripts/Objects/highlights/snap_highlight.gd" id="3_snaphi"]
+[ext_resource type="Script" uid="uid://myg1jnlsxhnm" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="4_pickhi"]
+[ext_resource type="PackedScene" path="res://Scenes/Objects/cables/trs_port.tscn" id="5_trsport"]
+[ext_resource type="Script" path="res://Scripts/Objects/widgets/vr_knob.gd" id="6_vrknob"]
+
+[sub_resource type="PhysicsMaterial" id="PhysMat_robot"]
+friction = 0.8
+
+; Fitted to the body at _ready (TwoXlTigerModel.bounds).
+[sub_resource type="BoxShape3D" id="Shape_body"]
+size = Vector3(0.29, 0.333, 0.176)
+
+[sub_resource type="BoxShape3D" id="Shape_pointer"]
+size = Vector3(0.29, 0.333, 0.176)
+
+; The ghost a held cassette shows in the open door (a compact cassette's bounds).
+[sub_resource type="BoxMesh" id="Mesh_ghost"]
+size = Vector3(0.1004, 0.0638, 0.012)
+
+[sub_resource type="StandardMaterial3D" id="Mat_ghost"]
+transparency = 1
+albedo_color = Color(0.2, 0.5, 1, 0.35)
+emission_enabled = true
+emission = Color(0, 0.15, 0.5, 1)
+emission_energy_multiplier = 0.4
+
+[sub_resource type="BoxShape3D" id="Shape_wheel"]
+size = Vector3(0.036, 0.036, 0.012)
+
+; The Tiger 2-XL talking robot (docs/dev/2-xl.md). Its body, keys and door are built by
+; two_xl_robot.gd (TwoXlTigerModel); the cassette bay (MediaSlot) is put on the door at _ready.
+[node name="TwoXlTiger" type="RigidBody3D" groups=["two_xl_robot"]]
+collision_layer = 4
+collision_mask = 196613
+mass = 1.6
+physics_material_override = SubResource("PhysMat_robot")
+continuous_cd = true
+freeze_mode = 1
+script = ExtResource("1_robot")
+player_label = "2-XL"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_body")
+
+[node name="PickableHighlight" type="Node3D" parent="."]
+script = ExtResource("4_pickhi")
+
+[node name="MediaSlot" parent="." instance=ExtResource("2_snapzone")]
+grab_distance = 0.09
+snap_require = "compact_cassette"
+
+[node name="SnapHighlight" type="Node3D" parent="MediaSlot"]
+script = ExtResource("3_snaphi")
+
+[node name="HighlightMesh" type="MeshInstance3D" parent="MediaSlot/SnapHighlight"]
+mesh = SubResource("Mesh_ghost")
+surface_material_override/0 = SubResource("Mat_ghost")
+
+; Hidden: kept for the base script, which writes its text.
+[node name="NameLabel" type="Label3D" parent="."]
+visible = false
+pixel_size = 0.001
+text = "2-XL"
+
+[node name="PointerArea" type="StaticBody3D" parent="."]
+collision_layer = 1048576
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PointerArea"]
+shape = SubResource("Shape_pointer")
+
+; PHONES: a 3.5 mm jack on the right side of the base. Headphones in it take the robot's voice (a music tape's
+; and the core's) instead of its speaker; placed at _ready (TwoXlTigerModel.phones_seat).
+[node name="PhonesOut" parent="." instance=ExtResource("5_trsport")]
+direction = 0
+
+; VOLUME: the thumbwheel in a slot in the right side of the chest (TwoXlTigerModel.wheel_at); its box is fitted at _ready.
+[node name="LevelKnob" type="Area3D" parent="."]
+collision_layer = 1048576
+collision_mask = 0
+script = ExtResource("6_vrknob")
+engage_radius = 0.03
+follow_roll = true
+value = 0.8
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="LevelKnob"]
+shape = SubResource("Shape_wheel")
+
+[node name="KnobPivot" type="Node3D" parent="LevelKnob"]

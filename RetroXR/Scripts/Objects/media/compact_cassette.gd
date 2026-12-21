@@ -52,9 +52,19 @@ const TITLE_WIDTH := 0.078
 const TITLE_FONT_SIZE := 30
 const TITLE_PIXEL := 0.00015
 
+## Every piece that wears this cassette (a music tape, a tape game) is in this group: a bay taking more than one
+## kind of tape looks for it and filters (the 2-XL robot, TwoXlCassette.classify).
+const GROUP := &"compact_cassette"
+
+## The hubs' plastic, or unset (alpha 0) for the model's own white: the 2-XL's cassettes have black ones.
+var hub_color := Color(0, 0, 0, 0)
+
 var levels: Array[Node3D] = []
 ## Where the reels are drawn, 0 (all the tape on the supply hub) .. 1; eases toward the tape's own place.
 var progress := 0.0
+## Where the reels go when no AudioCassette carries this shell (a 2-XL cassette, which a TwoXlRobot drives off its
+## core's tape): 0..1, the reels easing toward it as toward a tape's own place; -1 leaves them where they are.
+var follow := -1.0
 var _tape: AudioCassette = null
 
 
@@ -70,6 +80,8 @@ func _ready() -> void:
 			var r := PACK_MAX_RADIUS * 0.001
 			pack.custom_aabb = AABB(Vector3(-r, -r, -TAPE_WIDTH * 0.0005), Vector3(2.0 * r, 2.0 * r, TAPE_WIDTH * 0.001))
 		_clear_plastic(level)
+		if hub_color.a > 0.0:
+			_tint_hubs(level)
 	_ranges()
 	_tape = get_parent() as AudioCassette
 	if _tape != null:
@@ -78,9 +90,9 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if _tape == null:
+	if _tape == null and follow < 0.0:
 		return
-	var target := clampf(_tape.tape_progress, 0.0, 1.0)
+	var target := clampf(_tape.tape_progress if _tape != null else follow, 0.0, 1.0)
 	if is_equal_approx(progress, target):
 		return
 	# Eased, with a floor on the speed so it arrives and the hubs stop, rather than creeping for seconds.
@@ -215,6 +227,35 @@ func _clear_plastic(level: Node3D) -> void:
 			m.set_shader_parameter("tint", Color(base.albedo_color, base.albedo_color.a))
 			m.set_shader_parameter("roughness", base.roughness)
 			mi.set_surface_override_material(s, m)
+
+
+## The hubs in hub_color (the model's Cassette_Hub material, duplicated; the rest of the cassette stays as drawn).
+func _tint_hubs(level: Node3D) -> void:
+	for mi in _meshes(level):
+		for s in mi.mesh.get_surface_count():
+			var base := mi.mesh.surface_get_material(s) as StandardMaterial3D
+			if base == null or String(base.resource_name) != "Cassette_Hub":
+				continue
+			var m := base.duplicate() as StandardMaterial3D
+			m.albedo_color = hub_color
+			mi.set_surface_override_material(s, m)
+
+
+## No paper on one label ("LabelA" or "LabelB") of every level: the shell's own plastic in `plastic` there, the
+## label's print gone (a 2-XL cassette's side B is bare black plastic).
+func blank_label(label: String, plastic: Color) -> void:
+	for level in levels:
+		var mi := level.find_child(label, true, false) as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		var base := mi.mesh.surface_get_material(0) as StandardMaterial3D
+		if base == null:
+			continue
+		var m := base.duplicate() as StandardMaterial3D
+		m.albedo_color = plastic
+		m.albedo_texture = null
+		m.roughness = 0.6
+		mi.set_surface_override_material(0, m)
 
 
 ## One label ("LabelA" or "LabelB") on every level: the picture when there is one, fitted inside the label and not

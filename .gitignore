@@ -238,3 +238,12 @@ retroxr-release.keystore.password
 /.codex-image/
 /.desloppify/
 /.agents/
+
+# The twixel core (2-XL robot) is an unreleased preview: a local build lives only in the
+# player's cores folder and is never committed, shipped or downloaded (docs/dev/2-xl.md).
+twixel_libretro.so
+twixel_libretro.dll
+twixel_libretro.dylib
+twixel_libretro_android.so
+twixel-libretro-*/
+twixel-*.zip
