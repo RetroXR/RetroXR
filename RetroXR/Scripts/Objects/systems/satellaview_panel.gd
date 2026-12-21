@@ -134,6 +134,11 @@ func bsx_shells() -> PackedStringArray:
 	return out
 
 
+## The console this unit is bolted under, or null (ReStellaService.tuned_on asks it at that console's power-on).
+func console() -> RetroSystem:
+	return _host if is_instance_valid(_host) else null
+
+
 ## The client, or null while the app is tearing down (Library may already be gone).
 func _restella() -> ReStellaService:
 	if not is_instance_valid(Library) or not Library.is_inside_tree():

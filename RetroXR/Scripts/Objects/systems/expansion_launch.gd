@@ -430,6 +430,20 @@ func broadcast_content(spec: Dictionary, rom_path: String) -> String:
 	return staged if not staged.is_empty() else rom_path
 
 
+## The reStella service when this power-on should first receive the broadcast (ReStellaReceive.wants_boot_refresh:
+## a BS-X boot, plain or with a Memory Pack in the bay, on a console a tuned Satellaview sits under, outside netplay),
+## else null. Asked before the boot, so the console can show the receiving screen while the schedule is refreshed.
+func broadcast_receiver(netplay: bool) -> Object:
+	var ident := str((expansion_boot().get("subsystem", {}) as Dictionary).get("ident", ""))
+	if ident != "bsx":
+		return null
+	var restella := _restella()
+	if restella == null or not restella.has_method("receive_for_boot") or not restella.has_method("tuned_on"):
+		return null
+	var here := bool(restella.call("tuned_on", _host))
+	return restella if ReStellaReceive.wants_boot_refresh(ident, here, netplay) else null
+
+
 ## The subsystem load's paths with the broadcast staged for a `bsx` pairing (ReStellaService.broadcast_paths): the
 ## shell, first, swapped for its copy beside the broadcast; the Memory Pack, second, untouched. RetroXR's snes9x
 ## sets the content directory from the subsystem's first path, so the pack in the bay no longer costs the broadcast.
