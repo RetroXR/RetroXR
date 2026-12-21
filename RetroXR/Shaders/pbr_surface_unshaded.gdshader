@@ -35,6 +35,9 @@ render_mode blend_mix, depth_draw_opaque, cull_back, unshaded;
 #include "res://Shaders/pbr_surface_common.gdshaderinc"
 #include "res://Shaders/shell_gi.gdshaderinc"
 
+// A complete bedroom bake provides both switch states. Compile out the
+// analytic fallback on those surfaces without changing their UVs or normals.
+#ifndef BAKED_SHELL
 const int MAX_SHELL_LIGHTS = 4;
 
 // How many of the slots below carry a light. Slots past this are not read.
@@ -61,6 +64,7 @@ uniform vec4 light_falloff[MAX_SHELL_LIGHTS];
 // A single Blinn lobe, so the roughness map is not fetched for nothing. Small by
 // default: the shell is plaster and carpet, not polish.
 uniform float specular_strength : hint_range(0.0, 1.0) = 0.15;
+#endif
 
 
 void vertex() {
@@ -100,6 +104,7 @@ mat3 shell_tbn() {
 }
 
 
+#ifndef BAKED_SHELL
 // Godot's own omni/spot distance falloff, copied shape for shape.
 //
 // This is NOT a linear ramp to the range, which is the intuitive guess and is
@@ -116,6 +121,7 @@ float omni_attenuation(float dist, float inv_range, float decay) {
 	nd *= nd;
 	return nd * pow(max(dist, 0.0001), -decay);
 }
+#endif
 
 
 void fragment() {
@@ -136,6 +142,9 @@ void fragment() {
 	vec3 tn = vec3(nxy, sqrt(max(1.0 - dot(nxy, nxy), 0.0)));
 	vec3 n = normalize(shell_tbn() * tn);
 
+#ifdef BAKED_SHELL
+	ALBEDO = albedo * shell_gi_irradiance(v_world_pos, n) * contact;
+#else
 	// Ambient LIGHTS the surface, it is not painted over it: the term is the
 	// wall's own colour under that light, so a blue night ambient tints beige
 	// plaster rather than replacing it with blue. Leaving the albedo out is what
@@ -201,4 +210,5 @@ void fragment() {
 	}
 
 	ALBEDO = lit;
+#endif
 }

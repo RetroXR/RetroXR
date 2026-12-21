@@ -521,6 +521,7 @@ func _ready() -> void:
 	_ok(custom.get_active_material(0) == effect, "cleanup preserves script-owned material")
 	room.free()
 	unrelated.free()
+	_check_bedroom_shell()
 	if DisplayServer.get_name() != "headless":
 		await _check_rendered_lights(volume)
 	_finish()
@@ -575,6 +576,40 @@ func _center_red(viewport: SubViewport) -> float:
 	for i in 8:
 		await RenderingServer.frame_post_draw
 	return viewport.get_texture().get_image().get_pixel(64, 64).r
+
+
+func _check_bedroom_shell() -> void:
+	var shell := ShellLighting.new()
+	var full := load("res://Shaders/pbr_surface_unshaded.gdshader") as Shader
+	var wall := ShaderMaterial.new()
+	wall.shader = full
+	var floor_mat := ShaderMaterial.new()
+	floor_mat.shader = full
+	var exterior := ShaderMaterial.new()
+	exterior.shader = full
+	shell._materials.assign([wall, floor_mat, exterior])
+	shell._layers = PackedInt32Array([1, 1, 2])
+	shell.gi_bake = "bedroom"
+	shell._volumes = {"on": {}}
+	shell._specialize_bedroom()
+	_ok(wall.shader == full, "shell/missing off bake keeps the analytic fallback")
+	shell._volumes["off"] = {}
+	shell.gi_bake = "other"
+	shell._specialize_bedroom()
+	_ok(wall.shader == full, "shell/other rooms keep their shader")
+	shell.gi_bake = "bedroom"
+	shell._specialize_bedroom()
+	var baked := wall.shader
+	_ok(baked != full and baked == floor_mat.shader and baked.code.contains("#define BAKED_SHELL"),
+		"shell/covered bedroom surfaces share the baked shader")
+	_ok(exterior.shader == full, "shell/exterior stays outside the volume")
+	wall.set_shader_parameter("gi_tint", Vector3(0.2, 0.3, 0.4))
+	shell.use_full_shell(true)
+	_ok(wall.shader == full, "shell/comparison restores the general shader")
+	shell.use_full_shell(false)
+	_ok(wall.shader == baked and wall.get_shader_parameter("gi_tint") == Vector3(0.2, 0.3, 0.4),
+		"shell/comparison keeps the current daylight tint")
+	shell.free()
 
 
 func _mesh(material: Material) -> MeshInstance3D:

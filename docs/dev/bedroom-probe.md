@@ -185,6 +185,52 @@ and governor off measured 12.30 ms combined and 12.57 ms separate. Six
 (median 0.275 ms). Draws fell from 116 to 114. Both arms used the window
 bounds and the same street geometry. This measures a single headset view.
 
+### Prop highlights on Quest 3
+
+On 2026-12-21 the same headset save drew 114 calls and 32,189 primitives
+at 1.75×, MSAA 2×, High foveation and governor off. Temporary shader swaps
+covered 45 materials, including five with metal. Each step followed a fresh
+baseline. An unchanged shader swap served as the control.
+
+* Sharing the fifth-power Fresnel term, reusing the normal/light dot product
+  and dropping a second view normalization measured 12.29 ms versus 12.27 ms
+  for the original. Across eight 190-frame pairs after warm-up the median
+  paired change was 0.03 ms slower. The unchanged control varied by up to
+  0.11 ms in either direction.
+* A separate 105-frame sweep tried compiling out the metal path on the 40
+  non-metal materials. Its median change across six pairs was 0.01 ms slower.
+* Removing reflections and highlights altogether saved 0.37 ms in that
+  shorter sweep. This also removes the sheen that makes dark consoles legible
+  and the reflection that gives metal its colour. Keep the original shader.
+
+These are stationary bedroom measurements. For close-up comparisons use
+`DevTools/models/sega_dark_probe.tscn -- --empty-room --shell-unshaded`.
+
+### Bedroom wall, carpet and ceiling shader
+
+On mobile, `BAKED_SHELL` compiles out the four-light fallback for the
+bedroom's three covered materials when both switch states have loaded.
+Daylight tint, contact shadows, texture projection, carpet AO and normal
+mapping still use the same code. As a runtime shader it appears under
+`runtime` in a material census. Other rooms keep their existing shaders.
+
+Use `{"label":"full","full_shell":true}` for a sweep step that restores
+the general shader on the same meshes with the same GI textures. Discard
+the first pair to warm the pipeline. Negative savings mean the specialized
+shader was faster. Include steps with just a label as timing controls.
+
+In an exploratory Quest 3 sweep on 2026-12-21, moving projection and contact
+coordinates into the vertex stage cost 3.99 ms per frame. Removing normal
+mapping from that version still cost 3.19 ms. Neither variant shipped.
+
+In the final Quest 3 debug build, eight 150-frame pairs after warm-up
+measured 11.09 ms general and 10.93 ms specialized in one stationary view.
+Paired savings were 0.11, 0.27, 0.59, 0.18, 0.13, 0.17, 0.04 and 0.15 ms
+(median 0.16 ms). Four controls had a median difference below 0.01 ms.
+Both arms used 1.75×, MSAA 2×, High foveation, governor off, 114 draws
+and 32,189 primitives. Compare within the run because absolute timings
+shifted between sessions.
+
 ### Historical trim comparison
 
 The following comparison predates the room-wide change. The probe step

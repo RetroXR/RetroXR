@@ -843,8 +843,10 @@ func _probe_sweep(steps: Array, frames: int) -> void:
 					node.call("use_combined_glass", false)
 					exteriors.append(node)
 		var lighting_steps := {}
-		if s.has("bedroom_maps") or s.has("vertex_props") or s.has("realtime_trim"):
+		if s.has("bedroom_maps") or s.has("vertex_props") or s.has("realtime_trim") or s.has("full_shell"):
 			for node in root.find_children("*", "Node", true, false):
+				if node is ShellLighting and s.get("full_shell", false):
+					lighting_steps[node] = "use_full_shell"
 				if node is ShellLighting and s.get("bedroom_maps", false):
 					lighting_steps[node] = "use_bedroom_maps"
 				if node is PropLighting and s.get("vertex_props", false):

@@ -88,6 +88,9 @@ const SWITCHED_GROUP := "ceiling_light"
 const SHELL_ONLY_GROUP := "shell_only_light"
 
 var _materials: Array[ShaderMaterial] = []
+var _baked_surfaces: Array[ShaderMaterial] = []
+var _baked_shader: Shader
+var _full_shader: Shader
 ## Render layer mask each material's meshes were found on, parallel to
 ## `_materials`. A light only reaches a material whose layers its cull mask
 ## covers — that split is what keeps the street's sun off the bedroom's walls
@@ -175,6 +178,7 @@ func _ready() -> void:
 	get_tree().node_removed.connect(_on_tree_changed)
 	_load_bake()
 	_convert()
+	_specialize_bedroom()
 	# Logged for the same reason QualityManager logs its resolved state: on a
 	# headset the only evidence this path is live is the frame time, and a
 	# measurement whose mechanism cannot be seen is not a measurement.
@@ -288,6 +292,7 @@ func _load_bake() -> void:
 		return
 	var dims := Vector3i.ZERO
 	var means := {}
+	var loaded := {}
 	for state in ["on", "off"]:
 		var pair: Dictionary = {}
 		for kind in ["irr", "dir"]:
@@ -306,7 +311,9 @@ func _load_bake() -> void:
 				means[state] = _mean(img)
 				if img.has_meta("gi_ambient"):
 					_gi_ambient = img.get_meta("gi_ambient")
-		_volumes[state] = pair
+		loaded[state] = pair
+	# A partial bake cannot follow the wall switch. Leave the fallback active.
+	_volumes = loaded
 	var on: Vector3 = means["on"]
 	var off: Vector3 = means["off"]
 	_gi_share = Vector3(
@@ -398,6 +405,30 @@ func _convert() -> void:
 			_materials.append(mat)
 			_layers.append(gi.layers)
 			_bounds.append(_world_aabb(gi))
+
+
+## Wait for _convert to union the layers of all users of a shared material.
+## Keep the general shader for other rooms and surfaces outside the bake.
+func _specialize_bedroom() -> void:
+	if gi_bake != "bedroom" or not _volumes.has("on") or not _volumes.has("off"):
+		return
+	for i in _materials.size():
+		var mat := _materials[i]
+		if (_layers[i] & gi_layers) == 0 or mat.shader.resource_path != SHELL_SHADERS["res://Shaders/pbr_surface.gdshader"]:
+			continue
+		if _baked_shader == null:
+			_full_shader = mat.shader
+			_baked_shader = Shader.new()
+			_baked_shader.code = _full_shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define BAKED_SHELL")
+		_baked_surfaces.append(mat)
+		mat.shader = _baked_shader
+
+
+## Paired headset probe. Both versions use the same bound GI textures.
+func use_full_shell(enabled: bool) -> void:
+	for mat in _baked_surfaces:
+		mat.shader = _full_shader if enabled else _baked_shader
+	print("[ShellLighting] full shader %s on %d materials" % [enabled, _baked_surfaces.size()])
 
 
 func _world_aabb(gi: GeometryInstance3D) -> AABB:
