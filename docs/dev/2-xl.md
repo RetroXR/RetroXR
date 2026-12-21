@@ -7,7 +7,8 @@ Italian edition, `two_xl_tiger_it.tscn`: the same robot with its answer plate in
 SÌ / NO / VERO / FALSO, `TwoXlRobot.language` = `"it"`, saved as `two_xl_tiger_it`). It plays:
 
 - **2-XL cassettes**: ROMs in the `2-xl` folder, played by the twixel libretro core.
-- **music cassettes**: the cassette deck's tapes, played the same way the deck plays them.
+- **music cassettes**: the cassette deck's tapes, read as the toy's head reads them: one track at a time, the answer
+  keys picking which (see "The robot reading music cassettes").
 
 | File | What it is |
 | --- | --- |
@@ -222,30 +223,65 @@ as any music medium does. The album it names is `user://two_xl_deck/<hash>/`, ho
 worker thread, at 11025 Hz, 8-bit stereo: a 28-minute Tiger tape takes about 13 s and 74 MB. Only the three newest
 cassettes are kept.
 
+When the album is written:
+
+- **Ahead.** A 2-XL cassette picked up by hand in a room with a cassette deck (`cassette_player` group) starts writing
+  its album (`TwoXlDeckTape.prepare`, from `RetroCartridge._on_picked_up`). It is usually ready before the tape
+  reaches a deck.
+- **Late.** A deck that took the cassette before its album was written found no tracks, and its autoplay failed ("no
+  album inserted"). Nothing ever looked again, so a cold cassette stayed silent until PLAY was pressed after the
+  ~12 s write. Now the deck is handed the album once it is written (`TwoXlDeckTape._deliver`): the deck's own insert
+  (`_media_loaded`) runs again and plays side A (or B). The deck's code is unchanged.
+
+Side B: a deck plays the side facing out, and finds it through `MediaSide` (`side_a_axis`, `release_basis_in`). A
+cartridge had neither, so every deck seated a 2-XL cassette side A, however it was let go, and side B could not be
+played. `RetroCartridge` now has both. Only a 2-XL cassette has a side A face (+Z, the label out, as a music
+cassette); for any other cartridge `side_a_axis()` is zero, so it seats side A as before.
+
 Limits:
 
-- The first time a cassette goes into a deck, its album is not written yet. The deck finds no tracks, and autoplay
-  fails ("no album inserted"); PLAY pressed after the ~15 s it takes looks again and plays.
+- A cold cassette dropped straight into a deck, without being picked up in that room first, plays about 12 s after it
+  goes in.
 - A cassette in a 2-XL robot never names an album: the robot plays it through its core.
 - The deck keeps no tape position on a cartridge (it has no `tape_time`), and netplay peers do not fetch the
   generated album.
 
-### The robot reading music cassettes (not built)
+## The robot reading music cassettes
 
-A real 2-XL reads one track at a time, so it would play an ordinary stereo tape as one channel of one side. This
-would need:
+`TwoXlHeadTape` (`Scripts/Data/systems/two_xl_head_tape.gd`). The 2-XL's head reads one of the tape's four tracks at a
+time, and the tape always runs the way of the side facing out. So a music cassette in the robot is heard one channel at
+a time, and the latched answer key picks which:
 
-1. a map from the answer keys to (side, channel): for example 1 = A left, 2 = A right, 3 = B left backwards,
-   4 = B right backwards;
-2. a way to play one channel. The robot's music path is the deck's (`RetroAudioPlayer` through VLC), which has no
-   channel pick: either a VLC audio filter (a change in the deck or the VLC extension, so out of bounds here), or
-   decoding the album to mono files as `TwoXlDeckTape` does in the other direction. VLC can decode an album's
-   formats; Godot cannot decode them all (MP3, Ogg and WAV only);
-3. switching channel mid-tape at the same position (a seek to the current time in the other file);
-4. nothing from the core. twixel only takes four-track 2-XL zips. Wrapping a music album as a fake 2-XL zip would
-   need re-encoding to MP3, which Godot cannot do.
+| Key | Side A out | Side B out |
+| --- | --- | --- |
+| 1 | side A, left channel | side B, left |
+| 2 | side A, right channel | side B, right |
+| 3 | side B, left, backwards | side A, left, backwards |
+| 4 | side B, right, backwards | side A, right, backwards |
 
-There is no interactivity on such a tape: the keys only switch what is heard.
+With no key down, track 1 plays. Nothing else is interactive: the keys only change what is heard, and the tape keeps
+its place (the robot reopens the other file at the same second).
+
+How: the album's tracks are decoded with Godot's own decoders (`TwoXlDeckTape.decode_stereo`: MP3, Ogg Vorbis, WAV) in
+a worker thread. Four mono WAVs are written, each a whole side long, all on the facing side's time; the other side's
+are reversed along it, so its music lies at the far end, as on the tape. The side's length is the deck's
+(`TapeSides.tape_minutes`: the shortest standard cassette that holds the longer side). The robot hands the base player
+one file at a time (`TwoXlRobot._rebuild_tracks`); the shared player is not changed. The tape's place is read from and
+written back to the cassette as the decks write it (side, track and time, `tape_progress`), so a deck takes the tape up
+where the robot left it, and the other way round.
+
+Limits:
+
+- **First time:** the tracks are written when the tape first goes into a robot (about 2.5 s for a 5-minute album,
+  tens of seconds for a long one). The robot waits ("the head is still reading the tape's tracks"), then plays.
+  They are written again when the album's files change, or when the tape goes in the other side out.
+- **Disk:** 8-bit mono at 8000 Hz, about 0.5 MB a minute a track. Four tracks of a C60's 30-minute side are about 58
+  MB, a C90's about 86 MB. Only the two newest (`HEAD_KEEP`) are kept under `user://two_xl_head`. A 2-XL cassette's
+  deck album takes about 74 MB, with three kept (`DECK_KEEP`) under `user://two_xl_deck`.
+- **Formats:** a track in a format Godot cannot decode (FLAC, M4A, AAC, Opus, WMA) or a song on a server is silence
+  of its length on the robot's tape. An ordinary deck still plays it through VLC.
+- **Sound:** 8000 Hz, 8-bit, mono: the toy's own quality, not hi-fi.
+- Not listened to: the tests check the files' content and that VLC plays them, with a non-zero level.
 
 The decks' bays take the music cassettes' group (`audio_cassette`: `cassette_player.tscn`'s MediaSlot, a mod's hi-fi
 TapeSlot), and a 2-XL cassette was only a `compact_cassette`, so every deck refused it at the door ("takes
@@ -253,7 +289,8 @@ audio_cassette only"). The 2-XL side fixes it, not the decks: a 2-XL cassette jo
 (`audio_cassette`) when it puts on its shell (`RetroCartridge._apply_tape_shell`). In the robot, REW winds a music tape
 back from stop (`TwoXlRobot.has_scan()` true; the base winds only on decks with an FF key, and the robot has none, so a
 tape left on its blank tape stayed there and PLAY played silence). `two_xl_tests --only=insert` lets both kinds go in
-through the zones' own acceptance and drop path.
+through the zones' own acceptance and drop path, including a real 2-XL cassette into a deck from a cold cache, both
+sides. `--only=head` checks the robot's four tracks and a cold insert into the robot.
 
 ## The Mego is not built
 
@@ -268,7 +305,7 @@ so the Mego, its cartridges and its bottom slot are left out. `TwoXlCassette.ACC
 | Medium | Tiger |
 | --- | --- |
 | 2-XL cassette the core accepts | yes |
-| RetroXR music cassette (`AudioCassette`) | yes (deck playback) |
+| RetroXR music cassette (`AudioCassette`) | yes (one track at a time, the answer key picks it) |
 | 2-xl zip the core would refuse | no: refused at the door with the core's reason |
 | anything else (a C64 tape, a cartridge) | no |
 

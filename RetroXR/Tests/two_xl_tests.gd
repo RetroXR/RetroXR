@@ -29,7 +29,7 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
 			_only = arg.substr(7)
-	get_tree().create_timer(90.0).timeout.connect(func() -> void:
+	get_tree().create_timer(150.0).timeout.connect(func() -> void:
 		print("[two-xl] TIMEOUT")
 		_clear()
 		get_tree().quit(1))
@@ -50,9 +50,12 @@ func _ready() -> void:
 		await _test_music_tape()
 	if _wants("deck"):
 		await _test_deck_tape()
+	if _wants("head"):
+		await _test_head_tape()
 	if _wants("insert"):
 		await _test_insert_music()
 		await _test_insert_deck()
+		await _test_insert_deck_cold()
 	if _wants("core"):
 		await _test_core()
 	_clear()
@@ -722,6 +725,7 @@ func _test_insert_music() -> void:
 	pcm.resize(TwoXlDeckTape.DECK_RATE * 3)
 	pcm.fill(128)
 	TwoXlDeckTape.write_wav(album.path_join("01 Song.wav"), pcm, pcm, false)
+	_ok(TwoXlHeadTape.write(ProjectSettings.globalize_path(album), 0), "insert/the head's tracks are written")
 	var r := _robot()
 	r.add_to_group("spawned")
 	await get_tree().process_frame
@@ -745,6 +749,11 @@ func _test_insert_music() -> void:
 	_ok(not r.is_playing, "insert/STOP stops it")
 	(r.get_node("PlayButton") as VRButton).button_pressed.emit()
 	_ok(r.is_playing and r.deck_down == "PlayButton", "insert/PLAY plays the music tape, the key stays down")
+	_ok(r._tracks.size() == 1 and r._tracks[0].ends_with("track1.wav"), "insert/the head reads track 1 (side A left)",
+		str(r._tracks))
+	r._answer_buttons[2].button_pressed.emit()
+	_ok(r.is_playing and r._tracks[0].ends_with("track3.wav") and r.answer_down == 3,
+		"insert/answer 3 down: the head reads track 3 (side B left, backwards), still playing", str(r._tracks))
 	(r.get_node("StopButton") as VRButton).button_pressed.emit()
 	_ok(not r.is_playing and r.deck_down == "", "insert/STOP stops it and lets PLAY up")
 	_ok(r.has_scan() and not r.remote_cell_enabled("ff") and r.remote_cell_enabled("rew"),
@@ -807,6 +816,131 @@ func _test_insert_deck() -> void:
 	deck.queue_free()
 	cart.queue_free()
 	await get_tree().process_frame
+
+## A music album as the 2-XL head reads it (TwoXlHeadTape): four whole-side mono tracks on the facing side's time,
+## 1 / 2 its left / right, 3 / 4 the other side's backwards; seated side B out the sides change places.
+func _test_head_tape() -> void:
+	var album := ProjectSettings.globalize_path(DIR.path_join("head_album"))
+	DirAccess.make_dir_recursive_absolute(album)
+	_tone_wav(album.path_join("a.wav"), 200, 60, 2)
+	_tone_wav(album.path_join("b.wav"), 180, 90, 1)
+	var f := FileAccess.open(album.path_join("sides.m3u"), FileAccess.WRITE)
+	f.store_string("a.wav\n#SIDE B\nb.wav\n")
+	f.close()
+	_ok(TwoXlHeadTape.write(album, 0), "head/side A out: written")
+	var dir := TwoXlHeadTape.head_dir(album, 0)
+	var lay := TwoXlHeadTape.layout(dir)
+	_eq(float(lay.get("side_len", 0.0)), TapeSides.side_s(46.0), "head/each track a whole side long (a C46's)")
+	var n := int(TapeSides.side_s(46.0) * TwoXlHeadTape.HEAD_RATE)
+	var t1 := FileAccess.get_file_as_bytes(TwoXlHeadTape.track_file(dir, 1))
+	var t2 := FileAccess.get_file_as_bytes(TwoXlHeadTape.track_file(dir, 2))
+	var t3 := FileAccess.get_file_as_bytes(TwoXlHeadTape.track_file(dir, 3))
+	var t4 := FileAccess.get_file_as_bytes(TwoXlHeadTape.track_file(dir, 4))
+	_ok(t1.size() == 44 + n and t1.decode_u16(22) == 1, "head/a track is mono, the side's length", str(t1.size()))
+	_ok(_near(t1[44 + 100], 200) and _near(t2[44 + 100], 60), "head/tracks 1 and 2: side A's left and right",
+		"%d %d" % [t1[44 + 100], t2[44 + 100]])
+	_ok(t1[t1.size() - 1] == 128, "head/past side A's music, silence")
+	_ok(t3[44 + 100] == 128 and _near(t3[t3.size() - 100], 180) and _near(t4[t4.size() - 100], 90),
+		"head/tracks 3 and 4: side B's left and right backwards, at the side's far end", "%d %d %d" % [t3[44 + 100],
+		t3[t3.size() - 100], t4[t4.size() - 100]])
+	_ok(TwoXlHeadTape.write(album, 1), "head/side B out: written")
+	var dir_b := TwoXlHeadTape.head_dir(album, 1)
+	var b1 := FileAccess.get_file_as_bytes(TwoXlHeadTape.track_file(dir_b, 1))
+	var b3 := FileAccess.get_file_as_bytes(TwoXlHeadTape.track_file(dir_b, 3))
+	_ok(_near(b1[44 + 100], 180) and _near(b3[b3.size() - 100], 200), "head/side B out: its sides change places",
+		"%d %d" % [b1[44 + 100], b3[b3.size() - 100]])
+	# Into a robot by hand with nothing written yet: it waits for the head's tracks, then plays them.
+	TwoXlDeckTape._remove(dir)
+	var r := _robot()
+	r.add_to_group("spawned")
+	await get_tree().process_frame
+	var music := TAPE.instantiate() as AudioCassette
+	music.album_path = album
+	add_child(music)
+	music.freeze = true
+	await get_tree().process_frame
+	_hand_open(r)
+	_run_door(r, 2.0)
+	await _let_go_in(r._media_slot, music)
+	_push_door(r, 2.0)
+	await get_tree().process_frame
+	_ok(not r.is_playing and not r._head_ready, "head/shut before the tracks are written: nothing plays yet")
+	for i in 600:
+		if r.is_playing:
+			break
+		await get_tree().process_frame
+	_ok(r.is_playing and r._tracks.size() == 1 and r._tracks[0] == TwoXlHeadTape.track_file(dir, 1),
+		"head/once written, the robot plays track 1 by itself", str(r._tracks))
+	for i in 30:
+		await get_tree().process_frame
+	r._answer_buttons[1].button_pressed.emit()
+	_ok(r.is_playing and r._tracks[0] == TwoXlHeadTape.track_file(dir, 2), "head/answer 2: track 2, still playing")
+	music.set("tape_progress", 0.0)
+	r._note_tape()
+	_ok(int(music.get("tape_side")) == 0 and float(music.get("tape_progress")) >= 0.0, "head/the tape's place is written back")
+	(r.get_node("StopButton") as VRButton).button_pressed.emit()
+	_hand_open(r)
+	r.queue_free()
+	music.queue_free()
+	await get_tree().process_frame
+
+
+func _near(got: int, want: int) -> bool:
+	return absi(got - want) <= 3
+
+
+## A stereo 8-bit WAV of `secs` seconds holding `l` in the left channel and `r` in the right, all through.
+func _tone_wav(path: String, l: int, r: int, secs: int) -> void:
+	var a := PackedByteArray()
+	a.resize(TwoXlDeckTape.DECK_RATE * secs)
+	a.fill(l)
+	var b := PackedByteArray()
+	b.resize(a.size())
+	b.fill(r)
+	TwoXlDeckTape.write_wav(path, a, b, false)
+
+
+## A real 2-XL cassette into an ordinary deck by hand before its sides are written (a cold cache): the deck takes the
+## sides once written and plays side A; let go side B out, it plays side B.
+func _test_insert_deck_cold() -> void:
+	var real := _real_cassette()
+	if real.is_empty():
+		print("[two-xl] SKIP  a real 2-XL cassette into a deck from cold: none in the 2-xl folder")
+		return
+	var dir := TwoXlDeckTape.album_dir(real)
+	TwoXlDeckTape._remove(dir)
+	for side in 2:
+		var deck := DECK.instantiate() as CassettePlayer
+		add_child(deck)
+		deck.global_position = Vector3(3, 0, 3)
+		var cart := CART.instantiate() as RetroCartridge
+		cart.systemid = TwoXlCassette.SYSTEMID
+		cart.rom_path = real
+		add_child(cart)
+		cart.freeze = true
+		cart.global_position = Vector3(3, 0.5, 3)
+		await get_tree().process_frame
+		deck._drawer.press()
+		for i in 120:
+			deck._drawer.step(0.05)
+			await get_tree().process_frame
+			if not deck._drawer.is_moving():
+				break
+		cart._hand_basis = deck._media_slot.global_basis * (Basis(Vector3.UP, PI) if side == 1 else Basis())
+		await _let_go_in(deck._media_slot, cart)
+		if side == 0:
+			_ok(not deck.is_playing and not TwoXlDeckTape.is_written(dir), "insert/cold: nothing to play yet")
+		for i in 1800:
+			if deck.is_playing:
+				break
+			await get_tree().process_frame
+		var want := TwoXlDeckTape.SIDE_B if side == 1 else TwoXlDeckTape.SIDE_A
+		_ok(deck.is_playing and deck._side == side and deck._tracks.size() == 1 and deck._tracks[0].ends_with(want),
+			"insert/cold: once written the deck plays %s by itself" % want, "%s %s" % [deck.is_playing, deck._tracks])
+		deck.queue_free()
+		cart.queue_free()
+		await get_tree().process_frame
+
 
 func _test_core() -> void:
 	var rom := _real_cassette()

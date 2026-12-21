@@ -4,8 +4,9 @@
 ##   - a 2-XL cassette (a `2-xl` ROM, four MP3 tracks): played by the twixel core (TwoXlCore). The four
 ##     answer keys on its base reach the core, as do PLAY / STOP / REW; its eyes and mouth are the
 ##     core's own lamps, read off the core's picture.
-##   - a music cassette (AudioCassette): played as the cassette deck plays it (RetroAudioPlayer, VLC):
-##     PLAY / STOP / REW work, the answer keys do nothing, the eyes are lit while the tape runs and the
+##   - a music cassette (AudioCassette): read as the toy's head reads it, one track at a time (TwoXlHeadTape): the
+##     answer key down picks the track (1 / 2 the facing side's left / right channel, 3 / 4 the other side's,
+##     backwards), the tape keeping its place; PLAY / STOP / REW work, the eyes are lit while the tape runs and the
 ##     mouth follows the sound's level.
 ## Anything else is refused at the door (the zone's filter) and stays in the hand.
 ##
@@ -61,6 +62,13 @@ var _hinge: Node3D = null
 var _core: TwoXlCore = null
 ## The tape is a 2-XL cassette the core plays (else a music cassette, or none).
 var _two_xl := false
+## A music tape read by the head (TwoXlHeadTape): its tracks' folder ("" none), whether written, the side facing out,
+## that side's length and its music tracks' lengths (s).
+var _head_dir := ""
+var _head_ready := false
+var _head_side := 0
+var _head_len := 0.0
+var _head_lens := PackedFloat64Array()
 var _answer_left := [0.0, 0.0, 0.0, 0.0]
 var _answer_buttons: Array[VRButton] = []
 var _toast: Node = null
@@ -371,7 +379,132 @@ func _media_loaded(media: Node3D) -> void:
 		_maybe_start()
 		_update_status()
 		return
-	super._media_loaded(media)
+	_head_load(media)
+
+
+## A music tape in: the head reads its tracks off the files TwoXlHeadTape writes for the side facing out, written now
+## if they are not yet (the robot plays once they are).
+func _head_load(media: Node3D) -> void:
+	var album: String = media.get_album_path() if media.has_method("get_album_path") else ""
+	var sides := RomLibrary.music_sides(album) if not album.is_empty() else {}
+	if sides.is_empty() or ((sides["a"] as PackedStringArray).is_empty() and (sides["b"] as PackedStringArray).is_empty()):
+		# No music on it: nothing for the head to read (and nothing written).
+		super._media_loaded(media)
+		return
+	_snapped_media = media
+	album_path = album
+	_head_side = _seated_side()
+	_head_dir = TwoXlHeadTape.head_dir(album_path, _head_side)
+	_head_ready = false
+	_tracks = PackedStringArray()
+	_track_idx = 0
+	_log_event("in: %s, side %s out, read one track at a time" % [album_path, TapeSides.side_name(_head_side)])
+	NetworkManager.report_event(NetEvents.Event.EV_AUDIO_INSERT,
+		{"player": self, "media": media, "yaw": media_seat_yaw(), "side": _head_side})
+	if TwoXlHeadTape.is_written(_head_dir):
+		_head_tape_written(_head_dir)
+	else:
+		TwoXlHeadTape.start(album_path, _head_side, self)
+		_update_status()
+
+
+## The head's tracks for `dir` are written: when they are still this tape's, the tape takes its place and plays behind
+## a shut door (or under PLAY, held down while they were written).
+func _head_tape_written(dir: String) -> void:
+	if dir != _head_dir or _two_xl or not is_instance_valid(_snapped_media) or not TwoXlHeadTape.is_written(dir):
+		return
+	var lay := TwoXlHeadTape.layout(dir)
+	_head_len = float(lay.get("side_len", 0.0))
+	_head_lens = PackedFloat64Array(lay.get("lens", []))
+	_head_ready = true
+	_rebuild_tracks()
+	_take_tape_place(_snapped_media)
+	_log_event("the head reads track %d" % _head_key())
+	if door == Door.SHUT and not _slot.is_parked() and not NetworkManager.is_active() and not is_playing:
+		if tape_at_end():
+			_log_event("the tape is at its end: not played (rewind it)")
+		else:
+			play()
+	_update_status()
+
+
+## The track the head reads: the answer key down (1 when none is).
+func _head_key() -> int:
+	return answer_down if answer_down >= 1 and answer_down <= 4 else 1
+
+
+func _head_mode() -> bool:
+	return not _two_xl and not _head_dir.is_empty()
+
+
+func _rebuild_tracks() -> void:
+	if _head_mode():
+		_tracks = PackedStringArray([TwoXlHeadTape.track_file(_head_dir, _head_key())]) if _head_ready \
+			else PackedStringArray()
+		return
+	super._rebuild_tracks()
+
+
+## Where the tape stands on the facing side: from what a deck wrote on it (its track and time on this side, else its one
+## place), as the decks read it.
+func _take_tape_place(media: Node) -> void:
+	if not _head_mode():
+		super._take_tape_place(media)
+		return
+	_resume_at = 0.0
+	_blank = -1.0
+	if media == null or not ("tape_time" in media):
+		return
+	var track := int(media.get("tape_track"))
+	var same := int(media.get("tape_side")) == _head_side if "tape_side" in media else _head_side == 0
+	var t: float
+	if same and track >= 0 and track <= _head_lens.size():
+		t = TapeSides.time_of(_head_lens, track, maxf(0.0, float(media.get("tape_time"))))
+	else:
+		t = TapeSides.side_time(float(media.get("tape_progress")), _head_side, _head_len)
+	_resume_at = clampf(t, 0.0, maxf(_head_len - 1.0, 0.0))
+	_log_event("tape place: %.1f s into side %s" % [_resume_at, TapeSides.side_name(_head_side)])
+
+
+## The tape's place written back as the decks write it (side, track and time on it, its one place), so a deck takes it
+## up where the robot left it.
+func _note_tape() -> void:
+	if not _head_mode():
+		super._note_tape()
+		return
+	var tape := _tape()
+	if tape == null:
+		return
+	if not is_playing or _resume_at > 0.0:
+		tape.set("tape_speed", 0.0)
+		return
+	var t := _vlc_time_sec()
+	var at := TapeSides.locate(_head_lens, t)
+	var blank := float(at["blank"])
+	tape.set("tape_side", _head_side)
+	tape.set("tape_track", int(at["track"]))
+	tape.set("tape_time", blank if blank >= 0.0 else float(at["into"]))
+	tape.set("tape_progress", TapeSides.pos_of(_head_side, t, _head_len))
+	if "tape_minutes" in tape and _head_len > 0.0:
+		tape.set("tape_minutes", _head_len / 30.0)
+	var way := -1.0 if _head_side == 1 else 1.0
+	tape.set("tape_speed", 0.0 if _paused and _scan_dir == 0 else way * (scan_speed * float(_scan_dir) if _scan_dir != 0 else 1.0))
+
+
+## Another answer key down: the head reads that track from where the tape stands.
+func _head_switch() -> void:
+	if not _head_ready:
+		return
+	var t := _vlc_time_sec() if is_playing else _resume_at
+	_rebuild_tracks()
+	_log_event("the head reads track %d (%.1f s into the side)" % [_head_key(), t])
+	if is_playing:
+		var scan := _scan_dir
+		_resume_at = t
+		play()
+		_scan_dir = scan
+	else:
+		_resume_at = t
 
 
 ## A music tape starts only behind a shut door.
@@ -390,6 +523,10 @@ func _media_unloaded() -> void:
 		_update_status()
 		return
 	super._media_unloaded()
+	_head_dir = ""
+	_head_ready = false
+	_head_lens = PackedFloat64Array()
+	_head_len = 0.0
 	_set_lamps(0.0, 0.0)
 
 
@@ -439,6 +576,9 @@ func _on_play_pressed() -> void:
 	if _two_xl:
 		if _mains_gate("PLAY") and _core.running:
 			_core.tap_key("play")
+		return
+	if _head_mode() and not _head_ready:
+		_log_event("PLAY: the head is still reading the tape's tracks; it plays when they are written")
 		return
 	super._on_play_pressed()
 
@@ -511,6 +651,9 @@ func _sync_deck_keys() -> void:
 
 func _on_answer_pressed(n: int) -> void:
 	_latch_answer(n)
+	if _head_mode():
+		_head_switch()
+		return
 	if not _two_xl or not _core.running:
 		_log_event("answer %d: %s" % [n, "no 2-XL cassette playing" if not _two_xl else "the core is not running"])
 		return
@@ -610,6 +753,8 @@ func _door_shut() -> void:
 	_slot.set_media_interactive(false)
 	if _two_xl:
 		_maybe_start()
+	elif _head_mode() and not _head_ready:
+		_log_event("shut: the head is still reading the tape's tracks")
 	elif not is_playing and not NetworkManager.is_active():
 		if tape_at_end():
 			_log_event("the tape is at its end: not played (rewind it)")
@@ -685,9 +830,10 @@ func restore_media(media: Node3D, _yaw: float = 0.0, side_out: int = 0) -> void:
 		_slot.restore(media, 0.0, side_out)
 
 
-## A music tape plays the side facing out; a 2-XL cassette is the core's (it has one side here).
+## A music tape is read by the head (one whole-side file a track, TwoXlHeadTape), a 2-XL cassette is the core's: neither
+## is laid out by sides in the base player.
 func plays_sides() -> bool:
-	return not _two_xl
+	return not _two_xl and not _head_mode()
 
 
 func _seated_side() -> int:
