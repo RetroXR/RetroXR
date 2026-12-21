@@ -44,6 +44,7 @@ script's `--only`, which picks whole suites.
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import os
 import re
@@ -284,6 +285,73 @@ def interesting(text: str) -> str:
     return "\n".join(lines[:60]).strip()
 
 
+# GitHub shows ten error annotations a step and drops the rest without a word.
+MAX_ANNOTATIONS = 10
+
+
+def _annotation(message: str, title: str, file: str = "") -> str:
+    """One `::error` workflow command, escaped as the runner unescapes it."""
+    def esc(text: str, prop: bool = False) -> str:
+        text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        return text.replace(":", "%3A").replace(",", "%2C") if prop else text
+    where = f"file={esc(file, True)}," if file else ""
+    return f"::error {where}title={esc(title, True)}::{esc(message)}"
+
+
+def github_report(results: list[tuple[str, str, int, int, float]], outputs: dict[str, str],
+                  dropped: list[str], wall: float) -> None:
+    """The run's own page on GitHub, where a job is otherwise one check whatever it ran.
+
+    A job summary (every suite's counts, and why each red one is red) and an error
+    annotation per red suite. Does nothing outside GitHub Actions, and only
+    reports: the verdict is main()'s.
+    """
+    bad = [r for r in results if r[1] != "OK"]
+
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        notes = [_annotation(interesting(outputs[n])[:3000] or "(no output)",
+                             f"{n}: {s}" + (f", {f} of {c} checks failed" if f else ""),
+                             f"RetroXR/Tests/{n}.gd")
+                 for n, s, c, f, _ in bad]
+        notes += [_annotation(line, "Case count fell below the baseline") for line in dropped]
+        if len(notes) > MAX_ANNOTATIONS:
+            hidden = len(notes) - (MAX_ANNOTATIONS - 1)
+            notes = notes[:MAX_ANNOTATIONS - 1] + [
+                _annotation("The job summary lists every one.", f"{hidden} more problems")]
+        for note in notes:
+            print(note, flush=True)
+
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not path:
+        return
+    checks = sum(r[2] for r in results)
+    failures = sum(r[3] for r in results)
+    red = bool(bad or dropped)
+    md = [f"## {'❌' if red else '✅'} {checks - failures:,} of {checks:,} checks passed",
+          "",
+          f"{len(results) - len(bad)} of {len(results)} suites OK, {wall / 60:.1f} min wall clock.",
+          ""]
+    if dropped:
+        md += ["### Case count fell below the baseline", ""]
+        md += [f"- {line}" for line in dropped] + [""]
+    if bad:
+        md += ["### Suites not OK", ""]
+        for n, s, c, f, _ in bad:
+            # <pre>, not a fence: the output may hold backticks of its own.
+            md += [f"<details open><summary><b>{n}</b>: {s}, {f} of {c} checks failed</summary>", "",
+                   f"<pre>{html.escape(interesting(outputs[n])[:3000]) or '(no output)'}</pre>",
+                   "</details>", ""]
+    md += ["<details><summary>Every suite</summary>", "",
+           "| Suite | Result | Checks | Failed | Time |", "|---|---|---:|---:|---:|"]
+    md += [f"| {n} | {s} | {c:,} | {f} | {secs:.1f}s |" for n, s, c, f, secs in results]
+    md += ["", "</details>", ""]
+    try:
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write("\n".join(md))
+    except OSError as exc:
+        print(f"[tests] could not write the job summary: {exc}")
+
+
 def scratch_env(home: Path) -> dict[str, str]:
     """An environment whose user://, data root and temp folder all live in `home`."""
     env = dict(os.environ)
@@ -440,6 +508,15 @@ def main() -> int:
     total = sum(c for _, _, c, _, _ in results)
     elapsed = sum(s for _, _, _, _, s in results)
 
+    # A suite whose group stopped running still passes every case it did run,
+    # so the exit status alone cannot see it. The recorded count can.
+    #
+    # Skipped for a filtered run -- --only, or a forwarded --only= group --
+    # where a lower count is the whole point rather than a regression.
+    partial = bool(args.only) or any(a.startswith("--only=") for a in extra)
+    dropped = [] if partial or args.update_baseline else check_baseline(results)
+    github_report(results, outputs, dropped, wall)
+
     if bad:
         # Without this the table says which suite broke and nothing about why,
         # and re-running it by hand is the only way to find out.
@@ -455,19 +532,13 @@ def main() -> int:
               + ", ".join(f"{n} ({s})" for n, s in bad))
         return 1
 
-    # A suite whose group stopped running still passes every case it did run,
-    # so the exit status alone cannot see it. The recorded count can.
-    #
-    # Skipped for a filtered run -- --only, or a forwarded --only= group --
-    # where a lower count is the whole point rather than a regression.
-    partial = bool(args.only) or any(a.startswith("--only=") for a in extra)
     if args.update_baseline:
         if partial:
             print("\nrefusing to write a baseline from a filtered run")
             return 1
         write_baseline({n: c for n, _, c, _, _ in results})
         print(f"\nwrote {BASELINE.name} from this run")
-    elif not partial and (dropped := check_baseline(results)):
+    elif dropped:
         print("\ncase count fell below the recorded baseline:")
         for line in dropped:
             print(f"  {line}")

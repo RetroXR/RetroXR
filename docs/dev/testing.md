@@ -76,6 +76,12 @@ through the live AppPrefs and reads back through a fresh, out-of-tree one, and
 assert the state the case names, or, for "does not crash", that the case really
 reached the race it is about (deck_tests `_free_mid_decode`).
 
+**On GitHub the runner reports itself (2026-12-21).** A job is one check there whatever it runs, so
+`github_report()` writes the run page's job summary (total checks, every suite's counts, why each red one
+is red, any baseline drop) and an `::error` annotation per red suite, ten at most because GitHub drops the
+rest. It acts only on `GITHUB_STEP_SUMMARY` / `GITHUB_ACTIONS`, so a local run prints nothing extra, and it
+never changes the verdict. To see it locally, set both by hand (the summary one to a scratch file).
+
 **A `SCRIPT ERROR` inside a suite fails the run (2026-10-26).** GDScript abandons the function that hit it, so every
 check after the line is never run and the process still exits 0. The runner used to say OK, and the only trace was a
 count that fell: `arcade_form_tests` lost 13 checks that way (2026-10-25: a spec key a test still read had been
