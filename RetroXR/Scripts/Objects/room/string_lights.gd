@@ -96,6 +96,8 @@ func _apply_lit() -> void:
 		var mat := bulbs.material_override as StandardMaterial3D
 		if mat != null:
 			mat.emission_energy_multiplier = emission_energy if lit else 0.0
+		elif bulbs.material_override is ShaderMaterial:
+			bulbs.material_override.set_shader_parameter("energy", emission_energy if lit else 0.0)
 	var wash := get_node_or_null("Wash") as OmniLight3D
 	if wash != null:
 		wash.light_energy = wash_energy if lit else 0.0
@@ -198,7 +200,14 @@ func _build_bulbs(pts: PackedVector3Array) -> void:
 	mmi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	mmi.name = "Bulbs"
 	mmi.multimesh = mm
-	mmi.material_override = mat
+	if not Engine.is_editor_hint() and ShellLighting.active():
+		var glow := ShaderMaterial.new()
+		glow.shader = preload("res://Shaders/mobile_string_bulbs.gdshader")
+		glow.set_shader_parameter("tint", mat.albedo_color)
+		glow.set_shader_parameter("energy", mat.emission_energy_multiplier)
+		mmi.material_override = glow
+	else:
+		mmi.material_override = mat
 	add_child(mmi)
 
 

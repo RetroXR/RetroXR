@@ -1039,5 +1039,6 @@ gi_bake = "bedroom"
 [node name="PropLighting" type="Node" parent="." unique_id=1477203613]
 script = ExtResource("54_proplight")
 shell_lighting_path = NodePath("../ShellLighting")
+static_bake_materials = Array[StandardMaterial3D]([SubResource("Mat_trim"), SubResource("Mat_tod_plate"), SubResource("Mat_tod_arm"), SubResource("Mat_tod_ball")])
 
 [connection signal="pulled" from="Furniture/BlindCord" to="Furniture/Blinds" method="_on_cord_pulled"]

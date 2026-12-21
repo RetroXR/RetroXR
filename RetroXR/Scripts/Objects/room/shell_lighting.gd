@@ -153,7 +153,8 @@ static func active() -> bool:
 	if OS.get_cmdline_user_args().has("--shell-unshaded"):
 		return true
 	if OS.get_name() != "Android":
-		return false
+		# Use the platform feature, independent of the renderer selected on PC.
+		return OS.has_feature("mobile")
 	if FileAccess.file_exists(OFF_CFG):
 		print("[ShellLighting] shellshaded.cfg present - staying on Godot lighting")
 		return false
@@ -185,6 +186,54 @@ func _ready() -> void:
 		return
 	_retire_shell_lights()
 	_refresh()
+	if OS.get_cmdline_user_args().has("--bedroom-maps"):
+		use_bedroom_maps(true)
+
+
+var _maps := {}
+var _mapped_materials := {}
+var _mapped_meshes := {}
+var _maps_on := false
+
+
+func use_bedroom_maps(enabled: bool) -> void:
+	if gi_bake != "bedroom" or _gi_state.is_empty() or enabled == _maps_on:
+		return
+	if _maps.is_empty():
+		var data := load("res://Scenes/baked/bedroom_maps.res")
+		if data == null:
+			return
+		var meshes: Dictionary = data.get_meta("meshes")
+		for path: NodePath in meshes:
+			var mi := _room.get_node_or_null(path) as MeshInstance3D
+			var entry: Array = meshes[path]
+			if mi == null or mi.mesh == null or mi.mesh.get_aabb() != entry[2]:
+				continue
+			var relative := _room.global_transform.affine_inverse() * mi.global_transform
+			var mat := mi.get_surface_override_material(0) as ShaderMaterial
+			if not relative.is_equal_approx(entry[1]) or not _materials.has(mat):
+				continue
+			if not _mapped_materials.has(mat):
+				var mapped := mat.duplicate() as ShaderMaterial
+				mapped.shader = load("res://Shaders/bedroom_lightmap.gdshader")
+				_mapped_materials[mat] = mapped
+			_mapped_meshes[mi] = [mi.mesh, entry[0], mat]
+		for state in ["on", "off"]:
+			_maps[state] = ImageTexture.create_from_image(data.get_meta(state))
+	_maps_on = enabled
+	_update_maps()
+	for mi: MeshInstance3D in _mapped_meshes:
+		var pair: Array = _mapped_meshes[mi]
+		mi.mesh = pair[1] if enabled else pair[0]
+		mi.set_surface_override_material(0, _mapped_materials[pair[2]] if enabled else pair[2])
+	print("[ShellLighting] bedroom maps %s, %d meshes" % [enabled, _mapped_meshes.size()])
+
+
+func _update_maps() -> void:
+	if _maps_on:
+		for mat: ShaderMaterial in _mapped_materials.values():
+			mat.set_shader_parameter("lightmap", _maps[_gi_state])
+			mat.set_shader_parameter("gi_tint", _gi_tint)
 
 
 ## The currently bound volume, for PropLighting to share.
@@ -398,6 +447,7 @@ func _refresh() -> void:
 	var retint := rebind or tint.distance_to(_gi_tint) > 0.002
 	_gi_tint = tint
 	if retint and not state.is_empty():
+		_update_maps()
 		bake_volume_changed.emit(volume_for_props())
 	for i in _materials.size():
 		var mat := _materials[i]

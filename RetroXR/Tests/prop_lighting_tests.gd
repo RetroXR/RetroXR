@@ -14,14 +14,101 @@ func _ready() -> void:
 	src.uv1_offset = Vector3(0.25, 0.5, 0)
 	var first := _mesh(src)
 	room.add_child(first)
+	var ceiling := OmniLight3D.new()
+	room.add_child(ceiling)
 	var volume := {"irr": null, "dir": null, "min": Vector3.ZERO, "size": Vector3.ONE}
 	lighting._start(room, load(PropLighting.PROP_SHADER), volume)
+	_ok(ceiling.visible and lighting._room_lights.has(ceiling.get_instance_id()),
+		"room/ceiling remains a switch input while detached from the renderer")
+	var mod := Node3D.new()
+	room.add_child(mod)
+	var spot := SpotLight3D.new()
+	mod.add_child(spot)
+	spot.visible = false
+	spot.visible = true
+	_ok(lighting._room_lights.has(spot.get_instance_id()), "room/late mod light is detached too")
+	var shared_native := StandardMaterial3D.new()
+	shared_native.vertex_color_use_as_albedo = true
+	var a := _mesh(shared_native)
+	var b := _mesh(null)
+	b.material_override = shared_native
+	mod.add_child(a)
+	mod.add_child(b)
+	var screen := _mesh(null)
+	screen.layers = ScreenCastLight.SCREEN_LAYER
+	var off := StandardMaterial3D.new()
+	screen.set_surface_override_material(0, off)
+	mod.add_child(screen)
+	await get_tree().process_frame
+	_ok(shared_native.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED and shared_native.vertex_color_use_as_albedo,
+		"room/late mod and override share an unshaded material with vertex colours intact")
+	_ok(screen.get_active_material(0) == off and off.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED,
+		"room/typed screen survives on its own layer")
+	var new_mesh := BoxMesh.new()
+	new_mesh.material = StandardMaterial3D.new()
+	a.mesh = new_mesh
+	PropLighting.mesh_changed(a)
+	_ok(a.get_active_material(0) is ShaderMaterial and shared_native.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED,
+		"room/remeshing uses the bake without restoring a still-shared material")
+	mod.free()
+	_ok(shared_native.shading_mode == BaseMaterial3D.SHADING_MODE_PER_PIXEL and off.shading_mode == BaseMaterial3D.SHADING_MODE_PER_PIXEL,
+		"room/despawn restores both native materials")
+	_ok(lighting._room_lights.size() == 1, "room/despawn unregisters the late light")
+	var trim := StandardMaterial3D.new()
+	var bulb := StandardMaterial3D.new()
+	bulb.emission_enabled = true
+	var strip := _mesh(null)
+	var sill := _mesh(null)
+	var lamp_part := _mesh(null)
+	var unlisted := _mesh(null)
+	var untouched := StandardMaterial3D.new()
+	for part in [strip, sill, lamp_part, unlisted]:
+		part.set_surface_override_material(0, trim)
+		room.add_child(part)
+	lamp_part.set_surface_override_material(0, bulb)
+	unlisted.set_surface_override_material(0, untouched)
+	await get_tree().process_frame
+	_ok(strip.get_active_material(0) == trim, "trim/unlisted surfaces keep their authored override")
+	lighting.static_bake_materials.assign([trim])
+	for part in [strip, sill, lamp_part, unlisted]:
+		lighting._convert(part)
+	var baked_trim := strip.get_active_material(0) as ShaderMaterial
+	_ok(baked_trim != null and baked_trim == sill.get_active_material(0), "trim/shared baked material")
+	_ok(lamp_part.get_active_material(0) == bulb and unlisted.get_active_material(0) == untouched,
+		"trim/emission and unlisted overrides are untouched")
+	lighting.use_realtime_trim(true)
+	_ok(strip.get_active_material(0) == trim, "trim/probe restores exact source")
+	sill.set_surface_override_material(0, untouched)
+	lighting.use_realtime_trim(false)
+	_ok(strip.get_active_material(0) == baked_trim and sill.get_active_material(0) == untouched,
+		"trim/probe respects a repaint during measurement")
+	room.remove_child(strip)
+	_ok(strip.get_active_material(0) == trim, "trim/leaving the room restores the source")
+	for part in [strip, sill, lamp_part, unlisted]:
+		part.free()
+	lighting.static_bake_materials.clear()
 	var replacement := first.get_surface_override_material(0) as ShaderMaterial
 	_ok(replacement != null, "existing opaque mesh converted")
 	_ok(replacement.get_shader_parameter("uv1_scale") == src.uv1_scale,
 		"texture tiling preserved")
 	_ok(replacement.get_shader_parameter("uv1_offset") == src.uv1_offset,
 		"texture offset preserved")
+	var original_shader := replacement.shader
+	lighting.use_vertex_props(true)
+	_ok(replacement.shader != original_shader and replacement.shader.code.contains("#define VERTEX_GI"),
+		"vertex GI replaces the plain plastic shader")
+	_ok(replacement.get_shader_parameter("uv1_scale") == src.uv1_scale,
+		"vertex GI keeps the prop UVs")
+	var shiny := StandardMaterial3D.new()
+	shiny.metallic = 1.0
+	var shiny_mesh := _mesh(shiny)
+	room.add_child(shiny_mesh)
+	lighting._convert(shiny_mesh)
+	var metal_test := shiny_mesh.get_surface_override_material(0) as ShaderMaterial
+	_ok(metal_test != null and metal_test.shader == original_shader, "metals keep per-pixel lighting")
+	shiny_mesh.free()
+	lighting.use_vertex_props(false)
+	_ok(replacement.shader == original_shader, "the sweep restores the original shader")
 
 	# A double-sided normal-mapped prop: the back-face flip has to survive the normal
 	# map. Rebuilt from v_world_normal it did not, and the open closet door went gray.
@@ -162,6 +249,9 @@ func _ready() -> void:
 	var stage := Node3D.new()
 	stage.set_meta(PropLighting.META_SKIP, true)
 	room.add_child(stage)
+	var preview_light := OmniLight3D.new()
+	stage.add_child(preview_light)
+	_ok(not lighting._room_lights.has(preview_light.get_instance_id()), "room/preview light stays independent")
 	var shelf := Node3D.new()
 	stage.add_child(shelf)
 	var on_tile := _mesh(StandardMaterial3D.new())
@@ -431,7 +521,60 @@ func _ready() -> void:
 	_ok(custom.get_active_material(0) == effect, "cleanup preserves script-owned material")
 	room.free()
 	unrelated.free()
+	if DisplayServer.get_name() != "headless":
+		await _check_rendered_lights(volume)
 	_finish()
+
+
+# A custom mod shader stays lit-capable. Only detaching the actual renderer
+# instances can keep its pixels dark when switches or new lights arrive.
+func _check_rendered_lights(volume: Dictionary) -> void:
+	var viewport := SubViewport.new()
+	viewport.own_world_3d = true
+	viewport.size = Vector2i(128, 128)
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(viewport)
+	var room := Node3D.new()
+	viewport.add_child(room)
+	var camera := Camera3D.new()
+	room.add_child(camera)
+	camera.position.z = 2
+	camera.current = true
+	camera.environment = Environment.new()
+	camera.environment.background_mode = Environment.BG_COLOR
+	camera.environment.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
+	camera.environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	var surface := MeshInstance3D.new()
+	surface.mesh = QuadMesh.new()
+	var mat := ShaderMaterial.new()
+	mat.shader = Shader.new()
+	mat.shader.code = "shader_type spatial; void fragment() { ALBEDO = vec3(0.7); }"
+	surface.material_override = mat
+	room.add_child(surface)
+	var bulb := OmniLight3D.new()
+	bulb.position.z = 1
+	bulb.light_energy = 5
+	room.add_child(bulb)
+	_ok(await _center_red(viewport) > 0.25, "renderer/ordinary shader receives light before baking")
+	var lighting := PropLighting.new()
+	room.add_child(lighting)
+	lighting._start(room, load(PropLighting.PROP_SHADER), volume)
+	_ok(await _center_red(viewport) < 0.05, "renderer/baked room suppresses the light")
+	bulb.visible = false
+	bulb.visible = true
+	var late := DirectionalLight3D.new()
+	late.light_energy = 5
+	room.add_child(late)
+	_ok(await _center_red(viewport) < 0.05, "renderer/toggle and late light leave shader dark")
+	lighting.free()
+	_ok(await _center_red(viewport) > 0.25, "renderer/teardown restores lighting")
+	viewport.free()
+
+
+func _center_red(viewport: SubViewport) -> float:
+	for i in 8:
+		await RenderingServer.frame_post_draw
+	return viewport.get_texture().get_image().get_pixel(64, 64).r
 
 
 func _mesh(material: Material) -> MeshInstance3D:

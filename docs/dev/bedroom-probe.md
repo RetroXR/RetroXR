@@ -43,3 +43,130 @@ prefs) and renders through the ROOT viewport, the only one the tracer and its DL
 **Overwriting a texture in place needs a reimport.** A game run keeps serving the
 cached `.ctex`, so two successive recolours of the bed's atlas appeared to do
 nothing at all. Run `--editor --quit` between the overwrite and the render.
+
+### Quest bedroom lighting comparison
+
+Regenerate `Scenes/baked/bedroom_maps.res` after editing the bedroom shell or rebaking
+its two GI volumes. The probe reads the authored geometry before it enters the tree.
+It projects the existing lighting and corner shading onto UV2 and keeps the tiled
+albedo and carpet AO separate. Both atlases are 512 square, with 18 samples per
+metre and linear filtering. The RGBA8 texture stores the square root of irradiance
+divided by two. The baker rejects peaks over 4. Fine normal-map relief is omitted
+on the mapped shell.
+
+```bash
+"$godot" --headless --path RetroXR res://DevTools/models/bedroom_probe.tscn -- --bake-maps
+"$godot" --path RetroXR --rendering-method mobile --xr-mode off --disable-vsync \
+  res://DevTools/models/bedroom_probe.tscn -- --shell-unshaded --stills=overview,desk \
+  --bench --bedroom-maps --vertex-props
+```
+
+Drop either flag to test the parts separately. Drop both for the reference. Add
+`--lights-off` to verify switching. PC timings cover the still viewport only.
+For the Quest, use the existing `vrsprobe.cfg` mechanism with the bedroom loaded.
+Keep the headset stationary. The first step warms both pipelines. Repeat the last
+three steps to check drift. Each step restores the reference before the next baseline.
+
+```json
+{
+  "no_governor": true, "boot_eye_buffer": 1.75, "boot_msaa": 1,
+  "boot_foveation": 3, "boot_glow": false, "after_sec": 16, "frames": 120,
+  "sweep": [
+    {"label": "warm", "bedroom_maps": true, "vertex_props": true},
+    {"label": "maps", "bedroom_maps": true},
+    {"label": "props", "vertex_props": true},
+    {"label": "both", "bedroom_maps": true, "vertex_props": true}
+  ]
+}
+```
+
+### Quest 3 results from 2026-12-20
+
+Both experiments remain opt-in. The headset save drew 116 calls and 32,193
+primitives in the measured view. Nineteen shell meshes and 13 prop materials
+switched. These are medians of four 120-frame means, each following a fresh
+baseline. Positive deltas mean slower. The delta column uses the paired samples.
+
+| Variant | Reference GPU ms | Variant GPU ms | Paired change in ms |
+|---|---:|---:|---:|
+| 1024 RGBH lightmaps | 14.32 | 16.63 | +2.32 |
+| Vertex GI on eligible props | 14.29 | 14.26 | -0.07 |
+| RGBH and vertex GI | 14.29 | 16.64 | +2.38 |
+| 512 RGBA8 lightmaps | 14.10 | 17.12 | +3.05 |
+| RGBA8 and vertex GI | 14.10 | 17.05 | +2.96 |
+
+The stock bedroom path wins over both atlas implementations. This measures the
+whole mesh and material substitution. It does not isolate texture format, sorting,
+or shader arithmetic. The prop result is inside the room's measurement noise.
+The debug build used the patched db2b66ff9 engine installed locally. The newer
+b62142ece pin changes release shutdown. VrApi reported SF=1.75 and Fov=3.
+The timings exclude the warm-up step and a discarded run with a shader load error.
+
+With geometry left visible, hiding WindowSun saved 0.47 and 0.45 ms after
+warm-up. Hiding the wash light saved 0.86 and 0.51 ms. These are separate
+comparisons. Hiding all three lights also changed the bound volume to the off
+state, so that result cannot isolate lighting arithmetic. Hiding the 71 meshes
+with per-pixel StandardMaterial3D saved 2.16–2.83 ms across three sessions but
+removed 63 draws. Do not treat that as the saving from a shader change.
+
+The visible-material census **before** hiding anything counted 15 distinct
+materials skipped solely for surface overrides and six solely for material
+overrides. Count with a standalone
+`{"shading_census": true}` step since a hide in the same step runs first.
+
+### Mobile room lighting
+
+The bedroom's PropLighting node lists four authored overrides in
+`static_bake_materials`. Mat_trim covers 12 window pieces, 12 baseboard
+pieces, the closet shelf and rail. Mat_tod_plate covers the fixed backplate
+of the time lever. Mat_tod_arm and Mat_tod_ball cover the arm and knob.
+The mobile lighting path translates each material once and shares it
+across the matching surfaces. On desktop
+the original materials remain active, even with the Mobile renderer selected.
+The developer flag `--shell-unshaded` explicitly previews the headset path.
+
+With a valid bake, PropLighting removes the room's Light3D instances from the
+rendering scenario. Their logical state still drives switches and bake updates.
+The same rule applies to lights and props added after startup, including mods.
+Preview subtrees marked to skip conversion and separate worlds are excluded.
+Supported opaque surfaces use the baked volume. Other native materials use
+unshaded mode where possible. Native emission and custom shaders can still
+produce their own effects. A visible light node in a probe log therefore
+doesn't imply a real-time light pass. The shading census counts material
+entries and can include both an override and its active surface.
+
+Run `godot --path RetroXR --xr-mode off --rendering-method mobile res://Tests/prop_lighting_tests.tscn`
+with a display to exercise the renderer. The test samples an ordinary lit
+shader with ambient lighting disabled before conversion, after conversion,
+after toggling a light and adding another, and after teardown. Headless runs
+cover material and node lifecycles but skip pixel readback.
+
+On 2026-12-21 a PC check loaded 2,044 imported model scenes and 198 text
+scenes from the locally installed mod archives. It copied 23,484 directly
+declared mesh instances and their materials into a running test room.
+No non-emissive native surfaces remained lit. The 324 native emissive
+surface entries kept their material modes. This checks mesh conversion,
+including repeated assets and LODs. It doesn't exercise every mod script.
+
+The Quest 3 bedroom save on 2026-12-21 reported zero native lit entries
+in both counts, down from 51 on 42 nodes. At 1.75×, 2× MSAA, High foveation
+and governor off, the median of twelve 150-frame GPU averages was 12.75 ms
+with 116 draws and 32,193 primitives. The prior 13.51 ms trim result below
+was from a separate session. This is a stationary comparison, not a paired
+measurement of the room-wide change. The debug APK used patched engine
+`db2b66ff9` because the pinned `b62142ece` binary was unavailable.
+
+### Historical trim comparison
+
+The following comparison predates the room-wide change. The probe step
+`{"label":"original","realtime_trim":true}` restores the authored overrides
+but leaves room lights detached in current builds.
+
+On 2026-12-20 the Quest 3 at 1.75×, MSAA 2× and High foveation with the
+governor off measured 13.94 ms real-time and 13.51 ms baked (medians of six
+150-frame averages per arm after warm-up). The paired savings were 0.44,
+0.41, 0.63, 0.41, 0.46 and 0.40 ms. The unchanged control differed by 0.01 ms.
+All steps kept the same three lights, 116 draws and 32,193 primitives. The
+headset census went from 78 to 51 per-pixel StandardMaterial3D entries. This
+is one stationary view of the headset save, so other views and mobile devices
+need their own timings.

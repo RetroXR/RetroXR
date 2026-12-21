@@ -745,7 +745,10 @@ func _button(node_name: String, pos: Vector3, radius: float, height: float, colo
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
 	mat.roughness = 0.5
-	mesh.material_override = mat
+	if ShellLighting.active():
+		cyl.material = mat
+	else:
+		mesh.material_override = mat
 	b.add_child(mesh)
 	add_child(b)
 	b.position = pos + Vector3(0, height * 0.5, 0)

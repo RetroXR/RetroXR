@@ -105,6 +105,16 @@ func name_label_placement() -> Dictionary:
 func _ready() -> void:
 	_cache_dual_nodes()
 	if not has_baked_shell():
+		# The clamshell's plastic is painted once. Both screens remain owned by
+		# the power state machine and switch between typed off materials and video.
+		if ShellLighting.active():
+			for part in find_children("*", "MeshInstance3D", true, false):
+				var mi := part as MeshInstance3D
+				if mi == _screen or mi == _bottom_screen or mi.mesh == null:
+					continue
+				for i in mi.mesh.get_surface_count():
+					if mi.get_surface_override_material(i) is BaseMaterial3D:
+						PropLighting.offer(mi, i)
 		# A plain clamshell IS this scene: its lid meshes already ride
 		# LidPivot, so there is no shell to compose — only the lid's grab box,
 		# which _adopt_baked_shell would otherwise have sized at the end.

@@ -6,17 +6,18 @@
 ## and substituting a constant colour for it took 21.6% off the whole frame —
 ## by then more than the shell was still worth.
 ##
-## WHAT IT CONVERTS, and what it will not touch:
+## WHAT IT CONVERTS to the prop shader:
 ##   • StandardMaterial3D / ORMMaterial3D, plus the two ShaderMaterials in
 ##     FLAT_SHADERS, which become a flat colour. Any other ShaderMaterial is
 ##     somebody's authored effect — the CRT phosphor, the screen, the outline —
 ##     and replacing one would be replacing the thing it was written for.
-##   • Opaque only. A transparent material's blending and sort order are load
-##     bearing, and this shader does not reproduce them.
+##   • Opaque only. Transparent and script-owned surfaces retain their native
+##     material, with unshaded mode where it preserves their features.
 ##   • Nothing on the exterior layer. The volume is fitted to the room's inside,
 ##     and the street is nowhere near it.
-##   • Nothing under a ControllerArt. The controller the runtime draws is not a
-##     prop, and that node owns its materials — see _in_controller_art.
+##   • ControllerArt owns the unshaded materials used for its grab fade.
+## Room lights stay in the tree as inputs to the bake but leave the renderer.
+## This also covers custom materials and swaps that the converter never sees.
 ##
 ## The prop's own albedo, normal and emission maps are carried across, so a
 ## console still looks like that console. What it gives up is per-light
@@ -97,10 +98,11 @@ static func mesh_changed(mi: MeshInstance3D) -> void:
 
 func _remesh(mi: MeshInstance3D) -> void:
 	var id := mi.get_instance_id()
+	_release_unlit(id)
 	if _pending.has(id) or not _converted_meshes.has(id):
 		# not converted yet (it will be, from the mesh it has by then), or never ours to convert
 		if not _pending.has(id) and is_instance_valid(_room) and mi.is_inside_tree() and _room.is_ancestor_of(mi):
-			_convert(mi)
+			_prepare_geometry(mi)
 		return
 	# What the bake put on comes off whatever the new mesh's surface count (_restore reads the mesh for that), then the
 	# new mesh is translated as an arriving one is.
@@ -112,7 +114,7 @@ func _remesh(mi: MeshInstance3D) -> void:
 			mi.set_surface_override_material(surface, originals.get(surface, null))
 	_converted_meshes.erase(id)
 	if is_instance_valid(_room) and mi.is_inside_tree() and _room.is_ancestor_of(mi):
-		_convert(mi)
+		_prepare_geometry(mi)
 	print("[PropLighting] %s was given another mesh: translated again from its materials" % mi.get_path())
 
 
@@ -135,6 +137,10 @@ static func skipped(node: Node) -> bool:
 ## ShellLighting in the same room, which owns the volume this borrows.
 @export var shell_lighting_path: NodePath
 
+## Only authored overrides whose owners never repaint them. The same material
+## can cover many meshes, so translate it once and retain the original on each.
+@export var static_bake_materials: Array[StandardMaterial3D] = []
+
 ## Probe switch: `vrsprobe.cfg` "no_flat" leaves the FLAT_SHADERS materials
 ## on their authored shaders, so one build can measure both arms.
 static var flatten_enabled: bool = true
@@ -150,6 +156,9 @@ var _materials: Dictionary = {}
 var _converted_meshes: Dictionary = {}
 var _pending: Dictionary = {}
 var _flush_queued := false
+var _room_lights := {}
+var _unlit := {}
+var _unlit_users := {}
 
 
 func _ready() -> void:
@@ -175,6 +184,7 @@ func _ready() -> void:
 	var shader: Shader = load(PROP_SHADER)
 	if shader == null:
 		return
+	_vertex_enabled = shell.gi_bake == "bedroom" and OS.get_cmdline_user_args().has("--vertex-props")
 	_start(room, shader, volume)
 	shell.bake_volume_changed.connect(_on_volume_changed)
 	print("[PropLighting] %d prop material(s) on the bake in %s, %d metal" % [_converted, room.name, _metals])
@@ -187,12 +197,105 @@ func _start(room: Node3D, shader: Shader, volume: Dictionary) -> void:
 	_volume = volume
 	get_tree().node_added.connect(_on_node_added)
 	get_tree().node_removed.connect(_on_node_removed)
-	for node in room.find_children("*", "MeshInstance3D", true, false):
-		_convert(node as MeshInstance3D)
+	for light in room.find_children("*", "Light3D", true, false):
+		_retire_light(light as Light3D)
+	for node in room.find_children("*", "GeometryInstance3D", true, false):
+		_prepare_geometry(node as GeometryInstance3D)
+	print("[PropLighting] %d room light instances detached, %d native materials unshaded" %
+		[_room_lights.size(), _unlit.size()])
+
+
+## The bake reads Light3D visibility, energy and masks. Keep those intact for
+## switches and RuntimePropVolume, but remove the renderer instance from this
+## world. Even a mod that swaps shaders after spawning cannot pick up a light.
+func _retire_light(light: Light3D) -> void:
+	if light.get_world_3d() != _room.get_world_3d() or skipped(light):
+		return
+	RenderingServer.instance_set_scenario(light.get_instance(), RID())
+	_room_lights[light.get_instance_id()] = weakref(light)
+
+
+func _prepare_geometry(g: GeometryInstance3D) -> void:
+	if skipped(g) or g.get_world_3d() != _room.get_world_3d():
+		return
+	if (g.layers & (layers | ScreenCastLight.SCREEN_LAYER)) == 0:
+		return
+	if g is MeshInstance3D:
+		_convert(g)
+	# Keep script-owned materials typed. Screen swaps, alpha fades and vertex
+	# colours still work. An emissive material needs its native emission pass
+	# unless its owner supplies an unshaded equivalent.
+	if g.material_override != null:
+		_unlight(g, g.material_override)
+	elif g is MeshInstance3D and g.mesh != null:
+		for i in g.mesh.get_surface_count():
+			_unlight(g, g.get_active_material(i))
+	elif g is MultiMeshInstance3D and g.multimesh != null and g.multimesh.mesh != null:
+		for i in g.multimesh.mesh.get_surface_count():
+			_unlight(g, g.multimesh.mesh.surface_get_material(i))
+
+
+func _unlight(g: GeometryInstance3D, material: Material) -> void:
+	var base := material as BaseMaterial3D
+	if base == null or base.emission_enabled:
+		return
+	var key := base.get_instance_id()
+	if not _unlit.has(key):
+		if base.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
+			return
+		_unlit[key] = {"source": weakref(base), "mode": base.shading_mode, "users": 0}
+	var id := g.get_instance_id()
+	if not _unlit_users.has(id):
+		_unlit_users[id] = []
+	if not _unlit_users[id].has(key):
+		_unlit_users[id].append(key)
+		_unlit[key].users += 1
+	base.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+
+func _release_unlit(id: int) -> void:
+	for key in _unlit_users.get(id, []):
+		var entry: Dictionary = _unlit[key]
+		entry.users -= 1
+		if entry.users > 0:
+			continue
+		var base := entry.source.get_ref() as BaseMaterial3D
+		if base != null and base.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
+			base.shading_mode = entry.mode
+		_unlit.erase(key)
+	_unlit_users.erase(id)
+
+
+## The probe temporarily restores only the exact overrides this node replaced.
+func use_realtime_trim(enabled: bool) -> void:
+	if static_bake_materials.is_empty():
+		return
+	var moved := 0
+	for record: Dictionary in _converted_meshes.values():
+		var mi := record["mesh"].get_ref() as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		for i: int in record["originals"]:
+			var src := record["originals"][i] as StandardMaterial3D
+			if src == null or not static_bake_materials.has(src) or i >= mi.mesh.get_surface_count():
+				continue
+			var current := mi.get_surface_override_material(i)
+			if enabled and current is ShaderMaterial and _is_ours(current.shader):
+				mi.set_surface_override_material(i, src)
+			elif not enabled and current == src:
+				mi.set_surface_override_material(i, _shared_material(src))
+			else:
+				continue
+			moved += 1
+	print("[PropLighting] real-time trim %s on %d surfaces" % [enabled, moved])
 
 
 func _on_node_added(node: Node) -> void:
-	if node is MeshInstance3D and is_instance_valid(_room) and _room.is_ancestor_of(node) and not skipped(node):
+	if not (node is GeometryInstance3D or node is Light3D) or not is_instance_valid(_room) or not _room.is_ancestor_of(node):
+		return
+	if node is Light3D:
+		_retire_light(node)
+	elif not skipped(node):
 		_pending[node.get_instance_id()] = weakref(node)
 		if not _flush_queued:
 			_flush_queued = true
@@ -206,13 +309,15 @@ func _flush_pending() -> void:
 	var pending := _pending
 	_pending = {}
 	for ref: WeakRef in pending.values():
-		var mi := ref.get_ref() as MeshInstance3D
-		if is_instance_valid(mi) and mi.is_inside_tree() and _room.is_ancestor_of(mi):
-			_convert(mi)
+		var g := ref.get_ref() as GeometryInstance3D
+		if is_instance_valid(g) and g.is_inside_tree() and _room.is_ancestor_of(g):
+			_prepare_geometry(g)
 
 
 func _on_node_removed(node: Node) -> void:
 	var id := node.get_instance_id()
+	_room_lights.erase(id)
+	_release_unlit(id)
 	_pending.erase(id)
 	if not _converted_meshes.has(id):
 		return
@@ -242,7 +347,7 @@ func _restore(id: int) -> void:
 ## Whether `shader` is one PropLighting put on: the prop shader or any variant built from it. A variant left off
 ## this list strands its props on the bake when they leave the room (prop_lighting_tests caught the NO_NORMAL_MAP one).
 func _is_ours(shader: Shader) -> bool:
-	return shader == _shader or shader == _surface or shader == _double or _no_normal.values().has(shader)
+	return shader == _shader or shader == _surface or shader == _double or _no_normal.values().has(shader) or shader == _vertex_shader
 
 
 func _exit_tree() -> void:
@@ -254,6 +359,13 @@ func _exit_tree() -> void:
 		get_tree().node_removed.disconnect(_on_node_removed)
 	for id: int in _converted_meshes.keys():
 		_restore(id)
+	for ref: WeakRef in _room_lights.values():
+		var light := ref.get_ref() as Light3D
+		if is_instance_valid(light) and light.is_inside_tree():
+			RenderingServer.instance_set_scenario(light.get_instance(), light.get_world_3d().scenario)
+	_room_lights.clear()
+	for id in _unlit_users.keys():
+		_release_unlit(id)
 	_pending.clear()
 	_materials.clear()
 
@@ -289,7 +401,11 @@ func _convert(mi: MeshInstance3D) -> void:
 		if _adopt(mi, i):
 			continue
 		if override != null:
-			var flat := _flatten(override as ShaderMaterial)
+			var flat: ShaderMaterial
+			if override is StandardMaterial3D and static_bake_materials.has(override) and _supported(override, true):
+				flat = _shared_material(override)
+			else:
+				flat = _flatten(override as ShaderMaterial)
 			if flat == null:
 				continue
 			mi.set_surface_override_material(i, flat)
@@ -303,12 +419,7 @@ func _convert(mi: MeshInstance3D) -> void:
 		var src := mi.mesh.surface_get_material(i) as BaseMaterial3D
 		if not _supported(src):
 			continue
-		var id := src.get_instance_id()
-		var mat: ShaderMaterial = _materials[id].get_ref() if _materials.has(id) else null
-		if mat == null:
-			mat = _translate(src, _shader if src.cull_mode == BaseMaterial3D.CULL_BACK else _double_sided(), _volume)
-			_materials[id] = weakref(mat)
-		mi.set_surface_override_material(i, mat)
+		mi.set_surface_override_material(i, _shared_material(src))
 		surfaces.append(i)
 		_converted += 1
 	if not surfaces.is_empty():
@@ -317,6 +428,15 @@ func _convert(mi: MeshInstance3D) -> void:
 			_converted_meshes[mesh_id]["surfaces"].append_array(surfaces)
 		else:
 			_converted_meshes[mesh_id] = {"mesh": weakref(mi), "surfaces": surfaces, "originals": {}}
+
+
+func _shared_material(src: BaseMaterial3D) -> ShaderMaterial:
+	var id := src.get_instance_id()
+	var mat: ShaderMaterial = _materials[id].get_ref() if _materials.has(id) else null
+	if mat == null:
+		mat = _translate(src, _shader if src.cull_mode == BaseMaterial3D.CULL_BACK else _double_sided(), _volume)
+		_materials[id] = weakref(mat)
+	return mat
 
 
 ## Surface `i` of `mi`, when its override is one its owner offered (META_ADOPT): translated afresh each time,
@@ -345,14 +465,14 @@ func _adopt(mi: MeshInstance3D, i: int) -> bool:
 
 # Leave features this shader cannot reproduce on their authored material. In
 # particular, changing a pixel-art texture's filter would sacrifice sharpness.
-func _supported(src: BaseMaterial3D) -> bool:
+func _supported(src: BaseMaterial3D, constant_emission := false) -> bool:
 	return src != null and src.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED \
-		and src.shading_mode == BaseMaterial3D.SHADING_MODE_PER_PIXEL \
+		and (src.shading_mode == BaseMaterial3D.SHADING_MODE_PER_PIXEL or _unlit.has(src.get_instance_id())) \
 		and src.cull_mode != BaseMaterial3D.CULL_FRONT and not src.no_depth_test \
 		and src.depth_draw_mode == BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY \
 		and src.texture_filter == BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS \
 		and src.texture_repeat and not src.uv1_triplanar and not src.uv2_triplanar \
-		and not src.vertex_color_use_as_albedo and not src.emission_enabled \
+		and not src.vertex_color_use_as_albedo and (constant_emission or not src.emission_enabled) \
 		and not src.grow and not src.proximity_fade_enabled \
 		and src.distance_fade_mode == BaseMaterial3D.DISTANCE_FADE_DISABLED \
 		and src.billboard_mode == BaseMaterial3D.BILLBOARD_DISABLED and src.next_pass == null
@@ -468,6 +588,36 @@ const TAB := "\t"
 var _no_normal: Dictionary = {}
 ## Each variant's base shader, for the probe's switch below.
 var _base_of: Dictionary = {}
+var _vertex_enabled := false
+var _vertex_shader: Shader
+
+
+func _vertex_variant() -> Shader:
+	if _vertex_shader == null:
+		_vertex_shader = Shader.new()
+		_vertex_shader.code = _without_normal_map(_shader).code.replace("#define NO_NORMAL_MAP",
+			"#define NO_NORMAL_MAP\n#define VERTEX_GI")
+	return _vertex_shader
+
+
+func use_vertex_props(enabled: bool) -> void:
+	if _shader == null:
+		return
+	_vertex_enabled = enabled
+	var base := _without_normal_map(_shader)
+	var moved := 0
+	for ref: WeakRef in _materials.values():
+		var mat := ref.get_ref() as ShaderMaterial
+		if mat == null:
+			continue
+		if enabled and mat.shader == base and not float(mat.get_shader_parameter("metallic")):
+			mat.shader = _vertex_variant()
+		elif not enabled and _vertex_shader != null and mat.shader == _vertex_shader:
+			mat.shader = base
+		else:
+			continue
+		moved += 1
+	print("[PropLighting] vertex GI %s, %d materials" % [enabled, moved])
 
 
 ## Probe switch (`vrsprobe.cfg` sweep step `"prop_tangents": true`): false puts every material on the variant back
@@ -529,6 +679,8 @@ func _translate(src: BaseMaterial3D, shader: Shader, volume: Dictionary) -> Shad
 	var metal: float = 0.0 if mapped else src.metallic
 	out.set_shader_parameter("metallic", metal)
 	out.set_shader_parameter("roughness", _roughness_of(src, metal))
+	if _vertex_enabled and not normal_mapped and shader == _shader and metal == 0.0:
+		out.shader = _vertex_variant()
 	if metal > 0.0:
 		_metals += 1
 

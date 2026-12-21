@@ -121,11 +121,22 @@ func _run() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--out="):
 			out_dir = arg.get_slice("=", 1)
-	DirAccess.make_dir_recursive_absolute(out_dir)
+	if not OS.get_cmdline_user_args().has("--bake-maps"):
+		var mkdir := DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir))
+		if mkdir != OK:
+			push_error("Cannot create %s: %s" % [out_dir, error_string(mkdir)])
+			get_tree().quit(1)
+			return
 	if _pt and not _start_path_tracer():
 		get_tree().quit(1)
 		return
 	var room := SCENE.instantiate()
+	if OS.get_cmdline_user_args().has("--bake-maps"):
+		var err: Error = load("res://DevTools/room/bake_bedroom_maps.gd").new().bake(room)
+		room.free()
+		print("[probe] bedroom maps: ", error_string(err))
+		get_tree().quit(err)
+		return
 	# `--empty-room` renders the room as authored. The rig's spawn menu restores
 	# the last save slot, whose objects stand in front of exactly the walls and
 	# corners a lighting change has to be judged on.
@@ -253,6 +264,16 @@ func _do_stills() -> void:
 			var at: Vector3 = (knobs[0] as Node3D).global_position
 			_cam.global_position = at + Vector3(0.25, 0.12, -0.32)
 			_cam.look_at(at, Vector3.UP)
+		if OS.get_cmdline_user_args().has("--bench"):
+			var vp := _sv.get_viewport_rid()
+			RenderingServer.viewport_set_measure_render_time(vp, true)
+			var times: Array[float] = []
+			for frame in 150:
+				await RenderingServer.frame_post_draw
+				if frame >= 30:
+					times.append(RenderingServer.viewport_get_measured_render_time_gpu(vp))
+			times.sort()
+			print("[probe] %s %s GPU median %.3f ms p90 %.3f ms" % [shot[0], _sv.size, times[60], times[108]])
 		await _save("%s/%s.png" % [out_dir, shot[0]])
 		print("[probe] still %s" % shot[0])
 

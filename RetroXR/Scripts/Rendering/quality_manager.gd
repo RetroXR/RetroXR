@@ -836,6 +836,17 @@ func _probe_sweep(steps: Array, frames: int) -> void:
 			eye_buffer_scale = clampf(float(s["eye_buffer"]), EYE_BUFFER_SCALE_MIN, EYE_BUFFER_SCALE_MAX)
 			apply_eye_buffer_scale()
 		# The prop shader's tangent-free variant off for this step (performance.md, "without tangents").
+		var lighting_steps := {}
+		if s.has("bedroom_maps") or s.has("vertex_props") or s.has("realtime_trim"):
+			for node in root.find_children("*", "Node", true, false):
+				if node is ShellLighting and s.get("bedroom_maps", false):
+					lighting_steps[node] = "use_bedroom_maps"
+				if node is PropLighting and s.get("vertex_props", false):
+					lighting_steps[node] = "use_vertex_props"
+				if node is PropLighting and s.get("realtime_trim", false):
+					lighting_steps[node] = "use_realtime_trim"
+			for node: Node in lighting_steps:
+				node.call(lighting_steps[node], true)
 		var tangent_props: Array[Node] = []
 		if bool(s.get("prop_tangents", false)):
 			for node in root.find_children("*", "Node", true, false):
@@ -860,6 +871,9 @@ func _probe_sweep(steps: Array, frames: int) -> void:
 		for n in hidden:
 			if is_instance_valid(n):
 				n.visible = true
+		for node: Node in lighting_steps:
+			if is_instance_valid(node):
+				node.call(lighting_steps[node], false)
 		for node in tangent_props:
 			if is_instance_valid(node):
 				node.call("use_tangent_variant", true)
@@ -906,6 +920,8 @@ func _probe_draws_with(g: GeometryInstance3D, names: Array) -> bool:
 ## What the visible geometry is actually drawn with: material class and shading mode, by count.
 func _probe_shading_census() -> void:
 	var counts: Dictionary = {}
+	var lit_entries := 0
+	var lit_nodes := {}
 	for gi: Node in get_tree().root.find_children("*", "GeometryInstance3D", true, false):
 		var g := gi as GeometryInstance3D
 		if not g.is_visible_in_tree():
@@ -921,9 +937,15 @@ func _probe_shading_census() -> void:
 			var key := m.get_class()
 			if m is BaseMaterial3D:
 				key += " shading %d" % int((m as BaseMaterial3D).shading_mode)
+				if m.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED:
+					lit_entries += 1
+					lit_nodes[g] = true
 			elif m is ShaderMaterial and (m as ShaderMaterial).shader != null:
 				key += " " + (m as ShaderMaterial).shader.resource_path.get_file()
 			counts[key] = int(counts.get(key, 0)) + 1
+	print("[VRSProbe] native lit entries %d on %d nodes" % [lit_entries, lit_nodes.size()])
+	for g: GeometryInstance3D in lit_nodes:
+		print("[VRSProbe] native lit node %s" % g.get_path())
 	var keys := counts.keys()
 	keys.sort_custom(func(a: String, b: String) -> bool: return counts[a] > counts[b])
 	for k: String in keys.slice(0, 16):
@@ -2144,7 +2166,7 @@ func _on_node_added(node: Node) -> void:
 		configure_environment(node as WorldEnvironment)
 	elif node is SubViewport:
 		_keep_raster(node as SubViewport)
-	elif not _desktop and node is Node3D and "scene_id" in node:
+	elif node is Node3D and "scene_id" in node and ShellLighting.active():
 		_room_prop_volume.call_deferred(node)
 		if _governor != null:
 			_governor.call("room_entered", str(node.get("scene_id")))

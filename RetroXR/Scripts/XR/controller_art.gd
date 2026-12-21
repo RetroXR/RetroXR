@@ -380,6 +380,9 @@ func _collect_fade_materials() -> void:
 			var dup: BaseMaterial3D = seen.get(key)
 			if dup == null:
 				dup = base.duplicate() as BaseMaterial3D
+				if ShellLighting.active():
+					# Keep the typed material that ControllerModel fades during grabs.
+					dup.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 				seen[key] = dup
 				_owned[dup.get_instance_id()] = true
 			mesh.set_surface_override_material(i, dup)

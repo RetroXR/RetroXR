@@ -126,10 +126,31 @@ varying vec3 v_world_binormal;
 #endif
 
 
+#ifdef VERTEX_GI
+varying vec3 v_light;
+varying vec3 v_room;
+varying vec4 v_direction;
+#endif
+
 void vertex() {
 	UV = UV * uv1_scale.xy + uv1_offset.xy;
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	v_world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+#ifdef VERTEX_GI
+	vec3 uvw = (v_world_pos - gi_min) / gi_size;
+	vec3 slack = min(uvw, vec3(1.0) - uvw) * gi_size / GI_FADE_METRES;
+	float inside = gi_unbounded ? 1.0 : clamp(min(slack.x, min(slack.y, slack.z)), 0.0, 1.0);
+	vec4 dr = textureLod(gi_dir, uvw, 0.0);
+	vec3 l = normalize(dr.rgb * 2.0 - 1.0);
+	vec3 irr = textureLod(gi_irr, uvw, 0.0).rgb * gi_tint;
+	float d = dot(v_world_normal, l);
+	float ndl = clamp((d + diffuse_wrap) / (1.0 + diffuse_wrap), 0.0, 1.0);
+	float nb = max(-d, 0.0);
+	float far_side = 1.0 - FAR_SIDE_DIP * dr.a * (1.0 - nb) * smoothstep(0.0, 0.35, nb);
+	v_light = mix(outside_light, irr * mix(far_side, ndl, dr.a), inside);
+	v_room = mix(outside_light, irr, inside);
+	v_direction = vec4(l, dr.a);
+#endif
 #ifndef NO_NORMAL_MAP
 	v_world_tangent = normalize((MODEL_MATRIX * vec4(TANGENT, 0.0)).xyz);
 	v_world_binormal = normalize((MODEL_MATRIX * vec4(BINORMAL, 0.0)).xyz);
@@ -168,6 +189,21 @@ void fragment() {
 	albedo = mix(albedo, albedo_color.rgb, paint_over);
 #endif
 
+#ifdef VERTEX_GI
+	// Keep a per-eye plastic highlight. Never interpolate a highlight across a broad face.
+	vec3 n = normalize(v_world_normal);
+	vec3 v = normalize(mat3(INV_VIEW_MATRIX) * VIEW);
+	vec3 r = reflect(-v, n);
+	float gloss = 1.0 - roughness;
+	float power = exp2(10.0 * gloss + 1.0);
+	float rl = clamp(dot(r, normalize(v_direction.xyz)), 0.0, 1.0);
+	float lobe = pow(rl, power) * (power + 2.0) * 0.125 * v_direction.a;
+	float sky = mix(METAL_FLOOR, METAL_CEILING, smoothstep(-0.7, 0.8, r.y));
+	float edge = 1.0 - clamp(dot(n, v), 0.0, 1.0);
+	float f = DIELECTRIC_F0 + (1.0 - DIELECTRIC_F0) * edge * edge * edge * edge * edge * gloss * gloss;
+	vec3 spec = v_room * (METAL_ROOM_ALBEDO * sky + min(lobe, METAL_HIGHLIGHT_MAX));
+	vec3 colour = mix(albedo * v_light, spec, f * dielectric_specular);
+#else
 	vec3 n = normalize(v_world_normal);
 #ifndef NO_NORMAL_MAP
 	if (has_normal_tex) {
@@ -250,6 +286,7 @@ void fragment() {
 			* (METAL_ROOM_ALBEDO * (sky + sheen) + min(lobe, METAL_HIGHLIGHT_MAX));
 		colour = mix(colour, mirror, metallic);
 	}
+#endif
 	vec3 emission = emission_color * emission_energy;
 	if (has_emission_tex) {
 		emission *= texture(emission_tex, uv).rgb;
