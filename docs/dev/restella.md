@@ -169,10 +169,16 @@ alone), changes nothing; otherwise the broadcast goes into `user://restella/town
 (`BS-X Town.sfc`) and that copy is booted, because libretro snes9x reads the broadcast from the directory of the
 content (`g_rom_dir`). An empty `rom_path` (no shell of its own) stages the core's `BS-X.bin`.
 
+A Memory Pack in the bay boots through the `bsx` subsystem (`retro_load_game_special`). RetroXR's snes9x (the
+`retroxr` branch of RetroXR/snes9x, the core RetroXR ships) sets `g_rom_dir` there from the subsystem's FIRST path,
+the shell, so that boot receives the broadcast too: `ExpansionLaunch.start_subsystem_content` passes its paths through
+`ReStellaService.broadcast_paths`, which swaps the shell for the staged `BS-X Town.sfc` in `user://restella/town/`
+and leaves the pack (second path, the `SetPackPath` flash with its battery and saves) where it is, uncopied. Untuned,
+no shell or a failed export: the pairing is handed over unchanged (`ReStellaService.with_broadcast`, tested in
+`town/pack:`). Stock snes9x does not set `g_rom_dir` on that load; RetroXR does not ship it.
+
 Not done / known limits:
-- **A memory pack in the bay gets no broadcast.** That boot goes through the `bsx` subsystem
-  (`retro_load_game_special`), and stock snes9x sets `g_rom_dir` only in `retro_load_game`, so the core would look in
-  an unset directory. Needs a core change or a different load; not attempted.
+- The pack boot with the broadcast is not yet run in the real emulator from RetroXR (only the paths are tested).
 - Built at power-on only (like the Go client's Reset): a programme that starts while the BS-X runs appears after a
   restart.
 - Not ported (as in Go): shop items, include files, Event Plaza/scripts, patches.

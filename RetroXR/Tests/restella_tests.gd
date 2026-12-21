@@ -25,7 +25,7 @@ const TOWN_FIXTURE := "res://Tests/fixtures/restella_town/town_fixture.json"
 const TOWN_GOLDEN := "res://Tests/fixtures/restella_town/town_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 400
+const EXPECTED_CASES := 408
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -1319,5 +1319,29 @@ func _town_cases() -> void:
 	svc.town_dir_override = root.path_join("svc_town")
 	_eq(svc.stage_town(shell_path), "", "town/service: nothing staged with no Satellaview tuned")
 	_ok(not DirAccess.dir_exists_absolute(root.path_join("svc_town")), "town/service: nothing written either")
+	var pair := PackedStringArray([shell_path, pack])
+	_eq(svc.broadcast_paths("bsx", pair), pair, "town/pack: untuned, the subsystem pairing is handed over as it was")
+	# A Memory Pack in the bay: the bsx subsystem's first path (the shell) becomes the staged copy, the pack stays put.
+	var staged_to := func(_shell: String) -> String: return "/t/BS-X Town.sfc"
+	_eq(SERVICE.with_broadcast("bsx", pair, staged_to), PackedStringArray(["/t/BS-X Town.sfc", pack]),
+		"town/pack: the shell, first, is swapped for its copy beside the broadcast; the pack is the same path")
+	_eq(SERVICE.with_broadcast("sufami", pair, staged_to), pair, "town/pack: another pairing is never staged")
+	_eq(SERVICE.with_broadcast("bsx", pair, func(_s: String) -> String: return ""), pair,
+		"town/pack: a failed export boots the pairing unchanged")
+	var unit := Node.new()
+	svc.rom_dirs_override = PackedStringArray([roms])
+	svc.memo_path = root.path_join("memo.json")
+	svc.language_override = "en"
+	svc.set_tuned(unit, true)
+	var pack_before := FileAccess.get_file_as_bytes(pack)
+	var tuned_pair := svc.broadcast_paths("bsx", pair)
+	_eq(tuned_pair, PackedStringArray([root.path_join("svc_town").path_join(TOWN.CONTENT_NAME), pack]),
+		"town/pack: tuned, the shell is booted from the broadcast's folder and the pack from where it is")
+	_ok(FileAccess.file_exists(root.path_join("svc_town").path_join(BSX.MAP_FILE)),
+		"town/pack: the broadcast is written beside the shell's copy for the subsystem boot")
+	_eq(FileAccess.get_file_as_bytes(pack), pack_before, "town/pack: the pack itself is not touched")
+	_ok(not FileAccess.file_exists(root.path_join("svc_town").path_join(pack.get_file())), "town/pack: the pack is not copied")
+	# Untuning stops the service's timer, which a service outside the tree has not made: the unit just goes.
+	unit.free()
 	svc.free()
 	_rm(root)

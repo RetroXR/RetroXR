@@ -303,6 +303,29 @@ func stage_town(shell: String) -> String:
 	return str(r["content"])
 
 
+## The paths a `bsx` subsystem load (a Memory Pack in the BS-X cartridge's bay) hands the core, with the shell -- the
+## FIRST path, as the core declares them (bsx_roms[] = { "BS-X Shell", "Memory Pack" }) -- swapped for the copy
+## stage_town wrote beside the broadcast on air now. RetroXR's snes9x (the retroxr branch it ships) sets the content
+## directory from the subsystem's first path, so the BS-X reads BSX<LCI>-<n>.bin from the shell's folder with a pack in
+## the bay too. The pack itself (the second path) is never moved or copied: it is the flash the shell writes into, and
+## its battery and saves stay exactly where they were (ExpansionLaunch sets SetPackPath from it). Untuned, no shell,
+## or a failed export: the paths come back unchanged, and the machine boots as it always did.
+func broadcast_paths(ident: String, paths: PackedStringArray) -> PackedStringArray:
+	return with_broadcast(ident, paths, stage_town)
+
+
+## broadcast_paths' rule, pure: `stage` is func(shell) -> staged path or "" (stage_town).
+static func with_broadcast(ident: String, paths: PackedStringArray, stage: Callable) -> PackedStringArray:
+	if ident != "bsx" or paths.is_empty() or paths[0].is_empty():
+		return paths
+	var staged := str(stage.call(paths[0]))
+	if staged.is_empty():
+		return paths
+	var out := PackedStringArray(paths)
+	out[0] = staged
+	return out
+
+
 # ── the pamphlet ─────────────────────────────────────────────────────────────
 
 ## Rewrite the programme guide from what the cache holds, at once (no network in that job, so a spawn never waits
