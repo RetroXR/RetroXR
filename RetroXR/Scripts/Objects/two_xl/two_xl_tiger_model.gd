@@ -65,9 +65,15 @@ const DOOR_NAME := "2-XR"
 const SPINDLE_R := 0.0036
 const SPINDLE_LEN := 0.005
 ## The blue backpack on the torso's back: its block [x0, x1, y0, y1] in drawing units and how deep it stands; a
-## cassette is stored flat in it (inert, it plays nothing), side A out.
+## cassette is dropped into it from the top (inert, it plays nothing): a pouch, its back plate on the torso, a gap
+## a cassette thick, the relief panel in front covering its lower part, open at the top.
 const BACKPACK := [292.0, 649.0, 560.0, 820.0]
-const BACKPACK_DEPTH := 0.008
+const BACKPACK_PLATE := 0.003
+const BACKPACK_GAP := 0.0135
+const BACKPACK_PANEL := 0.005
+const BACKPACK_DEPTH := BACKPACK_PLATE + BACKPACK_GAP + BACKPACK_PANEL
+## How much of the pouch's height its front panel covers (the stored cassette's top shows over it).
+const BACKPACK_COVER := 0.72
 ## The deck keys' words: [word, drawing x].
 const KEY_WORDS := {
 	"StopButton": ["STOP", 367.0], "RewindButton": ["REW.", 503.0],
@@ -664,7 +670,7 @@ static func collision_boxes() -> Array[AABB]:
 		AABB(Vector3(-torso_w * 0.5, Y(848.0), -0.06), Vector3(torso_w, torso_h, 0.06 + TORSO_FRONT)),
 		head,
 		AABB(Vector3(X(BACKPACK[0]), Y(BACKPACK[3]), -TORSO_FRONT - BACKPACK_DEPTH),
-			Vector3((BACKPACK[1] - BACKPACK[0]) * S, (BACKPACK[3] - BACKPACK[2]) * S, BACKPACK_DEPTH)),
+			Vector3((BACKPACK[1] - BACKPACK[0]) * S, (BACKPACK[3] - BACKPACK[2]) * S * BACKPACK_COVER, BACKPACK_DEPTH)),
 		AABB(Vector3(-ears_x, Y(281.0) - 0.021, HEAD_AT.z - 0.021), Vector3(ears_x * 2.0, 0.042, 0.042)),
 		AABB(Vector3(-hw * 0.5, Y(184.0), HEAD_AT.z - 0.011), Vector3(hw, Y(29.0) - Y(184.0), 0.022)),
 	]
@@ -753,36 +759,47 @@ static func label_plate(model: Node3D, lang: String) -> void:
 			under.text = words[1][i]
 
 
-## Where a cassette stored in the backpack lies (model frame): flat on the block, side A out of the back.
+## Where a cassette stored in the backpack lies (model frame): standing in the pouch on its floor, side A out of
+## the back, its top over the panel.
 static func backpack_seat() -> Transform3D:
-	var mid := Vector3(X((BACKPACK[0] + BACKPACK[1]) * 0.5), Y((BACKPACK[2] + BACKPACK[3]) * 0.5) + 0.004,
-		-TORSO_FRONT - BACKPACK_DEPTH - 0.0062)
+	var floor_y := Y(BACKPACK[3]) + 0.004
+	var mid := Vector3(X((BACKPACK[0] + BACKPACK[1]) * 0.5), floor_y + 0.032 + 0.0005,
+		-TORSO_FRONT - BACKPACK_PLATE - BACKPACK_GAP * 0.5)
 	return Transform3D(Basis(Vector3.UP, PI), mid)
 
 
-## The blue backpack on the torso's back (the photos): a raised block with a relief of ribs and bosses, two side
-## clips and a lip the stored cassette rests on.
+## The blue backpack on the torso's back (the photos): a pouch, open at the top, a cassette slips into it. Its back
+## plate on the torso, side walls and a floor round the gap, the relief panel in front (ribs, bosses).
 static func _backpack(model: Node3D, blue: Material, navy: Material) -> void:
 	var w := (BACKPACK[1] - BACKPACK[0]) * S
 	var h := (BACKPACK[3] - BACKPACK[2]) * S
-	var mid := Vector3(X((BACKPACK[0] + BACKPACK[1]) * 0.5), Y((BACKPACK[2] + BACKPACK[3]) * 0.5), 0.0)
+	var x := X((BACKPACK[0] + BACKPACK[1]) * 0.5)
+	var bottom := Y(BACKPACK[3])
 	var back := -TORSO_FRONT
-	_box(model, "Backpack", Vector3(w, h, BACKPACK_DEPTH), mid + Vector3(0, 0, back - BACKPACK_DEPTH * 0.5), blue)
-	var face := back - BACKPACK_DEPTH
-	# The relief round where the cassette lies: a top bar, side ribs, bosses at the corners.
-	_box(model, "BackpackBar", Vector3(w * 0.8, 0.006, 0.003), mid + Vector3(0, h * 0.5 - 0.005, face - 0.0015), blue)
+	_box(model, "Backpack", Vector3(w, h, BACKPACK_PLATE), Vector3(x, bottom + h * 0.5, back - BACKPACK_PLATE * 0.5),
+		blue)
+	var gap_z := back - BACKPACK_PLATE - BACKPACK_GAP * 0.5
+	var ph := h * BACKPACK_COVER
 	for side in [-1.0, 1.0]:
 		var sfx := "L" if side < 0 else "R"
+		_box(model, "BackpackWall" + sfx, Vector3(0.005, ph, BACKPACK_GAP),
+			Vector3(x + side * (w * 0.5 - 0.0025), bottom + ph * 0.5, gap_z), blue)
 		for k in 4:
 			_box(model, "BackpackRib%s%d" % [sfx, k], Vector3(0.012, 0.003, 0.004),
-				mid + Vector3(side * (w * 0.5 + 0.004), -h * 0.3 + k * 0.012, face + 0.002), blue)
-		# The clips either side of the cassette and the boss under each.
-		_box(model, "BackpackClip" + sfx, Vector3(0.004, 0.05, 0.014),
-			mid + Vector3(side * 0.0525, 0.004, face - 0.007), blue)
-		_disc(model, "BackpackBoss" + sfx, mid + Vector3(side * w * 0.4, -h * 0.5 + 0.007, face - 0.001), 0.004,
-			0.003, navy)
-	_box(model, "BackpackLip", Vector3(0.09, 0.004, 0.014), mid + Vector3(0, -0.0315 + 0.004 - 0.002 - 0.0005,
-		face - 0.007), blue)
+				Vector3(x + side * (w * 0.5 + 0.004), bottom + 0.012 + k * 0.012, gap_z), blue)
+	_box(model, "BackpackFloor", Vector3(w, 0.004, BACKPACK_GAP), Vector3(x, bottom + 0.002, gap_z), blue)
+	var face := back - BACKPACK_PLATE - BACKPACK_GAP
+	_box(model, "BackpackPanel", Vector3(w, ph, BACKPACK_PANEL),
+		Vector3(x, bottom + ph * 0.5, face - BACKPACK_PANEL * 0.5), blue)
+	var outer := face - BACKPACK_PANEL
+	# The panel's relief: a bar along its top edge, two ribs, the bosses at its foot.
+	_box(model, "BackpackBar", Vector3(w * 0.9, 0.005, 0.003), Vector3(x, bottom + ph - 0.0025, outer - 0.0015), blue)
+	for k in 2:
+		_box(model, "BackpackRelief%d" % k, Vector3(w * 0.55, 0.004, 0.002),
+			Vector3(x, bottom + ph * (0.35 + k * 0.25), outer - 0.001), blue)
+	for side in [-1.0, 1.0]:
+		_disc(model, "BackpackBoss" + ("L" if side < 0 else "R"),
+			Vector3(x + side * w * 0.38, bottom + 0.009, outer - 0.001), 0.004, 0.003, navy)
 
 
 ## The deck's two spindles on the bay's back wall, at the hubs of a cassette lying in the shut door: short cream

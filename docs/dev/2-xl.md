@@ -143,7 +143,7 @@ reference pictures arrive.
   of the default font).
 - **Cassette bay**: two short cream spindles with six teeth each on the bay's back wall, at the hubs
   of a cassette lying in the shut door. They are shapes only, with no collision.
-- **Backpack**: the blue relief block on the torso's back holds one compact cassette (`BackpackSlot`,
+- **Backpack**: a blue pouch on the torso's back, open at the top: one compact cassette drops in standing, its top over the front panel (`BackpackSlot`,
   a plain snap zone in `ScenePersistence.MOD_ZONE_GROUP`, saved with the room). A cassette stored
   there is inert: it is not the deck's slot and nothing plays it.
 - **Cassette**: while the core plays, the cassette's reels turn and its tape runs from one reel to
