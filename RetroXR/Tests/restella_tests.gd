@@ -30,7 +30,7 @@ const TOWN_FIXTURE := "res://Tests/fixtures/restella_town/town_fixture.json"
 const TOWN_GOLDEN := "res://Tests/fixtures/restella_town/town_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 563
+const EXPECTED_CASES := 564
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -1754,6 +1754,19 @@ func _six_buildings_cases() -> void:
 			ids[int(fl[0]["id"])] = true
 	_eq([right, ids.size()], [6, 6], "town/six buildings: each lists its own programme, with distinct file ids")
 	_eq(str(BSX.render(b)["error"]), "", "town/six buildings: the broadcast renders")
+	# The Event Plaza only while an event is on air (Go 946fc64): before, during, after.
+	var plaza := {"station": {"slots": [{"id": TOWN.EVENT_PLAZA, "name": "Event Plaza", "building_id": 15}]},
+		"catalog": {"slot2": catalog["slot2"]}, "entries": [{"id": "1", "slot": TOWN.EVENT_PLAZA, "content_id": "slot2",
+		"title": "Event", "s": now, "e": now + 3600}], "towns": [], "bias": 0, "lang": "en", "variant": "world",
+		"local": LOCAL.scan(PackedStringArray([root])), "system_dir": root}
+	var seen: Array[bool] = []
+	for at: int in [now - 60, now, now + 3600]:
+		plaza["now"] = at
+		var has := false
+		for fo: Dictionary in TOWN.build(plaza)["folders"]:
+			has = has or (int(fo.get("type", 0)) == 0 and int(fo["id"]) == 15)
+		seen.append(has)
+	_eq(seen, [false, true, false] as Array[bool], "town/plaza: advertised only while its event is on air")
 	_rm(root)
 	# Residents speak the station's lines and script ids raise no flag (Go ae26b63).
 	var at := SCHED.parse_ts("2026-12-21T12:00:00Z")

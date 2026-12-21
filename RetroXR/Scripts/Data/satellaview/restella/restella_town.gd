@@ -48,6 +48,9 @@ const RESIDENTS := {
 	36: "Tell", 37: "Sachiko", 38: "Akiko", 39: "Rocky", 40: "Jitsu Hyoue", 41: "Quack", 42: "TeeVee", 43: "Wide TeeVee",
 }
 
+## The slot id of the Event Plaza, hidden from the directory while it has nothing on air.
+const EVENT_PLAZA := "event_plaza"
+
 ## What a resident says when the station has no line for them.
 const RESIDENT_FALLBACK_EN := "Hello!"
 const RESIDENT_FALLBACK_JA := "こんにちは！"
@@ -294,6 +297,10 @@ static func build(p: Dictionary) -> Dictionary:
 			listed.append(f)
 			next_prog += 1
 			next_id += 1
+		# The Event Plaza is advertised only while a downloadable event is on air (Go 076fcef, Python 5318cfd):
+		# an empty plaza would invite the player into a building with nothing to receive.
+		if str(sl.get("id", "")) == EVENT_PLAZA and listed.is_empty():
+			continue
 		folders.append(fo)
 
 	# Satebo speaks through the original welcome channel, not a street NPC id.

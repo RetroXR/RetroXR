@@ -17,7 +17,7 @@
     "slots": [
       {"id": "plaza", "name": "Event Plaza with a very long name", "building_id": 2, "mugshot": 16,
        "greeting": {"en": "Hello from the plaza! Today we have a lot of programmes for you, so stay tuned and enjoy them all.", "ja": "広場へようこそ！"}},
-      {"id": "radio", "name": "ラジオ局", "building_id": 1, "mugshot": 3, "greeting": {"en": "Radio here."}}
+      {"id": "radio", "name": "ラジオ局", "building_id": 1, "mugshot": 3, "greeting": {"en": "Radio here."}}, {"id": "event_plaza", "name": "Event Plaza", "building_id": 15, "mugshot": 0, "greeting": {"en": "Nothing today."}}
     ],
     "dialogue": {
       "welcome": {"en": "W"},
