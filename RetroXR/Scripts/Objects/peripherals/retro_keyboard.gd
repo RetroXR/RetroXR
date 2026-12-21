@@ -405,6 +405,26 @@ func _build_keys() -> void:
 			Vector3(0.0, KEY_TOP_Y + 0.002, 0.0),
 			Vector3(max_xu * KEY_PITCH, 0.006, max_zu * KEY_PITCH))
 		_key_root.add_child(field)
+		_add_laser_body(bw, bd)
+
+
+## What a hand's laser takes the board by: its case round the keys, on the laser's layer. Not the board's own body,
+## whose top is over the key field: the laser would meet it first and never type. Tilted with the keys, under them.
+func _add_laser_body(width: float, depth: float) -> void:
+	var body := StaticBody3D.new()
+	body.name = "PointerArea"
+	body.collision_layer = VRSlider.POINTABLE_LAYER
+	body.collision_mask = 0
+	var shape := CollisionShape3D.new()
+	shape.name = "CollisionShape3D"
+	var box := BoxShape3D.new()
+	var top := KEY_TOP_Y - 0.004
+	box.size = Vector3(width, 0.012, depth)
+	shape.shape = box
+	shape.position = Vector3(0.0, top - 0.006, 0.0)
+	body.add_child(shape)
+	add_child(body)
+	body.transform = _key_root.transform
 
 
 # ── Cable (mirrors RetroController) ──────────────────────────────────────────

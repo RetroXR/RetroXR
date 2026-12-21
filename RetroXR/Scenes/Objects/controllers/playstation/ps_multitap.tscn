@@ -19,7 +19,7 @@ bounce = 0.25
 friction = 0.4
 
 [node name="PsMultitap" type="RigidBody3D"]
-collision_layer = 4
+collision_layer = 1048580
 collision_mask = 196613
 mass = 0.25
 physics_material_override = SubResource("PhysMat_psmt")

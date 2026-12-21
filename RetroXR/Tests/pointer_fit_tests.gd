@@ -21,6 +21,7 @@
 ##   resolver/ InteractionResolver.resolve_desktop aimed 5 and 10 mm off what is
 ##             drawn does not take the thing, aimed at it does, and the padded
 ##             target it used to have would have taken it (the control);
+##   laser/    a VR hand's laser takes every pickable scene, its controls before it.
 ##   seated/   a Controller Pak in a pad: its tongue is inside the pad, so a ray
 ##             at the pad over it is the pad's, and one at the pak is the pak's.
 ##             A tape in a Datasette: offered where it seats, and taken through
@@ -30,7 +31,9 @@ extends "res://Tests/test_suite.gd"
 ## How many cases this file contains, NOT counting the guard below — it is
 ## checked before it has recorded itself. A case that never ran is not one that
 ## passed: bump this when adding cases.
-const EXPECTED_CASES := 348
+## The laser's layer.
+const POINTABLE := 1 << 20
+const EXPECTED_CASES := 352
 
 ## Close enough to call two boxes the same: a tenth of a millimeter.
 const TOLERANCE := 0.0001
@@ -148,6 +151,9 @@ func _ready() -> void:
 		await _test_seated_pak()
 		for deck_id: String in ["c64_datasette", "vic20_datasette"]:
 			await _test_seated_tape(deck_id)
+
+	if _want("laser"):
+		await _test_laser()
 
 	if _only.is_empty():
 		_ok(_case_count() == EXPECTED_CASES, "suite/every case ran",
@@ -662,3 +668,87 @@ func _test_seated_tape(deck_id: String) -> void:
 	deck.queue_free()
 	tape.queue_free()
 	await get_tree().process_frame
+
+
+# ── laser/ ────────────────────────────────────────────────────────────────────
+
+func _scene_files(dir: String, out: Array[String]) -> void:
+	for f in DirAccess.get_files_at(dir):
+		if f.ends_with(".tscn"):
+			out.append(dir.path_join(f))
+	for d in DirAccess.get_directories_at(dir):
+		_scene_files(dir.path_join(d), out)
+
+
+## What a hand's laser meets first aimed at `at` along `way`.
+func _laser_at(at: Vector3, way: Vector3) -> Node:
+	var q := PhysicsRayQueryParameters3D.create(at - way * 0.6, at + way * 0.02, XRToolsFunctionPointer.DEFAULT_MASK)
+	q.collide_with_areas = true
+	var hit: Dictionary = _grabber.get_world_3d().direct_space_state.intersect_ray(q)
+	return hit.collider as Node if not hit.is_empty() else null
+
+
+## A hand's laser meets only its own layer: a pickable whose scene has no PointerArea must have a body on it, or it can be
+## taken by a hand and the desktop's pointer and never by the laser (seventeen were so). And no such body hides a
+## control of its own from the laser.
+func _test_laser() -> void:
+	var files: Array[String] = []
+	_scene_files("res://Scenes/Objects", files)
+	var none: Array[String] = []
+	var hidden: Array[String] = []
+	var looked := 0
+	for f in files:
+		if f.contains("/system_models/") or f.contains("/tv_models/"):
+			continue
+		var text := FileAccess.get_file_as_string(f)
+		if text.contains("PointerArea") or not text.contains('type="RigidBody3D"'):
+			continue
+		var node := _place(f)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		var object := node as XRToolsPickable
+		if object != null:
+			looked += 1
+			var on := object.collision_layer & POINTABLE != 0
+			for n in object.get_children():
+				if n is StaticBody3D and (n as StaticBody3D).collision_layer & POINTABLE != 0:
+					on = true
+			if not on:
+				none.append(f.get_file())
+			for n: Node in object.find_children("*", "Area3D", true, false):
+				if (n as Area3D).collision_layer & POINTABLE == 0 or n is XRToolsSnapZone or n is SeatTrigger:
+					continue
+				var col := n.get_child(0) as CollisionShape3D
+				if col == null or col.disabled:
+					continue
+				var met := false
+				for way: Vector3 in [Vector3.DOWN, Vector3.UP, Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
+					met = met or _laser_at(col.global_position, way) == n
+				# The desktop's pointer too, down onto it or in from in front.
+				var desk := false
+				for way: Vector3 in [Vector3.DOWN, Vector3.FORWARD, Vector3.BACK, Vector3.LEFT, Vector3.RIGHT]:
+					desk = desk or InteractionResolver.resolve_desktop(_grabber.get_world_3d().direct_space_state,
+						col.global_position - way * 0.6, col.global_position + way * 0.02, _grabber).action_node == n
+				if not met or not desk:
+					hidden.append("%s %s" % [f.get_file(), n.name])
+		node.queue_free()
+	_ok(looked > 40 and none.is_empty(), "laser/every pickable without a PointerArea is on the laser's layer", "%d looked at, not: %s" % [looked, none])
+	_ok(hidden.is_empty(), "laser/and hides none of its own controls from it", str(hidden))
+	var board := _place("res://Scenes/Objects/peripherals/retro_keyboard.tscn") as RetroKeyboard
+	await _settle()
+	var field := board.find_child("KeyPointerField", true, false) as Node3D
+	var keys_ok := true
+	for x: float in [-0.2, 0.0, 0.2]:
+		for z: float in [-0.055, 0.0, 0.055]:
+			for way: Vector3 in [Vector3.DOWN, Vector3(0.0, -0.6, -0.8)]:
+				keys_ok = keys_ok and _laser_at(field.to_global(Vector3(x, 0.0, z)), way) == field
+	_ok(keys_ok, "laser/the keyboard's keys are typed by it")
+	var col := board.get_node("PointerArea/CollisionShape3D") as CollisionShape3D
+	var half := (col.shape as BoxShape3D).size * 0.5
+	var rim := _laser_at(col.to_global(Vector3(half.x - 0.004, half.y, 0.0)), Vector3.DOWN)
+	_ok(rim != null and rim.get_parent() == board, "laser/and its case round them takes the board", str(rim))
+	board.queue_free()
+	# The seats' lights are painted on the worker pool: quit with some still at it, the engine crashed on its way out.
+	var until := Time.get_ticks_msec() + 20000
+	while BackgroundTask.pending() > 0 and Time.get_ticks_msec() < until:
+		await get_tree().process_frame

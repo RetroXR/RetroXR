@@ -35,7 +35,7 @@ size = Vector3(0.13, 0.01, 0.13)
 ; Heavier and more damped than a cabinet: a stand is furniture, and one that
 ; skitters when a lead brushes it reads as a prop rather than a cast base.
 [node name="SpeakerStand" type="RigidBody3D"]
-collision_layer = 4
+collision_layer = 1048580
 collision_mask = 196613
 physics_material_override = SubResource("PhysMat_stand")
 continuous_cd = true

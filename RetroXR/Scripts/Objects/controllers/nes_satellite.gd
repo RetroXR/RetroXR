@@ -48,6 +48,8 @@ const BAND_HEIGHT := 0.0325
 ## The recessed channel's top, and its span across the box.
 const RECESS_TOP := 0.0445
 const RECESS_X := Vector2(-0.0875, -0.0075)
+## The lens at the far end of it.
+const LENS_DEPTH := 0.040
 const COL_L := -0.0655
 const COL_R := -0.0305
 
@@ -391,12 +393,7 @@ func _build_body() -> void:
 	body.material_override = dark
 	add_child(body)
 	body.position = Vector3(0.0, RECESS_TOP * 0.5, 0.0)
-	var col := get_node_or_null("CollisionShape3D") as CollisionShape3D
-	if col != null:
-		var shape := BoxShape3D.new()
-		shape.size = Vector3(SAT_WIDTH, SAT_HEIGHT, SAT_LENGTH)
-		col.shape = shape
-		col.transform = Transform3D(Basis.IDENTITY, Vector3(0.0, SAT_HEIGHT * 0.5, 0.0))
+	_fit_collision(hw, hl)
 	# The light grey shell on the dark band: the raised right part and the
 	# channel's skin, each standing a hair outside the dark box so no two faces lie
 	# in one plane.
@@ -408,7 +405,7 @@ func _build_body() -> void:
 	_add_box(self, Vector3(chan_w, RECESS_TOP + o - BAND_HEIGHT, SAT_LENGTH + 2.0 * o), Transform3D(Basis.IDENTITY,
 		Vector3(-hw - o + chan_w * 0.5, (BAND_HEIGHT + RECESS_TOP + o) * 0.5, 0.0)), light, "ShellChannel")
 	# The lens: black, filling the channel's far end up to the top.
-	var lens_d := 0.040
+	var lens_d := LENS_DEPTH
 	_add_box(self, Vector3(RECESS_X.y - RECESS_X.x - 0.002, SAT_HEIGHT - RECESS_TOP + 0.002, lens_d), Transform3D(Basis.IDENTITY,
 		Vector3((RECESS_X.x + RECESS_X.y) * 0.5, (RECESS_TOP + SAT_HEIGHT) * 0.5, -hl + lens_d * 0.5 - o * 2.0)), black, "Lens")
 	_top = Node3D.new()
@@ -467,6 +464,29 @@ func _socket_transform(i: int) -> Transform3D:
 	var at := _socket_at(i)
 	var b := Basis(Vector3.RIGHT, -PI * 0.5) * Basis(Vector3.BACK, PI)
 	return Transform3D(b, Vector3(at.x, RECESS_TOP + 0.0021, at.y))
+
+
+## The case as it is: the channel's floor under the switches and sockets, the raised right part, the lens at the far
+## end. One box to the full height stood over the channel, and a pointer met it before any switch in there.
+func _fit_collision(hw: float, hl: float) -> void:
+	var first := get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if first == null:
+		return
+	var parts: Array[AABB] = [
+		AABB(Vector3(-hw, 0.0, -hl), Vector3(SAT_WIDTH, RECESS_TOP, SAT_LENGTH)),
+		AABB(Vector3(RECESS_X.y, 0.0, -hl), Vector3(hw - RECESS_X.y, SAT_HEIGHT, SAT_LENGTH)),
+		AABB(Vector3(-hw, RECESS_TOP, -hl), Vector3(RECESS_X.y + hw, SAT_HEIGHT - RECESS_TOP, LENS_DEPTH)),
+	]
+	for i in parts.size():
+		var col := first
+		if i > 0:
+			col = CollisionShape3D.new()
+			col.name = "CollisionShape3D%d" % (i + 1)
+			add_child(col)
+		var shape := BoxShape3D.new()
+		shape.size = parts[i].size
+		col.shape = shape
+		col.transform = Transform3D(Basis.IDENTITY, parts[i].get_center())
 
 
 ## No 2/4 switch: the CTLR/GUN slide is built with the other controls.
