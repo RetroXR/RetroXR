@@ -190,6 +190,12 @@ reference pictures arrive.
     square bezel on the base's left side wall. The real 2-XL took a 6 V adapter; any brick with a
     5.5 x 2.1 plug fits (the HVC-002, for one). Either supply powers it (`PowerInput`).
 
+### Hands
+
+Each arm ends, as on the toy, in a round knuckle and an open pincer: two flat jaws bowed outwards side to side
+with their tips turned back in, and a short flat blade between them. It points down and a little in, the tips
+standing just over the pod's top edge (`CLAW_*` constants in `two_xl_tiger_model.gd`).
+
 ### Not modelled yet (no reference)
 
 These are guesses, to check against the pictures when they arrive:
@@ -197,7 +203,6 @@ These are guesses, to check against the pictures when they arrive:
 - the back's relief, only roughly modelled (block, ribs, clips);
 - the speaker's real position;
 - the battery bay's exact place under the base;
-- the claws, made as one block each;
 - the EJECT lever's shape, placed in the drawing's gap between STOP and REW because the drawing has none.
 
 ## A 2-XL cassette in an ordinary cassette deck

@@ -9,7 +9,7 @@
 ##
 ## Frame: metres, +Y up, the robot faces +Z, the origin on the floor under its middle.
 ## The back's blue backpack, the underside's battery bay and the head's details follow photos of the real toy
-## (docs/dev/2-xl.md). Not modelled: the claws' plates (one block each), the back's relief in detail.
+## (docs/dev/2-xl.md). Not modelled: the back's relief in detail.
 class_name TwoXlTigerModel
 extends RefCounted
 
@@ -136,6 +136,14 @@ const HANDLE_LEG_X := 208.0 * 0.00032 * HEAD_SCALE.x + 0.0074
 ## The jacks on the base's sloped side walls (the photos): PHONES on the right (+X), the DC IN for an AC adapter on
 ## the left (-X); a fraction of the way down the slope from its top edge.
 const SIDE_JACK_AT := 0.4
+## The hands' pincers: how far out from the pod's top edge the tips stand (over its slope), their gap over it, how far
+## each jaw bows out sideways at mid-length, the tips' half gap, and a jaw plate's section (thin across the
+## opening, deep front to back).
+const CLAW_OUT := 0.006
+const CLAW_GAP := 0.004
+const CLAW_BOW := 0.014
+const CLAW_TIP_GAP := 0.003
+const CLAW_PLATE := Vector2(0.0045, 0.011)
 ## The robot's DC IN takes a 5.5 x 2.1 mm barrel (the real 2-XL took a 6 V adapter; any 5.5 x 2.1 brick fits).
 const DC_PLUG := "barrel_5_5x2_1"
 
@@ -427,11 +435,33 @@ static func build(model: Node3D) -> Dictionary:
 		model.add_child(elbow_ball)
 		_disc(model, "ElbowPin" + sfx, elbow + Vector3(0, 0, 0.0155), 0.0065, 0.003, pin)
 		_bar(model, "Cuff" + sfx, elbow.lerp(wrist, 0.45), elbow.lerp(wrist, 0.75), Vector2(0.028, 0.03), blue)
-		# The claw: two hooks and a centre blade, pointing down onto the pod.
-		for f in [-1.0, 0.0, 1.0]:
-			var tip := wrist + Vector3(f * 0.009 * side, -0.026, 0.004 + absf(f) * -0.004)
-			_bar(model, "Claw%s%d" % [sfx, int(f) + 1], wrist + Vector3(f * 0.006 * side, 0.004, 0), tip,
-				Vector2(0.004, 0.012), cream)
+		# The hand, as on the toy: a round knuckle at the wrist and an open pincer under it, two flat jaws bowed
+		# outwards side to side with their tips turned back in, and a short flat blade between them. It points
+		# down and a little in, so the tips stand just over the pod's top edge.
+		var hub := wrist + Vector3(0, -0.004, 0)
+		var slope := (Y(855.0) - Y(1010.0)) / (X(828.0) - X(757.0))
+		var rest := Vector3(side * (X(757.0) + CLAW_OUT), Y(855.0) - CLAW_OUT * slope + CLAW_GAP, wrist.z)
+		var down := (rest - hub).normalized()
+		var across := Vector3(side, 0, 0).slide(down).normalized()
+		var reach := hub.distance_to(rest)
+		var knuckle := MeshInstance3D.new()
+		knuckle.name = "Knuckle" + sfx
+		var ks := SphereMesh.new()
+		ks.radius = 0.0105
+		ks.height = 0.021
+		knuckle.mesh = ks
+		knuckle.position = hub
+		knuckle.material_override = cream
+		model.add_child(knuckle)
+		for f: float in [-1.0, 1.0]:
+			var root: Vector3 = hub + down * 0.006 + across * f * 0.005
+			var bow: Vector3 = hub + down * reach * 0.5 + across * f * CLAW_BOW
+			var tip: Vector3 = hub + down * reach + across * f * CLAW_TIP_GAP
+			var n := "%s%d" % [sfx, 0 if f < 0 else 2]
+			_bar(model, "Claw%s" % n, root, bow, CLAW_PLATE, cream)
+			_bar(model, "ClawTip%s" % n, bow, tip, CLAW_PLATE, cream)
+		_bar(model, "Claw%s1" % sfx, hub + down * 0.006, hub + down * reach * 0.7,
+			Vector2(CLAW_PLATE.x, CLAW_PLATE.y * 0.7), cream)
 
 	# --- Volume thumbwheel: a blue knurled disc upright in a dark slot in the torso's right side, an arc of it out.
 	out["wheel"] = _wheel(blue)
