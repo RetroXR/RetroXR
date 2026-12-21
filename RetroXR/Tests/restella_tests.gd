@@ -20,7 +20,7 @@ const REFRESH := preload("res://Scripts/Data/satellaview/restella/restella_refre
 const SERVICE := preload("res://Scripts/Data/satellaview/restella/restella_service.gd")
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 355
+const EXPECTED_CASES := 359
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -942,6 +942,21 @@ func _cart_cases(dir: String, jp: PackedByteArray, en: PackedByteArray, t: Array
 	_eq(BIOSM.kinds_in(PackedStringArray([dir, sub, dir.path_join("absent")]), t), {"ja": dir.path_join("BS-X.bin"), "en": en_path},
 		"carts/on the main thread, the first shell of each kind across the folders, a missing folder skipped")
 	_eq(BIOSM.kinds_in(PackedStringArray([sub]), t), {"en": sub.path_join("BS-X (En).bin")}, "carts/a shell in the satellaview folder counts")
+
+	# The Satellaview's own BIOS tile: its three shells, from RomM's satellaview platform, into its own folder.
+	var svdir := dir.path_join("system_satellaview")
+	DirAccess.make_dir_recursive_absolute(svdir)
+	_write(svdir.path_join("BS-X (En) (DRM-Free).bin"), jp)
+	var fw: Array[Dictionary] = BIOSM.firmware_rows({"en": en_path}, svdir,
+		[{"id": 7, "file_name": "bs-x.BIN", "size": 1, "md5": ""}, {"id": 8, "file_name": "other.bin"}])
+	_eq(fw.map(func(r: Dictionary) -> String: return str(r["path"])), ["BS-X.bin", "BS-X (En).bin", "BS-X (En) (DRM-Free).bin"],
+		"svbios/one row per BS-X shell")
+	_eq(fw.map(func(r: Dictionary) -> int: return int(r["status"])), [FirmwareState.Status.MISSING_REQUIRED,
+		FirmwareState.Status.PRESENT, FirmwareState.Status.MISMATCH],
+		"svbios/Japanese required and missing, English found elsewhere, a wrong file under the DRM-free name")
+	_eq([int(fw[0]["romm"].get("id", 0)), (fw[1]["romm"] as Dictionary).is_empty()], [7, true],
+		"svbios/a shell RomM holds under satellaview is offered, matched by name in any case")
+	_eq(str(fw[2]["dest"]), svdir.path_join("BS-X (En) (DRM-Free).bin"), "svbios/it installs into the Satellaview's own folder")
 	var refreshed: Dictionary = REFRESH.run({"dir": dir.path_join("cache"), "now": T_2026_W51, "status": true,
 		"system_dir": dir, "rom_dirs": PackedStringArray(), "romm_files": []}, Callable())
 	var st: Dictionary = refreshed["status"]

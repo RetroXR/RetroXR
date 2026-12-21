@@ -268,6 +268,33 @@ static func cart_rows(found: Dictionary, default_kind: String, base_label: Strin
 	return out
 
 
+## The Satellaview's own BIOS section (Cores > BIOS, its own tile, apart from the Super Famicom's): one row per BS-X
+## shell, shaped as FirmwareState.evaluate's rows so FirmwareRow draws them. RomM keeps a Satellaview's BIOS under
+## its own platform (`bios/satellaview`), so that is where a shell is offered from (`romm_entries`, RommFirmware
+## find_for_system("satellaview"), matched by file name, any case) and `dir` (system/satellaview) where it goes.
+##   status: PRESENT when a shell of that kind is anywhere it is looked for (`found`, kinds_in), MISMATCH when the
+##   file of that name in `dir` is not that shell, else MISSING (the Japanese one required, the translations not).
+static func firmware_rows(found: Dictionary, dir: String, romm_entries: Array) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for k: String in KINDS:
+		var file := str(KIND_FILES[k])
+		var dest := dir.path_join(file)
+		var status := FirmwareState.Status.MISSING_REQUIRED if k == KIND_JA else FirmwareState.Status.MISSING_OPTIONAL
+		if found.has(k):
+			status = FirmwareState.Status.PRESENT
+		elif FileAccess.file_exists(dest):
+			status = FirmwareState.Status.MISMATCH
+		var row := {"path": file, "desc": "%s: the BS-X shell in %s" % [cart_label(k), label_of_kind(k)],
+			"optional": k != KIND_JA, "status": status, "dest": dest, "kind": k,
+			"where": str(found.get(k, "")), "romm": {}}
+		for e: Variant in romm_entries:
+			if e is Dictionary and str((e as Dictionary).get("file_name", "")).to_lower() == file.to_lower():
+				row["romm"] = e
+				break
+		out.append(row)
+	return out
+
+
 ## The kind a spawn variant names ("bios_en" -> "en"), or "" for any other variant.
 static func kind_of_variant(variant: String) -> String:
 	if not variant.begins_with(VARIANT_PREFIX):

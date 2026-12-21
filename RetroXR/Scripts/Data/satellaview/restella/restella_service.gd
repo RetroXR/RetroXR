@@ -32,6 +32,8 @@ const MEMO_PATH := "user://restella/hashes.json"
 const DOWNLOAD_SYSTEMID := "satellaview"
 ## The console a game that runs by itself is filed under.
 const GAME_SYSTEMID := "snes"
+## The platform the Satellaview's BIOS is filed under, on RomM (bios/satellaview) and in the system folder.
+const BIOS_SYSTEMID := "satellaview"
 
 ## Overridable for a suite: where the cache, memo and pamphlet live, which folders are scanned, the BIOS folder,
 ## the RomM index files, and the fetch (a func(rel) -> {ok, bytes, error}). Empty / invalid means the real one.
@@ -40,6 +42,8 @@ var pamphlet_path := ""
 var memo_path := ""
 var rom_dirs_override: Variant = null
 var system_dir_override := ""
+## Tests: the Satellaview BIOS folder (system/satellaview otherwise).
+var satellaview_dir_override := ""
 var romm_files_override: Variant = null
 var fetch_override: Callable = Callable()
 ## A suite says whether a RomM server is configured, so neither the player's own RomM config nor the Library's
@@ -144,11 +148,19 @@ func cart_default_kind() -> String:
 	return ReStellaBios.kind_of_file(_system_dir().path_join(ReStellaStatus.BIOS_FILE))
 
 
-## Where BS-X shells are looked for: the core's system folder, then the satellaview ROM folder(s).
+## Where BS-X shells are looked for: the core's system folder, the Satellaview's own BIOS folder (where its BIOS tile
+## installs them), then the satellaview ROM folder(s).
 func shell_dirs() -> PackedStringArray:
-	var out := PackedStringArray([_system_dir()])
+	var out := PackedStringArray([_system_dir(), satellaview_bios_dir()])
 	out.append_array(_rom_dirs())
 	return out
+
+
+## The Satellaview's own BIOS folder (system/satellaview), apart from the Super Famicom core's.
+func satellaview_bios_dir() -> String:
+	if not satellaview_dir_override.is_empty():
+		return satellaview_dir_override
+	return CoreDownloadManager.default_system_dir(BIOS_SYSTEMID)
 
 
 ## The BS-X cartridge's rows for the Satellaview card (ReStellaBios.cart_rows), naming the folders a missing shell
