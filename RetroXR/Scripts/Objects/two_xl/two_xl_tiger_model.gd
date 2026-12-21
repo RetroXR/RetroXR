@@ -39,7 +39,9 @@ const PLATE_HOLE := Color(0.02, 0.047, 0.122)
 ## the crown than at the jaw.
 ## Its middle stands forward of the torso's, over the deck keys' back edge, as on the toy (not overhanging behind
 ## them).
-const HEAD_AT := Vector3(0.0, (1070.0 - 278.0) * 0.00032, 0.004)
+## The neck: the head stands NECK_LIFT over the drawing's place, so its chin clears the deck keys' tops.
+const NECK_LIFT := 0.012
+const HEAD_AT := Vector3(0.0, (1070.0 - 278.0) * 0.00032 + NECK_LIFT, 0.004)
 const HEAD_SIZE := Vector3(208.0 * 0.00032, 162.0 * 0.00032, 0.0475)
 const HEAD_EXP := Vector2(0.8, 0.85)
 ## What is laid on the head's front, in drawing units. The visor's outline (round it, drawing x / y): its top a wide
@@ -105,10 +107,18 @@ const WHEEL_THICK := 0.006
 const WHEEL_OUT := 0.008
 const WHEEL_Z := -0.036
 const WHEEL_RIBS := 28
-## The handle's legs come down the head's sides to pivot bosses on the shell, above and behind the ear cups (drawing
-## y of the pivots; the handle's plane is HANDLE_Z behind the head's middle).
-const HANDLE_PIVOT_Y := 222.0
+## The handle (the toy's photos): a flat cream band, HANDLE_T thick and HANDLE_D deep (front to back), bent into a
+## rounded rectangle: straight over the crown (HANDLE_GAP above it), tight corners (HANDLE_R), straight upright legs
+## outside the head (centre line HANDLE_LEG_X out, about the ears' outer width), then a short step in onto a pivot
+## on each side of the shell at the upper-ear level (drawing y HANDLE_PIVOT_Y), just above the ear cups. Its middle
+## is HANDLE_Z behind the head's middle.
+const HANDLE_PIVOT_Y := 236.0
 const HANDLE_Z := -0.008
+const HANDLE_T := 0.008
+const HANDLE_D := 0.032
+const HANDLE_GAP := 0.007
+const HANDLE_R := 0.012
+const HANDLE_LEG_X := 0.088
 ## The jacks on the base's sloped side walls (the photos): PHONES on the right (+X), the DC IN for an AC adapter on
 ## the left (-X); a fraction of the way down the slope from its top edge.
 const SIDE_JACK_AT := 0.4
@@ -134,6 +144,11 @@ static func X(x: float) -> float:
 
 static func Y(y: float) -> float:
 	return (FLOOR_Y - y) * S
+
+
+## Y for a drawing height on the head (it and all on it stand NECK_LIFT higher).
+static func HY(y: float) -> float:
+	return Y(y) + NECK_LIFT
 
 
 ## Build the robot's body under `model` (a Node3D of the host's). Returns the parts the host drives:
@@ -290,10 +305,11 @@ static func build(model: Node3D) -> Dictionary:
 	var cm := CylinderMesh.new()
 	cm.top_radius = 0.042
 	cm.bottom_radius = 0.048
-	cm.height = 0.012
+	# The neck: from the torso's top up into the raised head's chin.
+	cm.height = 0.012 + NECK_LIFT
 	collar.mesh = cm
 	collar.scale = Vector3(1.0, 1.0, 0.7)
-	collar.position = Vector3(0, Y(435.0) + 0.005, HEAD_AT.z - 0.012)
+	collar.position = Vector3(0, Y(435.0) - 0.001 + cm.height * 0.5, HEAD_AT.z - 0.012)
 	collar.material_override = cream
 	model.add_child(collar)
 	var visor_mat := _mat(Color(0.015, 0.015, 0.02), 0.06)
@@ -306,7 +322,7 @@ static func build(model: Node3D) -> Dictionary:
 		var y0: float = BROW[2] + rib_h * 2.0 * i
 		_head_patch(model, "BrowRib%d" % i, [BROW[0] + 3.0, BROW[1] - 3.0, y0, y0 + rib_h], 0.0034, blue)
 	_head_patch(model, "MouthPlate", MOUTH_PLATE, 0.0026, cream)
-	_disc_on_head(model, "MouthHole", Vector2(0.0, Y(MOUTH_HOLE.x)), MOUTH_HOLE.y * S, 0.0028, dark)
+	_disc_on_head(model, "MouthHole", Vector2(0.0, HY(MOUTH_HOLE.x)), MOUTH_HOLE.y * S, 0.0028, dark)
 	var eye_mat := _lamp_mat()
 	var mouth_mat := _lamp_mat()
 	out["eye_mat"] = eye_mat
@@ -315,19 +331,19 @@ static func build(model: Node3D) -> Dictionary:
 	# host shows them while lit (lamp_nodes).
 	var eyes: Array[Node3D] = []
 	for eye: Array in [["EyeL", 378.0], ["EyeR", 563.0]]:
-		eyes.append(_lamp(model, eye[0], on_head(X(eye[1]), Y(272.0), 0.0012), 0.0085, eye_mat))
+		eyes.append(_lamp(model, eye[0], on_head(X(eye[1]), HY(272.0), 0.0012), 0.0085, eye_mat))
 	out["eye_lamps"] = eyes
-	out["mouth_lamp"] = _lamp(model, "Mouth", on_head(0.0, Y(MOUTH_HOLE.x), 0.0022), MOUTH_HOLE.y * S * 0.55, mouth_mat)
+	out["mouth_lamp"] = _lamp(model, "Mouth", on_head(0.0, HY(MOUTH_HOLE.x), 0.0022), MOUTH_HOLE.y * S * 0.55, mouth_mat)
 	var speaker := Node3D.new()
 	speaker.name = "Speaker"
-	speaker.position = on_head(0.0, Y(MOUTH_HOLE.x), -0.01)
+	speaker.position = on_head(0.0, HY(MOUTH_HOLE.x), -0.01)
 	model.add_child(speaker)
 	out["speaker"] = speaker
 	# Ears: big cream cups on the head's sides (drawing x 183..265, y 252..342), a blue ring round each and the dark
 	# toothed cushion between the cup and the head.
 	for side in [-1.0, 1.0]:
 		var sfx := "L" if side < 0 else "R"
-		var ear_y := Y(297.0)
+		var ear_y := HY(297.0)
 		_drum(model, "EarCushion" + sfx, Vector3(side * (HEAD_SIZE.x - 0.002), ear_y, HEAD_AT.z), 50.0 * S, 0.008, navy)
 		_drum(model, "EarRing" + sfx, Vector3(side * (HEAD_SIZE.x + 0.004), ear_y, HEAD_AT.z), 47.0 * S, 0.006, blue)
 		_drum(model, "Ear" + sfx, Vector3(side * (HEAD_SIZE.x + 0.013), ear_y, HEAD_AT.z), 43.0 * S, 0.014, cream)
@@ -337,17 +353,20 @@ static func build(model: Node3D) -> Dictionary:
 		for k in 2:
 			_box(model, "EarRib%s%d" % [sfx, k], Vector3(0.002, 0.003, 50.0 * S),
 				Vector3(side * (HEAD_SIZE.x + 0.0225), ear_y + (k * 2 - 1) * 22.0 * S, HEAD_AT.z), cream)
-	# The handle: a cream arch over the head (drawing top y 30), as drawn: straight over the top, rounding down at the
-	# sides; its legs follow the shell down to a pivot boss on each side of the head, above and behind the ear cups.
+	# The handle: a flat band bent into a rounded rectangle over the head, its legs outside the head stepping in onto
+	# a pivot on each side of the shell, a blue patch on the shell behind each.
+	var hz := HEAD_AT.z + HANDLE_Z
 	var arch: Array[Vector2] = handle_line()
 	for i in arch.size() - 1:
-		var a3 := Vector3(arch[i].x, arch[i].y, HEAD_AT.z + HANDLE_Z)
-		var b3 := Vector3(arch[i + 1].x, arch[i + 1].y, HEAD_AT.z + HANDLE_Z)
-		_bar(model, "Handle%d" % i, a3, b3, Vector2(HANDLE_W, 0.012), cream)
+		_bar(model, "Handle%d" % i, Vector3(arch[i].x, arch[i].y, hz), Vector3(arch[i + 1].x, arch[i + 1].y, hz),
+			Vector2(HANDLE_T, HANDLE_D), cream)
 	for side in [-1.0, 1.0]:
-		var py := Y(HANDLE_PIVOT_Y)
-		_drum(model, "HandlePivot%s" % ("L" if side < 0 else "R"),
-			Vector3(side * (shell_side(py, HEAD_AT.z + HANDLE_Z) + 0.002), py, HEAD_AT.z + HANDLE_Z), 0.0075, 0.007, cream)
+		var sfx := "L" if side < 0 else "R"
+		var py := HY(HANDLE_PIVOT_Y)
+		var sx := shell_side(py, hz)
+		_box(model, "HandleWell" + sfx, Vector3(0.004, 0.026, HANDLE_D + 0.006),
+			Vector3(side * (sx - 0.0005), py - 0.004, hz), blue)
+		_drum(model, "HandlePivot" + sfx, Vector3(side * (sx + 0.002), py, hz), 0.0085, 0.008, cream)
 
 	# --- Arms (drawing: shoulder at the torso's top side, elbow x 75 / 866 y 600, claw x 170 / 771 y 790): a squared
 	# upper arm out and down to a grey elbow pin, the forearm in and down with its blue cuff, a three-plate claw on the
@@ -442,7 +461,7 @@ static func on_head(x: float, y: float, out_by: float) -> Vector3:
 
 ## A rounded rectangle laid on the head's front, `out_by` over it: `rect` is [x0, x1, y0, y1] in drawing units.
 static func _head_patch(parent: Node3D, part: String, rect: Array, out_by: float, mat: Material) -> void:
-	var mid := Vector2(X((rect[0] + rect[1]) * 0.5), Y((rect[2] + rect[3]) * 0.5))
+	var mid := Vector2(X((rect[0] + rect[1]) * 0.5), HY((rect[2] + rect[3]) * 0.5))
 	var half := Vector2((rect[1] - rect[0]) * 0.5 * S, (rect[3] - rect[2]) * 0.5 * S)
 	var rings := 10
 	var segs := 64
@@ -709,24 +728,24 @@ static func _wheel(blue: Material) -> Node3D:
 	return wheel
 
 
-## The handle's line in the model's x / y (metres): the drawing's arch over the head, its legs then following the
-## shell down to the pivots, standing a bar's half width out of it so the bar's inner face lies on the shell.
-const HANDLE_W := 36.0 * S
+## The handle band's centre line in the model's x / y (metres), left pivot to right pivot: a short step out from
+## the shell to the upright leg, up to a tight corner, straight over the crown, and down the other side.
 static func handle_line() -> Array[Vector2]:
-	var top: Array[Vector2] = [Vector2(268, 128), Vector2(282, 88), Vector2(308, 57), Vector2(345, 40), Vector2(400, 35),
-		Vector2(470.5, 34), Vector2(541, 35), Vector2(596, 40), Vector2(633, 57), Vector2(659, 88), Vector2(673, 128)]
-	var z := HEAD_AT.z + HANDLE_Z
-	var leg: Array[Vector2] = []
-	for dy: float in [HANDLE_PIVOT_Y, 200.0, 175.0]:
-		var y := Y(dy)
-		leg.append(Vector2(shell_side(y, z) + HANDLE_W * 0.5 - 0.0005, y))
+	var top := HEAD_AT.y + HEAD_SIZE.y + HANDLE_GAP + HANDLE_T * 0.5
+	var py := HY(HANDLE_PIVOT_Y)
+	# The leg's foot stands a little over the pivot, the step running down and in onto it.
+	var foot := py + 0.006
+	var pivot_x := shell_side(py, HEAD_AT.z + HANDLE_Z) - 0.001
+	var right: Array[Vector2] = [Vector2(pivot_x, py), Vector2(HANDLE_LEG_X, foot)]
+	var steps := 5
+	for k in steps + 1:
+		var a := PI * 0.5 * float(k) / steps
+		right.append(Vector2(HANDLE_LEG_X - HANDLE_R + HANDLE_R * cos(a), top - HANDLE_R + HANDLE_R * sin(a)))
 	var out: Array[Vector2] = []
-	for p: Vector2 in leg:
+	for p: Vector2 in right:
 		out.append(Vector2(-p.x, p.y))
-	for q: Vector2 in top:
-		out.append(Vector2(X(q.x), Y(q.y)))
-	leg.reverse()
-	for p: Vector2 in leg:
+	right.reverse()
+	for p: Vector2 in right:
 		out.append(p)
 	return out
 
@@ -760,7 +779,8 @@ static func collision_boxes() -> Array[AABB]:
 	var head := AABB(Vector3(-HEAD_SIZE.x, head_floor, HEAD_AT.z - HEAD_SIZE.z),
 		Vector3(HEAD_SIZE.x * 2.0, HEAD_AT.y + HEAD_SIZE.y - head_floor, HEAD_SIZE.z * 2.0))
 	var ears_x := HEAD_SIZE.x + 0.03
-	var hw := (HEAD_SIZE.x + 0.006) * 2.0 + 0.012
+	var hw := (HANDLE_LEG_X + HANDLE_T * 0.5) * 2.0
+	var handle_top := HEAD_AT.y + HEAD_SIZE.y + HANDLE_GAP + HANDLE_T
 	# The base: its middle block to the top, and either side the pods only up to under the jacks on their slopes, so
 	# the PHONES and DC IN jacks (side_jack) stand out of the boxes.
 	var mid_w := (X(757.0) - X(184.0)) + 0.004
@@ -772,9 +792,9 @@ static func collision_boxes() -> Array[AABB]:
 		head,
 		AABB(Vector3(X(BACKPACK[0]), Y(BACKPACK[3]), -TORSO_FRONT - BACKPACK_DEPTH),
 			Vector3((BACKPACK[1] - BACKPACK[0]) * S, (BACKPACK[3] - BACKPACK[2]) * S * BACKPACK_COVER, BACKPACK_DEPTH)),
-		AABB(Vector3(-ears_x, Y(281.0) - 0.021, HEAD_AT.z - 0.021), Vector3(ears_x * 2.0, 0.042, 0.042)),
-		AABB(Vector3(-hw * 0.5, Y(HANDLE_PIVOT_Y), HEAD_AT.z + HANDLE_Z - 0.008),
-			Vector3(hw, Y(29.0) - Y(HANDLE_PIVOT_Y), 0.016)),
+		AABB(Vector3(-ears_x, HY(281.0) - 0.021, HEAD_AT.z - 0.021), Vector3(ears_x * 2.0, 0.042, 0.042)),
+		AABB(Vector3(-hw * 0.5, HY(HANDLE_PIVOT_Y), HEAD_AT.z + HANDLE_Z - HANDLE_D * 0.5),
+			Vector3(hw, handle_top - HY(HANDLE_PIVOT_Y), HANDLE_D)),
 	]
 	var arm_out := X(470.5) - X(40.0) + 0.016
 	for side in [-1.0, 1.0]:
@@ -957,7 +977,7 @@ static func _head_poly(parent: Node3D, part: String, outline: Array, out_by: flo
 		var b: Vector2 = outline[(i + 1) % outline.size()]
 		for k in steps:
 			var q := a.lerp(b, float(k) / steps)
-			pts.append(Vector2(X(q.x), Y(q.y)))
+			pts.append(Vector2(X(q.x), HY(q.y)))
 	var c := Vector2.ZERO
 	for q in pts:
 		c += q
