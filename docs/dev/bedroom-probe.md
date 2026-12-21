@@ -156,6 +156,35 @@ was from a separate session. This is a stationary comparison, not a paired
 measurement of the room-wide change. The debug APK used patched engine
 `db2b66ff9` because the pinned `b62142ece` binary was unavailable.
 
+### Window and exterior
+
+The mobile bedroom composites glass in the foreground, backdrop and sky
+shaders. The eye ray intersects the two fixed sash planes to sample the dust.
+The glass colour blends before tone mapping, so expect small differences
+around bright highlights. Desktop keeps the two transparent quads.
+For a paired comparison, use a `{"label":"panes","separate_glass":true}`
+sweep step, discard the first pair and repeat. The step restores the panes
+and turns off the combined glass for its duration. Check the `window`,
+`window_side` and `blind_close` stills with `--shell-unshaded --bench`.
+
+The street meshes use the padded opening as their mobile culling bounds.
+Keep the depth offset when changing these bounds. Without it, near-first
+sorting drew the exterior too early, taking the Quest 3 view to 14.99 ms.
+With a PC camera at the window still position, turning to yaw 95° or 135°
+culled all three or two remaining street draws. Yaw 0°, 25° and 70° kept
+all visible layers. The room walls must enclose the rest of the exterior.
+
+On 2026-12-21 hiding glass and street together saved a median 0.79 ms
+over three pairs on the previous lighting build. That is a visibility
+test, not the expected saving from a shader change. Reducing street LOD
+bias to 0.025 saved only 0.05 ms over five pairs, so geometry stays unchanged.
+
+With the corrected sort offset, the Quest 3 at 1.75×, MSAA 2×, High foveation
+and governor off measured 12.30 ms combined and 12.57 ms separate. Six
+145-frame pairs after warm-up saved 0.25, 0.33, 0.23, 0.68, 0.26 and 0.29 ms
+(median 0.275 ms). Draws fell from 116 to 114. Both arms used the window
+bounds and the same street geometry. This measures a single headset view.
+
 ### Historical trim comparison
 
 The following comparison predates the room-wide change. The probe step

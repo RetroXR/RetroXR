@@ -61,9 +61,11 @@ void fragment() {
 		l = decode(sc);
 	}
 #endif
+#ifdef BACKDROP
 	vec2 tu = (uv - tv_rect.xy) / max(tv_rect.zw, vec2(1e-6));
 	l += texture(tv_mask, tu).r * tv_light;
-	ALBEDO = l * exposure;
+#endif
+	ALBEDO = through_window(l * exposure, transpose(mat3(MODEL_MATRIX)) * (mat3(INV_VIEW_MATRIX) * (VERTEX - EYE_OFFSET)));
 #ifndef BACKDROP
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;

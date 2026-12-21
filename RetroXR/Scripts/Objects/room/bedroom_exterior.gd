@@ -38,6 +38,9 @@ var _pending: Dictionary = {}           # path -> true while a threaded load is 
 var _time := -1.0
 var _pair := Vector2i(-1, -1)
 var _tv_gain := 0.0
+var _glass: ShaderMaterial
+var _panes: Array[MeshInstance3D] = []
+var _combined := false
 
 
 func _ready() -> void:
@@ -80,11 +83,54 @@ func _ready() -> void:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 			mi.material_override = mat
+	if ShellLighting.active():
+		_setup_glass()
 	_tod = get_node_or_null(time_of_day_path)
 	if _tod != null and _tod.has_signal("time_changed"):
 		_tod.time_changed.connect(_on_time)
 	# TimeOfDay restores the saved time in its own _ready, after ours, and does not signal it: read it after.
 	_read_time.call_deferred()
+
+
+func _setup_glass() -> void:
+	var lower := get_node_or_null(glass_path) as MeshInstance3D
+	var upper := get_node_or_null("../Window/PaneUpper") as MeshInstance3D
+	if lower == null or upper == null or not lower.mesh is QuadMesh or not upper.mesh is QuadMesh:
+		return
+	_glass = lower.get_surface_override_material(0) as ShaderMaterial
+	if _glass == null or upper.get_surface_override_material(0) != _glass:
+		return
+	_panes.assign([lower, upper])
+	# The proxies reach hundreds of metres beyond the walls. Only the window
+	# opening can reveal them. Give Godot a padded box around both sashes so
+	# its stereo frustum can reject all three draws when we turn away.
+	var opening := (lower.global_transform * lower.get_aabb()).merge(
+		upper.global_transform * upper.get_aabb()).grow(0.15)
+	for mi: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		# A small culling box also pulls the sort centre up to the glass.
+		# Keep the proxies behind the room and ordered by their original depth.
+		var centre := mi.global_transform * mi.get_aabb().get_center()
+		mi.sorting_offset = -centre.distance_to(opening.get_center())
+		mi.custom_aabb = mi.global_transform.affine_inverse() * opening
+	for mat: ShaderMaterial in _mats.values():
+		for key in ["dust", "dust_amount", "tint", "room_light"]:
+			mat.set_shader_parameter("glass_" + key, _glass.get_shader_parameter(key))
+		mat.set_shader_parameter("pane_inv_width", 1.0 / lower.mesh.size.x)
+		for pane in _panes:
+			var p := to_local(pane.global_position)
+			mat.set_shader_parameter("lower_pane" if pane == lower else "upper_pane",
+				Vector4(p.x, p.y, p.z, 1.0 / pane.mesh.size.y))
+	use_combined_glass(true)
+
+
+func use_combined_glass(enabled: bool) -> void:
+	if _glass == null:
+		return
+	_combined = enabled
+	for pane in _panes:
+		pane.visible = not enabled
+	for mat: ShaderMaterial in _mats.values():
+		mat.set_shader_parameter("glass_reflection", _glass.get_shader_parameter("reflection") if enabled else -1.0)
 
 
 func _read_time() -> void:
@@ -165,8 +211,11 @@ func _apply() -> void:
 	# the glass: a faint reflection by day, the room plain in it at night
 	var pane := get_node_or_null(glass_path) as MeshInstance3D
 	if pane != null and pane.get_surface_override_material(0) is ShaderMaterial:
-		(pane.get_surface_override_material(0) as ShaderMaterial).set_shader_parameter(
-			"reflection", lerpf(0.06, 0.3, smoothstep(0.7, 1.0, _time)))
+		var reflection := lerpf(0.06, 0.3, smoothstep(0.7, 1.0, _time))
+		(pane.get_surface_override_material(0) as ShaderMaterial).set_shader_parameter("reflection", reflection)
+		if _combined:
+			for mat: ShaderMaterial in _mats.values():
+				mat.set_shader_parameter("glass_reflection", reflection)
 	# the TV is on from dusk, brightest at night
 	_tv_gain = smoothstep(0.7, 0.95, _time) * 3.0
 	set_process(_tv_gain > 0.0 or not _pending.is_empty())

@@ -835,7 +835,13 @@ func _probe_sweep(steps: Array, frames: int) -> void:
 		if s.has("eye_buffer"):
 			eye_buffer_scale = clampf(float(s["eye_buffer"]), EYE_BUFFER_SCALE_MIN, EYE_BUFFER_SCALE_MAX)
 			apply_eye_buffer_scale()
-		# The prop shader's tangent-free variant off for this step (performance.md, "without tangents").
+		# Restore the two transparent window draws for a paired mobile comparison.
+		var exteriors: Array[Node] = []
+		if s.get("separate_glass", false):
+			for node in root.find_children("Exterior", "Node3D", true, false):
+				if node.has_method("use_combined_glass"):
+					node.call("use_combined_glass", false)
+					exteriors.append(node)
 		var lighting_steps := {}
 		if s.has("bedroom_maps") or s.has("vertex_props") or s.has("realtime_trim"):
 			for node in root.find_children("*", "Node", true, false):
@@ -847,6 +853,7 @@ func _probe_sweep(steps: Array, frames: int) -> void:
 					lighting_steps[node] = "use_realtime_trim"
 			for node: Node in lighting_steps:
 				node.call(lighting_steps[node], true)
+		# The prop shader's tangent-free variant off for this step (performance.md, "without tangents").
 		var tangent_props: Array[Node] = []
 		if bool(s.get("prop_tangents", false)):
 			for node in root.find_children("*", "Node", true, false):
@@ -871,6 +878,9 @@ func _probe_sweep(steps: Array, frames: int) -> void:
 		for n in hidden:
 			if is_instance_valid(n):
 				n.visible = true
+		for node in exteriors:
+			if is_instance_valid(node):
+				node.call("use_combined_glass", true)
 		for node: Node in lighting_steps:
 			if is_instance_valid(node):
 				node.call(lighting_steps[node], false)

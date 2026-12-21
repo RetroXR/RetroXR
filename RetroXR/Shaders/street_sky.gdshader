@@ -10,5 +10,5 @@ void fragment() {
 	if (blend > 0.0) {
 		c = mix(c, texture(key_b, uv).rgb, blend);
 	}
-	ALBEDO = decode(c) * exposure;
+	ALBEDO = through_window(decode(c) * exposure, transpose(mat3(MODEL_MATRIX)) * (mat3(INV_VIEW_MATRIX) * (VERTEX - EYE_OFFSET)));
 }
