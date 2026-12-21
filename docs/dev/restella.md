@@ -147,8 +147,21 @@ and only files beside the schedule's pack ROMs are read, never the console's lib
 in `companions` (never handed to the core), and the card says "N file(s) are not the published ones and are left
 out"; a companion the station publishes no hash for stays Unverified and asks for no pass.
 
-NOT done (the Go client has them): fetching a pack's companions from RomM (`romm.FetchPack`), and linking a pack tree
-under the pack's names for a renamed or zipped ROM (`resolve.Launchable`).
+MSU-1 packs come from the player's own RomM (`ReStellaPack`, Go's `romm.FetchPack`). With Download all armed, a
+programme on air or starting within `ReStellaRomm.HORIZON` whose music is missing beside its ROM (or whose ROM is on
+RomM only) and whose ROM the RomM index holds is due as a pack (`ReStellaRomm.due_packs`; its ROM is then dropped from
+the plain `due` list). The service fetches each once a session on the worker: `/api/roms/<id>` for the entry's file
+list, then every file by id (`/api/roms/<id>/content/<name>?file_ids=<n>`, never the entry's zip), into
+`<snes ROM folder>/<programme id>/` under the manifest's names. The ROM is kept only if its content SHA-256 is the
+published one, a companion only with its exact size and SHA-256; a mismatch is deleted, an absent one reported
+missing, a file already right is not fetched again; caps 16 MiB per ROM, 2 GiB per track. An entry with no files of its
+own falls back to the plain ROM download. Requests go only to RommConfig's `base_url` with its auth headers
+(`ReStellaPack.romm_api`); `named_files` also looks in `<dir>/<programme id>/`. Each pack is an Activity row
+(`restella:pack:<id>`). Tests drive `fetch` with an injected fake RomM (`FakeRomm`); `romm_api` over a real socket is
+not exercised by a test.
+
+NOT done (the Go client has it): linking a pack tree under the pack's names for a renamed or zipped ROM
+(`resolve.Launchable`).
 
 ## The broadcast (BS-X town)
 

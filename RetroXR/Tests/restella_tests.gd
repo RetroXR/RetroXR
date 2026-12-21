@@ -21,12 +21,13 @@ const SERVICE := preload("res://Scripts/Data/satellaview/restella/restella_servi
 const SJIS := preload("res://Scripts/Data/satellaview/restella/restella_sjis.gd")
 const BSX := preload("res://Scripts/Data/satellaview/restella/restella_bsx_export.gd")
 const TOWN := preload("res://Scripts/Data/satellaview/restella/restella_town.gd")
+const PACK := preload("res://Scripts/Data/satellaview/restella/restella_pack.gd")
 const COMPANIONS := preload("res://Scripts/Data/satellaview/restella/restella_companions.gd")
 const TOWN_FIXTURE := "res://Tests/fixtures/restella_town/town_fixture.json"
 const TOWN_GOLDEN := "res://Tests/fixtures/restella_town/town_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 425
+const EXPECTED_CASES := 447
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -469,6 +470,31 @@ class FakeStation extends RefCounted:
 		return {"ok": true, "bytes": d if d is PackedByteArray else JSON.stringify(d).to_utf8_buffer()}
 
 
+## The player's RomM, faked: one entry (`record`, what /api/roms/<id> answers) and each file's bytes by file id. Every
+## path asked is kept, so a case can say nothing but RomM API paths were requested.
+class FakeRomm extends RefCounted:
+	var rom_id := 0
+	var record := {}
+	var content := {}
+	var asked: Array[String] = []
+	func get_json(path: String) -> Dictionary:
+		asked.append(path)
+		if path != "/api/roms/%d" % rom_id:
+			return {"ok": false, "error": "HTTP 404"}
+		return {"ok": true, "data": record.duplicate(true), "error": ""}
+	func download(path: String, dest: String, _limit: int) -> Dictionary:
+		asked.append(path)
+		var id := int(path.get_slice("file_ids=", 1))
+		if not path.begins_with("/api/roms/%d/content/" % rom_id) or not content.has(id):
+			return {"ok": false, "error": "HTTP 404"}
+		var f := FileAccess.open(dest, FileAccess.WRITE)
+		f.store_buffer(content[id])
+		f.close()
+		return {"ok": true, "error": ""}
+	func api() -> Dictionary:
+		return {"get_json": get_json, "download": download}
+
+
 func _station_docs() -> Dictionary:
 	return {
 		CACHE.INDEX: {"protocol_version": 1, "weeks": ["2026-W51", "2026-W52"], "fallback": "fallback.json"},
@@ -800,6 +826,29 @@ func _service_cases() -> void:
 	var row: Array = svc.options_choices()
 	_ok(row.size() == 2 and (row[1]["items"] as Array).has("Download all"), "service/with RomM: one Download all button")
 	_ok(str(row[1]["note"]).contains("downloaded on demand"), "service/and its text says the files are downloaded on demand")
+	# An MSU-1 pack due from RomM: fetched on the worker through the injected RomM, said on the Activity record, once.
+	var rom := _rom(61)
+	var msu := _rom(62, 64)
+	var fake := FakeRomm.new()
+	fake.rom_id = 31
+	fake.record = {"id": 31, "files": [{"id": 1, "file_name": "Game.smc", "file_size_bytes": rom.size()},
+		{"id": 2, "file_name": "Game.msu", "file_size_bytes": msu.size()}]}
+	fake.content = {1: rom, 2: msu}
+	var pm := {"id": "tr_game", "title": "Game (English)", "files": [
+		{"role": "rom", "name": "Game.smc", "sha256": _sha(rom), "source": "user_provided"},
+		{"role": "data", "name": "Game.msu", "size": msu.size(), "sha256": _sha(msu), "source": "user_provided"}]}
+	svc.pack_api_override = fake.api()
+	svc.pack_dir_override = root.path_join("snes")
+	var fetched := []
+	svc.packs_fetched.connect(func(r: Array) -> void: fetched.append_array(r))
+	svc._fetch_packs([{"id": "tr_game", "rom_id": 31, "manifest": pm}])
+	_ok(await _wait_until(func() -> bool: return fetched.size() == 1), "service/pack: the due pack is fetched in the background")
+	_ok(FileAccess.file_exists(root.path_join("snes/tr_game/Game.msu")), "service/pack: into the snes folder's <programme id>/")
+	_eq(int(Activity.job(SERVICE._pack_key("tr_game")).get("state", -1)), ActivityLog.State.DONE, "service/pack: a finished row on the Activity record")
+	var asked_before := fake.asked.size()
+	svc._fetch_packs([{"id": "tr_game", "rom_id": 31, "manifest": pm}])
+	await get_tree().process_frame
+	_eq(fake.asked.size(), asked_before, "service/pack: each pack is asked for once a session")
 	svc.queue_free()
 	await get_tree().process_frame
 	_rm(root)
@@ -1088,7 +1137,8 @@ func _msu_cases() -> void:
 
 	var named := REFRESH.named_files({"tr_game": m, "bs_x": {"load_mode": "bsx_rom", "files": [{"role": "rom", "name": "x.bs"}]}},
 		PackedStringArray(["tr_game", "bs_x"]), PackedStringArray([games]))
-	_eq(named, PackedStringArray([games.path_join("Game.smc")]), "msu/a game that runs by itself is looked for by name in the console's folder; BS data is not")
+	_eq(named, PackedStringArray([games.path_join("Game.smc"), games.path_join("tr_game/Game.smc")]),
+		"msu/a game that runs by itself is looked for by name in the console's folder (and its RomM pack folder); BS data is not")
 	var memo := {}
 	var local := LOCAL.scan(PackedStringArray([dir.path_join("satellaview")]), memo, named)
 	_ok(memo.has(games.path_join("Game.smc")) and memo.size() == 1, "msu/only the named ROM is read, never the .pcm/.msu")
@@ -1131,6 +1181,7 @@ func _msu_cases() -> void:
 	_eq(ROMM.match_map({"tr_game": m}, PackedStringArray(["tr_game"]), idx), {LOCAL.digest(rom, HashingContext.HASH_SHA1): 5},
 		"msu/RomM is matched on the ROM only, never on a companion")
 	_verify_cases(dir)
+	_romm_pack_cases()
 
 	_eq(REFRESH.translations({"tr_game": m, "bs_game": {"id": "bs_game"}}), {"tr_game": true}, "msu/the translations in the catalog")
 	var station := {"name": "reStella View", "slots": [{"id": "a", "name": "Stadium"}]}
@@ -1215,6 +1266,76 @@ func _verify_cases(dir: String) -> void:
 	p["verify"] = false
 	status = REFRESH.run(p, st.fetch)["status"]
 	_eq(int(status["companions_pending"]), 0, "verify/refresh: the next status reads them back without hashing")
+	_rm(root)
+
+
+## An MSU-1 pack from the player's own RomM (romm.FetchPack): each file by id under the manifest's name, checked
+## before it is kept, a bad or absent companion reported missing, a file already right never fetched again.
+func _romm_pack_cases() -> void:
+	var root := _tmp_dir()
+	var rom := _rom(81)
+	var msu := _rom(82, 64)
+	var t1 := _rom(83, 300)
+	var t2 := _rom(84, 300)
+	var m := {"id": "tr_game", "title": "Game", "load_mode": "rom", "files": [
+		{"role": "rom", "name": "Game.smc", "size": rom.size(), "sha256": _sha(rom), "sha1": LOCAL.digest(rom, HashingContext.HASH_SHA1), "source": "user_provided"},
+		{"role": "data", "name": "Game.msu", "size": msu.size(), "sha256": _sha(msu), "source": "user_provided"},
+		{"role": "audio", "name": "Game-1.pcm", "size": t1.size(), "sha256": _sha(t1), "source": "user_provided"},
+		{"role": "audio", "name": "Game-2.pcm", "size": t2.size(), "sha256": _sha(t2), "source": "user_provided"},
+		{"role": "audio", "name": "Game-3.pcm", "size": 300, "sha256": "e".repeat(64), "source": "user_provided"}]}
+	var files := [{"id": 1, "file_name": "Renamed (Server).smc", "file_size_bytes": rom.size(), "sha1_hash": LOCAL.digest(rom, HashingContext.HASH_SHA1)},
+		{"id": 2, "file_name": "game.MSU", "file_size_bytes": msu.size()},
+		{"id": 3, "file_name": "Game-1.pcm", "file_size_bytes": t1.size()},
+		{"id": 4, "file_name": "Game-2.pcm", "file_size_bytes": t2.size()},
+		{"id": 5, "file_name": "Game-3.pcm", "file_size_bytes": 300, "missing_from_fs": true}]
+	_eq(int(PACK.find(files, m["files"][0], true).get("id", 0)), 1, "romm_pack/the ROM is found by SHA-1 under another name")
+	_eq(int(PACK.find(files, m["files"][1], false).get("id", 0)), 2, "romm_pack/a companion is found by name, any case, and size")
+	_ok(PACK.find(files, {"name": "Game-1.pcm", "size": 299}, false).is_empty(), "romm_pack/a companion of another size is not it")
+	_ok(PACK.find(files, m["files"][4], false).is_empty(), "romm_pack/a file RomM marks missing from its disk is skipped")
+	_eq(PACK.safe_name("../../etc/x.pcm"), "x.pcm", "romm_pack/a name never leaves the pack's folder")
+
+	var fake := FakeRomm.new()
+	fake.rom_id = 9
+	fake.record = {"id": 9, "files": files}
+	# Track 2 is served with other bytes than the published ones.
+	fake.content = {1: rom, 2: msu, 3: t1, 4: _rom(85, 300)}
+	var r := PACK.fetch(m, 9, root, fake.api())
+	var dir := root.path_join("tr_game")
+	_eq([bool(r["ok"]), int(r["fetched"]), int(r["have"]), r["missing"]], [true, 3, 0, ["Game-2.pcm", "Game-3.pcm"]],
+		"romm_pack/ROM, data and the good track are kept; the bad and the absent track are missing")
+	_eq(str(r["rom"]), dir.path_join("Game.smc"), "romm_pack/the ROM is kept under the pack's name, the one Snes9x looks for")
+	_eq(FileAccess.get_file_as_bytes(dir.path_join("Game.msu")), msu, "romm_pack/a companion is kept under the manifest's name")
+	_ok(not FileAccess.file_exists(dir.path_join("Game-2.pcm")) and not FileAccess.file_exists(dir.path_join("Game-2.pcm.part")),
+		"romm_pack/a file whose hash is not the published one is deleted, never kept")
+	_ok(fake.asked.all(func(a: String) -> bool: return a.begins_with("/api/roms/9")),
+		"romm_pack/only the player's RomM entry is asked, by API path")
+	_ok(fake.asked.has("/api/roms/9/content/Game-1.pcm?file_ids=3"), "romm_pack/each file is asked for by its id, not as the entry's zip")
+	fake.asked.clear()
+	r = PACK.fetch(m, 9, root, fake.api())
+	_eq([int(r["fetched"]), int(r["have"])], [0, 3], "romm_pack/again: what is there and right is not fetched again")
+	fake.content[1] = _rom(86)
+	DirAccess.remove_absolute(dir.path_join("Game.smc"))
+	r = PACK.fetch(m, 9, root, fake.api())
+	_ok(not bool(r["ok"]) and str(r["error"]).begins_with("the ROM") and not FileAccess.file_exists(dir.path_join("Game.smc")),
+		"romm_pack/a ROM that is not the published dump fails the pack and is not kept")
+	fake.record = {"id": 9, "files": []}
+	r = PACK.fetch(m, 9, root, fake.api())
+	_eq([bool(r["plain"]), (r["missing"] as Array).size()], [true, 4], "romm_pack/an entry with no files of its own is a plain ROM, no music")
+
+	# Due: an armed pack on air with music missing, whose ROM RomM holds.
+	var now := T_2026_W51
+	var entries: Array[Dictionary] = SCHED.entries_of({"entries": [_entry("a", now - 60, now + 600, "Game", {"content_id": "tr_game"})]})
+	var res := STATUS.check_rom(m, {})
+	var sha1 := str(m["files"][0]["sha1"])
+	var due := ROMM.due_packs([res] as Array[Dictionary], entries, now, ROMM.HORIZON, true, {"tr_game": m}, {sha1: 9})
+	_eq(due.size(), 0, "romm_pack/a ROM missing everywhere is no pack to fetch")
+	res = STATUS.check_rom(m, {}, {sha1: 9})
+	due = ROMM.due_packs([res] as Array[Dictionary], entries, now, ROMM.HORIZON, true, {"tr_game": m}, {sha1: 9})
+	_eq([due.size(), int(due[0]["rom_id"]) if due.size() > 0 else 0], [1, 9], "romm_pack/a pack only on RomM, airing now, is due as a pack")
+	_eq(ROMM.due_packs([res] as Array[Dictionary], entries, now, ROMM.HORIZON, false, {"tr_game": m}, {sha1: 9}).size(), 0,
+		"romm_pack/not armed: nothing")
+	_eq(ROMM.due_packs([res] as Array[Dictionary], entries, now + 3600, ROMM.HORIZON, true, {"tr_game": m}, {sha1: 9}).size(), 0,
+		"romm_pack/a pack that already aired is not fetched")
 	_rm(root)
 
 

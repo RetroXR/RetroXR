@@ -21,6 +21,8 @@ extends Node
 
 signal status_changed
 signal pamphlet_written(ok: bool)
+## A batch of MSU-1 packs fetched from RomM finished (ReStellaPack results, one per pack).
+signal packs_fetched(results: Array)
 
 const ACTIVITY_KEY := "restella:sync"
 const WARNING_KEY := "restella:missing"
@@ -50,6 +52,9 @@ var system_dir_override := ""
 var satellaview_dir_override := ""
 var romm_files_override: Variant = null
 var fetch_override: Callable = Callable()
+## Tests: the RomM side of a pack fetch (ReStellaPack.fetch's `api`), so no server is ever asked, and where packs go.
+var pack_api_override: Dictionary = {}
+var pack_dir_override := ""
 ## A suite says whether a RomM server is configured, so neither the player's own RomM config nor the Library's
 ## services are touched (null = ask Library).
 var romm_configured_override: Variant = null
@@ -74,6 +79,8 @@ var _warn_pending := false
 var _requested := {}
 var _downloader_hooked := false
 var _cover_png := PackedByteArray()
+var _packs_requested := {}
+var _packs_busy := false
 
 
 func _ready() -> void:
@@ -446,6 +453,7 @@ func _job_done(r: Dictionary, p: Dictionary) -> void:
 		_status = status
 		status_changed.emit()
 		_fetch_due(status)
+		_fetch_packs(status.get("due_packs", []))
 		# MSU-1 companions found but not hashed yet: one background pass hashes them (gigabytes, so never in the status
 		# the panel waits for, and never on this thread), then the status lands again with Verified / Bad.
 		if needs_verify(status):
@@ -537,6 +545,77 @@ func _fetch_due(status: Dictionary) -> void:
 		Activity.queue(_dl_key(id), "download", str(row.get("name", row.get("fs_name", "ROM"))),
 			{"group": "romm:dl", "detail": "Waiting: reStella View airs it soon"})
 		dl.call("enqueue", row, DOWNLOAD_SYSTEMID)
+
+
+## Fetch the MSU-1 packs due now (ReStellaRomm.due_packs) from the player's own RomM, each once a session, one batch
+## at a time on the worker pool: the ROM and every companion it holds, checked, into the snes folder's
+## `<programme id>/` (ReStellaPack). Each is a row on the Activity record; a status follows, which finds the pack by
+## name there. An entry RomM lists no files for falls back to the plain on-demand download of its ROM.
+func _fetch_packs(due: Array) -> void:
+	if due.is_empty() or _packs_busy:
+		return
+	var todo: Array = []
+	for d: Variant in due:
+		if d is Dictionary and not _packs_requested.has(str((d as Dictionary).get("id", ""))):
+			todo.append(d)
+	if todo.is_empty():
+		return
+	var api := pack_api_override
+	var base := ""
+	var headers := PackedStringArray()
+	if api.is_empty():
+		var svc := _services()
+		var cfg: Object = svc.get("romm_config") as Object if svc != null else null
+		if cfg == null or not bool(cfg.call("is_configured")):
+			return
+		base = str(cfg.get("base_url"))
+		headers = PackedStringArray(cfg.call("auth_headers"))
+	var dest := pack_dir_override if not pack_dir_override.is_empty() else RomLibrary.rom_dir_for_system(GAME_SYSTEMID)
+	for d: Dictionary in todo:
+		_packs_requested[str(d["id"])] = true
+		Activity.begin(_pack_key(str(d["id"])), "download", str((d["manifest"] as Dictionary).get("title", d["id"])),
+			{"group": "romm:dl", "detail": "MSU-1 pack from your RomM: reStella View airs it soon"})
+	_packs_busy = true
+	var box := _abort_box
+	var me: WeakRef = weakref(self)
+	BackgroundTask.start(func() -> void:
+		var a: Dictionary = api if not api.is_empty() else ReStellaPack.romm_api(base, headers, box)
+		var out: Array = []
+		for d: Dictionary in todo:
+			var r := ReStellaPack.fetch(d["manifest"], int(d["rom_id"]), dest, a)
+			r["id"] = d["id"]
+			r["rom_id"] = d["rom_id"]
+			out.append(r)
+		if a.has("close"):
+			(a["close"] as Callable).call()
+		var who: Object = me.get_ref()
+		if who != null:
+			who.call_deferred("_packs_done", out), false, "reStella MSU-1 packs")
+
+
+func _packs_done(results: Array) -> void:
+	_packs_busy = false
+	var plain: Array = []
+	for r: Dictionary in results:
+		var key := _pack_key(str(r["id"]))
+		var missing: Array = r.get("missing", [])
+		if bool(r.get("ok", false)):
+			Activity.done(key, "MSU-1 pack ready" if missing.is_empty()
+				else "ready, %d music file(s) not on your RomM" % missing.size())
+		elif bool(r.get("plain", false)):
+			Activity.done(key, "your RomM has the ROM alone: it is downloaded without its music")
+			plain.append(int(r["rom_id"]))
+		else:
+			Activity.fail(key, str(r.get("error", "the pack could not be fetched")))
+			_packs_requested.erase(str(r["id"]))
+	if not plain.is_empty():
+		_fetch_due({"due": plain, "due_rows": _status.get("pack_rows", {})})
+	packs_fetched.emit(results)
+	_queue({"status": true})
+
+
+static func _pack_key(id: String) -> String:
+	return "restella:pack:%s" % id
 
 
 ## The SPAWN tab writes these rows too (RommSpawnSync.dl_key); one key, so a download is one row whoever reports it.

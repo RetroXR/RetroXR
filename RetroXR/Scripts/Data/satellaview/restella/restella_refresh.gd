@@ -75,7 +75,8 @@ static func _bios_in_use(p: Dictionary, table: Array[Dictionary]) -> Dictionary:
 
 ## The games that run by themselves (`load_mode` rom / rom_patched: a translation, an MSU-1 pack) the schedule names,
 ## as the paths their ROM would have in the console's own ROM folders (`game_dirs`, the snes folder): looked up by
-## the name the pack gives, never by hashing the folder.
+## the name the pack gives, never by hashing the folder. Also `<dir>/<programme id>/<name>`, where a pack fetched from
+## RomM is kept (ReStellaPack, its companions beside it).
 static func named_files(catalog: Dictionary, ids: PackedStringArray, game_dirs: PackedStringArray) -> PackedStringArray:
 	var out := PackedStringArray()
 	for id: String in ids:
@@ -84,10 +85,11 @@ static func named_files(catalog: Dictionary, ids: PackedStringArray, game_dirs: 
 			continue
 		for f: Variant in m.get("files", []):
 			if f is Dictionary and str((f as Dictionary).get("role", "")) == "rom":
+				var name := ReStellaPack.safe_name(str((f as Dictionary).get("name", "")))
 				for d: String in game_dirs:
-					var path := d.path_join(str((f as Dictionary).get("name", "")).get_file())
-					if not out.has(path):
-						out.append(path)
+					for path: String in [d.path_join(name), d.path_join(ReStellaPack.safe_name(id)).path_join(name)]:
+						if not out.has(path):
+							out.append(path)
 	return out
 
 
@@ -151,12 +153,20 @@ static func _status(p: Dictionary, b: Dictionary, entries: Array[Dictionary], in
 
 	var due := ReStellaRomm.due_downloads(results, entries, now, int(p.get("horizon", ReStellaRomm.HORIZON)),
 		bool(p.get("armed", false)))
+	var packs := ReStellaRomm.due_packs(results, entries, now, int(p.get("horizon", ReStellaRomm.HORIZON)),
+		bool(p.get("armed", false)), b["catalog"], romm_map)
+	for pk: Dictionary in packs:
+		due.erase(int(pk["rom_id"]))
 	var due_rows := {}
+	# A pack RomM lists no files for is fetched as a plain ROM after all: its catalog row, ready for the downloader.
+	var pack_rows := {}
+	for pk: Dictionary in packs:
+		pack_rows[int(pk["rom_id"])] = ReStellaRomm.row_by_id(idx, int(pk["rom_id"]))
 	for rid: int in due:
 		due_rows[rid] = ReStellaRomm.row_by_id(idx, rid)
 	return {"bios": bios, "results": results, "summary": ReStellaStatus.summary(results),
 		"warning": ReStellaStatus.boot_warning(results), "info": info,
 		"rows": ReStellaStatus.panel_rows(bios, results, info), "romm_count": ReStellaRomm.romm_count(results),
-		"bsx_rom_id": ReStellaRomm.bsx_rom_id(idx, bios_sha1), "due": due, "due_rows": due_rows,
+		"bsx_rom_id": ReStellaRomm.bsx_rom_id(idx, bios_sha1), "due": due, "due_rows": due_rows, "due_packs": packs, "pack_rows": pack_rows,
 		"shells": found, "carts": carts, "cart_default": cart_default,
 		"companions_pending": ReStellaCompanions.pending(results), "verified_pass": bool(p.get("verify", false))}

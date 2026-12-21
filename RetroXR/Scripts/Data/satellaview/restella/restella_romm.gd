@@ -106,6 +106,38 @@ static func due_downloads(results: Array[Dictionary], entries: Array[Dictionary]
 	return out
 
 
+## The MSU-1 packs to fetch NOW from RomM as packs (ReStellaPack, Go's FetchPack): a programme on air at `now` or
+## starting within `horizon` whose manifest has companions, some of them missing beside the ROM (or the ROM itself only
+## on RomM), and whose ROM the RomM index holds (`romm_map`, ReStellaRomm.match_map). [{"id", "rom_id", "manifest"}]
+## in air order, each once; nothing unless `armed`, as due_downloads. A pack's ROM is fetched with its pack, so its id
+## is never ALSO a plain download (ReStellaRefresh drops it from `due`).
+static func due_packs(results: Array[Dictionary], entries: Array[Dictionary], now: int, horizon: int, armed: bool,
+		catalog: Dictionary, romm_map: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if not armed:
+		return out
+	var by_id := {}
+	for r: Dictionary in results:
+		by_id[str(r.get("id", ""))] = r
+	var seen := {}
+	for e: Dictionary in entries:
+		if int(e["e"]) <= now or int(e["s"]) > now + horizon:
+			continue
+		var id := str(e.get("content_id", ""))
+		var r: Dictionary = by_id.get(id, {})
+		if r.is_empty() or seen.has(id) or (r.get("audio_missing", []) as Array).is_empty():
+			continue
+		var files: Array = r.get("files", [])
+		if files.is_empty() or int((files[0] as Dictionary).get("state", -1)) == ReStellaStatus.State.MISSING:
+			continue
+		var rid := int(romm_map.get(str((files[0] as Dictionary).get("sha1", "")).to_lower(), 0))
+		if rid <= 0:
+			continue
+		seen[id] = true
+		out.append({"id": id, "rom_id": rid, "manifest": catalog.get(id, {})})
+	return out
+
+
 ## How many of the schedule's programmes RomM can supply (for the panel's Download all row).
 static func romm_count(results: Array[Dictionary]) -> int:
 	var n := 0
