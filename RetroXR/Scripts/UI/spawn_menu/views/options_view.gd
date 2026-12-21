@@ -994,7 +994,7 @@ func _stylus_rows(vbox: VBoxContainer) -> void:
 		AppPrefs.save_prefs())
 	var reset := MenuStyle.row_button("Reset", MenuStyle.MENU_NAME_SIZE, 130, 48, false)
 	reset.pressed.connect(func() -> void:
-		AppPrefs.set_stylus_hold(0.0, 0.0)
+		AppPrefs.set_stylus_hold(AppPrefs.STYLUS_TILT_DEFAULT, AppPrefs.STYLUS_TURN_DEFAULT)
 		AppPrefs.save_prefs())
 	var reset_row := _option_row(vbox, "Stylus Hold")
 	reset_row.add_child(reset)
@@ -1004,7 +1004,7 @@ func _stylus_rows(vbox: VBoxContainer) -> void:
 		+ "up or down to tip it; it stays where you leave it.")
 	_explain((turn_row[2] as Label).get_parent() as Control, "How far a held stylus points to the side, mirrored in the left hand. While you "
 		+ "hold one, push that hand's stick left or right to turn it.")
-	_explain(reset_row, "Holds a stylus as it was to begin with: tilt and turn back to 0.")
+	_explain(reset_row, "Holds a stylus as it was to begin with, like a pencil.")
 
 
 ## The DEBUG sub-tab: which build this is, the overlays that draw over the room,

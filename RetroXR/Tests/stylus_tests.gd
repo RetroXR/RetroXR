@@ -41,6 +41,7 @@ func _ready() -> void:
 	await _dock()
 	_hold()
 	_plant()
+	await _plant_cord()
 	_turn_hold()
 	_hand_seat()
 	await _turn_in_hand()
@@ -410,7 +411,7 @@ func _turn_options() -> void:
 	var reset := page.find_children("*", "Button", true, false).filter(func(b: Node) -> bool: return (b as Button).text == "Reset")
 	_ok(reset.size() == 1, "turn/it has a Reset")
 	(reset[0] as Button).pressed.emit()
-	_eq([AppPrefs.stylus_tilt, AppPrefs.stylus_turn, (sliders[0] as HSlider).value], [0.0, 0.0, 0.0], "turn/which puts the first hold back")
+	_eq([AppPrefs.stylus_tilt, AppPrefs.stylus_turn, (sliders[0] as HSlider).value], [75.0, -60.0, 75.0], "turn/which puts the first hold back")
 	_eq(page.get_children().filter(func(row: Node) -> bool: return (row as Control).tooltip_text.is_empty()), [],
 			"turn/every row explains itself in the bar under the page")
 	page.free()
@@ -441,3 +442,71 @@ func _plant() -> void:
 	var same := HeldToolPlant.planted_pose(tool_xf, tip_local, hand, tip)
 	_ok(same.is_equal_approx(tool_xf), "plant/with the tip already on the contact, nothing moves")
 
+
+## Pushed on past a surface, the pen's cord stays tied to the pen as it is drawn, and does not go down with the hand.
+func _plant_cord() -> void:
+	var at := Vector3(6.0, 0.0, 0.0)
+	var pad := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(1.0, 0.4, 1.0)
+	shape.shape = box
+	pad.add_child(shape)
+	pad.position = at + Vector3.DOWN * 0.2
+	add_child(pad)
+	var origin := XROrigin3D.new()
+	add_child(origin)
+	var tracker := XRControllerTracker.new()
+	tracker.name = &"right_hand"
+	XRServer.add_tracker(tracker)
+	var ctrl := XRController3D.new()
+	ctrl.tracker = &"right_hand"
+	ctrl.pose = &"default"
+	origin.add_child(ctrl)
+	var pickup := PICKUP_SCENE.instantiate() as XRToolsFunctionPickup
+	ctrl.add_child(pickup)
+	var entry := Node3D.new()
+	entry.position = at + Vector3(0.2, 0.02, 0.0)
+	add_child(entry)
+	var pen := (load("res://Scenes/Objects/peripherals/pico_pen.tscn") as PackedScene).instantiate() as PicoPen
+	pen.captive = true
+	pen.cord_length = 0.75
+	pen.cord_anchor = entry
+	pen.position = at + Vector3.UP * 0.3
+	add_child(pen)
+	# The hand's -Z, and so the pen, points 60 degrees down (no grip pose is told).
+	var lay := Basis(Vector3.RIGHT, deg_to_rad(-60.0))
+	var hand_at := func(height: float) -> void:
+		tracker.set_pose(&"default", Transform3D(lay, at + Vector3.UP * height), Vector3.ZERO, Vector3.ZERO,
+				XRPose.XR_TRACKING_CONFIDENCE_HIGH)
+	hand_at.call(0.3)
+	for i in 5:
+		await get_tree().physics_frame
+	pickup._pick_up_object(pen)
+	for i in 5:
+		await get_tree().physics_frame
+	var plant := pen.get_node("HeldToolPlant") as HeldToolPlant
+	var body := pen.get_node("Body") as Node3D
+	var tie := pen.get_node("CableAttachPoint") as Node3D
+	var rest := body.transform.affine_inverse() * tie.position
+	var height := 0.3 - (pen.poke_tool_tip().y - at.y)
+	var sunk := 0.0
+	var gap := 0.0
+	# On down through the pad at 0.4 m a second or so, the cord looked at after every tick.
+	for i in 14:
+		hand_at.call(height - i * 0.004)
+		await get_tree().physics_frame
+		if i > 3 and pen.cord() != null and plant.is_planted():
+			sunk = at.y - pen.poke_tool_tip().y
+			gap = maxf(gap, (pen.cord().get_points()[0] as Vector3).distance_to(body.global_transform * rest))
+	_ok(sunk > 0.03 and pen.cord() != null, "plant/a pen on a cord is pushed through a pad", "%.0f mm" % (sunk * 1000.0))
+	_ok(sunk > 0.03 and gap < 0.001, "plant/its cord stays on the drawn pen's tail", "%.1f mm off it" % (gap * 1000.0))
+	hand_at.call(0.3)
+	for i in 4:
+		await get_tree().physics_frame
+	_ok(not plant.is_planted() and tie.position.is_equal_approx(body.transform * rest), "plant/and is back at rest once lifted", str(tie.position))
+	pickup.drop_object()
+	XRServer.remove_tracker(tracker)
+	for n: Node in [pen, origin, pad, entry]:
+		n.queue_free()
+	await get_tree().process_frame

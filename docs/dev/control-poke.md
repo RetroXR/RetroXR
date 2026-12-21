@@ -183,15 +183,18 @@ the WaveBird channel) keep the angle mode and no haptics. `knob_tests`.
 A `Stylus` (DS, 3DS, Wii U GamePad) and the Pico's pen (`PicoPen`) carry two nodes:
 
 - **`HeldToolTurn`**: the holding hand's stick turns the tool in the hand, 40 degrees a second at full stick, about the
-  middle of the hold. `AppPrefs.stylus_tilt` / `stylus_turn` are one hold for every such tool (the left hand's turn is
+  middle of the hold. `AppPrefs.stylus_tilt` / `stylus_turn` are one hold for every such tool, 75 and -60 to begin with, a pencil's (the left hand's turn is
   mirrored), saved when the stick comes to rest and shown live in OPTIONS > General. The stick is blocked from walking
   that hand's way (`LocomotionManager`) and from the push-out gesture; over a menu's panel it still scrolls. The grab
   driver reads its grab's own copy of the hold (`grab.transform`), so that is what is written, not the grab point alone.
 - **`HeldToolHand`**: the hand drawn on the tool as one holds a pencil, the xr-tools model posed "Pinch Tight" and seated
   by its own bones (`pencil_line`, `seat`). The hand at the controller is not drawn then (`CapsenseHand.hand_is_full`).
-  OPTIONS > General "Hide Hand Holding a Stylus" draws neither. **Off the trigger, the index finger lifts and pokes from
+  OPTIONS > General "Hide Hand Holding a Stylus" (on by default since 2026-12-21) draws neither. **Off the trigger, the index finger lifts and pokes from
   its own tip** (`finger_of`, which `PokeTip` asks): not on a controller whose trigger has never told a touch, not while
   the tip is pressed on something, and not with the hand hidden.
+
+Pushed past a surface, `HeldToolPlant` puts back what is drawn of the tool, `CableAttachPoint` included: left out, the
+Pico pen's cord end went on down through the pad with the hand (`stylus_tests` `plant/`).
 
 Both need a grip pose: with none (a camera-tracked hand, a desk) the tool points along the hand as before.
 `stylus_tests` (`turn/`, `hand/`, `finger/`); `DevTools/room/pencil_hand_probe` draws the hand at several holds.

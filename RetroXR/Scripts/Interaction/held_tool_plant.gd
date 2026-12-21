@@ -32,7 +32,8 @@ static func attach(tool: XRToolsPickable) -> HeldToolPlant:
 	var plant := HeldToolPlant.new()
 	plant.name = "HeldToolPlant"
 	plant._tool = tool
-	plant.process_physics_priority = 100
+	# After the grab drivers (-80, and -70 up for sockets), before the ropes (0), or the cord trails it by a tick.
+	plant.process_physics_priority = -10
 	tool.add_child(plant)
 	return plant
 
@@ -82,13 +83,14 @@ func _physics_process(_delta: float) -> void:
 			_visuals[i].transform = local * _rests[i]
 
 
-## What is drawn of the tool: its direct mesh children, and plain Node3D roots holding meshes (a mod's shell). Not its
-## markers, shapes, grab points or highlight. Read when a plant begins, so a shell dressed on late is included.
+## What is drawn of the tool: its direct mesh children, plain Node3D roots holding meshes (a mod's shell), and where its
+## cord is tied on, or the cord's end goes on down with the hand and leaves the drawn pen. Not its other markers,
+## shapes, grab points or highlight. Read when a plant begins, so a shell dressed on late is included.
 func _gather() -> void:
 	_visuals.clear()
 	_rests.clear()
 	for c: Node in _tool.get_children():
-		var take := c is VisualInstance3D
+		var take := c is VisualInstance3D or (c is Node3D and c.name == &"CableAttachPoint")
 		if not take and c.get_class() == "Node3D" and c.get_script() == null:
 			take = not c.find_children("*", "VisualInstance3D", true, false).is_empty()
 		if take:

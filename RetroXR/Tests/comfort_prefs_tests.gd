@@ -24,8 +24,8 @@ func _test_defaults() -> void:
 	_eq(_app_prefs_default("height_offset"), 0.0, "default/no height offset")
 	_eq(_app_prefs_default("world_scale"), 0.85, "default/0.85 world scale")
 	_eq(_app_prefs_default("walk_speed"), 1.4, "default/1.4 m/s walking, the rig's own")
-	_eq([_app_prefs_default("stylus_tilt"), _app_prefs_default("stylus_turn")], [0.0, 0.0], "default/a stylus as the hand takes it")
-	_eq(_app_prefs_default("stylus_hide_hand"), false, "default/with the hand drawn on it")
+	_eq([_app_prefs_default("stylus_tilt"), _app_prefs_default("stylus_turn")], [75.0, -60.0], "default/a stylus held as a pencil")
+	_eq(_app_prefs_default("stylus_hide_hand"), true, "default/with no hand drawn on it")
 
 
 ## Values that differ from the defaults survive a save and a load.
@@ -39,7 +39,7 @@ func _test_round_trip() -> void:
 		"walk_speed": 2.2,
 		"stylus_tilt": 62.5,
 		"stylus_turn": -31.0,
-		"stylus_hide_hand": true,
+		"stylus_hide_hand": false,
 	}
 	var back := _app_prefs_round_trip(want)
 	for key: String in want:
@@ -57,8 +57,8 @@ func _test_clamped() -> void:
 		"height_offset": -9.0,
 		"world_scale": 0.0,
 		"walk_speed": 9.0,
-		"stylus_tilt": 400.0,
-		"stylus_turn": -400.0,
+		"stylus_hold_tilt": 400.0,
+		"stylus_hold_turn": -400.0,
 	}, "comfort_prefs")
 	var fresh := (prefs.get_script() as GDScript).new() as Node
 	fresh.load_prefs()

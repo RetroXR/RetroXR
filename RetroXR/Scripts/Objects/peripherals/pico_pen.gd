@@ -10,12 +10,17 @@ extends ArcadeHeldGear
 var tip_local := Vector3(0.0, 0.0, -0.09)
 ## The grab point a hand takes it by (Stylus.aim_hand_hold); the scene's own GrabPoint is the cradle's.
 var _hand_hold: XRToolsGrabPoint = null
+## Where its cord is tied on, at rest: HeldToolPlant moves the marker with what is drawn.
+var _tail_local := Vector3(0.0, 0.0, 0.09)
 
 
 func _ready() -> void:
 	var tip := get_node_or_null("Tip") as Node3D
 	if tip != null:
 		tip_local = tip.position
+	var tail := get_node_or_null("CableAttachPoint") as Node3D
+	if tail != null:
+		_tail_local = tail.position
 	super._ready()
 	HeldToolPlant.attach(self)   # pushed against the pad or the book, it tilts about its tip rather than going through
 	var turn := HeldToolTurn.attach(self)        # the holding hand's stick turns it in the hand
@@ -59,8 +64,7 @@ func set_tip_pressed(on: bool) -> void:
 	if on and _tip_parts.is_empty():
 		_find_tip_parts()
 	# Toward the cord, from the tip: the way the button travels, in each part's parent frame.
-	var cord := get_node_or_null("CableAttachPoint") as Node3D
-	var back := ((cord.position if cord != null else Vector3(0, 0, 0.09)) - tip_local).normalized()
+	var back := (_tail_local - tip_local).normalized()
 	for i in _tip_parts.size():
 		var part := _tip_parts[i]
 		if not is_instance_valid(part):

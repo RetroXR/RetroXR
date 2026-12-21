@@ -119,10 +119,13 @@ var poke_controls:    bool = true
 const STYLUS_TILT_MIN := -75.0
 const STYLUS_TILT_MAX := 165.0
 const STYLUS_TURN_MAX := 90.0
-var stylus_tilt:      float = 0.0
-var stylus_turn:      float = 0.0
-## Whether no hand is drawn on a held stylus. Off, one holds it as a pencil (HeldToolHand), where hands are drawn at all.
-var stylus_hide_hand: bool = false
+## The hold it starts with, and OPTIONS' Reset: a pencil's, the drawn hand within 15 degrees of the real one (68 at 0, 0).
+const STYLUS_TILT_DEFAULT := 75.0
+const STYLUS_TURN_DEFAULT := -60.0
+var stylus_tilt:      float = STYLUS_TILT_DEFAULT
+var stylus_turn:      float = STYLUS_TURN_DEFAULT
+## Whether no hand is drawn on a held stylus (the default). Off, one holds it as a pencil (HeldToolHand), where hands are drawn at all.
+var stylus_hide_hand: bool = true
 ## "Outline Held Objects": whether an object held in a VR hand wears the blue
 ## PickableHighlight outline. Off by default; hover, ray-hold and the warnings
 ## (trash, snap, remote, locate) outline either way.
@@ -795,9 +798,11 @@ func load_prefs() -> void:
 	xr_display_mode = _prefs_xr_display_mode(data, "xr_display_mode", xr_display_mode)
 	controller_hands = JsonStore.get_bool(data, "controller_hands", controller_hands)
 	poke_controls    = JsonStore.get_bool(data, "poke_controls",    poke_controls)
-	stylus_hide_hand = JsonStore.get_bool(data, "stylus_hide_hand", stylus_hide_hand)
-	stylus_tilt      = clampf(JsonStore.get_float(data, "stylus_tilt", stylus_tilt), STYLUS_TILT_MIN, STYLUS_TILT_MAX)
-	stylus_turn      = clampf(JsonStore.get_float(data, "stylus_turn", stylus_turn), -STYLUS_TURN_MAX, STYLUS_TURN_MAX)
+	# New keys: "stylus_hide_hand", "stylus_tilt" and "stylus_turn" were written on every save while the defaults were
+	# off, 0 and 0, whether chosen or not.
+	stylus_hide_hand = JsonStore.get_bool(data, "stylus_hand_hidden", stylus_hide_hand)
+	stylus_tilt      = clampf(JsonStore.get_float(data, "stylus_hold_tilt", stylus_tilt), STYLUS_TILT_MIN, STYLUS_TILT_MAX)
+	stylus_turn      = clampf(JsonStore.get_float(data, "stylus_hold_turn", stylus_turn), -STYLUS_TURN_MAX, STYLUS_TURN_MAX)
 	held_outline     = JsonStore.get_bool(data, "held_outline",     held_outline)
 	power_simulation = JsonStore.get_bool(data, "power_simulation", power_simulation)
 	background_object_load = JsonStore.get_bool(data, "background_object_load", background_object_load)
@@ -897,9 +902,9 @@ func _prefs_dict() -> Dictionary:
 		"xr_display_mode":  xr_display_mode,
 		"controller_hands": controller_hands,
 		"poke_controls":    poke_controls,
-		"stylus_hide_hand": stylus_hide_hand,
-		"stylus_tilt":      stylus_tilt,
-		"stylus_turn":      stylus_turn,
+		"stylus_hand_hidden": stylus_hide_hand,
+		"stylus_hold_tilt": stylus_tilt,
+		"stylus_hold_turn": stylus_turn,
 		"held_outline":     held_outline,
 		"power_simulation": power_simulation,
 		"background_object_load": background_object_load,
