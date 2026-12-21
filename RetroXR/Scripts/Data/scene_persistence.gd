@@ -312,6 +312,7 @@ const DVD_DISC_SCENE         := "res://Scenes/Objects/media/dvd_disc.tscn"
 const CD_PLAYER_SCENE        := "res://Scenes/Objects/appliances/cd_player.tscn"
 const CASSETTE_PLAYER_SCENE  := "res://Scenes/Objects/appliances/cassette_player.tscn"
 const TWO_XL_TIGER_SCENE     := "res://Scenes/Objects/two_xl/two_xl_tiger.tscn"
+const TWO_XL_TIGER_IT_SCENE  := "res://Scenes/Objects/two_xl/two_xl_tiger_it.tscn"
 const AUDIO_DISC_SCENE       := "res://Scenes/Objects/media/audio_disc.tscn"
 const AUDIO_CASSETTE_SCENE   := "res://Scenes/Objects/media/audio_cassette.tscn"
 const RECORD_PLAYER_SCENE    := "res://Scenes/Objects/appliances/record_player.tscn"
@@ -858,6 +859,7 @@ const PLAIN_SCENES := {
 	"cassette_player": CASSETTE_PLAYER_SCENE,
 	# The 2-XL talking robot (TwoXlRobot.deck_save_type: "two_xl_" + its model).
 	"two_xl_tiger": TWO_XL_TIGER_SCENE,
+	"two_xl_tiger_it": TWO_XL_TIGER_IT_SCENE,
 	# Both Wii objects instantiate from here; the remote's pairing and its seated
 	# Nunchuk are applied afterwards by the peripheral arm of _apply_references,
 	# exactly as the light gun's port connection is. The Nunchuk carries no port of

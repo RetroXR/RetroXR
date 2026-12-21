@@ -15,7 +15,12 @@
 ## (trigger / grip, the open-hand hint) or the desktop pointer (drag, wheel) pushes it shut and it latches, and only
 ## then does anything play. The latch, the tape's state in the MediaSlot and what plays move together.
 ##
-## It runs on four AA cells in its base (BatteryBay), and its PHONES jack on the base takes headphones.
+## The deck keys (STOP / REW / PLAY) are a latching group, as the answer keys are: the one pressed stays down until it
+## is pressed again or another of the group is; a running key (PLAY, REW) let up stops the tape, and comes up by
+## itself when the tape stops under it (its end, EJECT, the power gone).
+##
+## It runs on three D cells in its base (BatteryBay), and its PHONES jack on the base takes headphones. The blue
+## backpack on its back stores one cassette (a plain snap zone): stored there it does nothing.
 class_name TwoXlRobot
 extends RetroAudioPlayer
 
@@ -23,8 +28,12 @@ enum Door { SHUT, OPEN }
 
 ## Which robot this is (TwoXlCassette.ACCEPTS): only the Tiger is built.
 @export var model_id := "tiger"
+## The answer plate's language (TwoXlTigerModel.PLATE_WORDS): "en" (the Tiger's) or "it" (the Italian edition).
+@export var language := "en"
 
-const BATTERY_BAY := {"size": "AA", "count": 4, "along": "x", "at": [0.0, 0.0]}
+const BATTERY_BAY := {"size": "D", "count": 3, "along": "x", "at": [0.0, 0.0]}
+## The deck keys that latch (EJECT is a lever, it springs back).
+const DECK_GROUP := ["StopButton", "RewindButton", "PlayButton"]
 const BATTERY_COVER := "two_xl_battery_cover"
 ## How long a press of an answer key is held at the core at least (s): it sees the edge.
 const ANSWER_HOLD := 0.12
@@ -54,6 +63,12 @@ var _eyes := 0.0
 var _mouth := 0.0
 ## The answer key that is down (1..4; 0 none yet): the four are interlocked, as on the toy, one stays down.
 var answer_down := 0
+## The deck key that is down ("" none): StopButton, RewindButton or PlayButton.
+var deck_down := ""
+## The tape ran under the deck key that is down (so its stopping lets the key up).
+var _deck_ran := false
+## The backpack's holder: a cassette stored there is only kept.
+var _backpack: XRToolsSnapZone = null
 ## Where a 2-XL cassette's reels are (0..1) and how long its tape runs (s), for the reels to turn between the core's
 ## reads of its tape (its player bar moves in whole pixels, a few seconds apart at play speed).
 var _reel_at := -1.0
@@ -169,6 +184,8 @@ func _ready() -> void:
 	_dress_wheel()
 	_fit_boxes()
 	_set_lamps(0.0, 0.0)
+	TwoXlTigerModel.label_plate(get_node("Model"), language)
+	_build_backpack()
 	var nl := get_node_or_null("NameLabel") as Label3D
 	if nl:
 		nl.visible = false
@@ -224,13 +241,36 @@ func _on_level(v: float) -> void:
 		_core.volume = v
 
 
-## Four AA cells in a bay cut into the base's floor.
+## The backpack's holder: a snap zone for one cassette on the back, saved with the room as a case's seats are
+## (ScenePersistence.MOD_ZONE_GROUP). It is not the deck's slot: nothing reads what is in it.
+func _build_backpack() -> void:
+	var zone := (load("res://addons/godot-xr-tools/objects/snap_zone.tscn") as PackedScene).instantiate() as XRToolsSnapZone
+	zone.name = "BackpackSlot"
+	zone.add_to_group(ScenePersistence.MOD_ZONE_GROUP)
+	zone.grab_distance = 0.07
+	zone.snap_require = CompactCassette.GROUP
+	zone.transform = TwoXlTigerModel.backpack_seat()
+	add_child(zone)
+	zone.has_picked_up.connect(func(what: Node3D) -> void:
+		if what is PhysicsBody3D:
+			add_collision_exception_with(what)
+		_log_event("stored on the back: %s" % what.name))
+	zone.has_dropped.connect(func() -> void: _log_event("taken off the back"))
+	_backpack = zone
+
+
+## The backpack's holder.
+func backpack() -> XRToolsSnapZone:
+	return _backpack
+
+
+## Three D cells in a bay cut into the base's floor.
 func _build_supply() -> PowerInput:
 	var body := _parts.get("base_body") as MeshInstance3D
 	if body != null:
 		var box := body.transform * body.get_aabb()
 		var seats := BatteryBay.build(get_node("Model"), box, BATTERY_BAY, BATTERY_COVER, TwoXlTigerModel.CREAM, body)
-		print("[2-XL] %s: battery bay built, %d AA seats" % [name, seats])
+		print("[2-XL] %s: battery bay built, %d %s seats" % [name, seats, BATTERY_BAY["size"]])
 	var supply := PowerInput.on(self)
 	supply.label = "2-XL (%s)" % name
 	return supply
@@ -364,6 +404,7 @@ func _on_mains_changed(live: bool) -> void:
 
 func _on_eject_pressed() -> void:
 	_log_event("pressed EJECT")
+	_set_deck_down("")
 	if door != Door.SHUT:
 		_log_event("EJECT: the door is already open")
 		return
@@ -373,7 +414,11 @@ func _on_eject_pressed() -> void:
 		_spring_open()
 
 
+## The deck keys latch (DECK_GROUP): a press of the key that is down lets it up; a running key let up stops the tape.
 func _on_play_pressed() -> void:
+	if _deck_release("PlayButton"):
+		return
+	_set_deck_down("PlayButton")
 	if _two_xl:
 		if _mains_gate("PLAY") and _core.running:
 			_core.tap_key("play")
@@ -382,6 +427,37 @@ func _on_play_pressed() -> void:
 
 
 func _on_stop_pressed() -> void:
+	if _deck_release("StopButton"):
+		return
+	_set_deck_down("StopButton")
+	_transport_stop()
+
+
+func _on_rewind_pressed() -> void:
+	if _deck_release("RewindButton"):
+		return
+	_set_deck_down("RewindButton")
+	if _two_xl:
+		if _mains_gate("REW") and _core.running:
+			_core.tap_key("rew")
+		return
+	# A music tape rewinds from stop (REW takes PLAY's place, it does not review while playing).
+	if is_playing and _scan_dir == 0:
+		super._on_stop_pressed()
+	super._on_rewind_pressed()
+
+
+## `key` was the one down: it comes up, and a running key's tape stops. False when it was not down.
+func _deck_release(key: String) -> bool:
+	if deck_down != key:
+		return false
+	_set_deck_down("")
+	if key != "StopButton":
+		_transport_stop()
+	return true
+
+
+func _transport_stop() -> void:
 	if _two_xl:
 		if _core.running:
 			_core.tap_key("stop")
@@ -389,12 +465,33 @@ func _on_stop_pressed() -> void:
 	super._on_stop_pressed()
 
 
-func _on_rewind_pressed() -> void:
+## `key` down and the rest of the group up ("" all up).
+func _set_deck_down(key: String) -> void:
+	deck_down = key
+	_deck_ran = false
+	for k: String in DECK_GROUP:
+		var b := get_node_or_null(k) as VRButton
+		if b:
+			b.set_latched_pressed(k == key)
+
+
+## Whether the tape runs under the deck keys: the core's cassette moving, or a music tape playing.
+func _tape_runs() -> bool:
 	if _two_xl:
-		if _mains_gate("REW") and _core.running:
-			_core.tap_key("rew")
+		return _core != null and _core.tape_moving()
+	return is_playing
+
+
+## A running key (PLAY, REW) comes up once the tape it ran has stopped by itself.
+func _sync_deck_keys() -> void:
+	if deck_down != "PlayButton" and deck_down != "RewindButton":
 		return
-	super._on_rewind_pressed()
+	var runs := _tape_runs()
+	if runs:
+		_deck_ran = true
+	elif _deck_ran and not (_two_xl and _core != null and _core.running):
+		_log_event("the tape stopped: %s comes up" % deck_down)
+		_set_deck_down("")
 
 
 func _on_answer_pressed(n: int) -> void:
@@ -488,6 +585,7 @@ func _process(delta: float) -> void:
 			and door_angle > TwoXlTigerModel.DOOR_OPEN_DEG * 0.5:
 		_sync_zone()
 	_drive_reels(delta)
+	_sync_deck_keys()
 	for i in 4:
 		if _answer_left[i] > 0.0:
 			_answer_left[i] -= delta
@@ -602,4 +700,4 @@ func _log_tag() -> String:
 
 
 func deck_save_type() -> String:
-	return "two_xl_%s" % model_id
+	return "two_xl_%s%s" % [model_id, "" if language == "en" else "_" + language]

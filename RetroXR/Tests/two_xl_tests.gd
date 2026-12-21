@@ -13,6 +13,7 @@
 extends "res://Tests/test_suite.gd"
 
 const ROBOT := preload("res://Scenes/Objects/two_xl/two_xl_tiger.tscn")
+const ROBOT_IT := preload("res://Scenes/Objects/two_xl/two_xl_tiger_it.tscn")
 const TAPE := preload("res://Scenes/Objects/media/audio_cassette.tscn")
 const CART := preload("res://Scenes/Objects/media/cartridge.tscn")
 const DIR := "user://two_xl_tests"
@@ -37,6 +38,7 @@ func _ready() -> void:
 		_test_picture()
 	if _wants("catalog"):
 		_test_catalog()
+		await _test_italian()
 	if _wants("door"):
 		await _test_door()
 	if _wants("music"):
@@ -171,8 +173,13 @@ func _test_catalog() -> void:
 	_eq(MediaForm.kind_for(TwoXlCassette.SYSTEMID, "/x/World Of 2-XL.zip"), MediaForm.KIND_TAPE,
 		"a 2-xl ROM is a tape")
 	var rows := SpawnCatalog.items_for(TwoXlCassette.SYSTEMID)
-	_ok(rows.size() == 1 and str((rows[0] as Dictionary).get("spawn")) == "two_xl_tiger",
-		"the 2-XL card offers the Tiger and nothing else", str(rows))
+	_ok(rows.size() == 2 and str((rows[0] as Dictionary).get("spawn")) == "two_xl_tiger"
+		and str((rows[1] as Dictionary).get("spawn")) == "two_xl_tiger_it",
+		"the 2-XL card offers the Tiger and its Italian edition, nothing else", str(rows))
+	_ok(SpawnCatalog.ELECTRONICS.any(func(r: Array) -> bool: return r[1] == "two_xl_tiger_it"),
+		"the Italian Tiger is on the Electronics tab")
+	_eq(ScenePersistence.PLAIN_SCENES.get("two_xl_tiger_it"), ScenePersistence.TWO_XL_TIGER_IT_SCENE,
+		"a saved two_xl_tiger_it comes back as the Italian Tiger")
 	_ok(SpawnCatalog.ELECTRONICS.any(func(r: Array) -> bool: return r[1] == "two_xl_tiger"),
 		"the Tiger is on the Electronics tab")
 	_eq(ScenePersistence.PLAIN_SCENES.get("two_xl_tiger"), ScenePersistence.TWO_XL_TIGER_SCENE,
@@ -300,11 +307,83 @@ func _test_door() -> void:
 	var downs := r._answer_buttons.map(func(b: VRButton) -> bool: return b._latched_pressed)
 	_ok(r.answer_down == 4 and downs == [false, false, false, true], "an answer key stays down until another is pressed",
 		str(downs))
+	_test_deck_keys(r)
+	await _test_backpack(r, music)
 	await _test_reach(r)
 	r.queue_free()
 	music.queue_free()
 	nes.queue_free()
 	broken.queue_free()
+	await get_tree().process_frame
+
+
+## The deck keys latch as a group, apart from the answer keys: the one pressed stays down until it is pressed again
+## or another of the group is.
+func _test_deck_keys(r: TwoXlRobot) -> void:
+	var downs := func() -> Array:
+		return TwoXlRobot.DECK_GROUP.map(func(k: String) -> bool: return (r.get_node(k) as VRButton)._latched_pressed)
+	var answer_before := r.answer_down
+	(r.get_node("PlayButton") as VRButton).button_pressed.emit()
+	_ok(r.deck_down == "PlayButton" and downs.call() == [false, false, true], "PLAY pressed stays down", str(downs.call()))
+	(r.get_node("RewindButton") as VRButton).button_pressed.emit()
+	_ok(r.deck_down == "RewindButton" and downs.call() == [false, true, false], "REW pressed: it goes down, PLAY comes up",
+		str(downs.call()))
+	(r.get_node("RewindButton") as VRButton).button_pressed.emit()
+	_ok(r.deck_down == "" and downs.call() == [false, false, false], "REW pressed again comes up", str(downs.call()))
+	(r.get_node("StopButton") as VRButton).button_pressed.emit()
+	_ok(r.deck_down == "StopButton" and downs.call() == [true, false, false], "STOP pressed stays down")
+	(r.get_node("PlayButton") as VRButton).button_pressed.emit()
+	_ok(r.deck_down == "PlayButton" and downs.call() == [false, false, true], "PLAY pressed lets STOP up")
+	_eq(r.answer_down, answer_before, "the deck keys leave the answer keys as they were")
+	r._answer_buttons[0].button_pressed.emit()
+	_eq(r.deck_down, "PlayButton", "an answer key leaves the deck keys as they were")
+	(r.get_node("EjectButton") as VRButton).button_pressed.emit()
+	_ok(r.deck_down == "" and downs.call() == [false, false, false], "EJECT lets every deck key up")
+	r._latch_answer(4)
+
+
+## The backpack stores a cassette and does nothing with it; the base holds three D cells.
+func _test_backpack(r: TwoXlRobot, tape: AudioCassette) -> void:
+	var zone := r.backpack()
+	_ok(zone != null and zone.snap_require == CompactCassette.GROUP and zone.is_in_group(ScenePersistence.MOD_ZONE_GROUP),
+		"the backpack holds a compact cassette, saved with the room")
+	var spare := TAPE.instantiate() as AudioCassette
+	add_child(spare)
+	await get_tree().process_frame
+	zone.pick_up_object(spare)
+	await get_tree().process_frame
+	_ok(zone.picked_up_object == spare, "a cassette is stored on the back")
+	r._process(0.05)
+	_ok(not r.is_playing and r._slot.get_media() != spare and r.deck_down == "", "stored on the back it does nothing")
+	var at := r.global_transform.affine_inverse() * spare.global_position
+	_ok(at.z < -TwoXlTigerModel.TORSO_FRONT, "it lies behind the torso", str(at))
+	zone.drop_object()
+	spare.queue_free()
+	var cells := CellSlots.of(r)
+	_ok(cells != null and cells.seats().size() == 3, "the base takes three cells",
+		str(cells.seats() if cells else []))
+	_eq(TwoXlRobot.BATTERY_BAY["size"], "D", "D cells")
+	var spindles := ["SpindleL", "SpindleR"].all(func(n: String) -> bool: return r.get_node_or_null("Model/" + n) != null)
+	_ok(spindles, "the bay has its two spindles")
+
+
+## The Italian edition: its answer plate in Italian, saved as its own kind.
+func _test_italian() -> void:
+	var r := ROBOT_IT.instantiate() as TwoXlRobot
+	add_child(r)
+	r.freeze = true
+	await get_tree().process_frame
+	var tops := [1, 2, 3, 4].map(func(i: int) -> String: return (r.get_node("Model/PlateTop%d" % i) as Label3D).text)
+	var words := [1, 2, 3, 4].map(func(i: int) -> String: return (r.get_node("Model/PlateWord%d" % i) as Label3D).text)
+	_eq(tops, ["DOMANDA", "A", "B", "C"], "the Italian plate's header")
+	_eq(words, ["SÌ", "NO", "VERO", "FALSO"], "the Italian plate's answers")
+	_eq(r.deck_save_type(), "two_xl_tiger_it", "it saves as two_xl_tiger_it")
+	_eq(r.model_id, "tiger", "it takes the Tiger's cassettes")
+	var en := _robot()
+	await get_tree().process_frame
+	_eq((en.get_node("Model/PlateTop1") as Label3D).text, "QUESTION", "the Tiger stays English")
+	r.queue_free()
+	en.queue_free()
 	await get_tree().process_frame
 
 

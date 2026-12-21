@@ -8,8 +8,8 @@
 ## not in it and are set from the real toy's proportions (about 17 cm deep at the base).
 ##
 ## Frame: metres, +Y up, the robot faces +Z, the origin on the floor under its middle.
-## Not modelled (no reference yet, docs/dev/2-xl.md): the back, the battery cover's exact place, the
-## claws' plates (one block each).
+## The back's blue backpack, the underside's battery bay and the head's details follow photos of the real toy
+## (docs/dev/2-xl.md). Not modelled: the claws' plates (one block each), the back's relief in detail.
 class_name TwoXlTigerModel
 extends RefCounted
 
@@ -37,13 +37,37 @@ const PLATE_HOLE := Color(0.02, 0.047, 0.122)
 ## The head: an oval shell, a superellipsoid round HEAD_AT with semi-axes HEAD_SIZE and exponents HEAD_EXP (x: up and
 ## down, y: round its middle; 1 is an ellipsoid, less is squarer). The drawing's head is 416 x 324 units, rounder at
 ## the crown than at the jaw.
-const HEAD_AT := Vector3(0.0, (1070.0 - 278.0) * 0.00032, -0.01)
+## Its middle stands forward of the torso's, over the deck keys' back edge, as on the toy (not overhanging behind
+## them).
+const HEAD_AT := Vector3(0.0, (1070.0 - 278.0) * 0.00032, 0.004)
 const HEAD_SIZE := Vector3(208.0 * 0.00032, 162.0 * 0.00032, 0.0475)
 const HEAD_EXP := Vector2(0.8, 0.85)
-## What is laid on the head's front, as drawn: [x0, x1, y0, y1] in drawing units (a rounded rectangle each).
-const VISOR := [297.0, 644.0, 190.0, 395.0]
-const BROW := [385.0, 556.0, 122.0, 196.0]
-const MOUTH_PLATE := [362.0, 578.0, 338.0, 395.0]
+## What is laid on the head's front, in drawing units. The visor's outline (round it, drawing x / y): its top a wide
+## chevron, highest under the brow and sloping down to its outer corners, its foot rounded (the photos).
+const VISOR := [Vector2(385, 192), Vector2(556, 192), Vector2(640, 250), Vector2(646, 330), Vector2(630, 378),
+	Vector2(590, 398), Vector2(351, 398), Vector2(311, 378), Vector2(295, 330), Vector2(301, 250)]
+## The blue ribbed brow block from the visor's top over the crown, and its ribs: [x0, x1, y0, y1] (rounded rectangles).
+const BROW := [392.0, 549.0, 118.0, 196.0]
+const BROW_RIBS := 6
+const MOUTH_PLATE := [360.0, 580.0, 340.0, 400.0]
+## The round dark speaker hole in the mouth plate's middle (drawing units: middle y, radius).
+const MOUTH_HOLE := Vector2(371.0, 22.0)
+## The answer plate's words, by language: [the header row (over the keys), the row under them].
+const PLATE_WORDS := {
+	"en": [["QUESTION", "A", "B", "C"], ["YES", "NO", "TRUE", "FALSE"]],
+	"it": [["DOMANDA", "A", "B", "C"], ["SÌ", "NO", "VERO", "FALSO"]],
+}
+## The door's lettering (our own, not the toy's brand): the small blue wordmark and the big outlined name.
+const DOOR_MARK := "RetroXR"
+const DOOR_NAME := "2-XR"
+## The deck's spindles on the bay's back wall, where the hubs of the cassette lying in the shut door are
+## (CompactCassette.HUB_SUPPLY / HUB_TAKEUP, mm from its middle).
+const SPINDLE_R := 0.0036
+const SPINDLE_LEN := 0.005
+## The blue backpack on the torso's back: its block [x0, x1, y0, y1] in drawing units and how deep it stands; a
+## cassette is stored flat in it (inert, it plays nothing), side A out.
+const BACKPACK := [292.0, 649.0, 560.0, 820.0]
+const BACKPACK_DEPTH := 0.008
 ## The deck keys' words: [word, drawing x].
 const KEY_WORDS := {
 	"StopButton": ["STOP", 367.0], "RewindButton": ["REW.", 503.0],
@@ -71,6 +95,8 @@ const SEAT_BASIS := Basis.IDENTITY
 const ANSWER_X := [350.0, 430.5, 510.5, 591.0]
 ## The deck keys on the chest, left to right. EJECT stands in the drawing's gap between STOP and REW:
 ## the drawing has no eject key and a reference of the real key is still to come (docs/dev/2-xl.md).
+## A deck key's cap (x: set by its span): short, as on the toy.
+const KEY_CAP := Vector3(0.0, 0.009, 0.016)
 const DECK_KEYS := {
 	"StopButton": [333.0, 403.0], "EjectButton": [418.0, 453.0], "RewindButton": [470.0, 536.0],
 	"PlayButton": [544.0, 610.0],
@@ -104,8 +130,10 @@ static func build(model: Node3D) -> Dictionary:
 	# --- Base (drawing y 855..1068): a truncated pyramid (the deck x 184..757 on top, x 113..828 at its foot) over a
 	# skirt, the tan answer panel let into its front between the pods, three vent slots on each pod.
 	var deck_w := X(757.0) - X(184.0)
-	var base_h := Y(855.0) - Y(1010.0)
-	var base := _box(model, "BaseBody", Vector3(deck_w, base_h, 0.17), Vector3(0, Y(1010.0) + base_h * 0.5, 0), cream)
+	# The body runs down to the floor (the skirt is only round it), so the battery bay cut into its floor is
+	# the underside's.
+	var base_h := Y(855.0)
+	var base := _box(model, "BaseBody", Vector3(deck_w, base_h, 0.17), Vector3(0, base_h * 0.5, 0), cream)
 	out["base_body"] = base
 	for side in [-1.0, 1.0]:
 		# The sloped outer flank of each pod (its front a right triangle, extruded through the base).
@@ -117,8 +145,14 @@ static func build(model: Node3D) -> Dictionary:
 			var vx := X(215.0 + v * 9.0) if side < 0 else X(726.0 - v * 9.0)
 			_box(model, "Vent%s%d" % ["L" if side < 0 else "R", v], Vector3(60.0 * S, 5.0 * S, 0.001),
 				Vector3(vx, Y(958.0 + v * 12.0), 0.0851), dark)
-	_box(model, "Skirt", Vector3(X(836.0) - X(105.0), Y(1010.0) - Y(1062.0), 0.178),
-		Vector3(0, (Y(1010.0) + Y(1062.0)) * 0.5, 0), cream)
+	# The skirt: wider than the deck either side, and a lip front and back.
+	var skirt_w := X(836.0) - X(105.0)
+	var skirt_h := Y(1010.0)
+	for side in [-1.0, 1.0]:
+		_box(model, "Skirt%s" % ("L" if side < 0 else "R"), Vector3((skirt_w - deck_w) * 0.5, skirt_h, 0.178),
+			Vector3(side * (skirt_w + deck_w) * 0.25, skirt_h * 0.5, 0), cream)
+		_box(model, "SkirtLip%s" % ("B" if side < 0 else "F"), Vector3(deck_w, skirt_h, 0.004),
+			Vector3(0, skirt_h * 0.5, side * 0.087), cream)
 	_box(model, "AnswerPanel", Vector3(X(663.0) - X(278.0), Y(865.0) - Y(1003.0), 0.002),
 		Vector3(0, (Y(865.0) + Y(1003.0)) * 0.5, 0.0851), tan)
 	_answer_plate(model)
@@ -136,6 +170,7 @@ static func build(model: Node3D) -> Dictionary:
 	var door_h := Y(545.0) - Y(832.0)
 	_box(model, "DoorWell", Vector3(door_w - 0.004, door_h - 0.004, 0.001),
 		Vector3(0, Y(832.0) + door_h * 0.5, TORSO_FRONT + 0.0004), dark)
+	_spindles(model)
 	# The blue notch plates either side of the door, three blocks each (drawing x 238..280 / 661..703, y 617..742).
 	for side in [-1.0, 1.0]:
 		var px := X(259.0) if side < 0 else X(682.0)
@@ -189,6 +224,7 @@ static func build(model: Node3D) -> Dictionary:
 	gm.roughness = 0.05
 	gm.metallic_specular = 0.9
 	glass.material_override = gm
+	_door_lettering(hinge, win_mid, win_h, DOOR_DEPTH + DOOR_THICK + 0.0018)
 	# The door's face: the spring lid's grab box is fitted to it (shown by its outline only).
 	var face := _box(hinge, "DoorFace", Vector3(door_w, door_h, DOOR_THICK),
 		Vector3(0, door_h * 0.5, DOOR_DEPTH + DOOR_THICK * 0.5), null)
@@ -205,10 +241,10 @@ static func build(model: Node3D) -> Dictionary:
 		if key_name == "EjectButton":
 			cap = _box(model, "EjectCap", Vector3(w, 0.02, 0.012), Vector3(mid, Y(435.0) - 0.004, TORSO_FRONT + 0.004), blue)
 		else:
-			# On the chest's top front edge, pressed down: their middles stand above the top, so a hand and the
-			# pointer reach them from above (the body's boxes end at the top).
-			cap = _box(model, key_name.replace("Button", "Cap"), Vector3(w - 0.001, 0.014, 0.026),
-				Vector3(mid, Y(435.0) + 0.003, TORSO_FRONT - 0.008), blue)
+			# On the chest's top front edge, short, pressed down: their middles stand just above the top, so a hand
+			# and the pointer reach them from above (the body's boxes end at the top).
+			cap = _box(model, key_name.replace("Button", "Cap"), KEY_CAP - Vector3(0.001 - w, 0, 0),
+				Vector3(mid, Y(435.0) + KEY_CAP.y * 0.5 - 0.0015, TORSO_FRONT - KEY_CAP.z * 0.5 - 0.001), blue)
 		(out["keys"] as Dictionary)[key_name] = cap
 	_box(model, "EjectFoot", Vector3(46.0 * S, 24.0 * S, 0.006), Vector3(X(435.5), Y(435.0) - 0.017, TORSO_FRONT + 0.003), navy)
 	# Their words under them, printed as the drawing prints them (bold, 18 units, #122744, at its own x).
@@ -223,21 +259,41 @@ static func build(model: Node3D) -> Dictionary:
 	head.name = "Head"
 	head.mesh = head_mesh()
 	head.position = HEAD_AT
-	head.material_override = cream
+	head.material_override = _mat(CREAM, 0.3)
 	model.add_child(head)
-	_head_patch(model, "Visor", VISOR, 0.0012, navy)
-	_head_patch(model, "Brow", BROW, 0.0018, blue)
+	# A collar under it, on the torso's top behind the keys.
+	var collar := MeshInstance3D.new()
+	collar.name = "Collar"
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.042
+	cm.bottom_radius = 0.048
+	cm.height = 0.012
+	collar.mesh = cm
+	collar.scale = Vector3(1.0, 1.0, 0.7)
+	collar.position = Vector3(0, Y(435.0) + 0.005, HEAD_AT.z - 0.012)
+	collar.material_override = cream
+	model.add_child(collar)
+	var visor_mat := _mat(Color(0.015, 0.015, 0.02), 0.06)
+	visor_mat.metallic_specular = 0.9
+	_head_poly(model, "Visor", VISOR, 0.0012, visor_mat)
+	_head_patch(model, "Brow", BROW, 0.0018, _mat(BLUE.darkened(0.45), 0.5))
+	# The brow's horizontal ribs, standing out of it.
+	var rib_h := (BROW[3] - BROW[2]) / (BROW_RIBS * 2.0 - 1.0)
+	for i in BROW_RIBS:
+		var y0: float = BROW[2] + rib_h * 2.0 * i
+		_head_patch(model, "BrowRib%d" % i, [BROW[0] + 3.0, BROW[1] - 3.0, y0, y0 + rib_h], 0.0034, blue)
 	_head_patch(model, "MouthPlate", MOUTH_PLATE, 0.0026, cream)
+	_disc_on_head(model, "MouthHole", Vector2(0.0, Y(MOUTH_HOLE.x)), MOUTH_HOLE.y * S, 0.0028, dark)
 	var eye_mat := _lamp_mat()
 	var mouth_mat := _lamp_mat()
 	out["eye_mat"] = eye_mat
 	out["mouth_mat"] = mouth_mat
 	for eye: Array in [["EyeL", 378.0], ["EyeR", 563.0]]:
 		_lamp(model, eye[0], on_head(X(eye[1]), Y(272.0), 0.0012), 0.0085, eye_mat)
-	_lamp(model, "Mouth", on_head(0.0, Y(385.0), 0.0026), 0.0075, mouth_mat)
+	_lamp(model, "Mouth", on_head(0.0, Y(MOUTH_HOLE.x), 0.0022), MOUTH_HOLE.y * S * 0.55, mouth_mat)
 	var speaker := Node3D.new()
 	speaker.name = "Speaker"
-	speaker.position = on_head(0.0, Y(385.0), -0.01)
+	speaker.position = on_head(0.0, Y(MOUTH_HOLE.x), -0.01)
 	model.add_child(speaker)
 	out["speaker"] = speaker
 	# Ears: big cream cups on the head's sides (drawing x 183..265, y 252..342), a blue ring round each and the dark
@@ -249,6 +305,11 @@ static func build(model: Node3D) -> Dictionary:
 		_drum(model, "EarRing" + sfx, Vector3(side * (HEAD_SIZE.x + 0.004), ear_y, HEAD_AT.z), 47.0 * S, 0.006, blue)
 		_drum(model, "Ear" + sfx, Vector3(side * (HEAD_SIZE.x + 0.013), ear_y, HEAD_AT.z), 43.0 * S, 0.014, cream)
 		_drum(model, "EarCap" + sfx, Vector3(side * (HEAD_SIZE.x + 0.021), ear_y, HEAD_AT.z), 30.0 * S, 0.002, blue)
+		# The cup's moulded detail: a cream boss and two ribs across it.
+		_drum(model, "EarBoss" + sfx, Vector3(side * (HEAD_SIZE.x + 0.023), ear_y, HEAD_AT.z), 14.0 * S, 0.003, cream)
+		for k in 2:
+			_box(model, "EarRib%s%d" % [sfx, k], Vector3(0.002, 0.003, 50.0 * S),
+				Vector3(side * (HEAD_SIZE.x + 0.0225), ear_y + (k * 2 - 1) * 22.0 * S, HEAD_AT.z), cream)
 	# The handle: a cream arch from one ear's top to the other's (drawing x 243..698, top y 30), as drawn: straight
 	# over the head, rounding down into its knuckles at the ears (y 161).
 	var arch: Array[Vector2] = [Vector2(265, 175), Vector2(268, 128), Vector2(282, 88), Vector2(308, 57),
@@ -301,6 +362,7 @@ static func build(model: Node3D) -> Dictionary:
 	wheel.rotation = Vector3(PI * 0.5, 0, 0)    # its axis along the pivot's Z
 	wheel.material_override = _mat(WHITE, 0.5)
 	out["wheel"] = wheel
+	_backpack(model, blue, navy)
 	return out
 
 
@@ -422,8 +484,8 @@ static func _answer_plate(model: Node3D) -> void:
 		_disc(model, "PlateDotRim" + n, Vector3(X(cx), Y(988.0), z + 0.001), 9.0 * S, 0.001, white)
 		_disc(model, "PlateDot" + n, Vector3(X(cx), Y(988.0), z + 0.0014), 7.6 * S, 0.001, dot)
 		_print(model, "PlateDigit" + n, n, Vector2(cx, 988.0), 10.0, WHITE, z + 0.0021)
-		_print(model, "PlateTop" + n, ["QUESTION", "A", "B", "C"][i], Vector2(cx, 907.0), 13.5, PLATE_YELLOW, z + 0.0016)
-		_print(model, "PlateWord" + n, ["YES", "NO", "TRUE", "FALSE"][i], Vector2(cx, 971.5), 13.0, WHITE, z + 0.0011)
+		_print(model, "PlateTop" + n, PLATE_WORDS["en"][0][i], Vector2(cx, 907.0), 13.5, PLATE_YELLOW, z + 0.0016)
+		_print(model, "PlateWord" + n, PLATE_WORDS["en"][1][i], Vector2(cx, 971.5), 13.0, WHITE, z + 0.0011)
 
 
 ## A flat pill (a box between two round ends) over drawing x0..x1, y0..y1, its face at `z`.
@@ -591,13 +653,18 @@ static func collision_boxes() -> Array[AABB]:
 	var base_w := X(828.0) - X(113.0) + 0.008
 	var torso_w := X(712.0) - X(229.0)
 	var torso_h := Y(427.0) - Y(848.0)
-	var head := AABB(HEAD_AT - HEAD_SIZE, HEAD_SIZE * 2.0 + Vector3(0, 0, 0.004))
+	# The head's box ends over the deck keys' tops (its chin is over them), so they stand out of it.
+	var head_floor := Y(435.0) + KEY_CAP.y - 0.0015 + 0.004
+	var head := AABB(Vector3(-HEAD_SIZE.x, head_floor, HEAD_AT.z - HEAD_SIZE.z),
+		Vector3(HEAD_SIZE.x * 2.0, HEAD_AT.y + HEAD_SIZE.y - head_floor, HEAD_SIZE.z * 2.0))
 	var ears_x := HEAD_SIZE.x + 0.03
 	var hw := (HEAD_SIZE.x + 0.006) * 2.0 + 0.012
 	var boxes: Array[AABB] = [
 		AABB(Vector3(-base_w * 0.5, 0.0, -0.088), Vector3(base_w, Y(848.0), 0.173)),
 		AABB(Vector3(-torso_w * 0.5, Y(848.0), -0.06), Vector3(torso_w, torso_h, 0.06 + TORSO_FRONT)),
 		head,
+		AABB(Vector3(X(BACKPACK[0]), Y(BACKPACK[3]), -TORSO_FRONT - BACKPACK_DEPTH),
+			Vector3((BACKPACK[1] - BACKPACK[0]) * S, (BACKPACK[3] - BACKPACK[2]) * S, BACKPACK_DEPTH)),
 		AABB(Vector3(-ears_x, Y(281.0) - 0.021, HEAD_AT.z - 0.021), Vector3(ears_x * 2.0, 0.042, 0.042)),
 		AABB(Vector3(-hw * 0.5, Y(184.0), HEAD_AT.z - 0.011), Vector3(hw, Y(29.0) - Y(184.0), 0.022)),
 	]
@@ -672,3 +739,175 @@ static func _limb(parent: Node3D, part: String, a: Vector3, b: Vector3, r: float
 	mi.transform = Transform3D(Basis(side, up, side.cross(up)), (a + b) * 0.5)
 	mi.material_override = mat
 	parent.add_child(mi)
+
+
+## The answer plate's words in `lang` (PLATE_WORDS; English when it has none), on a body built by build().
+static func label_plate(model: Node3D, lang: String) -> void:
+	var words: Array = PLATE_WORDS.get(lang, PLATE_WORDS["en"])
+	for i in 4:
+		var top := model.get_node_or_null("PlateTop%d" % (i + 1)) as Label3D
+		var under := model.get_node_or_null("PlateWord%d" % (i + 1)) as Label3D
+		if top:
+			top.text = words[0][i]
+		if under:
+			under.text = words[1][i]
+
+
+## Where a cassette stored in the backpack lies (model frame): flat on the block, side A out of the back.
+static func backpack_seat() -> Transform3D:
+	var mid := Vector3(X((BACKPACK[0] + BACKPACK[1]) * 0.5), Y((BACKPACK[2] + BACKPACK[3]) * 0.5) + 0.004,
+		-TORSO_FRONT - BACKPACK_DEPTH - 0.0062)
+	return Transform3D(Basis(Vector3.UP, PI), mid)
+
+
+## The blue backpack on the torso's back (the photos): a raised block with a relief of ribs and bosses, two side
+## clips and a lip the stored cassette rests on.
+static func _backpack(model: Node3D, blue: Material, navy: Material) -> void:
+	var w := (BACKPACK[1] - BACKPACK[0]) * S
+	var h := (BACKPACK[3] - BACKPACK[2]) * S
+	var mid := Vector3(X((BACKPACK[0] + BACKPACK[1]) * 0.5), Y((BACKPACK[2] + BACKPACK[3]) * 0.5), 0.0)
+	var back := -TORSO_FRONT
+	_box(model, "Backpack", Vector3(w, h, BACKPACK_DEPTH), mid + Vector3(0, 0, back - BACKPACK_DEPTH * 0.5), blue)
+	var face := back - BACKPACK_DEPTH
+	# The relief round where the cassette lies: a top bar, side ribs, bosses at the corners.
+	_box(model, "BackpackBar", Vector3(w * 0.8, 0.006, 0.003), mid + Vector3(0, h * 0.5 - 0.005, face - 0.0015), blue)
+	for side in [-1.0, 1.0]:
+		var sfx := "L" if side < 0 else "R"
+		for k in 4:
+			_box(model, "BackpackRib%s%d" % [sfx, k], Vector3(0.012, 0.003, 0.004),
+				mid + Vector3(side * (w * 0.5 + 0.004), -h * 0.3 + k * 0.012, face + 0.002), blue)
+		# The clips either side of the cassette and the boss under each.
+		_box(model, "BackpackClip" + sfx, Vector3(0.004, 0.05, 0.014),
+			mid + Vector3(side * 0.0525, 0.004, face - 0.007), blue)
+		_disc(model, "BackpackBoss" + sfx, mid + Vector3(side * w * 0.4, -h * 0.5 + 0.007, face - 0.001), 0.004,
+			0.003, navy)
+	_box(model, "BackpackLip", Vector3(0.09, 0.004, 0.014), mid + Vector3(0, -0.0315 + 0.004 - 0.002 - 0.0005,
+		face - 0.007), blue)
+
+
+## The deck's two spindles on the bay's back wall, at the hubs of a cassette lying in the shut door: short cream
+## posts with six teeth each. Shapes only (no collision): they never stop the door or the tape.
+static func _spindles(model: Node3D) -> void:
+	var white := _mat(WHITE, 0.45)
+	var mid_y := Y(832.0) + SEAT_IN_DOOR.y
+	for hub: Vector2 in [CompactCassette.HUB_SUPPLY, CompactCassette.HUB_TAKEUP]:
+		var sfx := "L" if hub.x < 0 else "R"
+		var at := Vector3(hub.x * 0.001, mid_y + hub.y * 0.001, TORSO_FRONT + 0.0009 + SPINDLE_LEN * 0.5)
+		_disc(model, "Spindle" + sfx, at, SPINDLE_R * 0.7, SPINDLE_LEN, white)
+		_disc(model, "SpindleFoot" + sfx, Vector3(at.x, at.y, TORSO_FRONT + 0.0012), SPINDLE_R * 1.6, 0.0012, white)
+		for t in 6:
+			var a := TAU * t / 6.0
+			var tooth := _box(model, "SpindleTooth%s%d" % [sfx, t], Vector3(0.0012, SPINDLE_R * 0.6, SPINDLE_LEN * 0.8),
+				at + Vector3(cos(a), sin(a), 0) * SPINDLE_R * 0.85, white)
+			tooth.rotation.z = a - PI * 0.5
+
+
+## The door's lettering on its window: the small blue wordmark with its underline swoosh, and the big name in
+## light outlined wide letters (FontVariation over the default font; Label3D, opaque so the glass does not hide it).
+static func _door_lettering(hinge: Node3D, win_mid: float, win_h: float, z: float) -> void:
+	var blue := Color(0.22, 0.42, 0.95)
+	var mark := _word(hinge, "DoorMark", DOOR_MARK, Vector3(-0.012, win_mid + win_h * 0.5 + 0.0075, z), 0.0085,
+		blue, Color(0, 0, 0, 0), 1.25, 0)
+	mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var swoosh := _mat(blue, 0.4)
+	_box(hinge, "DoorMarkLine", Vector3(0.05, 0.0011, 0.0005), Vector3(-0.004, win_mid + win_h * 0.5 + 0.0018, z),
+		swoosh)
+	_box(hinge, "DoorMarkHook", Vector3(0.0011, 0.006, 0.0005), Vector3(0.0205, win_mid + win_h * 0.5 + 0.0044, z),
+		swoosh)
+	_word(hinge, "DoorName", DOOR_NAME, Vector3(0.0, win_mid - 0.002, z), 0.03, Color(0.07, 0.1, 0.18),
+		Color(0.86, 0.88, 0.9), 1.55, 10)
+
+
+static func _word(parent: Node3D, part: String, text: String, at: Vector3, height: float, fill: Color, line: Color,
+		wide: float, outline: int) -> Label3D:
+	var lbl := Label3D.new()
+	lbl.name = part
+	lbl.text = text
+	var f := FontVariation.new()
+	f.base_font = ThemeDB.fallback_font
+	f.variation_embolden = 1.0
+	f.variation_transform = Transform2D(Vector2(wide, 0), Vector2(-0.12, 1), Vector2.ZERO)
+	f.spacing_glyph = 2
+	lbl.font = f
+	lbl.font_size = 64
+	lbl.pixel_size = height / 64.0
+	lbl.modulate = fill
+	lbl.outline_size = outline
+	lbl.outline_modulate = line
+	lbl.double_sided = false
+	lbl.alpha_cut = Label3D.ALPHA_CUT_OPAQUE_PREPASS
+	lbl.position = at
+	parent.add_child(lbl)
+	return lbl
+
+
+## A star-shaped outline (drawing units, in order round it) laid on the head's front, `out_by` over it.
+static func _head_poly(parent: Node3D, part: String, outline: Array, out_by: float, mat: Material) -> void:
+	var pts: Array[Vector2] = []
+	var steps := 8
+	for i in outline.size():
+		var a: Vector2 = outline[i]
+		var b: Vector2 = outline[(i + 1) % outline.size()]
+		for k in steps:
+			var q := a.lerp(b, float(k) / steps)
+			pts.append(Vector2(X(q.x), Y(q.y)))
+	var c := Vector2.ZERO
+	for q in pts:
+		c += q
+	c /= pts.size()
+	var rings := 10
+	var n := pts.size()
+	var verts := PackedVector3Array([on_head(c.x, c.y, out_by)])
+	var norms := PackedVector3Array([_head_normal(c.x, c.y)])
+	var idx := PackedInt32Array()
+	for r in range(1, rings + 1):
+		var f := float(r) / rings
+		for q in pts:
+			var p := c.lerp(q, f)
+			verts.append(on_head(p.x, p.y, out_by))
+			norms.append(_head_normal(p.x, p.y))
+	# Winding: the outline runs clockwise on screen when its y (model, up) turns the drawing's over.
+	# Winding by the outline's signed area (model x / y): clockwise on screen is a front face.
+	var area := 0.0
+	for k in n:
+		area += pts[k].cross(pts[(k + 1) % n])
+	var cw := area < 0.0
+	for sgi in n:
+		var i1 := 1 + sgi
+		var i2 := 1 + (sgi + 1) % n
+		if cw:
+			idx.append_array([0, i1, i2])
+		else:
+			idx.append_array([0, i2, i1])
+	for r in range(1, rings):
+		for sgi in n:
+			var a := 1 + (r - 1) * n + sgi
+			var a2 := 1 + (r - 1) * n + (sgi + 1) % n
+			if cw:
+				idx.append_array([a, a + n, a2, a2, a + n, a2 + n])
+			else:
+				idx.append_array([a, a2, a + n, a + n, a2, a2 + n])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mi := MeshInstance3D.new()
+	mi.name = part
+	mi.mesh = mesh
+	mi.material_override = mat
+	parent.add_child(mi)
+
+
+## A flat disc laid on the head's front at model x / y (its axis along the head's normal there).
+static func _disc_on_head(parent: Node3D, part: String, xy: Vector2, r: float, out_by: float, mat: Material) -> void:
+	_disc(parent, part, on_head(xy.x, xy.y, out_by), r, 0.001, mat)
+	var d := parent.get_node(part) as Node3D
+	var nrm := _head_normal(xy.x, xy.y)
+	var up := nrm
+	var side := Vector3.RIGHT
+	var fwd := side.cross(up).normalized()
+	side = up.cross(fwd).normalized()
+	d.basis = Basis(side, up, fwd) * Basis.IDENTITY

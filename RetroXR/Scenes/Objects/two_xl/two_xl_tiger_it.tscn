@@ -1,0 +1,8 @@
+[gd_scene format=3 uid="uid://twoxltigerit01"]
+
+[ext_resource type="PackedScene" uid="uid://twoxltiger0001" path="res://Scenes/Objects/two_xl/two_xl_tiger.tscn" id="1_tiger"]
+
+; The Italian edition of the Tiger 2-XL: the same robot, its answer plate in Italian
+; (DOMANDA / A / B / C, SÌ / NO / VERO / FALSO: TwoXlTigerModel.PLATE_WORDS).
+[node name="TwoXlTigerIt" instance=ExtResource("1_tiger")]
+language = "it"

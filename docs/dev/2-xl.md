@@ -2,7 +2,9 @@
 
 The Tiger 2-XL is a talking robot that plays its own cassettes. Each cassette is four tracks
 that ask questions; the answer keys on the base pick which track you hear next. In RetroXR it is
-an object you spawn (the **2-XL** card, or **Electronics → 2-XL (Tiger)**). It plays:
+an object you spawn (the **2-XL** card, or **Electronics → 2-XL (Tiger)**; **2-XL (Tiger, Italiano)** is the
+Italian edition, `two_xl_tiger_it.tscn`: the same robot with its answer plate in Italian, DOMANDA / A / B / C and
+SÌ / NO / VERO / FALSO, `TwoXlRobot.language` = `"it"`, saved as `two_xl_tiger_it`). It plays:
 
 - **2-XL cassettes**: ROMs in the `2-xl` folder, played by the twixel libretro core.
 - **music cassettes**: the cassette deck's tapes, played the same way the deck plays them.
@@ -125,9 +127,25 @@ reference pictures arrive.
   dot numbered 1-4.
   - The answer keys are interlocked, as on the toy: the one pressed stays down and the others come
     up. With a 2-XL cassette the key down is the core's selected answer (answer 1 at every load).
-- **Head**: an oval shell (a superellipsoid, `TwoXlTigerModel.HEAD_EXP`), with the navy visor, the
-  blue brow band and the cream mouth plate laid on its front, as drawn. The brow's ribs and the
-  ears' detail are not modelled.
+- **Deck keys** (STOP / REW / PLAY, short caps on the chest's top edge): a latching group of their
+  own, apart from the answer keys. The key pressed stays down until it is pressed again or another
+  of the group is pressed. PLAY and REW let up stop the tape; STOP let up does nothing. A running
+  key (PLAY, REW) comes up by itself when its music tape stops, or when the 2-XL cassette is
+  unloaded (EJECT, power gone). The core sends no "tape end" state, so PLAY stays down while the
+  core waits for an answer. EJECT lets every deck key up.
+- **Head**: an oval cream shell (a superellipsoid, `TwoXlTigerModel.HEAD_EXP`) set forward over the
+  deck keys' back edge, on a collar. On its front: a glossy black visor whose top edge is a wide
+  chevron, a blue brow block with six horizontal ribs running up onto the crown, and a cream mouth
+  plate with a round dark speaker hole (the mouth lamp is inside it). The ear cups have a boss and
+  two ribs. These follow photos of the real toy.
+- **Door lettering**: our own, not the toy's brand. A small blue `RetroXR` wordmark with an underline
+  swoosh, and a big, wide `2-XR` in dark letters with a light outline (Label3D over a FontVariation
+  of the default font).
+- **Cassette bay**: two short cream spindles with six teeth each on the bay's back wall, at the hubs
+  of a cassette lying in the shut door. They are shapes only, with no collision.
+- **Backpack**: the blue relief block on the torso's back holds one compact cassette (`BackpackSlot`,
+  a plain snap zone in `ScenePersistence.MOD_ZONE_GROUP`, saved with the room). A cassette stored
+  there is inert: it is not the deck's slot and nothing plays it.
 - **Cassette**: while the core plays, the cassette's reels turn and its tape runs from one reel to
   the other, as in the deck (`CompactCassette.follow`).
 - **Lamps**: two red eyes and a red mouth (emission).
@@ -139,16 +157,17 @@ reference pictures arrive.
 - **PHONES**: a 3.5 mm jack on the front of the base. Headphones in it take the robot's sound, both
   music tapes and the core's voice.
 - **VOLUME**: the thumbwheel on the right side of the chest (`LevelKnob`).
-- **Power**: four AA cells in a bay under the base (`BatteryBay`). A spawned robot comes with its
-  cells in.
+- **Power**: three D cells in a bay cut into the base's floor (`BatteryBay`, `"D"` x 3). The base's
+  body now runs down to the floor, with the skirt only round it, so the bay is on the underside. A
+  spawned robot comes with its cells in.
 
 ### Not modelled yet (no reference)
 
 These are guesses, to check against the pictures when they arrive:
 
-- the back;
+- the back's relief, only roughly modelled (block, ribs, clips);
 - the speaker's real position;
-- the battery cell size and count;
+- the battery bay's exact place under the base;
 - the claws, made as one block each;
 - the EJECT key, placed in the drawing's gap between STOP and REW because the drawing has none.
 
