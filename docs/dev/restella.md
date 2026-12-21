@@ -138,8 +138,16 @@ music never makes a programme MISSING (the card says "MSU-1 music incomplete"), 
 tracks need, and RomM matches the ROM only. `load_mode: rom` games are looked up by name in the snes ROM folder, never
 by hashing it. The guide marks a translation World airs in an original's place "[English translation]".
 
-NOT done (the Go client has them): hashing the companions in the background and refusing a bad one
-(`resolve.VerifyCompanions`), fetching a pack's companions from RomM (`romm.FetchPack`), and linking a pack tree
+Companions are verified in the background (`ReStellaCompanions`, Go's `resolve/verify.go`): a status only LOOKS UP
+a companion's SHA-256 in `user://restella/companions.json` (keyed by path, checked against size and mtime) and calls it
+Unverified, Verified or Bad. A status reporting some pending (`companions_pending`) makes the service queue one
+`verify` job: `ReStellaRefresh` streams each pending companion of the schedule's packs through SHA-256 on the worker
+(1 MiB chunks, abortable), stores it and checks again; a pass never asks for another (`ReStellaService.needs_verify`),
+and only files beside the schedule's pack ROMs are read, never the console's library. A Bad one is in `audio_bad`, not
+in `companions` (never handed to the core), and the card says "N file(s) are not the published ones and are left
+out"; a companion the station publishes no hash for stays Unverified and asks for no pass.
+
+NOT done (the Go client has them): fetching a pack's companions from RomM (`romm.FetchPack`), and linking a pack tree
 under the pack's names for a renamed or zipped ROM (`resolve.Launchable`).
 
 ## The broadcast (BS-X town)

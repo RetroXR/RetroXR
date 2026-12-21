@@ -21,11 +21,12 @@ const SERVICE := preload("res://Scripts/Data/satellaview/restella/restella_servi
 const SJIS := preload("res://Scripts/Data/satellaview/restella/restella_sjis.gd")
 const BSX := preload("res://Scripts/Data/satellaview/restella/restella_bsx_export.gd")
 const TOWN := preload("res://Scripts/Data/satellaview/restella/restella_town.gd")
+const COMPANIONS := preload("res://Scripts/Data/satellaview/restella/restella_companions.gd")
 const TOWN_FIXTURE := "res://Tests/fixtures/restella_town/town_fixture.json"
 const TOWN_GOLDEN := "res://Tests/fixtures/restella_town/town_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 408
+const EXPECTED_CASES := 425
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -730,6 +731,7 @@ func _service_cases() -> void:
 	svc.cache_dir = root.path_join("cache")
 	svc.pamphlet_path = root.path_join("restella/restella_programme_guide.epub")
 	svc.memo_path = root.path_join("hashes.json")
+	svc.companion_memo_path = root.path_join("companions.json")
 	svc.rom_dirs_override = PackedStringArray([roms])
 	svc.system_dir_override = root.path_join("system")
 	svc.romm_files_override = []
@@ -1094,7 +1096,7 @@ func _msu_cases() -> void:
 	_eq(int(r["state"]), STATUS.State.VERIFIED, "msu/the pack is VERIFIED by its ROM's hash alone")
 	_eq((r["files"] as Array).size(), 1, "msu/the companions are not hash-checked")
 	_eq([(r["companions"] as Array).size(), (r["audio_missing"] as Array).size()], [3, 0], "msu/every companion is found beside the ROM by name and size")
-	_eq(STATUS.pack_note(r), "; plays as a Super Famicom cartridge", "msu/the panel says how it plays")
+	_eq(STATUS.pack_note(r), "; plays as a Super Famicom cartridge; MSU-1 music being verified", "msu/the panel says how it plays, and that its music is not hashed yet")
 
 	DirAccess.remove_absolute(games.path_join("Game-1.pcm"))
 	_write(games.path_join("Game.msu"), _rom(3, 6))
@@ -1128,6 +1130,7 @@ func _msu_cases() -> void:
 		{"id": 6, "sha1_hash": "b".repeat(40), "systemid": "snes"}])
 	_eq(ROMM.match_map({"tr_game": m}, PackedStringArray(["tr_game"]), idx), {LOCAL.digest(rom, HashingContext.HASH_SHA1): 5},
 		"msu/RomM is matched on the ROM only, never on a companion")
+	_verify_cases(dir)
 
 	_eq(REFRESH.translations({"tr_game": m, "bs_game": {"id": "bs_game"}}), {"tr_game": true}, "msu/the translations in the catalog")
 	var station := {"name": "reStella View", "slots": [{"id": "a", "name": "Stadium"}]}
@@ -1136,6 +1139,83 @@ func _msu_cases() -> void:
 	var ch: Array[Dictionary] = PAMPHLET.chapters(station, entries, MONDAY_W51, 0, {"translations": {"tr_game": true}})
 	_ok(str(ch[1]["xhtml"]).contains("[part 1 of 4] [English translation]"), "msu/the guide marks a translation World airs in the original's place")
 	_rm(dir)
+
+
+## The pack whose companions carry their real SHA-256 (Game-2.pcm's published hash is deliberately another file's).
+func _verified_manifest(rom: PackedByteArray, msu: PackedByteArray, t1: PackedByteArray, t2_published: PackedByteArray) -> Dictionary:
+	return {"id": "tr_game", "title": "Game (English)", "load_mode": "rom", "files": [
+		{"role": "rom", "name": "Game.smc", "size": rom.size(), "sha256": _sha(rom), "source": "user_provided"},
+		{"role": "data", "name": "Game.msu", "size": msu.size(), "sha256": _sha(msu), "source": "user_provided"},
+		{"role": "audio", "name": "Game-1.pcm", "size": t1.size(), "sha256": _sha(t1), "source": "user_provided"},
+		{"role": "audio", "name": "Game-2.pcm", "size": t2_published.size(), "sha256": _sha(t2_published), "source": "user_provided"}]}
+
+
+## Companions hashed in the background (resolve.VerifyCompanions): looked up, never computed by a status; one pass
+## settles them; a bad one is refused.
+func _verify_cases(dir: String) -> void:
+	var games := dir.path_join("verify")
+	var rom := _rom(91)
+	var msu := _rom(92, 64)
+	var t1 := _rom(93, 4000)
+	var t2 := _rom(94, 4000)
+	_write(games.path_join("Game.smc"), rom)
+	_write(games.path_join("Game.msu"), msu)
+	_write(games.path_join("Game-1.pcm"), t1)
+	_write(games.path_join("Game-2.pcm"), t2)
+	var m := _verified_manifest(rom, msu, t1, _rom(95, 4000))
+	var local := LOCAL.scan(PackedStringArray(), {}, PackedStringArray([games.path_join("Game.smc")]))
+	var memo := {}
+	var r: Dictionary = STATUS.check_rom(m, local, {}, memo)
+	_eq([(r["companions"] as Array).size(), int(r["audio_unverified"]), memo.size()], [3, 3, 0],
+		"verify/a status only looks hashes up: three companions Unverified, nothing hashed")
+	_ok(STATUS.pack_note(r).contains("MSU-1 music being verified"), "verify/the panel says the music is being verified")
+	var results: Array[Dictionary] = [r]
+	_eq(COMPANIONS.pending(results), 3, "verify/three are left for the background pass")
+	_eq(COMPANIONS.verify(results, memo), 3, "verify/the pass hashes each pending companion once")
+	r = STATUS.check_rom(m, local, {}, memo)
+	_eq([(r["companions"] as Array).size(), r["audio_bad"], int(r["audio_unverified"])], [2, ["Game-2.pcm"], 0],
+		"verify/checked again: two Verified, the one whose hash is not the published one is Bad")
+	_ok((r["companions"] as Array).all(func(c: Dictionary) -> bool: return int(c["state"]) == COMPANIONS.State.VERIFIED),
+		"verify/the companions left are all Verified")
+	_ok(STATUS.pack_note(r).contains("1 file(s) are not the published ones and are left out"), "verify/the panel says one is refused")
+	_eq(int(r["state"]), STATUS.State.VERIFIED, "verify/a bad track never makes the programme missing")
+	# A file that changes is read again: its memo entry no longer matches its size.
+	_write(games.path_join("Game-1.pcm"), _rom(93, 4001))
+	_eq(COMPANIONS.lookup(memo, games.path_join("Game-1.pcm")), "", "verify/a changed file's remembered hash is not used")
+	_write(games.path_join("Game-1.pcm"), t1)
+	_eq(COMPANIONS.hash_file(games.path_join("Game-1.pcm"), {}, [true]), "", "verify/an abort stops a hash mid-file")
+	var no_hash := m.duplicate(true)
+	(no_hash["files"] as Array)[3]["sha256"] = ""
+	r = STATUS.check_rom(no_hash, local, {}, {})
+	_eq(int(r["audio_unverified"]), 2, "verify/a companion with no published hash is never queued for a pass")
+
+	# The pipeline: the status lands with the companions pending, the service asks one pass, which settles them.
+	var root := _tmp_dir()
+	var st := FakeStation.new()
+	st.docs = _station_docs()
+	(st.docs[CACHE.CATALOG] as Dictionary)["items"] = [m]
+	(st.docs["schedules/2026-W51.json"] as Dictionary)["entries"] = [
+		_entry("a", T_2026_W51 - 60, T_2026_W51 + 600, "Game", {"content_id": "tr_game"})]
+	var p := {"dir": root.path_join("cache"), "now": T_2026_W51, "bias": 0, "sync": true, "status": true, "tuned": true,
+		"rom_dirs": PackedStringArray(), "game_dirs": PackedStringArray([games]), "system_dir": root.path_join("sys"),
+		"romm_files": [], "memo_path": root.path_join("h.json"), "companion_memo_path": root.path_join("c.json")}
+	var status: Dictionary = REFRESH.run(p, st.fetch)["status"]
+	_eq([int(status["companions_pending"]), SERVICE.needs_verify(status)], [3, true],
+		"verify/refresh: the first status reports three pending, and the service asks for a pass")
+	_ok(not FileAccess.file_exists(str(p["companion_memo_path"])), "verify/refresh: the status itself hashed nothing")
+	p["verify"] = true
+	p["sync"] = false
+	status = REFRESH.run(p, st.fetch)["status"]
+	var res: Dictionary = (status["results"] as Array)[0]
+	_eq([int(status["companions_pending"]), res["audio_bad"], SERVICE.needs_verify(status)], [0, ["Game-2.pcm"], false],
+		"verify/refresh: the pass settles them, refuses the bad one, and asks for no other pass")
+	_ok(FileAccess.file_exists(str(p["companion_memo_path"])), "verify/refresh: the hashes are kept for the next run")
+	_eq(SERVICE.needs_verify({"companions_pending": 1, "verified_pass": true}), false,
+		"verify/a file the pass could not read never asks for pass after pass")
+	p["verify"] = false
+	status = REFRESH.run(p, st.fetch)["status"]
+	_eq(int(status["companions_pending"]), 0, "verify/refresh: the next status reads them back without hashing")
+	_rm(root)
 
 
 # ---- the BS-X broadcast (town) ----

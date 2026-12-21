@@ -28,6 +28,8 @@ const WARNING_KEY := "restella:missing"
 const TICK_SECONDS := 15.0 * 60.0
 const SETTINGS_PATH := "user://restella/settings.json"
 const MEMO_PATH := "user://restella/hashes.json"
+## The MSU-1 companions' hashes, computed in the background (ReStellaCompanions), apart from the ROM memo.
+const COMPANION_MEMO := "user://restella/companions.json"
 ## The systemid RomM downloads of a programme are filed under (the satellaview folder is what the scan reads).
 const DOWNLOAD_SYSTEMID := "satellaview"
 ## The console a game that runs by itself is filed under.
@@ -40,6 +42,8 @@ const BIOS_SYSTEMID := "satellaview"
 var cache_dir := ""
 var pamphlet_path := ""
 var memo_path := ""
+## Tests: where the companions' hash memo lives (COMPANION_MEMO otherwise).
+var companion_memo_path := ""
 var rom_dirs_override: Variant = null
 var system_dir_override := ""
 ## Tests: the Satellaview BIOS folder (system/satellaview otherwise).
@@ -417,6 +421,8 @@ func _params(want: Dictionary) -> Dictionary:
 		"pamphlet": bool(want.get("pamphlet", false)), "tuned": tuned, "armed": _armed and _romm_configured(),
 		"rom_dirs": _rom_dirs(), "system_dir": _system_dir(), "romm_files": _romm_files(),
 		"memo_path": memo_path if not memo_path.is_empty() else MEMO_PATH, "pamphlet_path": the_pamphlet_path(),
+		"companion_memo_path": companion_memo_path if not companion_memo_path.is_empty() else COMPANION_MEMO,
+		"verify": bool(want.get("verify", false)), "abort": _abort_box,
 		"horizon": ReStellaRomm.HORIZON, "setting": _setting, "shells": tuned_shells(),
 		"game_dirs": _game_dirs(),
 		"cover_png": _cover() if bool(want.get("pamphlet", false)) else PackedByteArray(),
@@ -440,6 +446,11 @@ func _job_done(r: Dictionary, p: Dictionary) -> void:
 		_status = status
 		status_changed.emit()
 		_fetch_due(status)
+		# MSU-1 companions found but not hashed yet: one background pass hashes them (gigabytes, so never in the status
+		# the panel waits for, and never on this thread), then the status lands again with Verified / Bad.
+		if needs_verify(status):
+			_want["verify"] = true
+			_want["status"] = true
 		if _warn_pending:
 			_say_warning()
 	var pam: Dictionary = r.get("pamphlet", {})
@@ -455,6 +466,12 @@ func _job_done(r: Dictionary, p: Dictionary) -> void:
 			and not get_tree().get_nodes_in_group(ReStellaPamphlet.GROUP).is_empty():
 		_want["pamphlet"] = true
 	_kick()
+
+
+## True when a status reports MSU-1 companions a background pass could settle and was not itself that pass (so a file
+## that cannot be read never asks again and again).
+static func needs_verify(status: Dictionary) -> bool:
+	return int(status.get("companions_pending", 0)) > 0 and not bool(status.get("verified_pass", false))
 
 
 func _report_sync(sync: Dictionary) -> void:

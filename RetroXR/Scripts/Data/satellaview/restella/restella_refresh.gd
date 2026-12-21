@@ -20,7 +20,9 @@ extends RefCounted
 ## memo_path, pamphlet_path, horizon (seconds), shells (PackedStringArray: the BS-X shells in the cartridges of the
 ## tuned consoles, first wins), setting ("auto" / "world" / "jp"), language (the player's, "ja", "en"...),
 ## cover_png (the guide's cover, PackedByteArray), game_dirs (the snes ROM folders: games that run by themselves are
-## looked for there by name).
+## looked for there by name), companion_memo_path (the MSU-1 companions' hash memo, ReStellaCompanions), verify (bool:
+## hash the schedule's packs' companions still Unverified, streamed, then check again -- the slow pass the service asks
+## for after a status reports some pending; never the console's ROM library), abort (a one-element Array, set on quit).
 ## Returns {"sync": report|{}, "status": {...}|{}, "pamphlet": {"ok", "path"}|{}, "variant": String}.
 static func run(p: Dictionary, fetch: Callable) -> Dictionary:
 	var out := {"sync": {}, "status": {}, "pamphlet": {}, "variant": ""}
@@ -119,7 +121,15 @@ static func _status(p: Dictionary, b: Dictionary, entries: Array[Dictionary], in
 			rows.append_array(ReStellaRomm.read_index_file(str(pair[0]), str(pair[1])))
 	var idx := ReStellaRomm.index_rows(rows)
 	var romm_map := ReStellaRomm.match_map(b["catalog"], ids, idx)
-	var results := ReStellaStatus.check_schedule(ids, b["catalog"], local, romm_map)
+	var cmemo_path := str(p.get("companion_memo_path", ""))
+	var cmemo := ReStellaCompanions.load_memo(cmemo_path)
+	var results := ReStellaStatus.check_schedule(ids, b["catalog"], local, romm_map, cmemo)
+	# Go's VerifyCompanions, on this worker: hash what is pending, then check again for the new states.
+	if bool(p.get("verify", false)) and ReStellaCompanions.verify(results, cmemo, p.get("abort", [])) > 0:
+		if not cmemo_path.is_empty():
+			DirAccess.make_dir_recursive_absolute(cmemo_path.get_base_dir())
+			AtomicFile.write_text(cmemo_path, JSON.stringify(cmemo), "")
+		results = ReStellaStatus.check_schedule(ids, b["catalog"], local, romm_map, cmemo)
 
 	# Every BS-X shell the player has, in the core's system folder and the satellaview folder: one cartridge per kind.
 	var shell_dirs := PackedStringArray()
@@ -148,4 +158,5 @@ static func _status(p: Dictionary, b: Dictionary, entries: Array[Dictionary], in
 		"warning": ReStellaStatus.boot_warning(results), "info": info,
 		"rows": ReStellaStatus.panel_rows(bios, results, info), "romm_count": ReStellaRomm.romm_count(results),
 		"bsx_rom_id": ReStellaRomm.bsx_rom_id(idx, bios_sha1), "due": due, "due_rows": due_rows,
-		"shells": found, "carts": carts, "cart_default": cart_default}
+		"shells": found, "carts": carts, "cart_default": cart_default,
+		"companions_pending": ReStellaCompanions.pending(results), "verified_pass": bool(p.get("verify", false))}

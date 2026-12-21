@@ -10,7 +10,9 @@
 ## programme's identity), the `.msu` data and the `.pcm` tracks (`role: data` / `audio`). Only the ROM is matched by
 ## hash: the companions are gigabytes, so they are looked for BESIDE the found ROM, by exact name and size, as the
 ## Go reference client does, and a pack missing some still plays, without its music (`audio_missing`). Snes9x finds
-## the tracks as `<rom name>-<n>.pcm`, so a ROM renamed from the pack's name is reported (`renamed`).
+## the tracks as `<rom name>-<n>.pcm`, so a ROM renamed from the pack's name is reported (`renamed`). A companion's
+## hash is never computed here: `companion_memo` holds what the background pass hashed (ReStellaCompanions), so each
+## one is Unverified, Verified or Bad (`audio_bad`: never handed to the core).
 class_name ReStellaStatus
 extends RefCounted
 
@@ -31,8 +33,10 @@ static func state_name(s: State) -> String:
 
 
 ## One programme. `local` is ReStellaLocal.scan's result, `romm` an optional {sha1: rom id} of what the RomM
-## server holds (hash-matched). Interludes and placeholders need no file and are VERIFIED by definition.
-static func check_rom(manifest: Dictionary, local: Dictionary, romm: Dictionary = {}) -> Dictionary:
+## server holds (hash-matched), `companion_memo` the MSU-1 companions' hashes computed before (ReStellaCompanions;
+## looked up, never computed). Interludes and placeholders need no file and are VERIFIED by definition.
+static func check_rom(manifest: Dictionary, local: Dictionary, romm: Dictionary = {},
+		companion_memo: Dictionary = {}) -> Dictionary:
 	var by_hash: Dictionary = local.get("by_hash", {})
 	var by_stem: Dictionary = local.get("by_stem", {})
 	var files: Array[Dictionary] = []
@@ -71,8 +75,8 @@ static func check_rom(manifest: Dictionary, local: Dictionary, romm: Dictionary 
 		"region": str(manifest.get("region", "")), "revision": str(manifest.get("revision", "")),
 		"state": worst, "origin": origin, "files": files, "load_mode": str(manifest.get("load_mode", "")),
 		"translation_of": str(manifest.get("translation_of", "")), "companions": [], "audio_missing": [],
-		"renamed": false}
-	_find_companions(manifest, files, out)
+		"audio_bad": [], "audio_unverified": 0, "renamed": false}
+	_find_companions(manifest, files, out, companion_memo)
 	return out
 
 
@@ -82,9 +86,11 @@ static func is_companion(file: Dictionary) -> bool:
 	return role == "data" or role == "audio"
 
 
-## The pack's companions beside the found ROM, by exact name and size (a size of 0 in the manifest matches any).
-## A ROM inside a ZIP, on the RomM server only, or not found has no folder of its own: every companion is missing.
-static func _find_companions(manifest: Dictionary, files: Array[Dictionary], out: Dictionary) -> void:
+## The pack's companions beside the found ROM, by exact name and size (a size of 0 in the manifest matches any), as
+## {"name", "path", "size", "sha256", "state"} (state: ReStellaCompanions.State from `memo`). A Bad one is listed in
+## `audio_bad`, not in `companions`. A ROM inside a ZIP, on the RomM server only, or not found has no folder of its
+## own: every companion is missing.
+static func _find_companions(manifest: Dictionary, files: Array[Dictionary], out: Dictionary, memo: Dictionary) -> void:
 	var wanted: Array[Dictionary] = []
 	var rom_name := ""
 	for f: Variant in manifest.get("files", []):
@@ -99,21 +105,31 @@ static func _find_companions(manifest: Dictionary, files: Array[Dictionary], out
 		return
 	var dir := ""
 	var rom_path := ""
+	var member := ""
 	if not files.is_empty() and int(files[0]["origin"]) == Origin.LOCAL and int(files[0]["state"]) != State.MISSING \
 			and str(files[0].get("member", "")).is_empty():
 		rom_path = str(files[0]["path"])
 		dir = rom_path.get_base_dir()
 	var found: Array = out["companions"]
 	var missing: Array = out["audio_missing"]
+	var bad: Array = out["audio_bad"]
 	for fd: Dictionary in wanted:
 		var name := str(fd.get("name", "")).get_file()
 		var p := dir.path_join(name) if not dir.is_empty() else ""
 		var size := int(fd.get("size", 0))
-		if not p.is_empty() and FileAccess.file_exists(p) and (size == 0 or FileAccess.get_size(p) == size):
-			found.append(p)
-		else:
+		if p.is_empty() or not FileAccess.file_exists(p) or (size != 0 and FileAccess.get_size(p) != size):
 			missing.append(name)
-	out["renamed"] = not found.is_empty() and not rom_name.is_empty() and rom_path.get_file() != rom_name
+			continue
+		var sha := str(fd.get("sha256", "")).to_lower()
+		var st := ReStellaCompanions.state_of(memo, p, sha)
+		if st == ReStellaCompanions.State.BAD:
+			bad.append(name)
+			continue
+		if st == ReStellaCompanions.State.UNVERIFIED and not sha.is_empty():
+			out["audio_unverified"] = int(out["audio_unverified"]) + 1
+		found.append({"name": name, "path": p, "size": FileAccess.get_size(p), "sha256": sha, "state": st})
+	var good := not found.is_empty() or not bad.is_empty()
+	out["renamed"] = good and not rom_name.is_empty() and member.is_empty() and rom_path.get_file() != rom_name
 	out["rom_name"] = rom_name
 
 
@@ -163,12 +179,12 @@ static func check_bios_file(path: String, rows: Array[Dictionary]) -> Dictionary
 
 ## Every programme the schedule asks for. `catalog` is {id: manifest}; ids without a manifest are skipped.
 static func check_schedule(content_ids: PackedStringArray, catalog: Dictionary, local: Dictionary,
-		romm: Dictionary = {}) -> Array[Dictionary]:
+		romm: Dictionary = {}, companion_memo: Dictionary = {}) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for id: String in content_ids:
 		if not catalog.has(id):
 			continue
-		var r := check_rom(catalog[id] as Dictionary, local, romm)
+		var r := check_rom(catalog[id] as Dictionary, local, romm, companion_memo)
 		if not (r["files"] as Array).is_empty():
 			out.append(r)
 	return out
@@ -307,9 +323,14 @@ static func pack_note(r: Dictionary) -> String:
 	if str(r.get("load_mode", "")) == "rom":
 		bits.append("plays as a Super Famicom cartridge")
 	var missing: Array = r.get("audio_missing", [])
+	var bad: Array = r.get("audio_bad", [])
 	if not missing.is_empty():
 		bits.append("MSU-1 music incomplete: %d file(s) missing next to the ROM (it plays without them)" % missing.size())
-	elif bool(r.get("renamed", false)):
+	if not bad.is_empty():
+		bits.append("MSU-1 music: %d file(s) are not the published ones and are left out" % bad.size())
+	if int(r.get("audio_unverified", 0)) > 0:
+		bits.append("MSU-1 music being verified")
+	if missing.is_empty() and bool(r.get("renamed", false)):
 		bits.append("rename the ROM to %s for its MSU-1 music" % str(r.get("rom_name", "")))
 	return "" if bits.is_empty() else "; " + "; ".join(bits)
 
