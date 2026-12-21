@@ -975,17 +975,20 @@ func _stylus_rows(vbox: VBoxContainer) -> void:
 	var turn_row := MenuStyle.menu_slider_row(vbox, "Stylus Turn", -AppPrefs.STYLUS_TURN_MAX, AppPrefs.STYLUS_TURN_MAX, 1.0, 110)
 	var tilt: HSlider = tilt_row[0]
 	var turn: HSlider = turn_row[0]
+	# It stops listening when the page is gone. Not on tree_exiting: laying the page out moves every row into its
+	# group, which leaves the tree and enters it again, and the figures stopped following the stick for good.
+	var me: Array[Callable] = []
 	var show_hold := func(tilt_now: float, turn_now: float) -> void:
+		if not is_instance_valid(tilt) or not is_instance_valid(turn):
+			AppPrefs.stylus_hold_changed.disconnect(me[0])
+			return
 		tilt.set_value_no_signal(tilt_now)
 		turn.set_value_no_signal(turn_now)
 		(tilt_row[1] as Label).text = "%d°" % roundi(tilt_now)
 		(turn_row[1] as Label).text = "%d°" % roundi(turn_now)
 	show_hold.call(AppPrefs.stylus_tilt, AppPrefs.stylus_turn)
-	# Off with the page: the menu is built again for each look at it.
+	me.append(show_hold)
 	AppPrefs.stylus_hold_changed.connect(show_hold)
-	tilt.tree_exiting.connect(func() -> void:
-		if AppPrefs.stylus_hold_changed.is_connected(show_hold):
-			AppPrefs.stylus_hold_changed.disconnect(show_hold))
 	tilt.value_changed.connect(func(v: float) -> void:
 		AppPrefs.set_stylus_hold(v, AppPrefs.stylus_turn)
 		AppPrefs.save_prefs())

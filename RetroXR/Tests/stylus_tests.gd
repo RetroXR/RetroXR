@@ -404,10 +404,21 @@ func _turn_options() -> void:
 	var sliders := page.find_children("*", "HSlider", true, false)
 	_ok(sliders.size() == 2 and absf((sliders[0] as HSlider).value - AppPrefs.stylus_tilt) <= 0.5
 			and absf((sliders[1] as HSlider).value - AppPrefs.stylus_turn) <= 0.5, "turn/OPTIONS shows the hold")
+	# Laid out as the menu does it: every row moved into its group, out of the tree and back.
+	for row: Node in page.get_children():
+		page.remove_child(row)
+		page.add_child(row)
+	var figures := func() -> Array:
+		var out: Array = []
+		for s: Node in sliders:
+			out.append((s.get_parent().get_child(s.get_index() + 1) as Label).text if s.get_index() + 1 < s.get_parent().get_child_count()
+				else (s.get_parent().get_parent().get_child(s.get_parent().get_index() - 1).get_child(1) as Label).text)
+		return out
 	AppPrefs.set_stylus_hold(40.0, -20.0)
-	_eq([(sliders[0] as HSlider).value, (sliders[1] as HSlider).value], [40.0, -20.0], "turn/and follows the stick")
+	_eq([(sliders[0] as HSlider).value, (sliders[1] as HSlider).value, figures.call()], [40.0, -20.0, ["40°", "-20°"]],
+		"turn/and follows the stick, its figures too, after the page is laid out")
 	(sliders[0] as HSlider).value = 55.0
-	_eq([AppPrefs.stylus_tilt, AppPrefs.stylus_turn], [55.0, -20.0], "turn/and sets it")
+	_eq([AppPrefs.stylus_tilt, AppPrefs.stylus_turn, figures.call()], [55.0, -20.0, ["55°", "-20°"]], "turn/and sets it, its figure with it")
 	var reset := page.find_children("*", "Button", true, false).filter(func(b: Node) -> bool: return (b as Button).text == "Reset")
 	_ok(reset.size() == 1, "turn/it has a Reset")
 	(reset[0] as Button).pressed.emit()
