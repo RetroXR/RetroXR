@@ -40,7 +40,7 @@ const PLATE_HOLE := Color(0.02, 0.047, 0.122)
 ## Its middle stands forward of the torso's, over the deck keys' back edge, as on the toy (not overhanging behind
 ## them).
 ## The neck: the head stands NECK_LIFT over the drawing's place, so its chin clears the deck keys' tops.
-const NECK_LIFT := 0.012
+const NECK_LIFT := 0.008
 const HEAD_AT := Vector3(0.0, (1070.0 - 278.0) * 0.00032 + NECK_LIFT, 0.004)
 const HEAD_SIZE := Vector3(208.0 * 0.00032, 162.0 * 0.00032, 0.0475)
 const HEAD_EXP := Vector2(0.8, 0.85)
@@ -117,7 +117,7 @@ const HANDLE_Z := -0.008
 const HANDLE_T := 0.008
 const HANDLE_D := 0.032
 const HANDLE_GAP := 0.007
-const HANDLE_R := 0.012
+const HANDLE_R := 0.032
 const HANDLE_LEG_X := 0.088
 ## The jacks on the base's sloped side walls (the photos): PHONES on the right (+X), the DC IN for an AC adapter on
 ## the left (-X); a fraction of the way down the slope from its top edge.
