@@ -646,6 +646,8 @@ func _set_lamps(e: float, m: float) -> void:
 		return
 	(_parts["eye_mat"] as StandardMaterial3D).emission_energy_multiplier = e * 3.0
 	(_parts["mouth_mat"] as StandardMaterial3D).emission_energy_multiplier = m * 3.0
+	(_parts["eye_glow_mat"] as ShaderMaterial).set_shader_parameter("level", e)
+	(_parts["mouth_glow_mat"] as ShaderMaterial).set_shader_parameter("level", m)
 	# Off, a lamp is not seen at all (behind the black visor, in the speaker hole); lit, it glows through.
 	for eye: Node3D in _parts["eye_lamps"]:
 		eye.visible = e > 0.01

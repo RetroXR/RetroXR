@@ -538,7 +538,20 @@ func _test_reach(r: TwoXlRobot) -> void:
 	_ok(not eye.visible and not mouth.visible, "unlit, the eyes and mouth do not show")
 	r._set_lamps(1.0, 1.0)
 	_ok(eye.visible and mouth.visible, "lit, they glow")
+	var glow := mouth.get_node_or_null("Glow") as MeshInstance3D
+	_ok(glow != null and eye.get_node_or_null("Glow") != null and glow.is_visible_in_tree()
+		and float((glow.material_override as ShaderMaterial).get_shader_parameter("level")) == 1.0,
+		"lit, each lamp has a soft glow round it at the lamp's level")
+	var hole_r := TwoXlTigerModel.HS(TwoXlTigerModel.MOUTH_HOLE.y)
+	_ok((mouth as MeshInstance3D).mesh.get_aabb().size.x * 0.5 >= hole_r * 0.97
+		and (glow.mesh as QuadMesh).size.x * 0.5 > hole_r * 1.5, "the mouth lamp fills the speaker hole, its glow beyond it",
+		"%.4f vs hole %.4f" % [(mouth as MeshInstance3D).mesh.get_aabb().size.x * 0.5, hole_r])
 	r._set_lamps(0.0, 0.0)
+	_ok(not glow.is_visible_in_tree(), "unlit, no glow either")
+	# The head as on the toy: wider than the torso's top, its chin over the deck keys.
+	var torso_w := TwoXlTigerModel.X(712.0) - TwoXlTigerModel.X(229.0)
+	_ok(TwoXlTigerModel.HEAD_SIZE.x * 2.0 > torso_w * 1.1, "the head is wider than the torso's top",
+		"%.3f vs %.3f" % [TwoXlTigerModel.HEAD_SIZE.x * 2.0, torso_w])
 	for c in controls:
 		var at := r.global_transform.affine_inverse() * c.global_position
 		var inside: Array[AABB] = boxes.filter(func(b: AABB) -> bool: return b.grow(-0.0005).has_point(at))

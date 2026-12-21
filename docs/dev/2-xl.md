@@ -144,6 +144,11 @@ reference pictures arrive.
   chevron, a blue brow block with six horizontal ribs running up onto the crown, and a cream mouth
   plate with a round dark speaker hole (the mouth lamp is inside it). The ear cups have a boss and
   two ribs. These follow photos of the real toy.
+  It is bigger than the drawing's, as in the photos: `HEAD_SCALE` (1.4 wide, 1.2 tall and deep)
+  scales the shell and everything on it (visor, brow, mouth plate, lamps, ears, handle, the head's
+  and ears' collision boxes) about the chin (`HEAD_CHIN`), which stays clear of the deck keys. It
+  grows backwards: its face stays where the smaller head's was, so the pointer still meets the deck
+  keys before the head. `HX` / `HY` / `HS` map drawing units onto the scaled head.
 - **Handle**: a cream arch over the head; its legs follow the shell down the head's sides and end in
   a pivot boss on each side, on the shell above and behind the ear cups (`HANDLE_PIVOT_Y`), as on
   the toy. It does not float over the ears.
@@ -159,7 +164,10 @@ reference pictures arrive.
 - **Cassette**: while the core plays, the cassette's reels turn and its tape runs from one reel to
   the other, as in the deck (`CompactCassette.follow`).
 - **Lamps**: two red eyes and a red mouth (emission). Unlit they are not seen at all: the visor is
-  plain glossy black and the mouth only the speaker hole; they show and glow while lit.
+  plain glossy black and the mouth only the speaker hole; they show and glow while lit. Each lamp is
+  an emissive core (the mouth's fills the whole speaker hole) and a `Glow` child: a quad laid on the
+  head along its normal with an additive, unshaded shader (`LAMP_GLOW_SHADER`) whose light falls off
+  outwards to nothing (`EYE_GLOW` / `MOUTH_GLOW` times the core's radius), at the lamp's level.
   - With a 2-XL cassette, they are the core's lamps.
   - With a music cassette, the eyes are lit while the tape runs and the mouth follows the sound
     level.

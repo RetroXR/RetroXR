@@ -25,6 +25,10 @@ const TAN := Color(0.78, 0.68, 0.52)
 const DARK := Color(0.04, 0.04, 0.05)
 const WHITE := Color(0.95, 0.95, 0.93)
 const LAMP_RED := Color(1.0, 0.12, 0.08)
+## The lamps: the eyes' core radius (m, before HEAD_SCALE) and each glow's radius over its core's.
+const EYE_R := 0.0085
+const EYE_GLOW := 2.6
+const MOUTH_GLOW := 2.8
 ## The drawing's print: the deck keys' words (#122744), the answer plate's navy frame, its dark pill, its yellow header
 ## words, the red dots under the keys.
 const INK := Color(0.071, 0.153, 0.267)
@@ -41,8 +45,16 @@ const PLATE_HOLE := Color(0.02, 0.047, 0.122)
 ## them).
 ## The neck: the head stands NECK_LIFT over the drawing's place, so its chin clears the deck keys' tops.
 const NECK_LIFT := 0.008
-const HEAD_AT := Vector3(0.0, (1070.0 - 278.0) * 0.00032 + NECK_LIFT, 0.004)
-const HEAD_SIZE := Vector3(208.0 * 0.00032, 162.0 * 0.00032, 0.0475)
+## The head is bigger than the drawing's, as on the toy (the photos: wider than the torso's top, and large): the head
+## and all on it (visor, brow, mouth plate, lamps, ears, handle) scale by HEAD_SCALE about the chin (HEAD_CHIN, drawing
+## y), which stays where it was, clear of the deck keys. HX / HY / HS map the drawing onto the scaled head.
+const HEAD_SCALE := Vector3(1.4, 1.2, 1.2)
+const HEAD_CHIN := 440.0
+## Its face stands where the drawing-sized head's did (z 0.0515), the bigger shell growing backwards: forward it would
+## hang over the deck keys and the pointer would meet the head before them.
+const HEAD_AT := Vector3(0.0, (1070.0 - HEAD_CHIN) * 0.00032 + NECK_LIFT + (HEAD_CHIN - 278.0) * 0.00032 * HEAD_SCALE.y,
+	0.0515 - 0.0475 * HEAD_SCALE.z)
+const HEAD_SIZE := Vector3(208.0 * 0.00032 * HEAD_SCALE.x, 162.0 * 0.00032 * HEAD_SCALE.y, 0.0475 * HEAD_SCALE.z)
 const HEAD_EXP := Vector2(0.8, 0.85)
 ## What is laid on the head's front, in drawing units. The visor's outline (round it, drawing x / y): its top a wide
 ## chevron, highest under the brow and sloping down to its outer corners, its foot rounded (the photos).
@@ -117,8 +129,8 @@ const HANDLE_Z := -0.008
 const HANDLE_T := 0.008
 const HANDLE_D := 0.032
 const HANDLE_GAP := 0.016
-const HANDLE_R := 0.042
-const HANDLE_LEG_X := 0.074
+const HANDLE_R := 0.042 * HEAD_SCALE.x
+const HANDLE_LEG_X := 208.0 * 0.00032 * HEAD_SCALE.x + 0.0074
 ## The jacks on the base's sloped side walls (the photos): PHONES on the right (+X), the DC IN for an AC adapter on
 ## the left (-X); a fraction of the way down the slope from its top edge.
 const SIDE_JACK_AT := 0.4
@@ -146,15 +158,26 @@ static func Y(y: float) -> float:
 	return (FLOOR_Y - y) * S
 
 
-## Y for a drawing height on the head (it and all on it stand NECK_LIFT higher).
+## Y for a drawing height on the head (it and all on it stand NECK_LIFT higher, scaled by HEAD_SCALE over the chin).
 static func HY(y: float) -> float:
-	return Y(y) + NECK_LIFT
+	return Y(HEAD_CHIN) + NECK_LIFT + (Y(y) - Y(HEAD_CHIN)) * HEAD_SCALE.y
+
+
+## X for a drawing x on the head (scaled by HEAD_SCALE about the middle).
+static func HX(x: float) -> float:
+	return X(x) * HEAD_SCALE.x
+
+
+## A drawing length on the head, in metres (the head's mean scale).
+static func HS(units: float) -> float:
+	return units * S * (HEAD_SCALE.x + HEAD_SCALE.y) * 0.5
 
 
 ## Build the robot's body under `model` (a Node3D of the host's). Returns the parts the host drives:
 ##   door_hinge  Node3D   turns about its X axis (0 shut .. DOOR_OPEN_DEG open)
 ##   door_face   MeshInstance3D   the door's front, a press on it shuts / opens the door
 ##   eye_mat, mouth_mat   StandardMaterial3D   the lamps (emission energy is the lamp's level)
+##   eye_glow_mat, mouth_glow_mat   ShaderMaterial   the lamps' soft glows (`level` 0..1)
 ##   base_body   MeshInstance3D   the base's box (the battery bay is cut into its floor)
 ##   speaker     Node3D   where the voice comes from
 ##   keys        {name: MeshInstance3D}   each key's cap (deck keys, Answer1..4; not the EJECT lever, which is fixed)
@@ -322,18 +345,30 @@ static func build(model: Node3D) -> Dictionary:
 		var y0: float = BROW[2] + rib_h * 2.0 * i
 		_head_patch(model, "BrowRib%d" % i, [BROW[0] + 3.0, BROW[1] - 3.0, y0, y0 + rib_h], 0.0034, blue)
 	_head_patch(model, "MouthPlate", MOUTH_PLATE, 0.0026, cream)
-	_disc_on_head(model, "MouthHole", Vector2(0.0, HY(MOUTH_HOLE.x)), MOUTH_HOLE.y * S, 0.0028, dark)
+	_disc_on_head(model, "MouthHole", Vector2(0.0, HY(MOUTH_HOLE.x)), HS(MOUTH_HOLE.y), 0.0028, dark)
 	var eye_mat := _lamp_mat()
 	var mouth_mat := _lamp_mat()
 	out["eye_mat"] = eye_mat
 	out["mouth_mat"] = mouth_mat
 	# Unlit, the lamps are not there to see: the visor is plain glossy black and the mouth only the speaker hole. The
 	# host shows them while lit (lamp_nodes).
+	# Each lamp: an emissive core and round it a soft additive glow falling off outwards (lamp_glow_mat), both shown
+	# only while lit. The mouth's core fills the whole speaker hole.
+	var eye_glow := lamp_glow_mat()
+	var mouth_glow := lamp_glow_mat()
+	out["eye_glow_mat"] = eye_glow
+	out["mouth_glow_mat"] = mouth_glow
 	var eyes: Array[Node3D] = []
 	for eye: Array in [["EyeL", 378.0], ["EyeR", 563.0]]:
-		eyes.append(_lamp(model, eye[0], on_head(X(eye[1]), HY(272.0), 0.0012), 0.0085, eye_mat))
+		var at := Vector2(HX(eye[1]), HY(272.0))
+		var lamp := _lamp(model, eye[0], on_head(at.x, at.y, 0.0012), EYE_R * HEAD_SCALE.x, eye_mat, 0.45)
+		_lamp_glow(lamp, at, EYE_R * HEAD_SCALE.x * EYE_GLOW, eye_glow)
+		eyes.append(lamp)
 	out["eye_lamps"] = eyes
-	out["mouth_lamp"] = _lamp(model, "Mouth", on_head(0.0, HY(MOUTH_HOLE.x), 0.0022), MOUTH_HOLE.y * S * 0.55, mouth_mat)
+	var mouth_at := Vector2(0.0, HY(MOUTH_HOLE.x))
+	var mouth := _lamp(model, "Mouth", on_head(0.0, mouth_at.y, 0.0030), HS(MOUTH_HOLE.y), mouth_mat, 0.12)
+	_lamp_glow(mouth, mouth_at, HS(MOUTH_HOLE.y) * MOUTH_GLOW, mouth_glow)
+	out["mouth_lamp"] = mouth
 	var speaker := Node3D.new()
 	speaker.name = "Speaker"
 	speaker.position = on_head(0.0, HY(MOUTH_HOLE.x), -0.01)
@@ -344,15 +379,15 @@ static func build(model: Node3D) -> Dictionary:
 	for side in [-1.0, 1.0]:
 		var sfx := "L" if side < 0 else "R"
 		var ear_y := HY(297.0)
-		_drum(model, "EarCushion" + sfx, Vector3(side * (HEAD_SIZE.x - 0.002), ear_y, HEAD_AT.z), 50.0 * S, 0.008, navy)
-		_drum(model, "EarRing" + sfx, Vector3(side * (HEAD_SIZE.x + 0.004), ear_y, HEAD_AT.z), 47.0 * S, 0.006, blue)
-		_drum(model, "Ear" + sfx, Vector3(side * (HEAD_SIZE.x + 0.013), ear_y, HEAD_AT.z), 43.0 * S, 0.014, cream)
-		_drum(model, "EarCap" + sfx, Vector3(side * (HEAD_SIZE.x + 0.021), ear_y, HEAD_AT.z), 30.0 * S, 0.002, blue)
+		_drum(model, "EarCushion" + sfx, Vector3(side * (HEAD_SIZE.x - 0.002), ear_y, HEAD_AT.z), HS(50.0), 0.008, navy)
+		_drum(model, "EarRing" + sfx, Vector3(side * (HEAD_SIZE.x + 0.004), ear_y, HEAD_AT.z), HS(47.0), 0.006, blue)
+		_drum(model, "Ear" + sfx, Vector3(side * (HEAD_SIZE.x + 0.013), ear_y, HEAD_AT.z), HS(43.0), 0.014, cream)
+		_drum(model, "EarCap" + sfx, Vector3(side * (HEAD_SIZE.x + 0.021), ear_y, HEAD_AT.z), HS(30.0), 0.002, blue)
 		# The cup's moulded detail: a cream boss and two ribs across it.
-		_drum(model, "EarBoss" + sfx, Vector3(side * (HEAD_SIZE.x + 0.023), ear_y, HEAD_AT.z), 14.0 * S, 0.003, cream)
+		_drum(model, "EarBoss" + sfx, Vector3(side * (HEAD_SIZE.x + 0.023), ear_y, HEAD_AT.z), HS(14.0), 0.003, cream)
 		for k in 2:
-			_box(model, "EarRib%s%d" % [sfx, k], Vector3(0.002, 0.003, 50.0 * S),
-				Vector3(side * (HEAD_SIZE.x + 0.0225), ear_y + (k * 2 - 1) * 22.0 * S, HEAD_AT.z), cream)
+			_box(model, "EarRib%s%d" % [sfx, k], Vector3(0.002, 0.003, HS(50.0)),
+				Vector3(side * (HEAD_SIZE.x + 0.0225), ear_y + (k * 2 - 1) * HS(22.0), HEAD_AT.z), cream)
 	# The handle: a flat band bent into a rounded rectangle over the head, its legs outside the head stepping in onto
 	# a pivot on each side of the shell, a blue patch on the shell behind each.
 	var hz := HEAD_AT.z + HANDLE_Z
@@ -461,8 +496,8 @@ static func on_head(x: float, y: float, out_by: float) -> Vector3:
 
 ## A rounded rectangle laid on the head's front, `out_by` over it: `rect` is [x0, x1, y0, y1] in drawing units.
 static func _head_patch(parent: Node3D, part: String, rect: Array, out_by: float, mat: Material) -> void:
-	var mid := Vector2(X((rect[0] + rect[1]) * 0.5), HY((rect[2] + rect[3]) * 0.5))
-	var half := Vector2((rect[1] - rect[0]) * 0.5 * S, (rect[3] - rect[2]) * 0.5 * S)
+	var mid := Vector2(HX((rect[0] + rect[1]) * 0.5), HY((rect[2] + rect[3]) * 0.5))
+	var half := Vector2((rect[1] - rect[0]) * 0.5 * S * HEAD_SCALE.x, (rect[3] - rect[2]) * 0.5 * S * HEAD_SCALE.y)
 	var rings := 10
 	var segs := 64
 	var verts := PackedVector3Array([on_head(mid.x, mid.y, out_by)])
@@ -792,7 +827,7 @@ static func collision_boxes() -> Array[AABB]:
 		head,
 		AABB(Vector3(X(BACKPACK[0]), Y(BACKPACK[3]), -TORSO_FRONT - BACKPACK_DEPTH),
 			Vector3((BACKPACK[1] - BACKPACK[0]) * S, (BACKPACK[3] - BACKPACK[2]) * S * BACKPACK_COVER, BACKPACK_DEPTH)),
-		AABB(Vector3(-ears_x, HY(281.0) - 0.021, HEAD_AT.z - 0.021), Vector3(ears_x * 2.0, 0.042, 0.042)),
+		AABB(Vector3(-ears_x, HY(297.0) - HS(50.0), HEAD_AT.z - HS(50.0)), Vector3(ears_x * 2.0, HS(100.0), HS(100.0))),
 		AABB(Vector3(-hw * 0.5, HY(HANDLE_PIVOT_Y), HEAD_AT.z + HANDLE_Z - HANDLE_D * 0.5),
 			Vector3(hw, handle_top - HY(HANDLE_PIVOT_Y), HANDLE_D)),
 	]
@@ -824,6 +859,53 @@ static func _lamp_mat() -> StandardMaterial3D:
 	return m
 
 
+## A lamp's glow: an additive disc of light round its core, full at the core's edge and falling off to nothing at
+## its rim; its `level` is the lamp's (0 nothing at all).
+const LAMP_GLOW_SHADER := """
+shader_type spatial;
+render_mode blend_add, unshaded, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+uniform vec4 glow_color : source_color = vec4(1.0, 0.12, 0.08, 1.0);
+uniform float level = 0.0;
+uniform float core = 0.3;
+void fragment() {
+	float d = length(UV * 2.0 - 1.0);
+	float a = 1.0 - smoothstep(core, 1.0, d);
+	ALBEDO = glow_color.rgb * level * a * a * 1.4;
+	ALPHA = clamp(a, 0.0, 1.0);
+}
+"""
+static var _glow_shader: Shader = null
+
+
+static func lamp_glow_mat() -> ShaderMaterial:
+	if _glow_shader == null:
+		_glow_shader = Shader.new()
+		_glow_shader.code = LAMP_GLOW_SHADER
+	var m := ShaderMaterial.new()
+	m.shader = _glow_shader
+	m.set_shader_parameter("glow_color", LAMP_RED)
+	m.set_shader_parameter("level", 0.0)
+	return m
+
+
+## The glow under `lamp` (a child, so it shows and hides with it): a quad of radius `r` laid on the head at `xy`, facing
+## out along the head's normal there.
+static func _lamp_glow(lamp: MeshInstance3D, xy: Vector2, r: float, mat: ShaderMaterial) -> void:
+	var g := MeshInstance3D.new()
+	g.name = "Glow"
+	var q := QuadMesh.new()
+	q.size = Vector2(r * 2.0, r * 2.0)
+	g.mesh = q
+	g.material_override = mat
+	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var n := _head_normal(xy.x, xy.y)
+	var side := Vector3.UP.cross(n).normalized()
+	var up := n.cross(side).normalized()
+	var world := Transform3D(Basis(side, up, n), on_head(xy.x, xy.y, 0.0035))
+	lamp.add_child(g)
+	g.transform = lamp.transform.affine_inverse() * world
+
+
 static func _box(parent: Node3D, part: String, size: Vector3, at: Vector3, mat: Material) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = part
@@ -837,7 +919,7 @@ static func _box(parent: Node3D, part: String, size: Vector3, at: Vector3, mat: 
 	return mi
 
 
-static func _lamp(parent: Node3D, part: String, at: Vector3, r: float, mat: Material) -> MeshInstance3D:
+static func _lamp(parent: Node3D, part: String, at: Vector3, r: float, mat: Material, flat: float) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = part
 	var sm := SphereMesh.new()
@@ -846,7 +928,7 @@ static func _lamp(parent: Node3D, part: String, at: Vector3, r: float, mat: Mate
 	sm.radial_segments = 16
 	sm.rings = 8
 	mi.mesh = sm
-	mi.scale = Vector3(1, 1, 0.45)
+	mi.scale = Vector3(1, 1, flat)
 	mi.position = at
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -977,7 +1059,7 @@ static func _head_poly(parent: Node3D, part: String, outline: Array, out_by: flo
 		var b: Vector2 = outline[(i + 1) % outline.size()]
 		for k in steps:
 			var q := a.lerp(b, float(k) / steps)
-			pts.append(Vector2(X(q.x), HY(q.y)))
+			pts.append(Vector2(HX(q.x), HY(q.y)))
 	var c := Vector2.ZERO
 	for q in pts:
 		c += q
