@@ -208,6 +208,9 @@ and leaves the pack (second path, the `SetPackPath` flash with its battery and s
 no shell or a failed export: the pairing is handed over unchanged (`ReStellaService.with_broadcast`, tested in
 `town/pack:`). Stock snes9x does not set `g_rom_dir` on that load; RetroXR does not ship it.
 
+Program numbers start at 1 (`ReStellaTown.FIRST_PROGRAM`, Go `town.FirstProgram`): the real BS-X BIOS never lists
+a file carrying program number 0 (SatellaWave's first allocation), so the first building would look empty.
+
 Not done / known limits:
 - The pack boot with the broadcast is not yet run in the real emulator from RetroXR (only the paths are tested).
 - Built at power-on only (like the Go client's Reset): a programme that starts while the BS-X runs appears after a

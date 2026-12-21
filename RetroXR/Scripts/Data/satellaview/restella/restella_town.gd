@@ -24,6 +24,9 @@ class_name ReStellaTown
 extends RefCounted
 
 ## SatellaWave: a folder lists at most this many files.
+## First program number given to a downloadable file (shifted left by 8 in the channel number). 0 is never listed
+## by the BS-X BIOS, so allocation starts at 1 (Go town.FirstProgram).
+const FIRST_PROGRAM := 1
 const MAX_FILES_PER_FOLDER := 10
 ## A file bigger than this goes to the 8 Mbit destination (2) instead of the 4 Mbit memory pack (1).
 const SMALL_PACK := 0x80000
@@ -241,7 +244,10 @@ static func build(p: Dictionary) -> Dictionary:
 			break
 	if slots.is_empty():
 		slots = [{"id": first_slot, "name": "Main", "building_id": 2, "mugshot": 16}]
-	var next_prog := 0
+	## Program number 0x0000 is never listed by the BS-X BIOS (verified in Snes9x with the real BIOS: the file
+	## carrying it is missing from the Receive Program list, the same file with any other number shows). SatellaWave
+	## starts there, so its first file would be invisible: allocation starts at FIRST_PROGRAM, as in the Go client.
+	var next_prog := FIRST_PROGRAM
 	var next_id := 0
 	var folders: Array = b["folders"]
 	for slv: Variant in slots:

@@ -30,7 +30,7 @@ const TOWN_FIXTURE := "res://Tests/fixtures/restella_town/town_fixture.json"
 const TOWN_GOLDEN := "res://Tests/fixtures/restella_town/town_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 528
+const EXPECTED_CASES := 530
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -1682,10 +1682,14 @@ func _town_golden_cases() -> void:
 		_ok(same, "town/%s every file is byte-exact with the Go exporter" % name, detail)
 		var listed := 0
 		var at_home: Array[bool] = []
+		var zero := 0
 		for fo: Dictionary in b["folders"]:
 			for f: Dictionary in fo["files"]:
 				listed += 1
 				at_home.append(bool(f["at_home"]))
+				if int(f["program"]) >> 8 == 0:
+					zero += 1
+		_eq(zero, 0, "town/%s no file carries program number 0, which the BS-X BIOS never lists" % name)
 		_eq(listed, 3, "town/%s lists the three programmes on air the player owns, not the future, ROM or missing ones" % name)
 		_eq(at_home, [true, true, false] as Array[bool], "town/%s a SoundLink game is not bookable at home" % name)
 	_rm(root)
