@@ -18,9 +18,14 @@ const SYNC := preload("res://Scripts/Data/satellaview/restella/restella_sync.gd"
 const ROMM := preload("res://Scripts/Data/satellaview/restella/restella_romm.gd")
 const REFRESH := preload("res://Scripts/Data/satellaview/restella/restella_refresh.gd")
 const SERVICE := preload("res://Scripts/Data/satellaview/restella/restella_service.gd")
+const SJIS := preload("res://Scripts/Data/satellaview/restella/restella_sjis.gd")
+const BSX := preload("res://Scripts/Data/satellaview/restella/restella_bsx_export.gd")
+const TOWN := preload("res://Scripts/Data/satellaview/restella/restella_town.gd")
+const TOWN_FIXTURE := "res://Tests/fixtures/restella_town/town_fixture.json"
+const TOWN_GOLDEN := "res://Tests/fixtures/restella_town/town_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 359
+const EXPECTED_CASES := 400
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -45,6 +50,9 @@ func _ready() -> void:
 	_refresh_cases()
 	_pack_cases()
 	_msu_cases()
+	_sjis_cases()
+	_town_golden_cases()
+	_town_cases()
 	await _service_cases()
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
 	_finish()
@@ -1128,3 +1136,188 @@ func _msu_cases() -> void:
 	var ch: Array[Dictionary] = PAMPHLET.chapters(station, entries, MONDAY_W51, 0, {"translations": {"tr_game": true}})
 	_ok(str(ch[1]["xhtml"]).contains("[part 1 of 4] [English translation]"), "msu/the guide marks a translation World airs in the original's place")
 	_rm(dir)
+
+
+# ---- the BS-X broadcast (town) ----
+
+## Shift-JIS as the Go exporter writes it: every expected value below was printed by client/internal/bsx itself.
+func _sjis_cases() -> void:
+	_eq(SJIS.encode("A～é😀\nx\r\nｱ").hex_encode(), "4181601a1a0d780db1",
+		"sjis/ASCII, a wave dash, SUB for what Shift-JIS has not, newlines as CR, half-width kana in one byte")
+	_eq(SJIS.encode("広場").hex_encode(), "8d4c8fea", "sjis/kanji are two bytes")
+	_eq(ReStellaSjisTable.CHARS.length(), ReStellaSjisTable.COUNT, "sjis/the table has one code per character")
+	_eq(ReStellaSjisTable.CODES.length(), 4 * ReStellaSjisTable.COUNT, "sjis/four hex digits per code")
+	_eq(SJIS.cut("サテラビュー特別番組スペシャル", 20), "サテラビュー特別番組", "sjis/cut keeps whole two-byte glyphs")
+	_eq(SJIS.cut("ab😀cd", 4), "ab😀c", "sjis/cut counts an unsupported character as its one SUB byte")
+	_eq(SJIS.dialogue("Hello from the plaza! Today we have a lot of programmes for you, so stay tuned and enjoy them all.", 254),
+		"Hello from the plaza! Today we\nhave a lot of programmes for\nyou, so stay tuned and enjoy\nthem all.",
+		"sjis/dialogue wraps Latin words at 32 bytes")
+	_eq(SJIS.dialogue(TOWN.WELCOME_JA, 99),
+		"reStella Viewへようこそ！みんな\nでサテラビューを復活させるオー\nプンソースプロジェクトだよ！", "sjis/dialogue wraps Japanese glyph by glyph")
+	_eq(SJIS.dialogue("Supercalifragilisticexpialidocious-and-even-longer word", 254), "",
+		"sjis/a word wider than a line ends the text (as Go)")
+	_eq(SJIS.dialogue("one two three four five six seven eight nine ten", 20), "one two three four", "sjis/dialogue stops at the byte limit")
+	_eq(SJIS.dialogue("a\n\nb", 254), "a\n\nb", "sjis/paragraphs are kept")
+	var used := {}
+	var lcis: Array[int] = []
+	for i in 5:
+		var v := BSX.next_lci(used)
+		used[v] = true
+		lcis.append(v)
+	_eq(lcis, [0x120, 0x125, 0x126, 0x127, 0x128] as Array[int], "bsx/next_lci skips the channel map's 0x0124")
+
+
+## The fixture's ROMs, made the way Tools/gen/restella_town_golden makes them. {name: bytes}
+func _town_roms(fx: Dictionary) -> Dictionary:
+	var out := {}
+	for name: String in (fx["roms"] as Dictionary).keys():
+		var r: Dictionary = fx["roms"][name]
+		var b := PackedByteArray()
+		b.resize(int(r["size"]))
+		var seed := int(r["seed"])
+		for i in b.size():
+			b[i] = (i * seed + (i >> 8)) & 0xFF
+		if bool(r["bs_header"]):
+			var h := 0x7FB0
+			b[h + 0x20] = 0x03
+			b[h + 0x21] = 0
+			b[h + 0x22] = 0
+			b[h + 0x23] = 0
+			b[h + 0x24] = 0
+			b[h + 0x25] = 0x80
+			b[h + 0x2A] = 0x33
+			b[h + 0x2C] = 0x12
+			b[h + 0x2E] = 0xED
+			b[h + 0x2D] = 0x34
+			b[h + 0x2F] = 0xCB
+		out[name] = b
+	return out
+
+
+## Byte for byte against the Go exporter: Tests/fixtures/restella_town/town_golden.json is what town.Build +
+## bsx.Export wrote for town_fixture.json (Tools/gen/gen_restella_town_golden.sh).
+func _town_golden_cases() -> void:
+	var fx: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TOWN_FIXTURE))
+	var golden: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TOWN_GOLDEN))
+	var root := _tmp_dir()
+	var roms := _town_roms(fx)
+	var hashes := {}
+	for name: String in roms.keys():
+		_write(root.path_join(name), roms[name])
+		hashes["@" + name] = _sha(roms[name])
+	var catalog := {}
+	for m: Dictionary in fx["catalog"]:
+		var text := JSON.stringify(m)
+		for k: String in hashes.keys():
+			text = text.replace("\"%s\"" % k, "\"%s\"" % hashes[k])
+		var md: Dictionary = JSON.parse_string(text)
+		catalog[str(md["id"])] = md
+	var now := SCHED.parse_ts(str(fx["now"]))
+	var resolved := SCHED.resolve(now, [fx["schedule"]], {})
+	var local := LOCAL.scan(PackedStringArray([root]))
+	for c: Dictionary in fx["cases"]:
+		var name := str(c["name"])
+		var b := TOWN.build({"station": fx["station"], "catalog": catalog, "entries": resolved["entries"],
+			"towns": TOWN.town_states(now, [fx["schedule"]], {}), "now": now, "bias": int(fx["bias"]),
+			"lang": str(c["lang"]), "variant": str(c["variant"]), "local": local, "system_dir": root})
+		var r := BSX.render(b)
+		_eq(str(r["error"]), "", "town/%s renders" % name)
+		var files: Dictionary = r["files"]
+		var want: Dictionary = golden[name]
+		var names := PackedStringArray(files.keys())
+		names.sort()
+		_eq(",".join(names), str(want[":files"]), "town/%s writes the same files as Go" % name)
+		var same := true
+		var detail := ""
+		for f: String in names:
+			var data: PackedByteArray = files[f]
+			if _sha(data) != str(want.get(f, "")):
+				same = false
+				detail += " %s" % f
+				if want.has(f + ":hex"):
+					detail += " got %s want %s" % [data.hex_encode(), want[f + ":hex"]]
+		_ok(same, "town/%s every file is byte-exact with the Go exporter" % name, detail)
+		var listed := 0
+		var at_home: Array[bool] = []
+		for fo: Dictionary in b["folders"]:
+			for f: Dictionary in fo["files"]:
+				listed += 1
+				at_home.append(bool(f["at_home"]))
+		_eq(listed, 3, "town/%s lists the three programmes on air the player owns, not the future, ROM or missing ones" % name)
+		_eq(at_home, [true, true, false] as Array[bool], "town/%s a SoundLink game is not bookable at home" % name)
+	_rm(root)
+
+
+func _town_cases() -> void:
+	# Town state: the default when none is scheduled, and the fallback's states mapped onto the current loop.
+	var dec := SCHED.parse_ts("2026-12-24T22:30:00Z")
+	_eq(TOWN.current_town([], dec), {"fountain": 12, "season": 1, "npcs": [1, 6] as Array[int]},
+		"town/no scheduled state: this month's fountain, winter, Dr. Hiroshi and Otakuman")
+	var fb := {"protocol_version": 1, "start": "2026-01-05T00:00:00Z", "entries": [],
+		"town": [{"start": "2026-01-05T00:00:00Z", "end": "2026-01-12T00:00:00Z", "fountain": 1, "season": 1, "npcs": [18]}]}
+	var states := TOWN.town_states(dec, [], fb)
+	_eq(states.size(), 2, "town/the fallback's states are mapped onto this loop and the next")
+	var cur := TOWN.current_town(states, dec)
+	_eq(cur["npcs"], [18] as Array[int], "town/the mapped fallback state is the one on now")
+	_eq(cur["fountain"], 12, "town/a mapped state's fountain follows the month it lands in")
+	var week := {"protocol_version": 1, "entries": [_entry("a", dec - 60, dec + 60, "X")],
+		"town": [{"start": "2026-12-24T00:00:00Z", "end": "2026-12-25T00:00:00Z", "fountain": 3, "season": 2, "npcs": [7]}]}
+	_eq(TOWN.current_town(TOWN.town_states(dec, [week], fb), dec)["npcs"], [7] as Array[int],
+		"town/a week still on air wins over the fallback")
+	_eq(TOWN.festive_line("Hi", 1, SCHED.parse_ts("2026-12-12T16:00:00Z"), false), "Hi", "town/no greeting on an ordinary day")
+	_ok(TOWN.festive_line("Hi", 32, SCHED.parse_ts("2026-12-12T16:00:00Z"), false).begins_with("Today is Saint Lucy's Day"),
+		"town/Saint Lucy's Day starts at midnight Japan time")
+	_eq(TOWN.festive_line("ワン！", 39, dec, true), "ワン！", "town/the animals never greet")
+
+	# Staging a boot: the cache read offline, the broadcast beside a copy of the shell, nothing stale left over.
+	var root := _tmp_dir()
+	var cache := root.path_join("cache")
+	var roms := root.path_join("roms")
+	var rom := _rom(51, 0x20000)
+	_write(roms.path_join("Prog.bs"), rom)
+	var now := int(Time.get_unix_time_from_system())
+	var wk := SCHED.iso_week_id(now)
+	CACHE.store(cache, CACHE.STATION, JSON.stringify({"name": "s", "slots": [{"id": "a", "name": "Plaza",
+		"building_id": 2, "mugshot": 16}], "dialogue": {}}).to_utf8_buffer())
+	CACHE.store(cache, CACHE.CATALOG, JSON.stringify({"items": [_manifest("c_prog", "Prog.bs", rom)]}).to_utf8_buffer())
+	CACHE.store(cache, CACHE.week_rel(wk), JSON.stringify({"protocol_version": 1, "entries": [
+		_entry("a", now - 60, now + 600, "Prog")]}).to_utf8_buffer())
+	var shell := PackedByteArray()
+	shell.resize(STATUS.BIOS_SIZE)
+	var title := STATUS.BIOS_TITLE.to_ascii_buffer()
+	for i in title.size():
+		shell[STATUS.BIOS_HEADER_AT + i] = title[i]
+	var shell_path := root.path_join("system/BS-X.bin")
+	_write(shell_path, shell)
+	var out := root.path_join("town")
+	_write(out.path_join("BSX0999-0.bin"), PackedByteArray([1]))
+	var p := {"dir": cache, "now": now, "bias": 0, "lang": "en", "setting": "auto",
+		"rom_dirs": PackedStringArray([roms]), "memo_path": "", "system_dir": root.path_join("system"),
+		"shell": shell_path, "out_dir": out}
+	var r := TOWN.stage(p)
+	_eq(str(r["error"]), "", "town/stage builds the broadcast from the cache")
+	_eq(str(r["content"]), out.path_join(TOWN.CONTENT_NAME), "town/the core is handed the shell's copy beside the broadcast")
+	_eq(FileAccess.get_file_as_bytes(out.path_join(TOWN.CONTENT_NAME)), shell, "town/the copy is the shell, byte for byte")
+	_eq(int(r["listed"]), 1, "town/the programme on air the player owns is listed")
+	_ok(FileAccess.file_exists(out.path_join(BSX.MAP_FILE)), "town/the channel map is written")
+	_ok(not FileAccess.file_exists(out.path_join("BSX0999-0.bin")), "town/a previous broadcast's file is removed")
+	_ok(FileAccess.file_exists(shell_path), "town/the shell itself is left where it was")
+	var pack := root.path_join("pack.bs")
+	_write(pack, rom)
+	p["shell"] = pack
+	_eq(str(TOWN.stage(p)["content"]), "", "town/a memory pack booted alone is not a shell: no broadcast")
+	# Offline from the start: an empty cache still gives the town (welcome, residents), no programme.
+	p["shell"] = shell_path
+	p["dir"] = root.path_join("empty_cache")
+	var bare := TOWN.stage(p)
+	_eq([str(bare["error"]), int(bare["listed"])], ["", 0], "town/nothing cached: the town still broadcasts, with no programme")
+
+	# The service: no Satellaview tuned, no broadcast (the shell boots as it is).
+	var svc := SERVICE.new()
+	svc.autostart_timer = false
+	svc.cache_dir = cache
+	svc.town_dir_override = root.path_join("svc_town")
+	_eq(svc.stage_town(shell_path), "", "town/service: nothing staged with no Satellaview tuned")
+	_ok(not DirAccess.dir_exists_absolute(root.path_join("svc_town")), "town/service: nothing written either")
+	svc.free()
+	_rm(root)

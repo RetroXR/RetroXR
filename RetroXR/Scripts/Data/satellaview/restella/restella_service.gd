@@ -272,6 +272,37 @@ func _say_warning() -> void:
 	Activity.note(text, ActivityLog.Tone.WARN, 10.0, WARNING_KEY)
 
 
+# ── the broadcast ────────────────────────────────────────────────────────────
+
+## Where the town is staged for a boot: the BSX*.bin of the broadcast and the shell's copy the core is handed.
+const TOWN_DIR := "user://restella/town"
+## A suite points the staging folder elsewhere.
+var town_dir_override := ""
+
+
+## A BS-X cartridge is booting with `shell` (its own shell, or the core's BS-X.bin when it has none) and a
+## Satellaview tuned: the broadcast on air now is written from the CACHE (no network: what the last refresh brought
+## is what the satellite sends) into TOWN_DIR, beside a copy of the shell, and the path of that copy is returned for
+## the core to boot, because libretro snes9x reads the broadcast from the directory of the content it was handed.
+## "" = boot `shell` as it is: no Satellaview tuned, not a BS-X shell, or the export failed (said in the log). Runs on
+## the main thread at power-on: the ROM scan reads the hash memo, so only new files are hashed.
+func stage_town(shell: String) -> String:
+	if not is_tuned():
+		return ""
+	var path := shell if not shell.is_empty() else _system_dir().path_join(ReStellaStatus.BIOS_FILE)
+	var out := town_dir_override if not town_dir_override.is_empty() else ProjectSettings.globalize_path(TOWN_DIR)
+	var r := ReStellaTown.stage({"dir": cache_dir if not cache_dir.is_empty() else ReStellaCache.default_dir(),
+		"now": int(Time.get_unix_time_from_system()), "bias": int(Time.get_time_zone_from_system().get("bias", 0)),
+		"lang": language_override if not language_override.is_empty() else OS.get_locale_language(),
+		"setting": _setting, "rom_dirs": _rom_dirs(), "memo_path": memo_path if not memo_path.is_empty() else MEMO_PATH,
+		"system_dir": _system_dir(), "shell": path, "out_dir": out})
+	if str(r["content"]).is_empty():
+		push_warning("[ReStella] no broadcast for this boot: %s" % r["error"])
+		return ""
+	print("[ReStella] broadcast staged: %d programme(s) on air, %d file(s) in %s" % [r["listed"], r["files"], out])
+	return str(r["content"])
+
+
 # ── the pamphlet ─────────────────────────────────────────────────────────────
 
 ## Rewrite the programme guide from what the cache holds, at once (no network in that job, so a spawn never waits
