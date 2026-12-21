@@ -30,7 +30,7 @@ const TOWN_FIXTURE := "res://Tests/fixtures/restella_town/town_fixture.json"
 const TOWN_GOLDEN := "res://Tests/fixtures/restella_town/town_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 546
+const EXPECTED_CASES := 553
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -1782,6 +1782,16 @@ func _town_cases() -> void:
 	_ok(dir_rev >= 1 and town_rev >= 1, "town/revision: the directory and the town status carry it", "%d %d" % [dir_rev, town_rev])
 	_write(rev_file, PackedByteArray([255]))
 	_eq(int(TOWN.stage(p)["revision"]), 0, "town/revision: wraps at one byte, as Go's")
+	# The broadcast identity across boundaries and variants (Go 650ca95 TestBroadcastKey).
+	var kb := [{"slot": "main", "content_id": "first", "s": 1000, "e": 4600},
+		{"slot": "main", "content_id": "second", "s": 4600, "e": 8200}]
+	var main := PackedStringArray(["main"])
+	var k1 := TOWN.broadcast_key("world", main, kb, 1000)
+	_eq(TOWN.broadcast_key("world", main, kb, 4599), k1, "town/key: unchanged until the programme ends")
+	var k2 := TOWN.broadcast_key("world", main, kb, 4600)
+	_ok(k2 != k1, "town/key: changes at the schedule boundary")
+	_ok(TOWN.broadcast_key("jp", main, kb, 4600) != k2, "town/key: changes with the variant")
+	_ok(TOWN.broadcast_key("world", main, kb, 8200) != k2, "town/key: an expired programme is not on air")
 	var pack := root.path_join("pack.bs")
 	_write(pack, rom)
 	p["shell"] = pack
@@ -1820,6 +1830,12 @@ func _town_cases() -> void:
 	_ok(FileAccess.file_exists(root.path_join("svc_town").path_join(BSX.MAP_FILE)),
 		"town/pack: the broadcast is written beside the shell's copy for the subsystem boot")
 	_eq(FileAccess.get_file_as_bytes(pack), pack_before, "town/pack: the pack itself is not touched")
+	# The card's broadcast row (Go 037be07/6d80606): what was offered, then the warning once the schedule moved on.
+	var offered := svc.offered_info(now)
+	_ok(offered.size() == 1 and str(offered[0][1]).begins_with("Offered at"), "town/card: the prepared broadcast is on the card", str(offered))
+	_ok(svc.options_info().has(offered[0]), "town/card: among the Satellaview card's rows")
+	_ok(str(svc.offered_info(now + 700)[0][1]).begins_with("Broadcast changed"),
+		"town/card: once the programme on air ended, the card warns that the town is not what is on air")
 	_ok(not FileAccess.file_exists(root.path_join("svc_town").path_join(pack.get_file())), "town/pack: the pack is not copied")
 	# Untuning stops the service's timer, which a service outside the tree has not made: the unit just goes.
 	unit.free()

@@ -224,6 +224,12 @@ wipes), +1 per preparation, wrapping at 256, 1 when nothing usable is stored, sa
 It is the directory's first byte and the town status' bytes 1-2 (`export_id` in the broadcast dictionary); the golden
 case `world_en_revision` checks the bytes against Go with revision 200.
 
+The Satellaview card shows what the BS-X was last handed (`ReStellaService.offered_info`, Go 037be07/6d80606): a
+"BS-X broadcast" row with the time, revision and programme count, or "Broadcast changed" once the schedule moved
+on. The identity is `ReStellaTown.broadcast_key` (variant + per slot the entry on air: content id, start, end), kept
+by `stage_town` and compared with `ReStellaTown.current_key` read from the cache at draw time, so it follows the
+clock, not the refresh interval.
+
 Not done / known limits:
 - The pack boot with the broadcast is not yet run in the real emulator from RetroXR (only the paths are tested).
 - Built at power-on only (like the Go client's Reset): a programme that starts while the BS-X runs appears after a

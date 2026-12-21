@@ -81,6 +81,8 @@ var _downloader_hooked := false
 var _cover_png := PackedByteArray()
 var _packs_requested := {}
 var _packs_busy := false
+## The town last handed to a BS-X this session: {key, at, shell, listed, revision} (offered_info), {} before.
+var _offered: Dictionary = {}
 
 
 func _ready() -> void:
@@ -209,9 +211,10 @@ func status() -> Dictionary:
 ## The BIOS section, as ObjectOptionsPanel info rows.
 func options_info() -> Array:
 	if _status.is_empty():
-		return [["BIOS (required)", "Checking…"]]
+		return [["BIOS (required)", "Checking…"]] + offered_info()
 	var info: Dictionary = _status.get("info", {})
-	return ReStellaStatus.rows_for_setting(_status.get("rows", []), str(info.get("setting", _setting)), _setting)
+	return ReStellaStatus.rows_for_setting(_status.get("rows", []), str(info.get("setting", _setting)), _setting) \
+		+ offered_info()
 
 
 ## The choices on the Satellaview card, in one place: which schedule to follow (always), then the RomM download
@@ -318,16 +321,44 @@ func stage_town(shell: String) -> String:
 		return ""
 	var path := shell if not shell.is_empty() else _system_dir().path_join(ReStellaStatus.BIOS_FILE)
 	var out := town_dir_override if not town_dir_override.is_empty() else ProjectSettings.globalize_path(TOWN_DIR)
-	var r := ReStellaTown.stage({"dir": cache_dir if not cache_dir.is_empty() else ReStellaCache.default_dir(),
-		"now": int(Time.get_unix_time_from_system()), "bias": int(Time.get_time_zone_from_system().get("bias", 0)),
-		"lang": language_override if not language_override.is_empty() else OS.get_locale_language(),
-		"setting": _setting, "rom_dirs": _rom_dirs(), "memo_path": memo_path if not memo_path.is_empty() else MEMO_PATH,
-		"system_dir": _system_dir(), "shell": path, "out_dir": out})
+	var p := _town_params(path, int(Time.get_unix_time_from_system()))
+	p["out_dir"] = out
+	var r := ReStellaTown.stage(p)
 	if str(r["content"]).is_empty():
 		push_warning("[ReStella] no broadcast for this boot: %s" % r["error"])
 		return ""
+	_offered = {"key": str(r["key"]), "at": int(p["now"]), "shell": path, "listed": int(r["listed"]),
+		"revision": int(r["revision"])}
+	status_changed.emit()
 	print("[ReStella] broadcast staged: %d programme(s) on air, %d file(s) in %s" % [r["listed"], r["files"], out])
 	return str(r["content"])
+
+
+## What stage_town and offered_info read: the cache, the clock, the language, the setting, the ROMs, the shell.
+func _town_params(shell: String, now: int) -> Dictionary:
+	return {"dir": cache_dir if not cache_dir.is_empty() else ReStellaCache.default_dir(),
+		"now": now, "bias": int(Time.get_time_zone_from_system().get("bias", 0)),
+		"lang": language_override if not language_override.is_empty() else OS.get_locale_language(),
+		"setting": _setting, "rom_dirs": _rom_dirs(), "memo_path": memo_path if not memo_path.is_empty() else MEMO_PATH,
+		"system_dir": _system_dir(), "shell": shell}
+
+
+## The broadcast the BS-X was last handed this session (Go Game.offered/offeredKey), as one card row: when it was
+## prepared and how many programmes it lists, or, once the schedule moved on (a programme started or ended in some
+## building, or the variant changed: ReStellaTown.current_key differs from the key stage_town kept), the warning
+## that what the town receives is no longer what is on air, so the player saves before switching the BS-X off and
+## on (the RetroXR way to rebuild the town, like the Go client's Reset). [] before any town was prepared.
+## `now` can be handed in by a suite.
+func offered_info(now: int = -1) -> Array:
+	if _offered.is_empty():
+		return []
+	var t := now if now >= 0 else int(Time.get_unix_time_from_system())
+	var key := ReStellaTown.current_key(_town_params(str(_offered["shell"]), t))
+	if key != str(_offered["key"]):
+		return [["BS-X broadcast", "Broadcast changed. Save your game, then switch the BS-X off and on to receive it."]]
+	var at := Time.get_datetime_dict_from_unix_time(int(_offered["at"]) + int(Time.get_time_zone_from_system().get("bias", 0)) * 60)
+	return [["BS-X broadcast", "Offered at %02d:%02d (revision %d, %d programme(s)). Switch the BS-X off and on to refresh."
+		% [int(at["hour"]), int(at["minute"]), int(_offered["revision"]), int(_offered["listed"])]]]
 
 
 ## The paths a `bsx` subsystem load (a Memory Pack in the BS-X cartridge's bay) hands the core, with the shell -- the

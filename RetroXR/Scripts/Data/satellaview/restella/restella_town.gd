@@ -355,13 +355,9 @@ static func stage(p: Dictionary) -> Dictionary:
 		return {"content": "", "files": 0, "listed": 0, "error": "not a BS-X shell: %s" % shell}
 	var dir := str(p.get("dir", ReStellaCache.default_dir()))
 	var now := int(p.get("now", 0))
-	var station_doc := ReStellaCache.load_doc(dir, ReStellaCache.STATION)
-	var table := ReStellaBios.table(station_doc)
-	var bios := ReStellaStatus.check_bios_file(shell, table)
-	var choice := ReStellaBios.variant_for(str(p.get("setting", "auto")), str(p.get("lang", "")),
-		ReStellaBios.language_of_kind(str(bios.get("kind", ""))))
-	var bun := ReStellaCache.bundle(dir, now, str(choice[0]))
-	var resolved := ReStellaSchedule.resolve(now, bun["weeks"], bun["fallback"])
+	var on_air := _on_air(p)
+	var bun: Dictionary = on_air["bundle"]
+	var resolved: Dictionary = on_air["resolved"]
 	var memo: Variant = null
 	var memo_path := str(p.get("memo_path", ""))
 	if not memo_path.is_empty() and FileAccess.file_exists(memo_path):
@@ -394,7 +390,60 @@ static func stage(p: Dictionary) -> Dictionary:
 	for fo: Dictionary in b["folders"]:
 		listed += (fo["files"] as Array).size()
 	return {"content": content, "files": (r["written"] as PackedStringArray).size(), "listed": listed, "error": "",
-		"revision": int(b["export_id"])}
+		"revision": int(b["export_id"]), "key": broadcast_key(str(bun["variant"]),
+			slot_ids(bun["station"], resolved["entries"]), resolved["entries"], now)}
+
+
+## The schedule a preparation with `p` (stage's dir, now, setting, lang, shell) reads from the cache: the variant
+## chosen for that shell's BIOS and the user's setting, the bundle, and the entries resolved at `now`.
+static func _on_air(p: Dictionary) -> Dictionary:
+	var dir := str(p.get("dir", ReStellaCache.default_dir()))
+	var now := int(p.get("now", 0))
+	var station_doc := ReStellaCache.load_doc(dir, ReStellaCache.STATION)
+	var bios := ReStellaStatus.check_bios_file(str(p.get("shell", "")), ReStellaBios.table(station_doc))
+	var choice := ReStellaBios.variant_for(str(p.get("setting", "auto")), str(p.get("lang", "")),
+		ReStellaBios.language_of_kind(str(bios.get("kind", ""))))
+	var bun := ReStellaCache.bundle(dir, now, str(choice[0]))
+	return {"bundle": bun, "resolved": ReStellaSchedule.resolve(now, bun["weeks"], bun["fallback"])}
+
+
+## The identity of the broadcast on air at `p["now"]` for the same inputs stage() takes, without exporting anything:
+## compared with the key stage() returned, it tells whether the schedule moved on since the town was prepared.
+static func current_key(p: Dictionary) -> String:
+	var on_air := _on_air(p)
+	var bun: Dictionary = on_air["bundle"]
+	var entries: Array = on_air["resolved"]["entries"]
+	return broadcast_key(str(bun["variant"]), slot_ids(bun["station"], entries), entries, int(p.get("now", 0)))
+
+
+## The slot ids, in the station's order (Go station.Data.SlotIDs); the schedule's own slots when the station lists none.
+static func slot_ids(station: Variant, entries: Array) -> PackedStringArray:
+	var out := PackedStringArray()
+	var listed: Variant = (station as Dictionary).get("slots", []) if station is Dictionary else []
+	if listed is Array:
+		for sl: Variant in listed:
+			if sl is Dictionary:
+				out.append(str((sl as Dictionary).get("id", "")))
+	if out.is_empty():
+		var typed: Array[Dictionary] = []
+		typed.assign(entries)
+		out = ReStellaSchedule.slots_in(typed)
+	return out
+
+
+## What identifies a broadcast (Go ui.broadcastKey): the variant, then per slot the entry on air at `now` (content
+## id, start, end). Two keys differ exactly when a programme started or ended in some building or the variant
+## changed, independently of how often the schedule is refreshed; the warning on the Satellaview card compares the
+## key of the prepared town with the key of now.
+static func broadcast_key(variant: String, slots: PackedStringArray, entries: Array, now: int) -> String:
+	var typed: Array[Dictionary] = []
+	typed.assign(entries)
+	var key := "%s;" % JSON.stringify(variant)
+	for slot: String in slots:
+		var e := ReStellaSchedule.current(typed, slot, now)
+		if not e.is_empty():
+			key += "%s:%s:%d:%d;" % [JSON.stringify(slot), JSON.stringify(str(e.get("content_id", ""))), int(e["s"]), int(e["e"])]
+	return key
 
 
 ## Where the town's rolling revision is kept, in the cache dir (user://restella/cache), outside the town folder
