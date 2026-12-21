@@ -1156,6 +1156,9 @@ and the same script wears the model when a mod sets `model_levels` and calls
   original photographed; `imported-assets/connectors/amiga_rgb_plug`), the
   keyed rule (SnapGrabPoint about Y) held by `amiga_tests monitors/` (`_seated_true`), not by
   `av_tests keys/`, whose rows need the stock set's sockets. Both are save-file `LEAD_SCENES`.
+- **A new one is on RGB** (`RetroTVShell.default_source()`, 2026-12-21: the 1080's RGB INPUT, the 1084S's LIN. RGB);
+  a save says its own. Off the C64's or C128's card the 1084S starts on LUMA/CHROMA (the row's `input`, pressed as
+  `tv:cbm_1084s@17`, `SpawnCatalog.press_token` -> `RetroTV.start_source`).
 - **Sound is a phono lead**: the Amiga's AUDIO L/R into the 1084S's AUDIO L/R (stereo), or one
   cord into the 1080's AUDIO. The RGB lead carries no sound.
 - **Controls**: POWER (latched, lamp lit while on), the door (a `VRHinge`; the controls behind

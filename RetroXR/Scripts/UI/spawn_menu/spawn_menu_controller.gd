@@ -1755,6 +1755,7 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 		SpawnCatalog.TokenKind.TV_SHELL:
 			var shelled := TV_SCENE.instantiate() as RetroTV
 			shelled.tv_model = parsed["shell"]
+			shelled.start_source = parsed["input"]
 			_deliver(capture, variant, shelled, "tv")
 			return
 		# A console stand. Its id BEFORE _place_spawned, which adds the child: the

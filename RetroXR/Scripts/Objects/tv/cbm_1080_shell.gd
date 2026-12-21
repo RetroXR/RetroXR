@@ -140,6 +140,11 @@ func _slide_for_source(source: int) -> float:
 	return -1.0
 
 
+## An Amiga's monitor: on RGB as it comes.
+func default_source() -> int:
+	return RetroTV.Source.RGB_DE9
+
+
 ## COMPOSITE on VIDEO and AUDIO (the group's R tucked away), the same jacks with CHROMA
 ## as LUMA/CHROMA (VIDEO MODE says which they are: `shares`), and the DE-9 RGB INPUT.
 func input_layout() -> Array:

@@ -960,7 +960,7 @@ func _populate_systems_detail(systemid: String, vbox: VBoxContainer) -> void:
 			_mark_holdable(btn, _default_key(systemid, token), colors,
 				func(v: String) -> String: return SpawnCatalog.spawn_token(systemid, item, v))
 		else:
-			btn.pressed.connect(spawn_requested.emit.bind(token))
+			btn.pressed.connect(spawn_requested.emit.bind(SpawnCatalog.press_token(item) if item.has("input") else token))
 		if is_coin_token(token):
 			_add_stack_buttons(btn, systemid, item, token)
 		# Good news, green, on top of the tile: what a press will do for the player

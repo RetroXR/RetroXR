@@ -166,6 +166,11 @@ func _slide_for_source(source: int) -> float:
 	return -1.0
 
 
+## An Amiga's monitor: on LIN. RGB as it comes.
+func default_source() -> int:
+	return RetroTV.Source.RGB_DIN
+
+
 ## The rear slide's position: LCA (down) makes CVBS the luma jack beside CHROMA.
 func _rear_at_lca() -> bool:
 	var rear := sliders.get("LcaSwitch") as VRSlider

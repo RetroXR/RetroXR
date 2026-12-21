@@ -41,7 +41,7 @@
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 126
+const EXPECTED_CASES := 128
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const RockerChecks := preload("res://Tests/power_rocker_checks.gd")
 const CART_SCENE := preload("res://Scenes/Objects/media/cartridge.tscn")
@@ -878,6 +878,8 @@ func _monitors() -> void:
 	_ok(feed.audio_sink == tv and _filed(tv, sys) == RetroTV.Source.RGB_DIN,
 		"monitors/its sound reaches the 1084S on AUDIO L / R; still filed on LIN. RGB", sys.cord_summary() if sys.has_method("cord_summary") else "")
 	# The CVBS / RGB slide and the set's source follow each other.
+	_ok(tv.current_source == RetroTV.Source.RGB_DIN and (shell.sliders["SignalSwitch"] as VRSlider).value > 0.99,
+		"monitors/a new 1084S is on LIN. RGB, its slide at RGB", "source %d" % tv.current_source)
 	shell.set_door_open(true)
 	var slide := shell.sliders["SignalSwitch"] as VRSlider
 	slide.set_value(1.0)
@@ -926,6 +928,8 @@ func _monitors() -> void:
 		de9.pick_up_object(lead80.get_node("PlugB0"))
 		await _wait(30)
 	var shell80 := tv80.shell() as Cbm1080Shell
+	_ok(tv80.current_source == RetroTV.Source.RGB_DE9 and (shell80.sliders["VideoMode"] as VRSlider).value > 0.99,
+		"monitors/a new 1080 is on its RGB INPUT, VIDEO MODE at RGB", "source %d" % tv80.current_source)
 	shell80.set_door_open(true)
 	(shell80.sliders["VideoMode"] as VRSlider).set_value(1.0)
 	await _wait(2)

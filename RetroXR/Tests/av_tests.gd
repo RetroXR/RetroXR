@@ -1354,7 +1354,7 @@ func _y_1084s_lca() -> void:
 	_check_eq([tv.source_name(0), tv.source_name(REAR)], ["COMPOSITE", "LUMA/CHROMA"], "named so on the OSD")
 	var sys := await _c64()
 	await _multi_lead(C64_LCA_CABLE, sys, jacks)
-	tv.set_source(RetroTV.Source.COMPOSITE_1)
+	await _slide(tv, "SignalSwitch", 0.0)   # it comes at RGB
 	await _wait(10)
 	_check_eq(_which_input(tv, sys), 0, "rear at CVBS: the C64 is on COMPOSITE")
 	_check_eq(_signal(tv, 0), [TvSignal.Kind.COMPOSITE, TvSignal.Chroma.MONO],
@@ -1382,6 +1382,22 @@ func _y_1084s_lca() -> void:
 	_check_eq(int(tv.current_source), REAR, "the front back at CVBS: LUMA/CHROMA, as the rear says")
 	var card: Array = SpawnCatalog.items_for("c64").map(func(i: Dictionary) -> String: return str(i.get("spawn", "")))
 	_ok(card.has("tv:cbm_1084s") and card.has("c64_lca_cable"), "the C64 card offers the 1084S and its Monitor Cable")
+	# Off the C64's or the C128's card it starts on LUMA/CHROMA, the picture they put out; off the Amiga's, on RGB.
+	_check_eq(SpawnCatalog.TV_LUMA_CHROMA, REAR, "the catalog's LUMA/CHROMA is the set's")
+	for row: Array in [["c64", REAR, 1.0, 0.0], ["commodore_c128", REAR, 1.0, 0.0], ["amiga", RetroTV.Source.RGB_DIN, 0.0, 1.0]]:
+		var item: Dictionary = SpawnCatalog.items_for(row[0]).filter(func(i: Dictionary) -> bool: return i.get("spawn", "") == "tv:cbm_1084s")[0]
+		var parsed := SpawnCatalog.parse_token(SpawnCatalog.press_token(item))
+		var fresh := TV_SCENE.instantiate() as RetroTV
+		fresh.tv_model = parsed["shell"]
+		fresh.start_source = parsed["input"]
+		fresh.freeze = true
+		fresh.position = Vector3(_spawned.size() * 3.0, 1, 0)
+		add_child(fresh)
+		_spawned.append(fresh)
+		await _wait(30)
+		var slides := (fresh.shell() as CommodoreMonitorShell).sliders
+		_check_eq([int(fresh.current_source), (slides["LcaSwitch"] as VRSlider).value, (slides["SignalSwitch"] as VRSlider).value],
+			[row[1], row[2], row[3]], "a 1084S off the %s card: its input, and its slides at it" % row[0])
 
 
 func _y_1084s_composite() -> void:
@@ -1389,7 +1405,7 @@ func _y_1084s_composite() -> void:
 	var jacks := _cbm_lca_jacks(tv)
 	var sys := await _c64()
 	await _multi_lead(C64_AV_CABLE, sys, [jacks[0], jacks[1]])
-	tv.set_source(RetroTV.Source.COMPOSITE_1)
+	await _slide(tv, "SignalSwitch", 0.0)   # it comes at RGB
 	await _wait(10)
 	_check_eq(_signal(tv, 0), [TvSignal.Kind.COMPOSITE, TvSignal.Chroma.FULL], "composite at CVBS is colour")
 	await _slide(tv, "LcaSwitch", 1.0)

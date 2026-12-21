@@ -157,6 +157,12 @@ func input_layout() -> Array:
 	return TvInputKinds.derived_layout(self)
 
 
+## The input a new set of this cabinet is on (a RetroTV.Source id), or -1 for Composite 1, or the first it has. A save
+## says its own.
+func default_source() -> int:
+	return -1
+
+
 ## True for a cabinet with a mains INLET (an IEC C14, as a computer monitor has: the
 ## Commodore 1080 and 1902) that takes the room's kettle lead; false for a set with a
 ## cord of its own. The inlet stands where the cabinet's PowerCordExit marker is.

@@ -349,13 +349,13 @@ const _PERIPHERALS: Dictionary = {
 		{"kind": "peripheral", "label": "1351 Mouse", "spawn": "c1351_mouse"},
 		# The 1084 came with the 64's LCA cable (its user's guide): the Monitor Cable's luma
 		# in CVBS, chroma in CHROMA, the rear slide at LCA (2026-12-16).
-		{"kind": "peripheral", "label": "Commodore 1084S Monitor", "spawn": "tv:cbm_1084s"},
+		{"kind": "peripheral", "label": "Commodore 1084S Monitor", "spawn": "tv:cbm_1084s", "input": TV_LUMA_CHROMA},
 	],
 	"commodore_c128": [
 		{"kind": "peripheral", "label": "1351 Mouse", "spawn": "c1351_mouse"},
 		# The 1084S took the 128's composite on its CVBS and AUDIO jacks (the A/V Cable), or
 		# its luma and chroma on CVBS and CHROMA with the rear slide at LCA (the Monitor Cable).
-		{"kind": "peripheral", "label": "Commodore 1084S Monitor", "spawn": "tv:cbm_1084s"},
+		{"kind": "peripheral", "label": "Commodore 1084S Monitor", "spawn": "tv:cbm_1084s", "input": TV_LUMA_CHROMA},
 	],
 	# The Amiga's tank mice (AmigaMouse), one per machine's edition, for a CONTROL PORT;
 	# its 1010 drive, A501 RAM card and A520 modulator (ExpansionCatalog rows) and the A500's
@@ -1813,6 +1813,17 @@ static func spawn_token(systemid: String, item: Dictionary, variant: String = ""
 	return "%s%s:%s" % [MODEL, systemid, item.get("model_id", "")]
 
 
+## What pressing a peripheral's row asks for: its token, and on a television's row that says one, the `input` the set
+## starts on ("tv:<shell>@<RetroTV.Source id>"). Kept off the row's own token, which names its picture.
+static func press_token(item: Dictionary) -> String:
+	var token := str(item.get("spawn", ""))
+	return "%s@%d" % [token, int(item["input"])] if item.has("input") else token
+
+
+## RetroTV.Source.LUMA_CHROMA, said here so the catalog does not load the set (spawn_menu_tests holds the two alike):
+## the picture a C64 and a C128 put out, in CVBS and CHROMA with the 1084S's rear slide at LCA.
+const TV_LUMA_CHROMA := 17
+
 const MODEL := "model:"
 const MODEL_AS := "model_as:"
 ## Any other row asked for in a color: the color, then the row's own token whole.
@@ -1884,7 +1895,7 @@ enum TokenKind {
 	BLANK_MEMCARD,  ## "<family>_memory_card" -- family (a new blank card)
 	PAD_RECEIVER,   ## "pad_receiver:<guid>:<ordinal>" -- guid, ordinal
 	CASE,           ## "game_case:<family>:<variant>" -- family, case_variant (an empty case)
-	TV_SHELL,       ## "tv:<shell>" -- shell
+	TV_SHELL,       ## "tv:<shell>[@<input>]" -- shell, input (-1: the cabinet's own)
 	CONSOLE_STAND,  ## "console_stand:<id>" -- stand_id (a StandCatalog id)
 	POWER_BRICK,    ## "power_brick:<id>" -- brick_id (a PowerBrickCatalog id); variant = its region's model
 	EXTENSION_CABLE, ## "extension_cable[:<length>]" -- length (metres)
@@ -1951,7 +1962,9 @@ static func parse_token(raw: String) -> Dictionary:
 		parsed["case_variant"] = fields[1] if fields.size() > 1 else "single"
 	elif type.begins_with("tv:"):
 		parsed["kind"] = TokenKind.TV_SHELL
-		parsed["shell"] = type.substr("tv:".length())
+		var tv_fields := type.substr("tv:".length()).split("@")
+		parsed["shell"] = tv_fields[0]
+		parsed["input"] = int(tv_fields[1]) if tv_fields.size() > 1 else -1
 	elif type.begins_with(CONSOLE_STAND_PREFIX):
 		parsed["kind"] = TokenKind.CONSOLE_STAND
 		parsed["stand_id"] = type.substr(CONSOLE_STAND_PREFIX.length())

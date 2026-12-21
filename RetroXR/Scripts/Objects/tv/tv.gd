@@ -375,6 +375,9 @@ var _power: PowerInput = null
 # because most sets in a scene never leave the composite inputs, and an idle one
 # should cost nothing (no VlcPlayer).
 var current_source: Source = Source.COMPOSITE_1
+## The input a set just spawned starts on, or -1 for its cabinet's (RetroTVShell.default_source). Set before it enters
+## the tree; from then on current_source is what is saved.
+var start_source := -1
 var _tuner: TVTuner = null
 # Whether the RF dial is standing on one of the aerial's channels rather than on
 # CH3/CH4. WHICH one is the tuner's own current_index — see rf_air_index.
@@ -740,6 +743,11 @@ func _ready() -> void:
 	# After the phono inputs are settled, because a built-in deck takes the first
 	# composite input past them.
 	_decks.build()
+	# What it was spawned for (a 1084S off the C64's card: LUMA/CHROMA), else the input its cabinet was made for (the
+	# Amiga monitors: RGB).
+	var first := start_source if start_source >= 0 else shell().default_source() if shell() != null else -1
+	if first >= 0 and _source_available(first):
+		current_source = first as Source
 	# The set defaults to Composite 1 and a cabinet need not have it, so land on one
 	# it does before anything reads current_source.
 	if not _source_available(current_source):
