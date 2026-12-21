@@ -30,7 +30,7 @@ const TOWN_FIXTURE := "res://Tests/fixtures/restella_town/town_fixture.json"
 const TOWN_GOLDEN := "res://Tests/fixtures/restella_town/town_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 561
+const EXPECTED_CASES := 563
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -1755,6 +1755,20 @@ func _six_buildings_cases() -> void:
 	_eq([right, ids.size()], [6, 6], "town/six buildings: each lists its own programme, with distinct file ids")
 	_eq(str(BSX.render(b)["error"]), "", "town/six buildings: the broadcast renders")
 	_rm(root)
+	# Residents speak the station's lines and script ids raise no flag (Go ae26b63).
+	var at := SCHED.parse_ts("2026-12-21T12:00:00Z")
+	var rb := TOWN.build({"station": {"slots": [{"id": "main", "name": "Main", "building_id": 2}], "dialogue": {
+		"npc_40_1": {"en": "cat one", "ja": "ねこ一"}, "npc_40_2": {"en": "cat two", "ja": "ねこ二"}}},
+		"catalog": {}, "entries": [], "towns": [{"start": "2026-12-21T12:00:00Z", "end": "2026-12-21T14:00:00Z",
+		"fountain": 0, "season": 0, "npcs": [40, 44, 33]}], "now": at, "bias": 0, "lang": "en", "variant": "jp", "local": {},
+		"system_dir": ""})
+	_eq(rb["town_npc"], [40, 33] as Array[int], "town/residents: a script trigger (44) raises no flag")
+	var msgs := {}
+	for fo: Dictionary in rb["folders"]:
+		if int(fo["type"]) == 1:
+			msgs[int(fo["id"])] = str(fo["message"])
+	_eq(msgs, {40: ["ねこ一", "ねこ二"][floori(float(at) / 7200) % 2], 33: "こんにちは！"},
+		"town/residents: the station's lines rotate, a resident with none says hello")
 
 
 func _town_cases() -> void:

@@ -235,6 +235,12 @@ HH:MM`), and an export with no programme says "No native programmes exported at 
 programme's row says "BS-X files ready", or "standalone only" for `load_mode: rom` games, which play as a cartridge
 and are never in the town's directory (Go f8189a0).
 
+Residents (Go ae26b63, 923808c, 24f4a6f): `ReStellaTown.RESIDENTS` is the shared roster of ids and names only; a flag
+is raised only for those (44/45 are script triggers). Lines come from the station's dialogue, `npc_<id>_1..n`
+rotating one per 2-hour block, else `npc_<id>`, else a plain hello, in Japanese on the jp variant. Seasonal greetings
+and Saint Lucy's Day for the Kimono Girl (13 December, Japan time) are prefixed by `festive_line`, as in Go. The
+golden fixture carries rotating, single and broken (`npc_18_2` without `_1`) lines and a script id.
+
 Not done / known limits:
 - The pack boot with the broadcast is not yet run in the real emulator from RetroXR (only the paths are tested).
 - Built at power-on only (like the Go client's Reset): a programme that starts while the BS-X runs appears after a

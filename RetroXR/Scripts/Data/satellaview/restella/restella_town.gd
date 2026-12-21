@@ -35,25 +35,22 @@ const LOOP := 7 * 86400
 const WELCOME_JA := "reStella Viewへようこそ！みんなでサテラビューを復活させるオープンソースプロジェクトだよ！"
 const WELCOME_EN := "Welcome to reStella View! An open, community-driven revival of the original Satellaview."
 
-## The town's residents by BS-X NPC id: name, English lines, Japanese lines (town.go `residents`).
+## The BS-X person ids the town may raise, with their names (Go town.Residents, SatellaWave's people list; the
+## Python launcher's RESIDENTS is the same roster). Only these get a flag and a dialogue folder: 44 and 45 are
+## script triggers, never people. Their lines are NOT here: they come from the station's dialogue
+## (`npc_<id>_<n>` rotating, or `npc_<id>`), so the station edits them centrally in both languages (Go ae26b63).
 const RESIDENTS := {
-	1: ["Dr. Hiroshi", ["We're looking for a broadcast scheduler! Help plan weekly programmes and special events.", "reStella View is free and open source. Everyone can help!"], ["番組表を作る仲間を募集中！特別番組も一緒に考えよう。", "reStella Viewは自由なオープンソースのプロジェクトだよ。"]],
-	6: ["Otakuman", ["The server sends the schedule, not game ROMs. Keep your own game files on your device.", "Missing a game's ROM? You cannot receive that game until its file is available locally."], ["サーバーが送るのは番組表だけ。ゲームのROMは自分の端末に用意してね。", "ROMがないゲームは受信できないよ。"]],
-	18: ["MIO", ["Japan is for Japanese audiences. World is for our international community. Choose in the client!", "Japan and World have separate programme schedules. Check which one you selected!"], ["Japanは日本向け、Worldは世界向けの番組表だよ。クライアントで選んでね！", "JapanとWorldでは番組表が違うよ。選んだ方を確認してね！"]],
-	2: ["Dororin", ["Who stole the town's name?", "This town still has secrets."], ["街の名前を盗んだのは誰だろう？", "この街にはまだ秘密があるよ。"]],
-	5: ["Ghost", ["..."], ["……"]],
-	7: ["Gorou", ["Nice day for a walk."], ["散歩にはいい日だね。"]],
-	19: ["Reiko", ["Hello!"], ["こんにちは！"]],
-	20: ["Marina", ["See you around!"], ["またね！"]],
-	21: ["Akane", ["Good to see you!"], ["会えてうれしい！"]],
-	22: ["Mako", ["Enjoy your day!"], ["今日も楽しんでね！"]],
-	30: ["Miki", ["Perhaps the stars have a clue."], ["星が何か教えてくれるかも。"]],
-	32: ["Kimono Girl", ["Hello."], ["こんにちは。"]],
-	37: ["Sachiko", ["See you later."], ["またあとでね。"]],
-	39: ["Rocky", ["Woof!"], ["ワン！"]],
-	40: ["Jitsu Hyoue", ["Meow!"], ["ニャー！"]],
-	41: ["Quack", ["Quack!"], ["ガーガー！"]],
+	1: "Dr. Hiroshi", 2: "Dororin", 5: "Ghost", 6: "Otakuman", 7: "Gorou", 8: "Samson", 9: "Gozen Reiji",
+	10: "Tamotsu Sekishita", 11: "Mr. Arai", 12: "Rinzo Charikawa", 13: "Star Rarawo", 14: "Manbei", 15: "Kenichi",
+	16: "Youta", 17: "MIO", 18: "MIO", 19: "Reiko", 20: "Marina", 21: "Akane", 22: "Mako", 23: "Midori",
+	24: "Suzu Charikawa", 25: "Ms. Sera", 26: "Secretary Akiko", 27: "Tomoko Shirase", 28: "Yuka Tsutsumi",
+	29: "Ina Sanda", 30: "Miki", 31: "Asaji Kayo", 32: "Kimono Girl", 33: "Ikebe", 34: "Ms. Ochiyo", 35: "Old Woman",
+	36: "Tell", 37: "Sachiko", 38: "Akiko", 39: "Rocky", 40: "Jitsu Hyoue", 41: "Quack", 42: "TeeVee", 43: "Wide TeeVee",
 }
+
+## What a resident says when the station has no line for them.
+const RESIDENT_FALLBACK_EN := "Hello!"
+const RESIDENT_FALLBACK_JA := "こんにちは！"
 
 
 ## The town states that apply around `now` (station.go Load + loadFallback): those of the weekly documents, or,
@@ -232,7 +229,7 @@ static func build(p: Dictionary) -> Dictionary:
 	b["season"] = state["season"]
 	var npcs: Array[int] = []
 	for id: int in state["npcs"]:
-		if id >= 0 and id < 64:
+		if RESIDENTS.has(id):   # never raise a flag the town has no person for (44/45 are script triggers)
 			npcs.append(id)
 	b["town_npc"] = npcs
 
@@ -298,14 +295,38 @@ static func build(p: Dictionary) -> Dictionary:
 	var jp := str(p.get("variant", "")) == "jp"
 	b["welcome_text"] = ReStellaSjis.cut(WELCOME_JA if jp else WELCOME_EN, 99)
 	var shift := floori(float(now) / 7200)
+	var language := "ja" if jp else "en"
+	var dialogue: Dictionary = station.get("dialogue", {}) if station.get("dialogue", {}) is Dictionary else {}
 	for id: int in state["npcs"]:
 		if not RESIDENTS.has(id):
 			continue
-		var person: Array = RESIDENTS[id]
-		var lines: Array = person[2] if jp else person[1]
-		folders.append({"name": person[0], "message": ReStellaSjis.cut(festive_line(str(lines[shift % lines.size()]), id,
-			now, jp), 254), "type": 1, "id": id, "mugshot": 16, "purpose": 0, "files": []})
+		folders.append({"name": str(RESIDENTS[id]), "message": ReStellaSjis.cut(festive_line(
+			resident_line(dialogue, id, language, shift), id, now, jp), 254), "type": 1, "id": id, "mugshot": 16,
+			"purpose": 0, "files": []})
 	return b
+
+
+## What resident `id` says in `language` during 2-hour block `shift` (Go Build): the station's `npc_<id>_1`,
+## `npc_<id>_2`, ... rotate one per block (the first missing number ends the list); with none, `npc_<id>`; with
+## neither, a plain hello. The station's dialogue is the one place lines are written, for Go, Python and RetroXR.
+static func resident_line(dialogue: Dictionary, id: int, language: String, shift: int) -> String:
+	var key := "npc_%d" % id
+	var lines: Array[String] = []
+	var i := 1
+	while true:
+		var row: Variant = dialogue.get("%s_%d" % [key, i], {})
+		var value := str((row as Dictionary).get(language, "")) if row is Dictionary else ""
+		if value.is_empty():
+			break
+		lines.append(value)
+		i += 1
+	if not lines.is_empty():
+		return lines[shift % lines.size()]
+	var one: Variant = dialogue.get(key, {})
+	var line := str((one as Dictionary).get(language, "")) if one is Dictionary else ""
+	if line.is_empty():
+		line = RESIDENT_FALLBACK_JA if language == "ja" else RESIDENT_FALLBACK_EN
+	return line
 
 
 ## A resident's line with the community's seasonal greeting in front of it on its day (Japan time): Christmas,
