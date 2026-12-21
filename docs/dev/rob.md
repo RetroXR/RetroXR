@@ -67,6 +67,8 @@ press controller 2's A and B. Code: `RetroXR/Scripts/Objects/peripherals/rob/`. 
   is an empty over `BtnA_Controller_0`, 7.2 mm off its origin), so the stock pad, a mod's or a Famicom pad all
   line up. The model's own levers still turn by `LEVER_TIP`. `rob_tests pusher/`. The model (the `xenu.rob` mod)
   is unchanged.
+- **The bodies are on the laser's layer too** (`collision_layer` 1048580, 2026-12-21): a VR hand's laser meets only layers
+  21 and 23, and the pieces have no `PointerArea`, so only the desktop's pointer could take them. `rob_tests laser/`.
 - **A gyro set back right where it was taken goes back** (`BACK_REACH`, 2.5 cm): the taken-from place is not drawn,
   but a let-go over it seats it (lifted a little and set down on the spinner, it used to drop through). The robot's
   own placing never used that rule: Gyromite DIRECT mode on the stand-in, holder -> spinner (spun up) -> red cap,

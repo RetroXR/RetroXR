@@ -140,6 +140,60 @@ func _group_laser() -> void:
 	await _ray_carry(pad, Transform3D(pad.global_basis, stand.origin + Vector3(0.04, 0.05, 0.03)))
 	await _wait(2)
 	_ok(tray.standing_pad() == pad, "laser/an NES pad let go by the laser by the gyro tray stands in it")
+	await _clear()
+	await _laser_takes()
+
+
+## What a hand's laser meets first aimed at `at` along `way`: XRToolsFunctionPointer's own mask, and the pickable
+## XRToolsFunctionPickup makes of it, or the control itself.
+func _laser_at(at: Vector3, way: Vector3) -> Node:
+	var q := PhysicsRayQueryParameters3D.create(at - way * 0.8, at + way * 0.05, XRToolsFunctionPointer.DEFAULT_MASK)
+	q.collide_with_areas = true
+	var hit: Dictionary = (_spawned[0] as Node3D).get_world_3d().direct_space_state.intersect_ray(q)
+	return hit.collider as Node if not hit.is_empty() else null
+
+
+## The laser meets R.O.B. and each piece, loose and in its place, and their switches before them. Only the desktop's
+## pointer did: no body of theirs was on the laser's layer.
+func _laser_takes() -> void:
+	var down := Vector3(0.0, -0.5, -0.85).normalized()
+	var missed: Array[String] = []
+	var made := {}
+	var x := 1.0
+	for id: String in ["rob_block", "rob_block_tray", "rob_gyro", "rob_gyro_holder", "rob_gyro_spinner", "rob_gyro_tray", "rob_hand"]:
+		var piece := RobSets.make(id, {}) as RobPiece
+		piece.freeze = true
+		_add(piece, Vector3(x, 1.0, 0.0))
+		made[id] = piece
+		x += 0.6
+	var rob := _robot(Vector3(0.0, 1.0, 0.0))
+	await _wait(3)
+	for node: Node3D in made.values() + [rob]:
+		var col := node.find_children("*", "CollisionShape3D", false, false)[0] as CollisionShape3D
+		var got := _laser_at(col.global_position, down)
+		if got != node:
+			missed.append("%s: %s" % [node.name, got])
+	_ok(missed.is_empty(), "laser/a hand's laser takes R.O.B. and every piece lying loose", str(missed))
+	var spinner := made["rob_gyro_spinner"] as RobPiece
+	var tray := made["rob_block_tray"] as RobPiece
+	var gyro := made["rob_gyro"] as RobPiece
+	var block := made["rob_block"] as RobPiece
+	spinner.key_into(rob, spinner.key_slot())
+	tray.key_into(rob, 3)
+	gyro.seat_on(spinner, spinner.seat_names()[0])
+	block.seat_on(tray, tray.seat_names()[0])
+	await _wait(3)
+	missed.clear()
+	for piece: RobPiece in [gyro, block]:
+		var got := _laser_at(piece.global_position + Vector3.UP * 0.01, Vector3.DOWN)
+		if got != piece:
+			missed.append("%s: %s" % [piece.name, got])
+	_ok(missed.is_empty(), "laser/and a gyro on the spinner and a block on its tray, not what they stand on", str(missed))
+	var power := rob.find_child("PowerSwitch", true, false) as Node3D
+	var spin := spinner.find_child("SpinnerSwitch", true, false) as Node3D
+	var at_power := _laser_at(power.global_position, rob.global_basis.z.normalized())
+	var at_spin := _laser_at(spin.global_position, -spinner.global_basis.z.normalized())
+	_ok(at_power == power and at_spin == spin, "laser/their power switches are met before the bodies they are on", "%s, %s" % [at_power, at_spin])
 
 
 ## Held near where it would go, it is drawn there (XRToolsGrabDriver.own_seat_pose,
