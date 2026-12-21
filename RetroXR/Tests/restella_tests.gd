@@ -30,7 +30,7 @@ const TOWN_FIXTURE := "res://Tests/fixtures/restella_town/town_fixture.json"
 const TOWN_GOLDEN := "res://Tests/fixtures/restella_town/town_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 553
+const EXPECTED_CASES := 555
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -791,8 +791,16 @@ func _service_cases() -> void:
 	svc.program_started()
 	_ok(Activity.current_note().is_empty() or str(Activity.current_note().get("key", "")) != SERVICE.WARNING_KEY, "service/once a session, not at every power-on")
 
+	# While a BS-X town runs (it can only run tuned) the 15-minute tick keeps the schedule refreshed (Go 428f62d):
+	# nothing waits for the game to stop, so the card's broadcast row can tell the town moved on.
+	await _wait_until(func() -> bool: return not svc._busy)
+	svc._on_tick()
+	_ok(bool(svc._want.get("sync", false)), "service/tuned, the tick asks the station while a game runs")
+	await _wait_until(func() -> bool: return not svc._busy and svc._want.is_empty())
 	svc.set_tuned(unit, false)
 	_ok(not svc.is_tuned(), "service/taken off the console it is offline")
+	svc._on_tick()
+	_ok(not bool(svc._want.get("sync", false)), "service/untuned, the tick never reaches the network")
 	_ok(not bool(svc._params({"sync": true})["sync"]), "service/a refresh asked for while nothing is tuned is not handed a sync")
 
 	# The schedule override: saved, handed to the worker with the player's language, one row on the card.
