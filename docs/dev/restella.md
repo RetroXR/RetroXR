@@ -218,6 +218,12 @@ beside it (kept, never deleted, no `.bs` so no shelf lists it) and writes a blan
 Go client's `libretro.LoadBSX`. Only an image of exactly 1 MiB is judged. The wiring itself is not covered by a test
 (no fake libretro node with `SetPackPath`); `packs/` covers the rule.
 
+Every town preparation advances a rolling revision (Go f87ff6b/47f92fa, SatellaWave's lastExportID): one byte in
+`user://restella/cache/town-revision` (`ReStellaTown.REVISION_FILE`, kept outside the town folder each preparation
+wipes), +1 per preparation, wrapping at 256, 1 when nothing usable is stored, saved only after a successful export.
+It is the directory's first byte and the town status' bytes 1-2 (`export_id` in the broadcast dictionary); the golden
+case `world_en_revision` checks the bytes against Go with revision 200.
+
 Not done / known limits:
 - The pack boot with the broadcast is not yet run in the real emulator from RetroXR (only the paths are tested).
 - Built at power-on only (like the Go client's Reset): a programme that starts while the BS-X runs appears after a

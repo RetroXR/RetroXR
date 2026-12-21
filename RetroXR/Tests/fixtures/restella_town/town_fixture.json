@@ -4,7 +4,8 @@
   "bias": 60,
   "cases": [
     {"name": "world_en", "lang": "en", "variant": "world"},
-    {"name": "jp_ja", "lang": "ja", "variant": "jp"}
+    {"name": "jp_ja", "lang": "ja", "variant": "jp"},
+    {"name": "world_en_revision", "lang": "en", "variant": "world", "export_id": 200}
   ],
   "roms": {
     "prog_a.bs": {"size": 262144, "seed": 3, "bs_header": true},

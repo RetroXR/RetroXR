@@ -373,9 +373,17 @@ static func stage(p: Dictionary) -> Dictionary:
 		"towns": town_states(now, bun["weeks"], bun["fallback"]), "now": now, "bias": int(p.get("bias", 0)),
 		"lang": lang if not lang.is_empty() else "en", "variant": bun["variant"], "local": local,
 		"system_dir": str(p.get("system_dir", ""))})
+	var rev_path := str(p.get("revision_path", dir.path_join(REVISION_FILE)))
+	b["export_id"] = next_revision(rev_path)
 	var r := ReStellaBsxExport.export(b, out_dir)
 	if not str(r["error"]).is_empty():
 		return {"content": "", "files": 0, "listed": 0, "error": r["error"]}
+	DirAccess.make_dir_recursive_absolute(rev_path.get_base_dir())
+	var rf := FileAccess.open(rev_path, FileAccess.WRITE)
+	if rf == null:
+		return {"content": "", "files": 0, "listed": 0, "error": "cannot write %s" % rev_path}
+	rf.store_8(int(b["export_id"]))
+	rf.close()
 	var content := out_dir.path_join(CONTENT_NAME)
 	var f := FileAccess.open(content, FileAccess.WRITE)
 	if f == null:
@@ -385,7 +393,25 @@ static func stage(p: Dictionary) -> Dictionary:
 	var listed := 0
 	for fo: Dictionary in b["folders"]:
 		listed += (fo["files"] as Array).size()
-	return {"content": content, "files": (r["written"] as PackedStringArray).size(), "listed": listed, "error": ""}
+	return {"content": content, "files": (r["written"] as PackedStringArray).size(), "listed": listed, "error": "",
+		"revision": int(b["export_id"])}
+
+
+## Where the town's rolling revision is kept, in the cache dir (user://restella/cache), outside the town folder
+## that every preparation wipes (Go: cache/town-revision, one byte).
+const REVISION_FILE := "town-revision"
+
+
+## The revision the next town preparation carries: the stored byte + 1 (wrapping at 256, as Go's byte), 1 when
+## nothing usable is stored. It is written into the directory's first byte and the town status' bytes 1 and 2 (Go
+## Broadcast.ExportID, like SatellaWave's lastExportID): a constant 0 can leave a receiver with no sign that the
+## directory changed between two sessions. stage() saves it back only after a successful export.
+static func next_revision(path: String) -> int:
+	if FileAccess.file_exists(path):
+		var prev := FileAccess.get_file_as_bytes(path)
+		if prev.size() == 1:
+			return (prev[0] + 1) & 0xFF
+	return 1
 
 
 ## The shell's copy the town boots from, beside the broadcast (Go town.Prepare's name).

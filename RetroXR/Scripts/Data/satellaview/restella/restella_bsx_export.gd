@@ -154,7 +154,9 @@ static func render(b: Dictionary) -> Dictionary:
 		all_files.append_array(fo["files"])
 	var file_ids := PackedByteArray()
 	var folders: Array = b["folders"]
-	var d := PackedByteArray([0, folders.size() & 0xFF, 0, 0, 0])
+	# Byte 0 is the directory's revision (export_id, Go Broadcast.ExportID), shared with the town status.
+	var rev := int(b.get("export_id", 0)) & 0xFF
+	var d := PackedByteArray([rev, folders.size() & 0xFF, 0, 0, 0])
 	for fo: Dictionary in folders:
 		var fl: Array = fo["files"]
 		if fl.size() >= 256:
@@ -184,7 +186,7 @@ static func render(b: Dictionary) -> Dictionary:
 	files.merge(channel_files(welcome, int(b["welcome"]["lci"])), true)
 
 	# Town status (id 0): APU/radio, the 64 resident flags, fountain and season, the files on air.
-	var t := PackedByteArray([0, 0, 0, 0, 0, 0, 0, (int(b.get("town_radio", 0)) << 6 | int(b.get("town_apu", 0)) << 4) & 0xFF, 0])
+	var t := PackedByteArray([0, rev, rev, 0, 0, 0, 0, (int(b.get("town_radio", 0)) << 6 | int(b.get("town_apu", 0)) << 4) & 0xFF, 0])
 	var npc := {}
 	for id: Variant in b.get("town_npc", []):
 		npc[int(id)] = true

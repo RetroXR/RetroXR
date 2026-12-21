@@ -30,7 +30,7 @@ const TOWN_FIXTURE := "res://Tests/fixtures/restella_town/town_fixture.json"
 const TOWN_GOLDEN := "res://Tests/fixtures/restella_town/town_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 536
+const EXPECTED_CASES := 546
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -1678,6 +1678,7 @@ func _town_golden_cases() -> void:
 		var b := TOWN.build({"station": fx["station"], "catalog": catalog, "entries": resolved["entries"],
 			"towns": TOWN.town_states(now, [fx["schedule"]], {}), "now": now, "bias": int(fx["bias"]),
 			"lang": str(c["lang"]), "variant": str(c["variant"]), "local": local, "system_dir": root})
+		b["export_id"] = int(c.get("export_id", 0))   # the revision stage() would set
 		var r := BSX.render(b)
 		_eq(str(r["error"]), "", "town/%s renders" % name)
 		var files: Dictionary = r["files"]
@@ -1764,6 +1765,23 @@ func _town_cases() -> void:
 	_ok(FileAccess.file_exists(out.path_join(BSX.MAP_FILE)), "town/the channel map is written")
 	_ok(not FileAccess.file_exists(out.path_join("BSX0999-0.bin")), "town/a previous broadcast's file is removed")
 	_ok(FileAccess.file_exists(shell_path), "town/the shell itself is left where it was")
+	# The rolling revision (Go f87ff6b): kept in the cache dir, advanced by every preparation, in the directory's
+	# first byte and the town status' bytes 1-2 (offsets 10, 11, 12 of their channel files).
+	var rev_file := cache.path_join(TOWN.REVISION_FILE)
+	_eq([int(r["revision"]), Array(FileAccess.get_file_as_bytes(rev_file))], [1, [1]], "town/revision: the first preparation is 1, stored")
+	_write(rev_file, PackedByteArray([199]))
+	var r2 := TOWN.stage(p)
+	_eq(int(r2["revision"]), 200, "town/revision: each preparation advances the stored one")
+	var dir_rev := 0
+	var town_rev := 0
+	for fn: String in DirAccess.get_files_at(out):
+		var chan := FileAccess.get_file_as_bytes(out.path_join(fn))
+		if fn.begins_with("BSX") and chan.size() > 12:
+			dir_rev += 1 if chan[10] == 200 else 0
+			town_rev += 1 if chan[11] == 200 and chan[12] == 200 else 0
+	_ok(dir_rev >= 1 and town_rev >= 1, "town/revision: the directory and the town status carry it", "%d %d" % [dir_rev, town_rev])
+	_write(rev_file, PackedByteArray([255]))
+	_eq(int(TOWN.stage(p)["revision"]), 0, "town/revision: wraps at one byte, as Go's")
 	var pack := root.path_join("pack.bs")
 	_write(pack, rom)
 	p["shell"] = pack

@@ -26,6 +26,7 @@ type fixture struct {
 	Bias  int    `json:"bias"`
 	Cases []struct {
 		Name, Lang, Variant string
+		ExportID            byte `json:"export_id"`
 	} `json:"cases"`
 	Roms map[string]struct {
 		Size     int  `json:"size"`
@@ -109,6 +110,7 @@ func TestGoldenExport(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		b.ExportID = c.ExportID // the revision PrepareBroadcast would set
 		dir := t.TempDir()
 		if _, err := bsx.Export(b, dir); err != nil {
 			t.Fatal(err)
