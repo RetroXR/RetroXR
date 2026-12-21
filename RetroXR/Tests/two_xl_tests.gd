@@ -16,6 +16,7 @@ const ROBOT := preload("res://Scenes/Objects/two_xl/two_xl_tiger.tscn")
 const ROBOT_IT := preload("res://Scenes/Objects/two_xl/two_xl_tiger_it.tscn")
 const TAPE := preload("res://Scenes/Objects/media/audio_cassette.tscn")
 const CART := preload("res://Scenes/Objects/media/cartridge.tscn")
+const DECK := preload("res://Scenes/Objects/appliances/cassette_player.tscn")
 const DIR := "user://two_xl_tests"
 
 var _only := ""
@@ -43,6 +44,8 @@ func _ready() -> void:
 		await _test_door()
 	if _wants("music"):
 		await _test_music_tape()
+	if _wants("deck"):
+		await _test_deck_tape()
 	if _wants("core"):
 		await _test_core()
 	_clear()
@@ -477,6 +480,66 @@ func _test_picture() -> void:
 	_ok(absf(TwoXlCassette.mp3_seconds(mp3) - 10.0) < 0.01, "a constant-bitrate MP3's length",
 		str(TwoXlCassette.mp3_seconds(mp3)))
 	_eq(TwoXlCassette.mp3_seconds(PackedByteArray([1, 2, 3, 4, 5])), 0.0, "no MP3 frame, no length")
+
+
+## A 2-XL cassette in an ordinary cassette deck: side A is tracks 1 / 2 left / right, side B tracks 3 / 4 backwards,
+## written as a small album the deck plays unchanged (TwoXlDeckTape). The WAV writing always; a real cassette's
+## sides and a real deck when there is one in the 2-xl folder.
+func _test_deck_tape() -> void:
+	var wav := DIR.path_join("t.wav")
+	_ok(TwoXlDeckTape.write_wav(wav, PackedByteArray([1, 2, 3]), PackedByteArray([4, 5]), true), "a side is written")
+	var b := FileAccess.get_file_as_bytes(wav)
+	_eq(b.slice(0, 4).get_string_from_ascii(), "RIFF", "as a WAV")
+	_eq(b.decode_u16(22), 2, "in stereo")
+	_eq(b.decode_u32(24), TwoXlDeckTape.DECK_RATE, "at the deck rate")
+	_eq(Array(b.slice(44)), [3, 128, 2, 5, 1, 4], "backwards, left / right, the shorter track padded with silence")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(wav))
+	var holder := Node3D.new()
+	holder.add_to_group("two_xl_robot")
+	add_child(holder)
+	var cart := CART.instantiate() as RetroCartridge
+	cart.systemid = TwoXlCassette.SYSTEMID
+	cart.rom_path = _real_cassette()
+	holder.add_child(cart)
+	_eq(cart.get_album_path(), "", "in a 2-XL robot it is no deck's album")
+	var nes := CART.instantiate() as RetroCartridge
+	nes.systemid = "nes"
+	add_child(nes)
+	_eq(nes.get_album_path(), "", "another cartridge has no album")
+	nes.queue_free()
+	holder.queue_free()
+	var rom := _real_cassette()
+	if rom.is_empty():
+		print("[two-xl] SKIP  deck tape on a real cassette: none in the 2-xl folder")
+		await get_tree().process_frame
+		return
+	var dir := TwoXlDeckTape.album_dir(rom)
+	var was := TwoXlDeckTape.is_written(dir)
+	_ok(TwoXlDeckTape.write(rom), "a real cassette's sides are written")
+	var sides := RomLibrary.music_sides(ProjectSettings.globalize_path(dir))
+	_ok((sides["a"] as PackedStringArray).size() == 1 and (sides["b"] as PackedStringArray).size() == 1 and sides["marked"],
+		"one track a side, cut by #SIDE B", str(sides))
+	var bytes := FileAccess.get_file_as_bytes(dir.path_join(TwoXlDeckTape.SIDE_A)).size()
+	var secs := TwoXlCassette.tape_seconds(rom)
+	_ok(absf((bytes - 44) / 2.0 / TwoXlDeckTape.DECK_RATE - secs) < 2.0, "side A runs as long as the tape",
+		"%.0f s vs %.0f s" % [(bytes - 44) / 2.0 / TwoXlDeckTape.DECK_RATE, secs])
+	var deck := DECK.instantiate() as RetroAudioPlayer
+	add_child(deck)
+	deck.global_position = Vector3(3, 0, 3)
+	var tape := CART.instantiate() as RetroCartridge
+	tape.systemid = TwoXlCassette.SYSTEMID
+	tape.rom_path = rom
+	add_child(tape)
+	await get_tree().process_frame
+	deck._slot._accept(tape, false)
+	await get_tree().process_frame
+	_eq(deck.album_path, ProjectSettings.globalize_path(dir), "an ordinary deck takes it as an album")
+	_eq(deck._tracks.size(), 1, "and finds the side's track")
+	deck.queue_free()
+	tape.queue_free()
+	if not was:
+		TwoXlDeckTape._remove(dir)
+	await get_tree().process_frame
 
 
 func _test_core() -> void:

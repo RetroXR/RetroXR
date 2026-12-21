@@ -171,6 +171,48 @@ These are guesses, to check against the pictures when they arrive:
 - the claws, made as one block each;
 - the EJECT key, placed in the drawing's gap between STOP and REW because the drawing has none.
 
+## A 2-XL cassette in an ordinary cassette deck
+
+`TwoXlDeckTape` (`Scripts/Data/systems/two_xl_deck_tape.gd`) lets an ordinary cassette deck play a 2-XL cassette the
+way a real deck reads one. All four tracks are recorded in the same direction:
+
+- **Side A**: track 1 in the left channel and track 2 in the right, playing together (two answers at once).
+- **Side B**: tracks 3 (left) and 4 (right), played backwards. Which of the two lands on which channel after the flip
+  is a guess, not checked against a real tape.
+
+A mono deck sums the two channels. That is the deck's own doing, and it hears both answers mixed.
+
+The decks are unchanged. A 2-XL cartridge answers `get_album_path()` (in `RetroCartridge`, for the `2-xl` system only)
+as any music medium does. The album it names is `user://two_xl_deck/<hash>/`, holding `Side A.wav`, `Side B.wav` and a
+`sides.m3u` with `#SIDE B`. The tracks are decoded by Godot's MP3 decoder (`AudioStreamPlayback.mix_audio`) in a
+worker thread, at 11025 Hz, 8-bit stereo: a 28-minute Tiger tape takes about 13 s and 74 MB. Only the three newest
+cassettes are kept.
+
+Limits:
+
+- The first time a cassette goes into a deck, its album is not written yet. The deck finds no tracks, and autoplay
+  fails ("no album inserted"); PLAY pressed after the ~15 s it takes looks again and plays.
+- A cassette in a 2-XL robot never names an album: the robot plays it through its core.
+- The deck keeps no tape position on a cartridge (it has no `tape_time`), and netplay peers do not fetch the
+  generated album.
+
+### The robot reading music cassettes (not built)
+
+A real 2-XL reads one track at a time, so it would play an ordinary stereo tape as one channel of one side. This
+would need:
+
+1. a map from the answer keys to (side, channel): for example 1 = A left, 2 = A right, 3 = B left backwards,
+   4 = B right backwards;
+2. a way to play one channel. The robot's music path is the deck's (`RetroAudioPlayer` through VLC), which has no
+   channel pick: either a VLC audio filter (a change in the deck or the VLC extension, so out of bounds here), or
+   decoding the album to mono files as `TwoXlDeckTape` does in the other direction. VLC can decode an album's
+   formats; Godot cannot decode them all (MP3, Ogg and WAV only);
+3. switching channel mid-tape at the same position (a seek to the current time in the other file);
+4. nothing from the core. twixel only takes four-track 2-XL zips. Wrapping a music album as a fake 2-XL zip would
+   need re-encoding to MP3, which Godot cannot do.
+
+There is no interactivity on such a tape: the keys only switch what is heard.
+
 ## The Mego is not built
 
 The Mego 2-XL (1978) played 8-track cartridges, and **the core has no 8-track format**. twixel

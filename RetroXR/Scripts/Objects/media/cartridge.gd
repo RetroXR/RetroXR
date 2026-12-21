@@ -839,6 +839,14 @@ func tape_shell() -> CompactCassette:
 	return get_node_or_null("TapeShell") as CompactCassette
 
 
+## What an ordinary cassette deck plays off this tape: a 2-XL cassette's two sides as a deck reads them
+## (TwoXlDeckTape); "" for every other cartridge.
+func get_album_path() -> String:
+	if SystemIds.canonical(systemid) != TwoXlCassette.SYSTEMID:
+		return ""
+	return TwoXlDeckTape.album_for(self)
+
+
 ## A 3.5-inch disk instead of a moulded cartridge, for the machines that loaded
 ## from one (MediaDimensions.FLOPPY_SYSTEMS; the 5.25-inch ones are dressed by
 ## _apply_minifloppy_shell instead). The body is already the right slab
