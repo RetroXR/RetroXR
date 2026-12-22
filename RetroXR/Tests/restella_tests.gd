@@ -35,7 +35,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 661
+const EXPECTED_CASES := 662
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -1892,6 +1892,13 @@ func _live_cases() -> void:
 	_ok(not bool(bad["changed"]) and not str(bad["error"]).is_empty() and DirAccess.get_files_at(dir) == before
 		and LIVE.current(dir) == gen, "live/a failed swap leaves the running folder exactly as it was", str(bad))
 	DirAccess.remove_absolute(dir + ".next")
+	# Go c1c0339: the revision is one byte and wraps 255 -> 0; the BIOS takes any different value, so 0 is valid.
+	_write(rev_path, PackedByteArray([254]))
+	var r255 := LIVE.swap(mk.call([["W", 0x127, 4]]), dir, shell, rev_path)
+	var r0 := LIVE.swap(mk.call([["W", 0x127, 5]]), dir, shell, rev_path)
+	_ok(int(r255["revision"]) == 255 and bool(r0["changed"]) and int(r0["revision"]) == 0
+		and int(LIVE.current(dir)["revision"]) == 0 and Array(FileAccess.get_file_as_bytes(rev_path)) == [0],
+		"live/the revision wraps 255 -> 0", "%s %s" % [r255, r0])
 	LIVE.remove_tree(root)
 	# The card's broadcast row (ReStellaService.card_state).
 	_eq([SERVICE.card_state(true, "b", "b", ""), SERVICE.card_state(false, "b", "a", "b"), SERVICE.card_state(true, "", "a", "")],
