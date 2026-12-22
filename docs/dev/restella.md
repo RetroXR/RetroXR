@@ -274,7 +274,8 @@ Not done / known limits:
   `bsx.Export` alone with `Tests/fixtures/restella_town/export_fixture.json` -> `export_golden.json` (same script).
 - Shop item records (Go bade108, c780fff): a folder with purpose 1 lists `items` ({id, name, desc, usage, price,
   one_use}, `ReStellaBsxExport.item_entry`, 171 bytes each, the price as twelve digits) and never files; mixing them
-  or a price over twelve digits fails as in Go. Exporter only, like includes (no station data carries a shop yet);
+  or a price over twelve digits fails as in Go. Each item is also listed in the channel map, as a file channel
+  1.3.0.0 with LCI 0000 before its folder's files, as SatellaWave does (Go 8fc96c7). Exporter only, like includes (no station data carries a shop yet);
   the exporter golden has a shop (English and Japanese items) and both refusals. Python's 66b43a3 (shop items in the
   SatellaWave repository XML) is a launcher-only path.
 - **Not run in the real emulator from RetroXR.** The files are byte-exact with the Go exporter

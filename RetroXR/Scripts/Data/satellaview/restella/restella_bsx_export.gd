@@ -202,7 +202,6 @@ static func render(b: Dictionary) -> Dictionary:
 	# Linked include files (Go c50650a/c1ecffc): a file's `includes` are received with it, one level deep. In the
 	# channel map they come BEFORE their parent, as SatellaWave orders them; in the directory they sit in one extra,
 	# hidden folder ("Include", purpose/type byte 0x04 at building 0x15) after the real ones.
-	var all_files: Array = []
 	var chains: Array = []
 	var include_count := 0
 	for fo: Dictionary in b["folders"]:
@@ -214,8 +213,6 @@ static func render(b: Dictionary) -> Dictionary:
 			if not inc.is_empty():
 				chains.append(inc)
 				include_count += inc.size()
-				all_files.append_array(inc)
-			all_files.append(f)
 	var file_ids := PackedByteArray()
 	var folders: Array = b["folders"]
 	var folder_count := folders.size() + (1 if include_count > 0 else 0)
@@ -312,12 +309,21 @@ static func render(b: Dictionary) -> Dictionary:
 		return {"files": files, "error": "town status > 256 bytes (too many files)"}
 	files.merge(channel_files(t, int(b["town"]["lci"])), true)
 
-	# The channel map: every channel by service, in Go's order.
+	# The channel map: every channel by service, in Go's order. Per folder its shop items, then its files (includes
+	# first), like SatellaWave (Go 8fc96c7): an item is listed as a file channel 1.3.0.0, LCI 0000, autostart and
+	# destination 0 (SatellaWave's shop item defaults).
 	var order: Array = [b["welcome"], b["town"]]
 	var autos: Array[int] = [0, 0]
-	for f: Dictionary in all_files:
-		order.append(f)
-		autos.append((int(f["autostart"]) | int(f["dest"]) << 2) & 0xFF)
+	for fo: Dictionary in folders:
+		for _it: Variant in fo.get("items", []):
+			order.append({"service": 0x0103, "program": 0, "lci": 0, "timeout": 10, "type": TYPE_FILE})
+			autos.append(0)
+		for f: Dictionary in fo["files"]:
+			for inc: Dictionary in f.get("includes", []):
+				order.append(inc)
+				autos.append((int(inc["autostart"]) | int(inc["dest"]) << 2) & 0xFF)
+			order.append(f)
+			autos.append((int(f["autostart"]) | int(f["dest"]) << 2) & 0xFF)
 	order.append(b["dir"])
 	autos.append(0)
 	for c: Dictionary in b.get("extra", []):
