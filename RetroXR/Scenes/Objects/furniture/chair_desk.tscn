@@ -11,7 +11,8 @@
 bounce = 0.0
 friction = 0.9
 
-; The 1990s swivel desk chair (one piece: it does not swivel). RetroXR-models generic/seating; sizes estimated.
+; The owner's bent-plywood workshop chair, from photographs (one piece: it does not swivel or roll). RetroXR-models
+; generic/seating; proportions solved from the photographs, the absolute size estimated.
 ; Origin on the floor, the front (a bed's foot) towards +Z. ContractSeat builds the collision, the places to sit (and
 ; lie), the stand points from the contract, so this scene carries none of its own.
 [node name="DeskChair" type="RigidBody3D"]

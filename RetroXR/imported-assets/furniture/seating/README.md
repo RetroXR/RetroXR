@@ -12,4 +12,5 @@ floor_cushion_round, zabuton, flip_chair, floor_pillow, floor_rocker, bean_bag) 
 Textures: CC0 1.0 from ambientCG, tinted in RetroXR-models: Wood066 (walnut, oak, pine, the dark feet), Fabric036 (the
 upholstery), Fabric061 (the pouf's weave), Wicker013 (the papasan's rattan), Leather037 (the floor rocker's black and
 red vinyl). The bean bag's and the round cushion's corduroy wales and the flip chair's geometric print are drawn procedurally in
-RetroXR-models' `tools/prep_textures.py`, nothing photographed.
+RetroXR-models' `tools/prep_textures.py`, nothing photographed. The desk chair is the project owner's own chair: its shape and its wood
+(`shop_ply`) come from the owner's photographs of it.
