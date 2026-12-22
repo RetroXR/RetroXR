@@ -1,5 +1,5 @@
 {
-  "comment": "Shared input of the BS-X town golden: Tools/gen/gen_restella_town_golden.sh feeds it to the reStella View Go exporter (client/internal/town + bsx) and restella_tests feeds it to ReStellaTown/ReStellaBsxExport. ROM bytes are generated: byte i = (i * seed + (i >> 8)) & 0xff, then the optional BS header.",
+  "comment": "Shared input of the BS-X town golden: Tools/gen/gen_restella_town_golden.sh feeds it to the reStella View Go exporter (client/internal/town + bsx) and restella_tests feeds it to ReStellaTown/ReStellaBsxExport. ROM bytes are generated: byte i = (i * seed + (i >> 8)) & 0xff, then the optional BS header; a pack_dump ROM gets two programmes' BS headers instead (0xFFB0 allocating blocks 0, 1, 2, 7 and 0x67FB0 allocating 3-6), the shape of a combined Memory Pack dump.",
   "now": "2026-12-24T22:30:00Z",
   "bias": 60,
   "cases": [
@@ -13,7 +13,8 @@
   "roms": {
     "prog_a.bs": {"size": 262144, "seed": 3, "bs_header": true},
     "prog_b (BS SoundLink).bs": {"size": 589824, "seed": 5, "bs_header": false},
-    "prog_c.bs": {"size": 131072, "seed": 7, "bs_header": false}
+    "prog_c.bs": {"size": 131072, "seed": 7, "bs_header": false},
+    "dump.sfc": {"size": 1048576, "seed": 9, "bs_header": false, "pack_dump": true}
   },
   "station": {
     "name": "reStella View",
@@ -23,7 +24,8 @@
       {"id": "radio", "name": "ラジオ局", "building_id": 1, "mugshot": 3, "greeting": {"en": "Radio here."}}, {"id": "event_plaza", "name": "Event Plaza", "building_id": 15, "mugshot": 0, "greeting": {"en": "Nothing today."}},
       {"id": "news", "name": "News Wall", "building_id": 10, "mugshot": 16, "greeting": {"en": "News here."},
        "idle": {"en": ["Rumour has it: {on_air} on air now.", "No issue today, come back soon."], "ja": ["いま放送中：{on_air}"]}},
-      {"id": "quiet", "name": "Quiet House", "building_id": 11, "mugshot": 16, "greeting": {"en": "Only the greeting."}}
+      {"id": "quiet", "name": "Quiet House", "building_id": 11, "mugshot": 16, "greeting": {"en": "Only the greeting."}},
+      {"id": "robot", "name": "Robot Tower", "building_id": 6, "mugshot": 16, "greeting": {"en": "Pack dumps here."}}
     ],
     "dialogue": {
       "welcome": {"en": "W"},
@@ -53,7 +55,15 @@
     {"id": "prog_rom", "title": "A game", "description": "", "load_mode": "rom",
      "files": [{"role": "rom", "name": "prog_a.bs", "sha256": "@prog_a.bs", "source": "user_provided"}]},
     {"id": "prog_missing", "title": "Missing", "description": "", "load_mode": "bsx_rom",
-     "files": [{"role": "rom", "name": "missing.bs", "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "source": "user_provided"}]}
+     "files": [{"role": "rom", "name": "missing.bs", "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "source": "user_provided"}]},
+    {"id": "dump_first", "title": "Dump first", "description": "", "load_mode": "bsx_rom",
+     "files": [{"role": "rom", "name": "dump.sfc", "sha256": "@dump.sfc", "source": "user_provided"}]},
+    {"id": "dump_second", "title": "Dump second", "description": "", "load_mode": "bsx_rom",
+     "files": [{"role": "rom", "name": "dump.sfc", "sha256": "@dump.sfc", "source": "user_provided", "program_header": 425904}]},
+    {"id": "dump_whole", "title": "Dump whole", "description": "", "load_mode": "bsx_rom",
+     "files": [{"role": "rom", "name": "dump.sfc", "sha256": "@dump.sfc", "source": "user_provided", "program_blocks": 255}]},
+    {"id": "dump_wrong", "title": "Dump wrong", "description": "", "load_mode": "bsx_rom",
+     "files": [{"role": "rom", "name": "dump.sfc", "sha256": "@dump.sfc", "source": "user_provided", "program_header": 294832}]}
   ],
   "schedule": {
     "protocol_version": 1,
@@ -66,7 +76,11 @@
       {"id": "a3", "start": "2026-12-24T22:00:00Z", "end": "2026-12-24T23:00:00Z", "slot": "plaza", "content_id": "prog_missing", "title": "Missing", "host": "stella"},
       {"id": "a4", "start": "2026-12-24T23:30:00Z", "end": "2026-12-25T00:30:00Z", "slot": "plaza", "content_id": "prog_a", "title": "Prog A again", "host": "stella"},
       {"id": "a5", "start": "2026-12-24T21:00:00Z", "end": "2026-12-24T22:50:00Z", "content_id": "prog_c", "title": "サテラビュー特別番組スペシャル", "host": "stella"},
-      {"id": "b1", "start": "2026-12-24T22:15:00Z", "end": "2026-12-24T22:45:00Z", "slot": "radio", "content_id": "prog_b", "title": "Prog B", "host": "stella"}
+      {"id": "b1", "start": "2026-12-24T22:15:00Z", "end": "2026-12-24T22:45:00Z", "slot": "radio", "content_id": "prog_b", "title": "Prog B", "host": "stella"},
+      {"id": "d1", "start": "2026-12-24T22:00:00Z", "end": "2026-12-24T23:00:00Z", "slot": "robot", "content_id": "dump_first", "title": "Dump first", "host": "stella"},
+      {"id": "d2", "start": "2026-12-24T22:00:00Z", "end": "2026-12-24T23:00:00Z", "slot": "robot", "content_id": "dump_second", "title": "Dump second", "host": "stella"},
+      {"id": "d3", "start": "2026-12-24T22:00:00Z", "end": "2026-12-24T23:00:00Z", "slot": "robot", "content_id": "dump_whole", "title": "Dump whole", "host": "stella"},
+      {"id": "d4", "start": "2026-12-24T22:00:00Z", "end": "2026-12-24T23:00:00Z", "slot": "robot", "content_id": "dump_wrong", "title": "Dump wrong", "host": "stella"}
     ]
   }
 }

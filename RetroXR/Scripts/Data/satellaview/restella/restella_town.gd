@@ -180,7 +180,8 @@ static func is_soundlink(manifest: Dictionary) -> bool:
 
 ## The bytes of a programme the player owns, as resolve.Check + Materialize: "" .. not ready. All its files the
 ## player's own (a `source` other than user_provided is a download, not ready), every ROM-role file found by SHA-256
-## in `local` (ReStellaLocal.scan), its BIOS (bios_required) in `system_dir`; the first file found is sent.
+## in `local` (ReStellaLocal.scan), its BIOS (bios_required) in `system_dir`; the first file found is sent, or the one
+## programme its `program_header` / `program_blocks` select (selected_program).
 ## Returns the file's bytes, empty when the programme is not ready.
 static func programme_data(manifest: Dictionary, local: Dictionary, system_dir: String) -> PackedByteArray:
 	var core: Variant = manifest.get("core", {})
@@ -192,6 +193,7 @@ static func programme_data(manifest: Dictionary, local: Dictionary, system_dir: 
 		return PackedByteArray()
 	var by_hash: Dictionary = local.get("by_hash", {})
 	var first: Dictionary = {}
+	var selector: Dictionary = {}
 	for f: Variant in files:
 		if not f is Dictionary:
 			continue
@@ -205,12 +207,21 @@ static func programme_data(manifest: Dictionary, local: Dictionary, system_dir: 
 			return PackedByteArray()
 		if first.is_empty():
 			first = by_hash[sha]
+			selector = fd
 	if bios is Dictionary and not FileAccess.file_exists(system_dir.path_join(str((bios as Dictionary).get("name", "")))):
 		return PackedByteArray()
 	if first.is_empty():
 		return PackedByteArray()
-	var path := str(first.get("path", ""))
-	var member := str(first.get("member", ""))
+	var data := hit_bytes(first)
+	if int(selector.get("program_header", 0)) > 0 or int(selector.get("program_blocks", 0)) > 0:
+		return selected_program(data, selector)
+	return data
+
+
+## The bytes of a ReStellaLocal hit ({path, member}): the file, or the member of its ZIP. Empty when unreadable.
+static func hit_bytes(hit: Dictionary) -> PackedByteArray:
+	var path := str(hit.get("path", ""))
+	var member := str(hit.get("member", ""))
 	if member.is_empty():
 		return FileAccess.get_file_as_bytes(path)
 	var zip := ZIPReader.new()
@@ -219,6 +230,17 @@ static func programme_data(manifest: Dictionary, local: Dictionary, system_dir: 
 	var data := zip.read_file(member)
 	zip.close()
 	return data
+
+
+## The programme a manifest file's `program_header` / `program_blocks` select in `data` (Go resolve.SelectProgram,
+## a718561): the copier header is stripped first (the offset counts in the content, as the hash does). Empty when
+## the selector is wrong (no header there, a block beyond the file): the programme is then not ready.
+static func selected_program(data: PackedByteArray, file: Dictionary) -> PackedByteArray:
+	var blocks := int(file.get("program_blocks", 0))
+	if blocks < 0 or blocks > 0xFF:
+		return PackedByteArray()
+	var r := ReStellaBsxExport.select_program(ReStellaLocal.normalize(data), int(file.get("program_header", 0)), blocks)
+	return r["data"]
 
 
 ## The broadcast of `now`. `p` keys: station (station.json), catalog ({id: manifest}), entries (ReStellaSchedule

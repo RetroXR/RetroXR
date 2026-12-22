@@ -53,7 +53,10 @@ static func check_rom(manifest: Dictionary, local: Dictionary, romm: Dictionary 
 		var sha1 := str(fd.get("sha1", "")).to_lower()
 		var entry := {"name": str(fd.get("name", "")), "sha256": sha, "sha1": sha1, "crc32": str(fd.get("crc32", "")),
 			"state": State.MISSING, "origin": Origin.NONE, "path": "", "rom_id": 0}
-		if by_hash.has(sha):
+		if by_hash.has(sha) and _selects(fd) and ReStellaTown.selected_program(
+				ReStellaTown.hit_bytes(by_hash[sha]), fd).is_empty():
+			pass   # a selector that finds no programme in the dump: missing, as Go resolve.Check (a718561)
+		elif by_hash.has(sha):
 			entry["state"] = State.VERIFIED
 			entry["origin"] = Origin.LOCAL
 			entry["path"] = str((by_hash[sha] as Dictionary).get("path", ""))
@@ -79,6 +82,11 @@ static func check_rom(manifest: Dictionary, local: Dictionary, romm: Dictionary 
 		"audio_bad": [], "audio_unverified": 0, "renamed": false, "zipped": false}
 	_find_companions(manifest, files, out, companion_memo)
 	return out
+
+
+## True when a manifest file selects one programme of a Memory Pack dump (files[].program_header / program_blocks).
+static func _selects(file: Dictionary) -> bool:
+	return int(file.get("program_header", 0)) > 0 or int(file.get("program_blocks", 0)) > 0
 
 
 ## An MSU-1 pack's companion (the .msu data, a .pcm track): looked for beside the ROM, never hashed.

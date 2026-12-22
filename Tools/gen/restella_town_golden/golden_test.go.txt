@@ -37,6 +37,7 @@ type fixture struct {
 		Size     int  `json:"size"`
 		Seed     int  `json:"seed"`
 		BSHeader bool `json:"bs_header"`
+		PackDump bool `json:"pack_dump"` // two programmes' headers: a combined Memory Pack dump
 	} `json:"roms"`
 	Station  station.Station `json:"station"`
 	Catalog  []json.RawMessage `json:"catalog"`
@@ -46,10 +47,20 @@ type fixture struct {
 	} `json:"schedule"`
 }
 
-func romBytes(size, seed int, header bool) []byte {
+func romBytes(size, seed int, header, packDump bool) []byte {
 	b := make([]byte, size)
 	for i := range b {
 		b[i] = byte(i*seed + (i >> 8))
+	}
+	if packDump {
+		for _, h := range []struct {
+			off int
+			bm  byte
+		}{{0xffb0, 0x87}, {0x67fb0, 0x78}} {
+			copy(b[h.off+0x20:], []byte{h.bm, 0, 0, 0})
+			b[h.off+0x2a] = 0x33
+			copy(b[h.off+0x2c:], []byte{0x34, 0x12, 0xcb, 0xed})
+		}
 	}
 	if header {
 		h := b[0x7fb0 : 0x7fb0+48]
@@ -73,7 +84,7 @@ func TestGoldenExport(t *testing.T) {
 	roms := t.TempDir()
 	hashes := map[string]string{}
 	for name, r := range fx.Roms {
-		b := romBytes(r.Size, r.Seed, r.BSHeader)
+		b := romBytes(r.Size, r.Seed, r.BSHeader, r.PackDump)
 		sum := sha256.Sum256(b)
 		hashes["@"+name] = hex.EncodeToString(sum[:])
 		if err := os.WriteFile(filepath.Join(roms, name), b, 0o644); err != nil {
@@ -170,6 +181,7 @@ func TestGoldenExportSpec(t *testing.T) {
 			Size     int  `json:"size"`
 			Seed     int  `json:"seed"`
 			BSHeader bool `json:"bs_header"`
+			PackDump bool `json:"pack_dump"`
 		} `json:"roms"`
 		Cases []struct {
 			Name      string          `json:"name"`
@@ -181,7 +193,7 @@ func TestGoldenExportSpec(t *testing.T) {
 	}
 	roms := t.TempDir()
 	for name, r := range fx.Roms {
-		if err := os.WriteFile(filepath.Join(roms, name), romBytes(r.Size, r.Seed, r.BSHeader), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(roms, name), romBytes(r.Size, r.Seed, r.BSHeader, r.PackDump), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}

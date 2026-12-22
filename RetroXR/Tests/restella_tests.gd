@@ -36,7 +36,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 653
+const EXPECTED_CASES := 671
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -1690,6 +1690,18 @@ func _town_roms(fx: Dictionary) -> Dictionary:
 			b[h + 0x2E] = 0xED
 			b[h + 0x2D] = 0x34
 			b[h + 0x2F] = 0xCB
+		if bool(r.get("pack_dump", false)):   # a combined Memory Pack dump: programmes in blocks 0,1,2,7 and 3-6
+			for hb: Array in [[0xFFB0, 0x87], [0x67FB0, 0x78]]:
+				var o: int = hb[0]
+				b[o + 0x20] = hb[1]
+				b[o + 0x21] = 0
+				b[o + 0x22] = 0
+				b[o + 0x23] = 0
+				b[o + 0x2A] = 0x33
+				b[o + 0x2C] = 0x34
+				b[o + 0x2D] = 0x12
+				b[o + 0x2E] = 0xCB
+				b[o + 0x2F] = 0xED
 		out[name] = b
 	return out
 
@@ -1754,8 +1766,8 @@ func _town_golden_cases() -> void:
 					zero += 1
 		_eq(zero, 0, "town/%s no file carries program number 0, which the BS-X BIOS never lists" % name)
 		var ext := bool(c.get("extended", false))
-		_eq(listed, 4 if ext else 3, "town/%s lists the programmes on air the player owns, not the future or missing ones (the ROM game only as a marker)" % name)
-		_eq(at_home, ([true, true, true, false] if ext else [true, true, false]) as Array[bool],
+		_eq(listed, 7 if ext else 6, "town/%s lists the programmes on air the player owns, not the future or missing ones (the ROM game only as a marker, the pack dump's three good selections, not the wrong one)" % name)
+		_eq(at_home, ([true, true, true, false, true, true, true] if ext else [true, true, false, true, true, true]) as Array[bool],
 			"town/%s a SoundLink game is not bookable at home" % name)
 	_rm(root)
 
@@ -1977,6 +1989,88 @@ func _pack_dump_cases() -> void:
 		_ok(BSX.program_blocks(d, 0xFFB0).is_empty(), "packdump/bitmap 0x%02x keeps the linear read" % bm)
 	_ok(BSX.program_blocks(_pack_dump().slice(0, 0x80000), 0xFFB0).is_empty(),
 		"packdump/block 7 outside the file keeps the linear read")
+	_select_program_cases()
+
+
+## _pack_dump plus a second programme (Go program_test.go combinedDump, a718561): a LoROM BS header at 0x67FB0
+## allocating blocks 3-6 (Bakushow Mondai inside the Tamori no Picross 8-13 dump).
+func _combined_dump() -> PackedByteArray:
+	var d := _pack_dump()
+	var h := 0x67FB0
+	for k in 4:
+		d[h + 0x20 + k] = [0x78, 0, 0, 0][k]
+	d[h + 0x2A] = 0x33
+	for k in 4:
+		d[h + 0x2C + k] = [0x78, 0x56, 0x87, 0xA9][k]
+	return d
+
+
+## Go a718561: files[].program_header / program_blocks hand the BS-X one programme of a combined dump; a wrong
+## selector makes the ROM missing (status and town alike).
+func _select_program_cases() -> void:
+	var sel := BSX.select_program(_combined_dump(), 0x67FB0, 0)
+	var p: PackedByteArray = sel["data"]
+	_ok(str(sel["error"]).is_empty() and p.size() == 0x80000, "program/the second programme is 4 blocks", str(sel["error"]))
+	var got := []
+	for i in 4:
+		got.append(p[i * 0x20000 + 0x100] if p.size() >= 0x80000 else -1)
+	_eq(got, [0x13, 0x14, 0x15, 0x16], "program/the second programme is blocks 3-6")
+	_eq(BSX.find_bs_header(p), 0x7FB0, "program/the selected programme's header is the first one found")
+	var r := _one_file_payload(p, BSX.destination(p.size()))
+	_eq(_sha(r["payload"]), "11cb6d61016912786c1312386d68ec70fa4627ab47a4cc1f7aebcbdd3c7e7b10",
+		"program/its export is byte-exact with Go's and Python's")
+	var d := _combined_dump()
+	for off: int in [0x7FB0, d.size()]:
+		_ok(not str(BSX.select_program(d, off, 0)["error"]).is_empty(), "program/offset 0x%x is refused" % off)
+	var w := _combined_dump()
+	w[0x67FD0] = 0x70
+	_ok(not str(BSX.select_program(w, 0x67FB0, 0)["error"]).is_empty(),
+		"program/a header outside its first allocated block is refused")
+	_ok(str(BSX.select_program(d, 0xFFB0, 0)["error"]).is_empty(), "program/the first programme is selectable too")
+	_ok(not str(BSX.select_program(d.slice(0, 0xC0000), 0x67FB0, 0)["error"]).is_empty(),
+		"program/a block beyond the file is refused")
+	var all: PackedByteArray = BSX.select_program(_pack_dump(), 0, 0xFF)["data"]
+	_ok(all.size() == 0x100000 and all[7 * 0x20000 + 0x100] == 0x17 and all[0xFFD0] == 0xFF,
+		"program/program_blocks overrides a stale bitmap and the copy names all its blocks")
+	var two: PackedByteArray = BSX.select_program(_pack_dump(), 0, 0x05)["data"]
+	_ok(two.size() == 0x40000 and two[0x20100] == 0x12 and two[0xFFD0] == 0x03,
+		"program/blocks 0 and 2 give a 2-block copy with bitmap 0x03")
+	_ok(not str(BSX.select_program(_pack_dump(), 0, 0x06)["error"]).is_empty(),
+		"program/blocks that leave out the header's block are refused")
+	# resolve.Check: the dump in a ZIP, selected by the manifest; no selector = the whole dump, as before.
+	var root := _tmp_dir()
+	var dump := _combined_dump()
+	dump[0xFFD0] = 0x07   # Go's twoProgrammeDump: programme A in blocks 0-2
+	var zp := ZIPPacker.new()
+	zp.open(root.path_join("dump.zip"))
+	zp.start_file("dump.sfc")
+	zp.write_file(dump)
+	zp.close_file()
+	zp.close()
+	var local := LOCAL.scan(PackedStringArray([root]))
+	var sha := LOCAL.digest(dump, HashingContext.HASH_SHA256)
+	var m := {"id": "d", "title": "D", "load_mode": "bsx_rom", "files": [{"role": "rom", "name": "dump.sfc", "sha256": sha,
+		"source": "user_provided"}]}
+	_eq(TOWN.programme_data(m, local, root).size(), 0x100000, "program/no selector sends the whole dump, as before")
+	m["files"][0]["program_header"] = 0x67FB0
+	var data := TOWN.programme_data(m, local, root)
+	_ok(data.size() == 0x80000 and data[0x100] == 0x13 and data[3 * 0x20000 + 0x100] == 0x16,
+		"program/the town sends the selected programme alone, from a ZIP")
+	_eq(STATUS.state_name(STATUS.check_rom(m, local)["state"]), "Verified", "program/a good selector is verified")
+	m["files"][0]["program_header"] = 0x47FB0
+	_ok(TOWN.programme_data(m, local, root).is_empty(), "program/a wrong selector sends nothing")
+	_eq(STATUS.state_name(STATUS.check_rom(m, local)["state"]), "Missing", "program/a wrong selector makes the ROM missing")
+	var hdr_dir := root.path_join("hdr")
+	DirAccess.make_dir_recursive_absolute(hdr_dir)
+	var headed := PackedByteArray()
+	headed.resize(512)
+	headed.append_array(dump)
+	_write(hdr_dir.path_join("dump.sfc"), headed)
+	m["files"][0]["program_header"] = 0x67FB0
+	var hd := TOWN.programme_data(m, LOCAL.scan(PackedStringArray([hdr_dir])), root)
+	_ok(hd.size() == 0x80000 and hd[0x100] == 0x13,
+		"program/the offset counts in the content: a copier header is stripped first")
+	LIVE.remove_tree(root)
 
 
 ## Byte for byte against Go's bsx.Export alone, for what station data cannot produce yet (include chains, shop

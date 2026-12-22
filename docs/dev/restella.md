@@ -221,6 +221,18 @@ paragraph's leading spaces and a glyph with no space before it costs no gap, as 
 Program numbers start at 1 (`ReStellaTown.FIRST_PROGRAM`, Go `town.FirstProgram`): the real BS-X BIOS never lists
 a file carrying program number 0 (SatellaWave's first allocation), so the first building would look empty.
 
+Memory Pack dumps (Go 1cbe3ba, a718561): a dump of a whole pack keeps each programme in the 128 KiB blocks its
+header bitmap lists (Tamori no Picross 8-13: 0x87 = blocks 0, 1, 2, 7), so the exporter gathers a non-contiguous
+bitmap in pack order instead of reading the size linearly (`ReStellaBsxExport.program_blocks`; a contiguous bitmap,
+an extracted file's old bitmap or a block past the file keep the linear read). A manifest file may select one
+programme of a combined dump: `program_header` (offset of its BS header in the content, copier header stripped) and
+`program_blocks` (bit i = block i, overrides a stale bitmap; the copy's bitmap then names its blocks contiguously).
+`ReStellaTown.programme_data` hands the BS-X that programme alone (`selected_program` ->
+`ReStellaBsxExport.select_program`), and a selector that finds no programme makes the ROM missing, in the town and in
+`ReStellaStatus.check_rom` alike (Go `resolve.Check`). Covered by Go's cases and digests and by the town golden's
+`dump.sfc` (first programme gathered, second by `program_header`, whole file by `program_blocks: 255`, a wrong
+selector left out), the shape of the station's second-programme manifests (f82ad39).
+
 A full Memory Pack with no BS header the BIOS accepts (an interrupted download erased its header block) would stop
 the BS-X at "Error 08, Memory pack not correctly inserted" on every start. Before the subsystem load
 (`ExpansionLaunch.start_subsystem_content`) `BsxPack.replace_unusable` renames such a pack to `<pack>.corrupt-<unix>`

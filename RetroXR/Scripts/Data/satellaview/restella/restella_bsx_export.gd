@@ -93,6 +93,51 @@ static func program_blocks(data: PackedByteArray, off: int) -> PackedByteArray:
 	return out
 
 
+## One programme of a Memory Pack dump as its own file (Go bsx.SelectProgram, a718561; manifest files[].program_header
+## and program_blocks): the 128 KiB blocks of `mask` (bit i = block i), or of the header bitmap when `mask` is 0, in
+## pack order. `off` is the programme's BS header (0 = the first one find_bs_header finds). A combined dump (Tamori
+## no Picross 8-13 + Bakushow Mondai, header at 0x67FB0, bitmap 0x78) carries a second programme the scan never
+## reaches. A stale bitmap (Gekkan Coin Toss: 0x21 on a full 1 MiB programme) is overridden by `mask`, and the copy's
+## bitmap then names its blocks contiguously, so the exporter sends them all. The lowest block must hold the header.
+## Returns {"data": PackedByteArray, "error": String}.
+static func select_program(data: PackedByteArray, off: int, mask: int) -> Dictionary:
+	if off == 0:
+		off = find_bs_header(data)
+		if off == -1:
+			return {"data": PackedByteArray(), "error": "no BS header in the file"}
+	if off < 0 or off + 48 > data.size():
+		return {"data": PackedByteArray(), "error": "program header 0x%x lies outside the 0x%x-byte file" % [off, data.size()]}
+	if data[off + 0x2C] ^ data[off + 0x2E] != 0xFF or data[off + 0x2D] ^ data[off + 0x2F] != 0xFF \
+			or (data[off + 0x2A] != 0x33 and data[off + 0x2A] != 0xFF):
+		return {"data": PackedByteArray(), "error": "no BS header at 0x%x" % off}
+	var bm := mask & 0xFF
+	if bm == 0:
+		bm = data[off + 0x20]
+		if bm == 0 or data[off + 0x21] != 0 or data[off + 0x22] != 0 or data[off + 0x23] != 0:
+			return {"data": PackedByteArray(), "error": "BS header at 0x%x has no block bitmap" % off}
+	var out := PackedByteArray()
+	var first := -1
+	var count := 0
+	for i in 8:
+		if (bm >> i) & 1 == 0:
+			continue
+		if first == -1:
+			first = i
+		if (i + 1) * 0x20000 > data.size():
+			return {"data": PackedByteArray(), "error": "program block %d lies beyond the file" % i}
+		out.append_array(data.slice(i * 0x20000, (i + 1) * 0x20000))
+		count += 1
+	if first != off >> 17:
+		return {"data": PackedByteArray(), "error": "BS header at 0x%x is not in the first program block %d" % [off, first]}
+	if mask & 0xFF != 0:
+		var rel := off - first * 0x20000
+		out[rel + 0x20] = ((1 << count) - 1) & 0xFF
+		out[rel + 0x21] = 0
+		out[rel + 0x22] = 0
+		out[rel + 0x23] = 0
+	return {"data": out, "error": ""}
+
+
 ## `data` cut in 32 KiB fragments, each with its 10-byte fragment header: {"BSX<LCI>-<n>.bin": bytes}.
 static func channel_files(data: PackedByteArray, lci: int) -> Dictionary:
 	var out := {}
