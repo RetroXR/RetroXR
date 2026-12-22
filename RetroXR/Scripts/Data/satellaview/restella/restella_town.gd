@@ -451,7 +451,8 @@ static func build(p: Dictionary) -> Dictionary:
 			var em: int = end[1]
 			var f := _channel(0x0103, (next_prog << 8) & 0xFFFF, ReStellaSjis.cut(str(e.get("title", "")), 20),
 				take.call(), ReStellaBsxExport.TYPE_FILE)
-			f.merge({"id": next_id & 0xFF, "desc": ReStellaSjis.cut(line(station, catalog, e, lang), 254), "data": data,
+			var desc := fit_desc(line(station, catalog, e, lang), str(e.get("title", "")))
+			f.merge({"id": next_id & 0xFF, "desc": ReStellaSjis.cut(desc, 254), "data": data,
 				"autostart": 1, "dest": ReStellaBsxExport.destination(data.size()), "at_home": not is_soundlink(m),
 				"streamed": false, "month": st["month"], "day": st["day"], "start_h": st["hour"],
 				"start_m": st["minute"], "end_h": eh, "end_m": em})
@@ -521,19 +522,41 @@ static func build(p: Dictionary) -> Dictionary:
 	return b
 
 
-## Pre-wraps every text the town writes and indents each line (ReStellaSjis.margin, Go applyMargin, ef276ae), so it
-## does not touch the left border of the BIOS boxes. Item descriptions are one line in a 25-column box: indent only.
+## Pre-wraps every text the town writes for the BIOS box that shows it and indents each line (ReStellaSjis.margin_box,
+## Go applyMargin, ef276ae/1db26bb), so it does not touch the left border: a building's message in the 32x3 door box
+## (no paging), a person's dialogue at 32 columns (A pages), a file description in the 25x3 box beside the mugshot,
+## building names centred in their 20-column label. Item descriptions are one line of the 25-column box: indent only.
 static func apply_margin(b: Dictionary) -> void:
 	b["welcome_text"] = ReStellaSjis.margin(str(b.get("welcome_text", "")), 99)
 	for fo: Dictionary in b["folders"]:
-		fo["message"] = ReStellaSjis.margin(str(fo.get("message", "")), 254)
+		if int(fo.get("type", 0)) == 0:
+			fo["name"] = ReStellaSjis.center_name(str(fo.get("name", "")))
+			fo["message"] = ReStellaSjis.margin_box(str(fo.get("message", "")), 254, ReStellaSjis.LINE_WIDTH,
+				ReStellaSjis.BOX_LINES)
+		else:
+			fo["message"] = ReStellaSjis.margin(str(fo.get("message", "")), 254)
 		for f: Dictionary in fo.get("files", []):
-			f["desc"] = ReStellaSjis.margin(str(f.get("desc", "")), 254)
+			f["desc"] = ReStellaSjis.margin_box(str(f.get("desc", "")), 254, ReStellaSjis.DESC_WIDTH,
+				ReStellaSjis.BOX_LINES)
 		for it: Dictionary in fo.get("items", []):
 			var desc := str(it.get("desc", ""))
 			if not desc.is_empty():
 				var ind := ReStellaSjis.margin_indent(desc)
-				it["desc"] = ind + ReStellaSjis.cut(desc, 36 - ReStellaSjis.byte_len(ind))
+				it["desc"] = ind + ReStellaSjis.cut(desc, ReStellaSjis.DESC_WIDTH - ReStellaSjis.byte_len(ind))
+
+
+## `line` with the programme `title` in it shortened (whole words, then an ellipsis) until it fits the 25x3 box beside
+## the mugshot (Go FitDesc, 1db26bb); unchanged when it fits, has no title, or nothing would fit.
+static func fit_desc(line: String, title: String) -> String:
+	if title.is_empty() or not line.contains(title):
+		return line
+	var i := line.find(title)
+	var t := ReStellaSjis.elide(title, func(v: String) -> bool:
+		return ReStellaSjis.fits(line.substr(0, i) + v + line.substr(i + title.length()), ReStellaSjis.DESC_WIDTH,
+			ReStellaSjis.BOX_LINES))
+	if t.is_empty():
+		return line
+	return line.substr(0, i) + t + line.substr(i + title.length())
 
 
 ## The text a building shows while nothing is on air in it (Go idleMessage, Python idle_message, 891cd7e): one of
@@ -568,9 +591,20 @@ static func idle_message(slot: Dictionary, entries: Array, first_slot: String, n
 		titles.append(title)
 		if titles.size() == 3:
 			break
+	var sep := "、" if lang == "ja" else ", "
 	var on := "ステーションの合間の番組" if lang == "ja" else "the station interlude"
-	if not titles.is_empty():
-		on = ("、" if lang == "ja" else ", ").join(titles)
+	# The door box shows 3 lines and never pages: keep as many titles as fit, else shorten the first one (1db26bb).
+	var fits := func(v: String) -> bool:
+		return ReStellaSjis.fits(line.replace("{on_air}", v), ReStellaSjis.LINE_WIDTH, ReStellaSjis.BOX_LINES)
+	for k in range(titles.size(), 0, -1):
+		var j := sep.join(titles.slice(0, k))
+		if fits.call(j) or k == 1:
+			on = j
+			if not fits.call(j):
+				var t := ReStellaSjis.elide(j, fits)
+				if not t.is_empty():
+					on = t
+			break
 	return line.replace("{on_air}", on)
 
 
@@ -735,12 +769,13 @@ static func live_update(p: Dictionary) -> Dictionary:
 		"broadcast": b, "error": str(r["error"])}
 
 
-## What the card lists for a broadcast: [building, "<title> to HH:MM"] per file.
+## What the card lists for a broadcast: [building, "<title> to HH:MM"] per file (the building's name without the
+## padding that centres it in the BIOS label).
 static func offered_rows(b: Dictionary) -> Array:
 	var offered: Array = []
 	for fo: Dictionary in b["folders"]:
 		for fd: Dictionary in fo["files"]:
-			offered.append([str(fo["name"]), "%s to %02d:%02d" % [str(fd["name"]), int(fd["end_h"]), int(fd["end_m"])]])
+			offered.append([str(fo["name"]).strip_edges(), "%s to %02d:%02d" % [str(fd["name"]), int(fd["end_h"]), int(fd["end_m"])]])
 	return offered
 
 

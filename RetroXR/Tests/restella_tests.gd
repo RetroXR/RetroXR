@@ -35,7 +35,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 687
+const EXPECTED_CASES := 694
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -1670,6 +1670,30 @@ func _sjis_cases() -> void:
 	_eq(SJIS.margin("こんにちは", 254), "\u3000こんにちは", "sjis/margin indents Japanese text by a full-width space")
 	_eq(SJIS.margin("  \n ", 254), "", "sjis/margin leaves blank text empty")
 	_eq(SJIS.dialogue(" one two", 254), " one two", "sjis/dialogue keeps a paragraph's own indent")
+	# Per-box wrap (Go 1db26bb boxCases, same strings): the door box 32x3 without paging, the description box 25x3.
+	var box_cases := [
+		["Now on air: BS Zelda no Densetsu - Map 2 (English)!", SJIS.DESC_WIDTH,
+			" Now on air: BS Zelda no\n Densetsu - Map 2\n (English)!", true],
+		["Saotome Girls School: after-school classics. Boys are welcome to receive, just this once!", SJIS.LINE_WIDTH,
+			" Saotome Girls School:\n after-school classics. Boys are\n welcome to receive, just...", false],
+		["いま放送中：ＢＳゼルダの伝説　古代の石盤　第１話！ぜひ見てね、おもしろいよ！", SJIS.DESC_WIDTH,
+			"\u3000いま放送中：ＢＳゼルダ\n\u3000の伝説 古代の石盤 第１\n\u3000話！ぜひ見てね、おも…", false]]
+	for c: Array in box_cases:
+		_eq([SJIS.margin_box(c[0], 254, c[1], SJIS.BOX_LINES), SJIS.fits(c[0], c[1], SJIS.BOX_LINES)], [c[2], c[3]],
+			"sjis/margin_box wraps for its box and ends an overflow at a whole word: %s" % str(c[0]).left(20))
+	_ok(not SJIS.fits("かべ新聞：" + "x".repeat(40) + "。", SJIS.LINE_WIDTH, SJIS.BOX_LINES),
+		"sjis/a Latin word wider than the box does not fit")
+	_eq([SJIS.elide("Kid Klown no Crazy Chase", func(v: String) -> bool: return v.length() <= 15),
+		SJIS.elide("ゼルダの伝説", func(v: String) -> bool: return SJIS.byte_len(v) <= 8)],
+		["Kid Klown no...", "ゼルダ\u2026"], "sjis/elide drops whole words (glyphs for Japanese) and adds an ellipsis")
+	_eq([SJIS.center_name("Abacus Building"), SJIS.center_name("12345678901234567890"), SJIS.center_name("そろばんビル")],
+		["  Abacus Building", "12345678901234567890", "    そろばんビル"], "sjis/center_name centres in the 20-column label")
+	var long_title := "Satellaview Picross Special Event Edition Volume Twelve Deluxe"
+	var zelda := "Now on air: BS Zelda no Densetsu - Map 2 (English)!"
+	_eq([TOWN.fit_desc("Now on air: " + long_title + "!", long_title),
+		TOWN.fit_desc(zelda, "BS Zelda no Densetsu - Map 2 (English)")],
+		["Now on air: Satellaview Picross Special Event Edition Volume...!", zelda],
+		"sjis/fit_desc elides a long title, never mid-word, and keeps a text that fits")
 	var used := {}
 	var lcis: Array[int] = []
 	for i in 5:

@@ -17,8 +17,16 @@ extends RefCounted
 
 ## What Go writes for a character Shift-JIS has not got (encoding.ASCIISub).
 const SUB := 0x1A
-## A dialogue line of the BS-X text box, in bytes.
+## Text box geometry of the BS-X BIOS in Shift-JIS cells (one per byte), measured with the real BIOS (Go bsx
+## LineWidth/DescWidth/NameWidth/BoxLines, 1db26bb):
+## LINE_WIDTH: a building's folder message in the door box on the town map and the Transfer Device box, 32 columns,
+## BOX_LINES lines and NO paging; a person's dialogue box is as wide but pages with A. DESC_WIDTH: a file description
+## beside the mugshot inside a building, 25 columns hard-wrapped mid-word by the BIOS, kept to one page of BOX_LINES.
+## NAME_WIDTH: the folder name label inside a building, 20 columns drawn from the left border.
 const LINE_WIDTH := 32
+const DESC_WIDTH := 25
+const NAME_WIDTH := 20
+const BOX_LINES := 3
 
 static var _codes: Dictionary = {}
 
@@ -75,30 +83,103 @@ static func cut(text: String, limit: int) -> String:
 ## kept, and the whole at most `limit` bytes. A Latin word wider than a line ends the text there, as in Go. Leading
 ## spaces of a paragraph (ASCII or full-width, e.g. a `margin` indent) are kept and count toward the line width.
 static func dialogue(text: String, limit: int) -> String:
-	return _wrap(text, limit, "", true)
+	return _wrap(text, limit, "", true, LINE_WIDTH)
 
 
 ## The indent `margin` puts before every line (Go MarginIndent, ef276ae): a full-width space for text with Japanese
 ## glyphs, else one ASCII space. The BIOS text boxes have no inner padding, so it detaches the text from the border.
 static func margin_indent(text: String) -> String:
+	return "\u3000" if _wide(text) else " "
+
+
+## Whether `text` holds a Japanese glyph (anything two bytes wide in Shift-JIS).
+static func _wide(text: String) -> bool:
 	for i in text.length():
 		if byte_len(text[i]) > 1:
-			return "\u3000"
-	return " "
+			return true
+	return false
 
 
-## `text` wrapped like `dialogue` with every line starting with margin_indent(text), all within `limit` bytes (Go
-## Margin). Blank text stays "".
+## `text` wrapped like `dialogue` at LINE_WIDTH with every line starting with margin_indent(text), all within `limit`
+## bytes (Go Margin). Blank text stays "".
 static func margin(text: String, limit: int) -> String:
+	return margin_box(text, limit, LINE_WIDTH, 0)
+
+
+## `margin` for a box `width` columns wide showing `lines` lines (0 = no limit, the box pages; Go MarginBox): text that
+## would overflow the last line is cut at the last whole word that fits and ends with an ellipsis, never mid-word.
+static func margin_box(text: String, limit: int, width: int, lines: int) -> String:
 	if _fields(text).is_empty():
 		return ""
-	return _wrap(text, limit, margin_indent(text), false)
+	var ind := margin_indent(text)
+	var out := _wrap(text, limit, ind, false, width)
+	var ls := out.split("\n")
+	if lines <= 0 or ls.size() <= lines:
+		return out
+	ls = ls.slice(0, lines)
+	var last := ls[lines - 1].trim_prefix(ind)
+	last = _shorten(last, func(v: String) -> bool: return byte_len(ind + v) <= width, true)
+	ls[lines - 1] = ind + last
+	return "\n".join(ls)
 
 
-## Go `wrap`: breaks at LINE_WIDTH cells; `indent` starts every line, or with `keep_leading` each paragraph's own
+## Whether margin_box would show all of `text` in a box `width` columns wide and `lines` high (Go Fits).
+static func fits(text: String, width: int, lines: int) -> bool:
+	if _fields(text).is_empty():
+		return true
+	var out := _wrap(text, 1 << 20, margin_indent(text), false, width)
+	if out.count("\n") >= lines or _squeeze(out) != _squeeze(text):
+		return false
+	for line in out.split("\n"):
+		if byte_len(line) > width:
+			return false   # a Latin word longer than the box, glued to Japanese text
+	return true
+
+
+## `s` without spaces, full-width spaces, line breaks and tabs (Go squeeze).
+static func _squeeze(s: String) -> String:
+	return s.replace(" ", "").replace("\u3000", "").replace("\n", "").replace("\r", "").replace("\t", "")
+
+
+## `v` shortened from the end a whole word at a time (a glyph at a time for Japanese) with an ellipsis ("..." or the
+## full-width "…" for Japanese) until `ok` accepts it (Go Elide): `v` itself when `ok` accepts it, "" when nothing does.
+static func elide(v: String, ok: Callable) -> String:
+	if ok.call(v):
+		return v
+	return _shorten(v, ok, false)
+
+
+## Go shorten: elide without the unchanged `v`; `whole` first tries all of `v` with the ellipsis.
+static func _shorten(v: String, ok: Callable, whole: bool) -> String:
+	var ell := "\u2026" if _wide(v) else "..."
+	if whole and ok.call(v + ell):
+		return v + ell
+	while not v.is_empty():
+		var i := v.rfind(" ")
+		if i > 0 and not _wide(v.substr(i)):
+			v = v.substr(0, i)
+		else:
+			v = v.substr(0, v.length() - 1)
+		while not v.is_empty() and " ,:;-\u3000\u3001".contains(v[v.length() - 1]):
+			v = v.substr(0, v.length() - 1)
+		if not v.is_empty() and ok.call(v + ell):
+			return v + ell
+	return ""
+
+
+## `name` padded with leading spaces so it sits in the middle of the NAME_WIDTH label (Go CenterName): the BIOS draws
+## it from the left border.
+static func center_name(name: String) -> String:
+	var n := byte_len(name)
+	if n >= NAME_WIDTH - 1:
+		return name
+	return " ".repeat((NAME_WIDTH - n) / 2) + name
+
+
+## Go `wrap`: breaks at `width` cells; `indent` starts every line, or with `keep_leading` each paragraph's own
 ## leading spaces are its indent.
-static func _wrap(text: String, limit: int, indent: String, keep_leading: bool) -> String:
-	var st := {"out": "", "line": "", "fresh": true, "indent": indent}
+static func _wrap(text: String, limit: int, indent: String, keep_leading: bool, width: int) -> String:
+	var st := {"out": "", "line": "", "fresh": true, "indent": indent, "width": width}
 	var paragraphs := text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
 	for p in paragraphs.size():
 		var paragraph := paragraphs[p]
@@ -136,7 +217,7 @@ static func _wrap(text: String, limit: int, indent: String, keep_leading: bool) 
 				else:
 					token += ch
 			if not token.is_empty():
-				if byte_len(token) > LINE_WIDTH or not _add(st, token, space, limit):
+				if byte_len(token) > width or not _add(st, token, space, limit):
 					return st["out"]
 	return st["out"]
 
@@ -146,7 +227,7 @@ static func _add(st: Dictionary, token: String, space: bool, limit: int) -> bool
 	var line := str(st["line"])
 	var sep := ""
 	if not bool(st["fresh"]):
-		if byte_len(line) + byte_len(token) + (1 if space else 0) > LINE_WIDTH:
+		if byte_len(line) + byte_len(token) + (1 if space else 0) > int(st["width"]):
 			sep = "\n" + str(st["indent"])
 		elif space:
 			sep = " "
