@@ -35,7 +35,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 695
+const EXPECTED_CASES := 696
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -1825,20 +1825,53 @@ func _event_people_cases() -> void:
 	_eq(npc_folders, [6] as Array[int], "town/event people get no dialogue folder: the BIOS runs them itself")
 
 
-## Idle lines (Go 891cd7e): an empty building shows its slot's `idle` line, rotating every 2 hours, with {on_air}
-## naming what the other buildings air now (filler and its own slot excluded), the greeting when it has none.
+## Idle lines (Go 891cd7e, 6688661): an empty building shows its slot's `idle` line, rotating every 2 hours, saying
+## it has no programme now and pointing at up to two titles other buildings air now and where; the greeting when it
+## has none. Same fixture as Go idleFixture.
 func _idle_cases() -> void:
-	var t0 := SCHED.parse_ts("2026-12-24T16:00:00Z")   # an even 2-hour block
-	var slot := {"id": "news", "idle": {"en": ["On air: {on_air}.", "Second."], "ja": ["放送中：{on_air}"]}}
-	var entries := [
-		{"slot": "main", "title": "B", "s": t0 - 60, "e": t0 + 60}, {"slot": "main", "title": "A", "s": t0 - 120, "e": t0 + 60},
-		{"slot": "news", "title": "Own", "s": t0 - 60, "e": t0 + 60}, {"slot": "x", "title": "Fill", "source": "filler", "s": t0 - 60, "e": t0 + 60},
-		{"slot": "y", "title": "Later", "s": t0 + 60, "e": t0 + 120}, {"slot": "z", "title": "A", "s": t0 - 30, "e": t0 + 60}]
-	_eq(TOWN.idle_message(slot, entries, "main", t0, "en"), "On air: A, B.",
-		"town/idle names the other buildings on air in start order, once each, never filler, its own or later ones")
-	_eq(TOWN.idle_message(slot, entries, "main", t0 + 7200, "fr"), "Second.", "town/idle rotates every 2 hours, English when the language has none")
-	_eq(TOWN.idle_message(slot, [], "main", t0, "ja"), "放送中：ステーションの合間の番組", "town/idle says the station interlude when nothing else airs")
-	_eq(TOWN.idle_message({"id": "q"}, entries, "main", t0, "en"), "", "town/idle is empty for a slot without lines (the greeting stays)")
+	var t0 := SCHED.parse_ts("2026-12-21T12:00:00Z")
+	var slots := [
+		{"id": "robot", "name": "Robot Tower", "building_id": 3, "short": {"en": "Robot Tower", "ja": "ロボットビル"},
+			"idle": {"en": ["Robot Tower: no programme now. {on_air}"], "ja": ["ロボットビル：いまは放送なし。{on_air}"]}},
+		{"id": "temple", "name": "Bagpotamia Temple", "building_id": 21, "short": {"en": "Temple", "ja": "神殿"}},
+		{"id": "stadium", "name": "Stadium", "building_id": 7}]
+	var fixture := func(n: int, first: String) -> Array:
+		var on := func(slot: String, title: String, source: String) -> Dictionary:
+			return {"slot": slot, "title": title, "source": source, "s": t0 - 60, "e": t0 + 3600}
+		var later: Dictionary = on.call("stadium", "Later", "")
+		later["s"] = t0 + 3600
+		later["e"] = t0 + 7200
+		var all: Array = [on.call("temple", "Panel de Pon - Event '98", ""), on.call("temple", "Second at temple", ""),
+			on.call("stadium", "Interlude", "filler"), on.call("robot", "Own", ""), later, on.call("stadium", "Excitebike", "")]
+		var es := all.slice(0, n)
+		if not first.is_empty():
+			(es[0] as Dictionary)["title"] = first
+		return es
+	var cases := [
+		["en", "", 6, "Robot Tower: no programme now. Try Panel de Pon - Event '98 at the Temple."],
+		["en", "Tetris", 6, "Robot Tower: no programme now. Try Tetris at the Temple or Excitebike at the Stadium."],
+		["en", "", 0, "Robot Tower: no programme now. Nothing is on air anywhere now."],
+		["ja", "", 1, "ロボットビル：いまは放送なし。Panel de Pon - Event '98は神殿で放送中！"],
+		["ja", "Tetris", 6, "ロボットビル：いまは放送なし。Tetrisは神殿、ExcitebikeはStadiumで放送中！"],
+		["ja", "", 0, "ロボットビル：いまは放送なし。いまはどこも放送していません。"]]
+	var got := []
+	var want := []
+	for c: Array in cases:
+		got.append(TOWN.idle_message(slots[0], slots, fixture.call(c[2], c[1]), "robot", t0, c[0]))
+		want.append(c[3])
+	_eq(got, want, "town/idle says no programme here, then one or two titles and their buildings, or nothing anywhere")
+	_eq(TOWN.idle_message(slots[1], slots, fixture.call(6, ""), "robot", t0, "en"), "",
+		"town/idle is empty for a slot without lines (the greeting stays)")
+	var long := TOWN.idle_message(slots[0], slots, fixture.call(1, "Very ".repeat(20) + "Long"), "robot", t0, "en")
+	_ok(long.ends_with("... at the Temple.") and SJIS.fits(long, SJIS.LINE_WIDTH, SJIS.BOX_LINES),
+		"town/idle elides a long title but keeps the building", long)
+	_eq(TOWN.idle_message(slots[0], slots, fixture.call(1, "Odd {b1} title"), "robot", t0, "en"),
+		"Robot Tower: no programme now. Try Odd {b1} title at the Temple.",
+		"town/idle fills the pointer in one pass: a title holding {b1} is not replaced again (Go strings.Replacer)")
+	var unknown := [{"slot": "nowhere", "title": "Ghost", "s": t0 - 60, "e": t0 + 60}]
+	_eq(TOWN.idle_message(slots[0], slots, unknown, "robot", t0, "fr"),
+		"Robot Tower: no programme now. Nothing is on air anywhere now.",
+		"town/idle skips slots the station does not have, English for a language without pointer texts")
 
 
 ## A window crossing local midnight keeps its real end (Go 54b3488); only a day or more is clipped to 23:59.

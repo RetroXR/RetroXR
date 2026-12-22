@@ -470,7 +470,7 @@ static func build(p: Dictionary) -> Dictionary:
 		if str(sl.get("id", "")) == EVENT_PLAZA and listed.is_empty() and plaza.is_empty():
 			continue
 		if listed.is_empty():
-			var idle := idle_message(sl, p.get("entries", []), first_slot, now, lang)
+			var idle := idle_message(sl, slots, p.get("entries", []), first_slot, now, lang)
 			if not idle.is_empty():
 				fo["message"] = ReStellaSjis.cut(idle, 254)
 		folders.append(fo)
@@ -560,12 +560,57 @@ static func fit_desc(line: String, title: String) -> String:
 	return line.substr(0, i) + t + line.substr(i + title.length())
 
 
-## The text a building shows while nothing is on air in it (Go idleMessage, Python idle_message, 891cd7e): one of
-## the slot's `idle` lines in `lang` (else English), rotated every 2 hours like the residents, with {on_air} replaced
-## by up to three titles the OTHER buildings air now (filler excluded, each title once, in start order), or "the
-## station interlude" when they air none. "" when the slot has no idle lines, so the greeting stays. The News Wall
-## uses it in World, where its Japanese magazines are filtered out.
-static func idle_message(slot: Dictionary, entries: Array, first_slot: String, now: int, lang: String) -> String:
+## The {on_air} pointer sentences (Go onAirText, Python ON_AIR, 6688661): one title, two titles (each with the
+## building airing it), nothing on air anywhere.
+const ON_AIR := {
+	"en": ["Try {t1} at the {b1}.", "Try {t1} at the {b1} or {t2} at the {b2}.", "Nothing is on air anywhere now."],
+	"ja": ["{t1}は{b1}で放送中！", "{t1}は{b1}、{t2}は{b2}で放送中！", "いまはどこも放送していません。"],
+}
+
+
+## The name the {on_air} pointer gives a building (Go shortName): its `short` name in `lang`, else its full name.
+static func short_name(slot: Dictionary, lang: String) -> String:
+	var short: Dictionary = slot.get("short", {}) if slot.get("short", {}) is Dictionary else {}
+	var s := str(short.get(lang, ""))
+	return s if not s.is_empty() else str(slot.get("name", ""))
+
+
+## The pointer sentence for `titles` aired at `places` (Go onAir). The placeholders are replaced in ONE pass, like Go's
+## strings.Replacer: a title holding "{b1}" stays as it is.
+static func on_air_text(lang: String, titles: Array, places: Array) -> String:
+	var texts: Array = ON_AIR[lang]
+	if titles.is_empty():
+		return str(texts[2])
+	var r := {"{t1}": str(titles[0]), "{b1}": str(places[0])}
+	if titles.size() > 1:
+		r["{t2}"] = str(titles[1])
+		r["{b2}"] = str(places[1])
+	var tpl := str(texts[titles.size() - 1])
+	var out := ""
+	var i := 0
+	while i < tpl.length():
+		var hit := ""
+		for k: String in r.keys():
+			if tpl.substr(i, k.length()) == k:
+				hit = k
+				break
+		if hit.is_empty():
+			out += tpl[i]
+			i += 1
+		else:
+			out += str(r[hit])
+			i += hit.length()
+	return out
+
+
+## The text a building shows while nothing is on air in it (Go idleMessage, Python idle_message, 891cd7e/6688661):
+## one of the slot's `idle` lines in `lang` (else English), rotated every 2 hours like the residents (each first says
+## the building has no programme now), with {on_air} replaced by a pointer naming up to two titles OTHER buildings of
+## `slots` (the station's) air now and where ("Try Panel de Pon at the Temple."), at most one per building, filler
+## and unknown slots excluded, in start order; or saying nothing airs anywhere. Two titles when they fit the 32x3 door
+## box, else one, shortened with an ellipsis if needed. "" when the slot has no idle lines, so the greeting stays.
+static func idle_message(slot: Dictionary, slots: Array, entries: Array, first_slot: String, now: int,
+		lang: String) -> String:
 	var idle: Dictionary = slot.get("idle", {}) if slot.get("idle", {}) is Dictionary else {}
 	var lines: Array = idle.get(lang, []) if idle.get(lang, []) is Array else []
 	if lines.is_empty():
@@ -573,39 +618,50 @@ static func idle_message(slot: Dictionary, entries: Array, first_slot: String, n
 		lang = "en"
 	if lines.is_empty():
 		return ""
+	if not ON_AIR.has(lang):
+		lang = "en"
 	var line := str(lines[floori(float(now) / 7200) % lines.size()])
 	if not line.contains("{on_air}"):
 		return line
+	var by_id := {}
+	for s: Variant in slots:
+		if s is Dictionary:
+			by_id[str((s as Dictionary).get("id", ""))] = s
 	# Go reads d.Entries sorted by start (SliceStable): sort a copy the same way, ties in their order.
 	var order: Array = []
 	for i in entries.size():
 		order.append([int((entries[i] as Dictionary)["s"]), i])
 	order.sort()
-	var titles: PackedStringArray = []
+	var titles: Array = []
+	var places: Array = []
+	var seen := {}
 	for o: Array in order:
 		var e: Dictionary = entries[int(o[1])]
 		var slot_id := str(e.get("slot", ""))
+		if slot_id.is_empty():
+			slot_id = first_slot
 		var title := str(e.get("title", ""))
-		if str(e.get("source", "")) == "filler" or (slot_id if not slot_id.is_empty() else first_slot) == str(slot.get("id", "")) \
-				or int(e["s"]) > now or now >= int(e["e"]) or titles.has(title):
+		if str(e.get("source", "")) == "filler" or slot_id == str(slot.get("id", "")) or not by_id.has(slot_id) \
+				or int(e["s"]) > now or now >= int(e["e"]) or seen.has(title) or seen.has("@" + slot_id):
 			continue
+		seen[title] = true
+		seen["@" + slot_id] = true
 		titles.append(title)
-		if titles.size() == 3:
+		places.append(short_name(by_id[slot_id], lang))
+		if titles.size() == 2:
 			break
-	var sep := "、" if lang == "ja" else ", "
-	var on := "ステーションの合間の番組" if lang == "ja" else "the station interlude"
-	# The door box shows 3 lines and never pages: keep as many titles as fit, else shorten the first one (1db26bb).
+	# The door box shows 3 lines and never pages.
 	var fits := func(v: String) -> bool:
 		return ReStellaSjis.fits(line.replace("{on_air}", v), ReStellaSjis.LINE_WIDTH, ReStellaSjis.BOX_LINES)
-	for k in range(titles.size(), 0, -1):
-		var j := sep.join(titles.slice(0, k))
-		if fits.call(j) or k == 1:
-			on = j
-			if not fits.call(j):
-				var t := ReStellaSjis.elide(j, fits)
-				if not t.is_empty():
-					on = t
-			break
+	if titles.size() == 2 and not fits.call(on_air_text(lang, titles, places)):
+		titles = titles.slice(0, 1)
+		places = places.slice(0, 1)
+	var on := on_air_text(lang, titles, places)
+	if titles.size() == 1 and not fits.call(on):
+		var t := ReStellaSjis.elide(str(titles[0]), func(v: String) -> bool:
+			return fits.call(on_air_text(lang, [v], places)))
+		if not t.is_empty():
+			on = on_air_text(lang, [t], places)
 	return line.replace("{on_air}", on)
 
 
