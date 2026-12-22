@@ -46,6 +46,11 @@ nothing at all. Run `--editor --quit` between the overwrite and the render.
 
 ### Quest bedroom lighting comparison
 
+**The lightmaps are the default on a headset since 2026-12-21** (`ShellLighting.use_bedroom_maps`): the walls, floor
+and ceiling read one 2D lightmap where they read two 3D volumes and a normal map. `--bedroom-volume` puts them back
+on the volume, and so does a sweep step `"bedroom_volume": true`. A wall that no longer matches its bake stays on the
+volume with a log line, and `prop_lighting_tests` `maps/` fails.
+
 Regenerate `Scenes/baked/bedroom_maps.res` after editing the bedroom shell or rebaking
 its two GI volumes. The probe reads the authored geometry before it enters the tree.
 It projects the existing lighting and corner shading onto UV2 and keeps the tiled
@@ -58,7 +63,7 @@ on the mapped shell.
 "$godot" --headless --path RetroXR res://DevTools/models/bedroom_probe.tscn -- --bake-maps
 "$godot" --path RetroXR --rendering-method mobile --xr-mode off --disable-vsync \
   res://DevTools/models/bedroom_probe.tscn -- --shell-unshaded --stills=overview,desk \
-  --bench --bedroom-maps --vertex-props
+  --bench --bedroom-volume --vertex-props
 ```
 
 Drop either flag to test the parts separately. Drop both for the reference. Add
@@ -72,17 +77,18 @@ three steps to check drift. Each step restores the reference before the next bas
   "no_governor": true, "boot_eye_buffer": 1.75, "boot_msaa": 1,
   "boot_foveation": 3, "boot_glow": false, "after_sec": 16, "frames": 120,
   "sweep": [
-    {"label": "warm", "bedroom_maps": true, "vertex_props": true},
-    {"label": "maps", "bedroom_maps": true},
+    {"label": "warm", "bedroom_volume": true, "vertex_props": true},
+    {"label": "volume", "bedroom_volume": true},
     {"label": "props", "vertex_props": true},
-    {"label": "both", "bedroom_maps": true, "vertex_props": true}
+    {"label": "both", "bedroom_volume": true, "vertex_props": true}
   ]
 }
 ```
 
 ### Quest 3 results from 2026-12-20
 
-Both experiments remain opt-in. The headset save drew 116 calls and 32,193
+These lightmaps took their tiling UV from the vertex stage, which is what made them slow (see "A furnished bedroom"
+below); the shipped shader does not. Vertex GI on props remains opt-in. The headset save drew 116 calls and 32,193
 primitives in the measured view. Nineteen shell meshes and 13 prop materials
 switched. These are medians of four 120-frame means, each following a fresh
 baseline. Positive deltas mean slower. The delta column uses the paired samples.
@@ -293,3 +299,9 @@ step has its own baseline. The controls moved by at most 0.08 ms.
   systems 1.04 ms, four GameCube-GBA leads 0.52, the TV 0.51, the table 0.46.
 * No game was running, and nobody has looked at the subsampled image in the
   headset; the screen captures show no damage.
+
+**What shipped from this (2026-12-21).** The lightmaps, with the UV per fragment only, and subsampled eye images
+(`QualityManager._wants_subsampled`), in every room: on with foveation on and glow off, which is how every headset
+starts. Glow or foveation Off switches them off, and the eye images are remade. The sweep names in the table are the
+ones of that day; now `"subsampled": false` and `"bedroom_volume": true` are the control arms, and
+`vrsprobe.cfg` `"subsampled": false` holds them off from launch. Not measured: other rooms, a Quest 2, a game running.

@@ -190,8 +190,8 @@ func _ready() -> void:
 		return
 	_retire_shell_lights()
 	_refresh()
-	if OS.get_cmdline_user_args().has("--bedroom-maps"):
-		maps_fragment_uv = OS.get_cmdline_user_args().has("--maps-fragment-uv")
+	# `--bedroom-volume` keeps the walls on the volume, for a before/after picture.
+	if not OS.get_cmdline_user_args().has("--bedroom-volume"):
 		use_bedroom_maps(true)
 
 
@@ -199,27 +199,30 @@ var _maps := {}
 var _mapped_materials := {}
 var _mapped_meshes := {}
 var _maps_on := false
-## Probe only: pick the mapped shell's tiling UV per fragment, as the volume shader does, not per vertex.
-var maps_fragment_uv := false
-var _fragment_uv_shader: Shader
 
 
+## The bedroom's shell on its 2D lightmaps: the volume and the contact shading projected onto the flat faces
+## (bake_bedroom_maps.gd), one 2D read for two 3D ones. It gives up the plaster's normal map. A mesh that no longer
+## matches its bake, or a missing file, keeps the volume.
 func use_bedroom_maps(enabled: bool) -> void:
 	if gi_bake != "bedroom" or _gi_state.is_empty() or enabled == _maps_on:
 		return
 	if _maps.is_empty():
 		var data := load("res://Scenes/baked/bedroom_maps.res")
 		if data == null:
+			push_warning("[ShellLighting] no bedroom_maps.res: the walls stay on the volume")
 			return
 		var meshes: Dictionary = data.get_meta("meshes")
 		for path: NodePath in meshes:
 			var mi := _room.get_node_or_null(path) as MeshInstance3D
 			var entry: Array = meshes[path]
 			if mi == null or mi.mesh == null or mi.mesh.get_aabb() != entry[2]:
+				print("[ShellLighting] %s is not the mesh that was baked: it stays on the volume" % path)
 				continue
 			var relative := _room.global_transform.affine_inverse() * mi.global_transform
 			var mat := mi.get_surface_override_material(0) as ShaderMaterial
 			if not relative.is_equal_approx(entry[1]) or not _materials.has(mat):
+				print("[ShellLighting] %s has moved or changed material since the bake: it stays on the volume" % path)
 				continue
 			if not _mapped_materials.has(mat):
 				var mapped := mat.duplicate() as ShaderMaterial
@@ -230,19 +233,11 @@ func use_bedroom_maps(enabled: bool) -> void:
 			_maps[state] = ImageTexture.create_from_image(data.get_meta(state))
 	_maps_on = enabled
 	_update_maps()
-	if enabled:
-		var vertex_shader: Shader = load("res://Shaders/bedroom_lightmap.gdshader")
-		if maps_fragment_uv and _fragment_uv_shader == null:
-			_fragment_uv_shader = Shader.new()
-			_fragment_uv_shader.code = vertex_shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define FRAGMENT_UV")
-		for mat: ShaderMaterial in _mapped_materials.values():
-			mat.shader = _fragment_uv_shader if maps_fragment_uv else vertex_shader
 	for mi: MeshInstance3D in _mapped_meshes:
 		var pair: Array = _mapped_meshes[mi]
 		mi.mesh = pair[1] if enabled else pair[0]
 		mi.set_surface_override_material(0, _mapped_materials[pair[2]] if enabled else pair[2])
-	print("[ShellLighting] bedroom maps %s, %d meshes, UV per %s" % [enabled, _mapped_meshes.size(),
-		"fragment" if maps_fragment_uv else "vertex"])
+	print("[ShellLighting] bedroom maps %s, %d meshes" % [enabled, _mapped_meshes.size()])
 
 
 func _update_maps() -> void:

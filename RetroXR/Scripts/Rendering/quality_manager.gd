@@ -255,10 +255,10 @@ var _meta_images := false
 var _foveation_applied := false
 ## Whether the viewport reads the headset's density map (VRS_XR on a live XR interface).
 var _foveation_live: bool = false
-## vrsprobe.cfg "subsampled": true keeps XR_FB subsampled images on where the
-## foveation paths otherwise force them off. The project setting must be on
-## too: the swapchain is created that way at session start.
-var _subsampled_override: bool = false
+## XR_FB subsampled eye images: a tile the density map shades coarsely is also STORED coarsely, which saved 1.8 ms on
+## a Quest 3 in a furnished bedroom (bedroom-probe.md). On wherever they can be (_wants_subsampled).
+## vrsprobe.cfg "subsampled": false is the control arm.
+var _subsampled_allowed: bool = true
 ## Engine glow. The rooms author it; this is the switch that can take it away,
 ## because it is the only full-frame post-process the mobile backend still runs
 ## and it is what reads the eye buffer back.
@@ -411,7 +411,7 @@ func _read_vrs_overrides() -> void:
 	if cfg.is_empty():
 		return
 	if cfg.has("subsampled"):
-		_subsampled_override = bool(cfg["subsampled"])
+		_subsampled_allowed = bool(cfg["subsampled"])
 	if cfg.has("no_governor"):
 		QUALITY_GOVERNOR.enabled = not bool(cfg["no_governor"])
 		print("[VRSProbe] quality governor %s" % ("on" if QUALITY_GOVERNOR.enabled else "off"))
@@ -764,9 +764,8 @@ func _probe_bisect_scenes(frames: int) -> void:
 ## WorldEnvironment's tonemapper (Environment.ToneMapper) for the step: the per-fragment tonemap's price.
 ## `"hide_shader": ["street_layer.gdshader", "StandardMaterial3D:1", "runtime"]` hides every geometry drawing
 ## with one of them (a file name, a BaseMaterial3D by shading mode, or a shader built in code).
-## `"subsampled": true` rebuilds the eye images as XR_FB subsampled ones for the step (needs glow off and foveation
-## on; the engine warns and refuses otherwise). `"sharpen": 0` sets the compositor's sharpening (0 off, 1 normal,
-## 2 quality, the project's). `"maps_fragment_uv": true` with `"bedroom_maps"` picks the wall UV per fragment.
+## `"subsampled": false` rebuilds the eye images as plain ones for the step. `"sharpen": 0` sets the compositor's sharpening (0 off, 1 normal,
+## 2 quality, the project's). `"bedroom_volume": true` puts the bedroom's walls back on the volume.
 ## `"foveation": 0` sets the foveation level for the step. `"kept_unshaded": true` draws the materials scripts keep in
 ## their flat color (PropLighting.use_kept_bake).
 ## `lights_off` hides every Light3D; `max_lights` keeps the N strongest. The baseline is re-measured
@@ -848,13 +847,14 @@ func _probe_sweep(steps: Array, frames: int) -> void:
 					node.call("use_combined_glass", false)
 					exteriors.append(node)
 		var lighting_steps := {}
-		if s.has("bedroom_maps") or s.has("vertex_props") or s.has("realtime_trim") or s.has("full_shell"):
+		var volume_shells: Array[Node] = []
+		if s.has("bedroom_volume") or s.has("vertex_props") or s.has("realtime_trim") or s.has("full_shell"):
 			for node in root.find_children("*", "Node", true, false):
 				if node is ShellLighting and s.get("full_shell", false):
 					lighting_steps[node] = "use_full_shell"
-				if node is ShellLighting and s.get("bedroom_maps", false):
-					node.set("maps_fragment_uv", bool(s.get("maps_fragment_uv", false)))
-					lighting_steps[node] = "use_bedroom_maps"
+				if node is ShellLighting and s.get("bedroom_volume", false):
+					node.call("use_bedroom_maps", false)
+					volume_shells.append(node)
 				if node is PropLighting and s.get("vertex_props", false):
 					lighting_steps[node] = "use_vertex_props"
 				if node is PropLighting and s.get("realtime_trim", false):
@@ -878,9 +878,9 @@ func _probe_sweep(steps: Array, frames: int) -> void:
 					tonemaps[env] = env.tonemap_mode
 					env.tonemap_mode = int(s["tonemap"]) as Environment.ToneMapper
 		var xr := XRServer.find_interface("OpenXR")
-		var subsampled := bool(s.get("subsampled", false)) and xr != null and xr.is_initialized()
-		if subsampled:
-			await _probe_subsampled(xr, true)
+		var plain := not bool(s.get("subsampled", true)) and xr != null and xr.is_initialized()
+		if plain:
+			await _probe_subsampled(xr, false)
 		if s.has("sharpen"):
 			_probe_sharpen(int(s["sharpen"]))
 		var foveation_was := foveation_level
@@ -909,8 +909,8 @@ func _probe_sweep(steps: Array, frames: int) -> void:
 		for node in kept:
 			if is_instance_valid(node):
 				node.call("use_kept_bake", true)
-		if subsampled:
-			await _probe_subsampled(xr, false)
+		if plain:
+			await _probe_subsampled(xr, _wants_subsampled())
 		if s.has("sharpen"):
 			_probe_sharpen(int(ProjectSettings.get_setting(PROBE_SHARPENING_SETTING, 0)))
 		for n in hidden:
@@ -919,6 +919,9 @@ func _probe_sweep(steps: Array, frames: int) -> void:
 		for node in exteriors:
 			if is_instance_valid(node):
 				node.call("use_combined_glass", true)
+		for node in volume_shells:
+			if is_instance_valid(node):
+				node.call("use_bedroom_maps", true)
 		for node: Node in lighting_steps:
 			if is_instance_valid(node):
 				node.call(lighting_steps[node], false)
@@ -1858,12 +1861,13 @@ func apply_foveation() -> void:
 	var xr := XRServer.find_interface("OpenXR")
 	var root := get_tree().root
 	if xr != null and xr.is_initialized():
-		xr.set("foveation_with_subsampled_images", _subsampled_override)
 		xr.set("foveation_dynamic", false)
 		# The level never drops to zero, foveation off included (the renderer then just does not read the map):
 		# eye images made at zero have no density maps, and a resize remakes them at the level of the moment,
 		# which would leave the next "on" with nothing to read.
 		xr.set("foveation_level", _meta_level())
+		# After the level: the interface answers "off" while its level is zero.
+		_apply_subsampled(xr)
 	if not _foveation_applied:
 		_meta_images = true
 	_foveation_applied = true
@@ -1875,6 +1879,26 @@ func apply_foveation() -> void:
 		_foveation_live = false
 		return
 	_apply_meta_foveation(xr)
+
+
+## Subsampled images need foveation and no glow: glow reads the eye image back in a pass of its own, and the engine
+## then refuses them with a warning. Asking only when they can be had keeps the switch and what is drawn the same.
+func _wants_subsampled() -> bool:
+	return _subsampled_allowed and supports_foveation() and subsampled_fits(glow_enabled, foveation_level)
+
+
+static func subsampled_fits(glow: bool, level: int) -> bool:
+	return not glow and level != Foveation.OFF
+
+
+## The engine remakes the eye images on the next frame when this changes.
+func _apply_subsampled(xr: XRInterface) -> void:
+	var want := _wants_subsampled()
+	if bool(xr.get("foveation_with_subsampled_images")) == want:
+		return
+	xr.set("foveation_with_subsampled_images", want)
+	print("[QualityManager] subsampled eye images %s (glow %s, foveation %d), the headset says %s" % [
+		"on" if want else "off", glow_enabled, int(foveation_level), xr.get("foveation_with_subsampled_images")])
 
 
 ## Meta's level for ours: it has three (low, medium, high), so MAX is its high, and OFF its low (apply_foveation).
@@ -2197,6 +2221,9 @@ func apply_ao_quality() -> void:
 func set_glow_enabled(on: bool) -> void:
 	glow_enabled = on
 	apply_ao_quality()
+	var xr := XRServer.find_interface("OpenXR")
+	if xr != null and xr.is_initialized():
+		_apply_subsampled(xr)
 	_mark_custom()
 	save_prefs()
 

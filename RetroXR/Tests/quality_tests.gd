@@ -308,6 +308,9 @@ func _group_effective() -> void:
 		"effective/stencil materials only on Forward+ with foveation off")
 	qm.foveation_level = QM.Foveation.HIGH
 	_ok(not qm.stencil_safe(), "effective/and never under foveation")
+	_ok(QM.subsampled_fits(false, QM.Foveation.HIGH), "effective/subsampled eye images with foveation on and glow off")
+	_ok(not QM.subsampled_fits(true, QM.Foveation.HIGH), "effective/never with glow, which reads the eye image back")
+	_ok(not QM.subsampled_fits(false, QM.Foveation.OFF), "effective/nor with foveation off")
 	qm.shadow_quality = QM.ShadowQuality.OFF
 	_ok(not qm.shadows_enabled(), "effective/shadow tier OFF casts nothing")
 	qm.shadow_quality = QM.ShadowQuality.LOW

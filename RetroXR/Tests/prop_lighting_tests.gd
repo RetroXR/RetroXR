@@ -541,6 +541,7 @@ func _ready() -> void:
 	room.free()
 	unrelated.free()
 	_check_bedroom_shell()
+	_check_bedroom_maps()
 	if DisplayServer.get_name() != "headless":
 		await _check_rendered_lights(volume)
 		await _check_rendered_override()
@@ -707,6 +708,37 @@ func _check_bedroom_shell() -> void:
 	_ok(wall.shader == baked and wall.get_shader_parameter("gi_tint") == Vector3(0.2, 0.3, 0.4),
 		"shell/comparison keeps the current daylight tint")
 	shell.free()
+
+
+## The bedroom's lightmaps are the default, and a wall edited since the bake silently falls back to the volume.
+func _check_bedroom_maps() -> void:
+	var data: Resource = load("res://Scenes/baked/bedroom_maps.res")
+	_ok(data != null and data.has_meta("on") and data.has_meta("off"), "maps/both switch states are baked")
+	var baked: Dictionary = data.get_meta("meshes")
+	var room := (load("res://Scenes/BedroomScene.tscn") as PackedScene).instantiate() as Node3D
+	var stale: Array[String] = []
+	for path: NodePath in baked:
+		var mi := room.get_node_or_null(path) as MeshInstance3D
+		if mi == null or mi.mesh == null or mi.mesh.get_aabb() != baked[path][2]:
+			stale.append(String(path))
+			continue
+		var xf := mi.transform
+		var parent := mi.get_parent() as Node3D
+		while parent != room:
+			xf = parent.transform * xf
+			parent = parent.get_parent() as Node3D
+		if not xf.is_equal_approx(baked[path][1]):
+			stale.append(String(path))
+	_ok(baked.size() == 19 and stale.is_empty(), "maps/every baked wall is still the scene's (else --bake-maps)",
+		"%d baked, stale %s" % [baked.size(), stale])
+	var missing: Array[String] = []
+	for node in room.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		var mat := mi.get_surface_override_material(0) as ShaderMaterial if mi.mesh != null and mi.mesh.get_surface_count() > 0 else null
+		if mat != null and mat.get_shader_parameter("shell") == true and mi.layers & 1 and not baked.has(room.get_path_to(mi)):
+			missing.append(String(room.get_path_to(mi)))
+	_ok(missing.is_empty(), "maps/and every wall of the scene is baked", str(missing))
+	room.free()
 
 
 func _mesh(material: Material) -> MeshInstance3D:
