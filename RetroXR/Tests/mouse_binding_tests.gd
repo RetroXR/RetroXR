@@ -119,6 +119,10 @@ func _clear() -> void:
 			elif not (n is RefCounted):
 				n.free()
 	_spawned.clear()
+	# A machine's expansion cover is an object of its own and outlives it (the Amiga's trapdoor cover). Left here, with
+	# no floor, it fell through the next case's crosshair again and again and F3 found nothing to bind.
+	for cover: Node in get_tree().get_nodes_in_group(PortCover.GROUP):
+		cover.queue_free()
 	await _wait(6)
 
 
