@@ -5,8 +5,8 @@ Moved verbatim out of `CLAUDE.md` on 2026-09-18; `CLAUDE.md` keeps the summary a
 ### Godot 4.8 (2026-12-04): the engine every build ships now
 
 The project moved to 4.8 on 2026-12-04. The engine is upstream 4.8-stable (`6b1d9928da`, merged 2026-12-11; RC 3,
-`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 29 commits in `docs/patches/godot-4.8/series`, on
-branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`63c9c599d8`, the 29th patch on the 4.8-stable merge `a76bd8e473`). Everything
+`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 31 commits in `docs/patches/godot-4.8/series`, on
+branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`dff6d14032`, the 31st patch on the 4.8-stable merge `a76bd8e473`). Everything
 below about the 4.7.2 patches still describes what each one does; how the 4.8 set differs:
 
 - **Carried over unchanged** (12): the discardable scene buffers and their subsampled twins, every clear
@@ -53,6 +53,17 @@ below about the 4.7.2 patches still describes what each one does; how the 4.8 se
   threads used the recommended size, so they never parted. `create_main_swapchains()` now records the size it made under
   a mutex and `process()` adopts a newly made size before its grow check. A player stuck on it gets in once with
   `vrsprobe.cfg` `{"boot_eye_buffer": 1.0}` in the data folder (read once, deleted) and sets Eye Buffer to 100%.
+  And `direct-msaa-format` (2026-12-22, the 31st): a Quest's view blinked black, up to every other frame and at a
+  steady 72 fps by `VrApi`'s count. `direct-render-target` resolved the scene's RGB10A2 MSAA buffer into the headset's
+  RGBA8 sRGB image, and Vulkan requires a resolve to have its source's format
+  (`VUID-VkSubpassDescription2-externalFormatResolve-09339`). The pass now draws into an MSAA buffer in the target's
+  own format, and the scene's is made only when a pass asks for it. It took direct drawing, foveation AND MSAA
+  together, whole sets of eye images at a time; why foveation matters is not known. Quest 3, filmed: 13 of 15 image
+  sets black without it, 0 of 60 with (2x and 4x MSAA, plain and subsampled images; `bedroom-probe.md`, "What came of
+  it"), and a player saw none. Found with the Khronos validation layer in a test APK: its messages come through
+  `_debug_report_callback`, so grep a log for `VUID-`. `extension-image-view-usage` (the 30th) is the other error the
+  layer reported, and not the cause: a view of an OpenXR image in another format was given a usage of zero, because
+  the engine records none for an image it did not make.
   And `dependency-release-unhook` (2026-12-16, the 28th): a RELEASE build aborted on quit with a visual node
   leaked past the scene tree (`double free or corruption (!prev)`, the Linux AppImage with a full room; very likely
   the Windows teardown deaths `SceneManager.restart_app` describes). `RenderingServerDefault::_finish` deletes the

@@ -307,8 +307,8 @@ an RGB10A2 buffer into the headset's RGBA8 sRGB image, and Vulkan requires the t
 (`VUID-VkSubpassDescription2-externalFormatResolve-09339`, found with the validation layer in a test APK). It shows
 only with direct drawing, foveation AND MSAA all on; why foveation matters is not known.
 
-The fix is engine branch `fix-direct-msaa-format` (`edac4c9e5e`), **not in `ENGINE_COMMIT` yet**, so a build from the
-pinned engine still blinks. Black frames per set of eye images, Quest 3, five sets a launch:
+The fix is the engine patch `direct-msaa-format` (engine-patches.md), in `ENGINE_COMMIT` since 2026-12-22; an older
+engine blinks. Black frames per set of eye images, Quest 3, five sets a launch:
 
 | build | launches | sets with black frames |
 |---|---|---|
@@ -317,9 +317,9 @@ pinned engine still blinks. Black frames per set of eye images, Quest 3, five se
 | engine with no test switches: plain, subsampled (3), 4x MSAA (2) | 6 | 0 of 30 |
 
 Subsampled images re-measured on the fixed engine, 2x MSAA: about 12.2 ms on against 15.2 off, **3.0 ms saved**
-(six swaps over three launches). The 1.76 ms above was taken with black frames in it; use this one. They stay off
-until the engine fix is pinned. A sweep times frames and never sees a black one, so film the screen
+(six swaps over three launches). The 1.76 ms above was taken with black frames in it; use this one. They are
+on by default again, with glow off. A sweep times frames and never sees a black one, so film the screen
 (`screenrecord`) and count the black frames too: `VrApi` read a steady 72 fps throughout.
 
-`"subsampled": true` in `vrsprobe.cfg` or in a sweep step switches them on; `"bedroom_volume": true` is the
+`"subsampled": false` in `vrsprobe.cfg` or in a sweep step switches them off; `"bedroom_volume": true` is the
 lightmaps' control arm. Not measured: a Quest 2, a game running.

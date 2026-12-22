@@ -1,0 +1,179 @@
+From dff6d1403274798840bfedd7d87c66072190d7c6 Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Tue, 22 Dec 2026 07:40:42 -0500
+Subject: [PATCH] Forward Mobile: give the direct pass an MSAA buffer in the
+ render target's format
+
+Under MSAA the direct pass resolved the scene's RGB10A2 color buffer into the render
+target's RGBA8 sRGB image. Vulkan requires a resolve attachment to have the format of
+the color attachment it resolves (VUID-VkSubpassDescription2-externalFormatResolve-09339).
+The pass now draws into an MSAA buffer of the target's own format. The scene's MSAA
+buffer is made on the mobile renderer when a pass first asks for it, so this costs no
+memory.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ .../forward_mobile/render_forward_mobile.cpp  | 26 ++++++++------
+ .../storage_rd/render_scene_buffers_rd.cpp    | 35 ++++++++++++++++++-
+ .../storage_rd/render_scene_buffers_rd.h      | 18 +++++-----
+ 3 files changed, 60 insertions(+), 19 deletions(-)
+
+diff --git a/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp b/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp
+index a9709c53ec..179d47cd59 100644
+--- a/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp
++++ b/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp
+@@ -315,22 +315,28 @@ RID RenderForwardMobile::RenderBufferDataForwardMobile::get_color_fbs(Framebuffe
+ 	Vector<RID> textures;
+ 	int color_buffer_id = 0;
+ 	int depth_buffer_id = 1;
+-	if ((p_config_type == FB_CONFIG_RENDER_AND_POST_PASS || p_config_type == FB_CONFIG_DIRECT_PASS) && vrs_texture.is_valid() && texture_storage->render_target_is_subsampled_enabled(render_buffers->get_render_target())) {
+-		textures.push_back(use_msaa ? render_buffers->get_color_msaa_subsampled() : render_buffers->get_color_subsampled()); // 0 - color buffer.
+-		textures.push_back(use_msaa ? render_buffers->get_depth_msaa_subsampled() : render_buffers->get_depth_subsampled()); // 1 - depth buffer.
+-	} else {
+-		textures.push_back(use_msaa ? render_buffers->get_color_msaa() : render_buffers->get_internal_texture()); // 0 - color buffer.
+-		textures.push_back(use_msaa ? render_buffers->get_depth_msaa() : render_buffers->get_depth_texture()); // 1 - depth buffer.
+-	}
+ 	RID direct_view;
+ 	if (p_config_type == FB_CONFIG_DIRECT_PASS) {
+ 		RID render_target = render_buffers->get_render_target();
+ 		ERR_FAIL_COND_V(render_target.is_null(), RID());
+ 		direct_view = get_direct_target(render_target, RenderForwardMobile::get_singleton()->direct_target_srgb_view);
+ 		ERR_FAIL_COND_V(direct_view.is_null(), RID());
+-		if (!use_msaa) {
+-			textures.write[0] = direct_view; // Draw straight into the target.
++	}
++	const bool subsampled = (p_config_type == FB_CONFIG_RENDER_AND_POST_PASS || p_config_type == FB_CONFIG_DIRECT_PASS) && vrs_texture.is_valid() && texture_storage->render_target_is_subsampled_enabled(render_buffers->get_render_target());
++	if (direct_view.is_valid()) {
++		// 0 - color buffer: the target itself or, under MSAA, a buffer of the target's format that resolves into it.
++		textures.push_back(use_msaa ? render_buffers->get_color_msaa_direct(RD::get_singleton()->texture_get_format(direct_view).format, subsampled) : direct_view);
++		if (subsampled) {
++			textures.push_back(use_msaa ? render_buffers->get_depth_msaa_subsampled() : render_buffers->get_depth_subsampled()); // 1 - depth buffer.
++		} else {
++			textures.push_back(use_msaa ? render_buffers->get_depth_msaa() : render_buffers->get_depth_texture()); // 1 - depth buffer.
+ 		}
++	} else if (subsampled) {
++		textures.push_back(use_msaa ? render_buffers->get_color_msaa_subsampled() : render_buffers->get_color_subsampled()); // 0 - color buffer.
++		textures.push_back(use_msaa ? render_buffers->get_depth_msaa_subsampled() : render_buffers->get_depth_subsampled()); // 1 - depth buffer.
++	} else {
++		textures.push_back(use_msaa ? render_buffers->get_color_msaa() : render_buffers->get_internal_texture()); // 0 - color buffer.
++		textures.push_back(use_msaa ? render_buffers->get_depth_msaa() : render_buffers->get_depth_texture()); // 1 - depth buffer.
+ 	}
+ 	if (vrs_texture.is_valid()) {
+ 		textures.push_back(vrs_texture); // 2 - vrs texture.
+@@ -3403,7 +3409,7 @@ static RD::FramebufferFormatID _get_color_framebuffer_format_for_pipeline(RD::Da
+ 		attachment.format = target_format;
+ 		attachment.usage_flags = target_usage;
+ 	} else {
+-		attachment.format = p_color_format;
++		attachment.format = p_direct ? target_format : p_color_format; // A resolve needs both formats alike.
+ 		attachment.usage_flags = RenderSceneBuffersRD::get_color_usage_bits(false, multisampling, p_can_be_storage);
+ 	}
+ 	attachments.push_back(attachment);
+diff --git a/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.cpp b/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.cpp
+index 7f50b10aee..bceaecb71b 100644
+--- a/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.cpp
++++ b/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.cpp
+@@ -203,7 +203,9 @@ void RenderSceneBuffersRD::configure(const RenderSceneBuffersConfiguration *p_co
+ 		texture_samples = RD::TEXTURE_SAMPLES_1;
+ 	} else {
+ 		texture_samples = msaa_to_samples(msaa_3d);
+-		create_texture(RB_SCOPE_BUFFERS, RB_TEX_COLOR_MSAA, get_base_data_format(), get_color_usage_bits(false, true, can_be_storage), texture_samples, Size2i(), 0, 1, true, true);
++		if (can_be_storage) {
++			get_color_msaa();
++		} // Else made when first asked for: a pass drawn straight into the render target uses get_color_msaa_direct() instead.
+ 		create_texture(RB_SCOPE_BUFFERS, RB_TEX_DEPTH_MSAA, get_depth_format(false, true, can_be_storage), get_depth_usage_bits(false, true, can_be_storage), texture_samples, Size2i(), 0, 1, true, true);
+ 	}
+ 
+@@ -651,6 +653,37 @@ RID RenderSceneBuffersRD::get_depth_texture(const uint32_t p_layer) {
+ 	}
+ }
+ 
++RID RenderSceneBuffersRD::get_color_msaa() {
++	ERR_FAIL_COND_V(msaa_3d == RSE::VIEWPORT_MSAA_DISABLED, RID());
++
++	if (!has_texture(RB_SCOPE_BUFFERS, RB_TEX_COLOR_MSAA)) {
++		create_texture(RB_SCOPE_BUFFERS, RB_TEX_COLOR_MSAA, get_base_data_format(), get_color_usage_bits(false, true, can_be_storage), texture_samples, Size2i(), 0, 1, true, true);
++	}
++	return get_texture(RB_SCOPE_BUFFERS, RB_TEX_COLOR_MSAA);
++}
++
++// The MSAA color buffer of a pass that resolves straight into the render target. Vulkan requires a resolve
++// attachment to have the format of the color attachment it resolves (VUID-VkSubpassDescription2-externalFormatResolve-09339),
++// so this one takes the target's format rather than the scene's.
++RID RenderSceneBuffersRD::get_color_msaa_direct(RD::DataFormat p_target_format, bool p_subsampled) {
++	ERR_FAIL_COND_V(msaa_3d == RSE::VIEWPORT_MSAA_DISABLED, RID());
++
++	RD::TextureFormat tf;
++	tf.format = p_target_format;
++	if (view_count > 1) {
++		tf.texture_type = RD::TEXTURE_TYPE_2D_ARRAY;
++	}
++	tf.width = internal_size.x;
++	tf.height = internal_size.y;
++	tf.array_layers = view_count;
++	tf.samples = texture_samples;
++	tf.usage_bits = get_color_usage_bits(false, true, can_be_storage);
++	tf.is_discardable = true;
++	tf.is_subsampled = p_subsampled;
++
++	return create_texture_from_format(RB_SCOPE_BUFFERS, p_subsampled ? RB_TEX_COLOR_MSAA_DIRECT_SUBSAMPLED : RB_TEX_COLOR_MSAA_DIRECT, tf);
++}
++
+ // Subsampled textures.
+ 
+ RID RenderSceneBuffersRD::get_color_subsampled() {
+diff --git a/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.h b/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.h
+index b552075e0d..57e6620c9b 100644
+--- a/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.h
++++ b/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.h
+@@ -50,6 +50,8 @@
+ #define RB_TEX_COLOR_UPSCALED SNAME("color_upscaled")
+ #define RB_TEX_COLOR_SUBSAMPLED SNAME("color_subsampled")
+ #define RB_TEX_COLOR_MSAA_SUBSAMPLED SNAME("color_msaa_subsampled")
++#define RB_TEX_COLOR_MSAA_DIRECT SNAME("color_msaa_direct")
++#define RB_TEX_COLOR_MSAA_DIRECT_SUBSAMPLED SNAME("color_msaa_direct_subsampled")
+ #define RB_TEX_DEPTH SNAME("depth")
+ #define RB_TEX_DEPTH_MSAA SNAME("depth_msaa")
+ #define RB_TEX_DEPTH_SUBSAMPLED SNAME("depth_subsampled")
+@@ -274,12 +276,12 @@ public:
+ 		alpha_only_view.swizzle_a = RD::TEXTURE_SWIZZLE_A;
+ 		return get_texture_slice_view(RB_SCOPE_BUFFERS, RB_TEX_COLOR, p_layer, 0, 1, 1, alpha_only_view);
+ 	}
+-	_FORCE_INLINE_ RID get_color_msaa() const {
+-		return get_texture(RB_SCOPE_BUFFERS, RB_TEX_COLOR_MSAA);
+-	}
+-	_FORCE_INLINE_ RID get_color_msaa(uint32_t p_layer) {
++	RID get_color_msaa();
++	RID get_color_msaa(uint32_t p_layer) {
++		get_color_msaa(); // Make sure it exists.
+ 		return get_texture_slice(RB_SCOPE_BUFFERS, RB_TEX_COLOR_MSAA, p_layer, 0);
+ 	}
++	RID get_color_msaa_direct(RD::DataFormat p_target_format, bool p_subsampled);
+ 
+ 	bool has_depth_texture();
+ 	RID get_depth_texture();
+@@ -393,8 +395,8 @@ private:
+ 	// - we don't output an error for missing buffers but just return an empty RID.
+ 	RID _get_color_texture(bool p_msaa = false) {
+ 		if (p_msaa) {
+-			if (has_texture(RB_SCOPE_BUFFERS, RB_TEX_COLOR_MSAA)) {
+-				return get_texture(RB_SCOPE_BUFFERS, RB_TEX_COLOR_MSAA);
++			if (msaa_3d != RSE::VIEWPORT_MSAA_DISABLED) {
++				return get_color_msaa();
+ 			} else {
+ 				return RID();
+ 			}
+@@ -407,8 +409,8 @@ private:
+ 
+ 	RID _get_color_layer(const uint32_t p_layer, bool p_msaa = false) {
+ 		if (p_msaa) {
+-			if (has_texture(RB_SCOPE_BUFFERS, RB_TEX_COLOR_MSAA)) {
+-				return get_texture_slice(RB_SCOPE_BUFFERS, RB_TEX_COLOR_MSAA, p_layer, 0);
++			if (msaa_3d != RSE::VIEWPORT_MSAA_DISABLED) {
++				return get_color_msaa(p_layer);
+ 			} else {
+ 				return RID();
+ 			}
+-- 
+2.55.0.windows.3
+

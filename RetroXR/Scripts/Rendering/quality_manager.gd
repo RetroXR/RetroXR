@@ -255,11 +255,10 @@ var _meta_images := false
 var _foveation_applied := false
 ## Whether the viewport reads the headset's density map (VRS_XR on a live XR interface).
 var _foveation_live: bool = false
-## XR_FB subsampled eye images: a tile the density map shades coarsely is also STORED coarsely. OFF until
-## ENGINE_COMMIT has the direct pass's MSAA format fix: the black frames once blamed on them were that bug
-## (bedroom-probe.md).
-## vrsprobe.cfg "subsampled": true switches them on for a test, wherever they can be (_wants_subsampled).
-var _subsampled_allowed: bool = false
+## XR_FB subsampled eye images: a tile the density map shades coarsely is also STORED coarsely. About 3 ms
+## of GPU a frame in the bedroom on a Quest 3 (bedroom-probe.md). Used wherever they can be (_wants_subsampled).
+## vrsprobe.cfg "subsampled": false switches them off for a test.
+var _subsampled_allowed: bool = true
 ## Engine glow. The rooms author it; this is the switch that can take it away,
 ## because it is the only full-frame post-process the mobile backend still runs
 ## and it is what reads the eye buffer back.

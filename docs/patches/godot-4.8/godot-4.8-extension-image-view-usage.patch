@@ -1,0 +1,35 @@
+From 1decb5c4d90010b72341733da40dd248b8209516 Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Tue, 22 Dec 2026 07:40:41 -0500
+Subject: [PATCH] Vulkan: do not give a view of an extension's image a usage of
+ zero
+
+texture_create_from_extension() records no usage for the image, so a shared view of
+it in another format (the sRGB view of an OpenXR eye image the direct pass draws
+through) was made with VkImageViewUsageCreateInfo::usage = 0, which is invalid, and
+then used as an attachment. With none on record the struct is left out and the view
+takes the image's own usage.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ drivers/vulkan/rendering_device_driver_vulkan.cpp | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/vulkan/rendering_device_driver_vulkan.cpp b/drivers/vulkan/rendering_device_driver_vulkan.cpp
+index b973ff4877..31763797cd 100644
+--- a/drivers/vulkan/rendering_device_driver_vulkan.cpp
++++ b/drivers/vulkan/rendering_device_driver_vulkan.cpp
+@@ -2581,7 +2581,9 @@ RDD::TextureID RenderingDeviceDriverVulkan::texture_create_shared(TextureID p_or
+ 	if (enabled_device_extension_names.has(VK_KHR_MAINTENANCE_2_EXTENSION_NAME)) {
+ 		// May need to make VK_KHR_maintenance2 mandatory and thus has Vulkan 1.1 be our minimum supported version
+ 		// if we require setting this information. Vulkan 1.0 may simply not care.
+-		if (image_view_create_info.format != owner_tex_info->vk_view_create_info.format) {
++		// An image we did not create (texture_create_from_extension()) has no usage on record here. Its view takes the
++		// image's own usage when none is given; giving zero is invalid.
++		if (image_view_create_info.format != owner_tex_info->vk_view_create_info.format && owner_tex_info->vk_create_info.usage != 0) {
+ 			VkImageViewUsageCreateInfo *usage_info = ALLOCA_SINGLE(VkImageViewUsageCreateInfo);
+ 			*usage_info = {};
+ 			usage_info->sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO;
+-- 
+2.55.0.windows.3
+
