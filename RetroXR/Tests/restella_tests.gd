@@ -1660,7 +1660,7 @@ func _sjis_cases() -> void:
 		"Hello from the plaza! Today we\nhave a lot of programmes for\nyou, so stay tuned and enjoy\nthem all.",
 		"sjis/dialogue wraps Latin words at 32 bytes")
 	_eq(SJIS.dialogue(TOWN.WELCOME_JA, 99),
-		"reStella Viewへようこそ！みんな\nでサテラビューを復活させるオープ\nンソースプロジェクトだよ！", "sjis/dialogue wraps Japanese glyph by glyph (no gap before a glyph, Go ef276ae)")
+		"reStella Viewに接続しました！み\nんなで復活させるサテラビューだよ\n！", "sjis/dialogue wraps Japanese glyph by glyph (no gap before a glyph, Go ef276ae)")
 	_eq(SJIS.dialogue("Supercalifragilisticexpialidocious-and-even-longer word", 254), "",
 		"sjis/a word wider than a line ends the text (as Go)")
 	_eq(SJIS.dialogue("one two three four five six seven eight nine ten", 20), "one two three four", "sjis/dialogue stops at the byte limit")

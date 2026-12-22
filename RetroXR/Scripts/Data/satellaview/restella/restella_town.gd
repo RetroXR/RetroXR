@@ -30,8 +30,8 @@ const FIRST_PROGRAM := 1
 const MAX_FILES_PER_FOLDER := 10
 const LOOP := 7 * 86400
 
-const WELCOME_JA := "reStella Viewへようこそ！みんなでサテラビューを復活させるオープンソースプロジェクトだよ！"
-const WELCOME_EN := "Welcome to reStella View! An open, community-driven revival of the original Satellaview."
+const WELCOME_JA := "reStella Viewに接続しました！みんなで復活させるサテラビューだよ！"
+const WELCOME_EN := "You are connected to reStella View: the community Satellaview revival."
 
 ## The BS-X person ids the town may raise, with their names (Go town.Residents, SatellaWave's people list; the
 ## Python launcher's RESIDENTS is the same roster). Only these get a flag and a dialogue folder: 44 and 45 are
