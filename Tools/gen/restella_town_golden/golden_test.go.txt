@@ -27,8 +27,7 @@ type fixture struct {
 	Cases []struct {
 		Name, Lang, Variant string
 		ExportID            byte `json:"export_id"`
-		Plaza               bool `json:"plaza"`    // the fixture's Event Plaza is on the station's plaza index
-		Extended            bool `json:"extended"` // town.Options.Extended: standalone games as markers
+		Plaza               bool `json:"plaza"` // the fixture's Event Plaza is on the station's plaza index
 	} `json:"cases"`
 	Plaza struct {
 		Start, End, File string // File: relative to the fixture
@@ -135,7 +134,7 @@ func TestGoldenExport(t *testing.T) {
 		if c.Plaza {
 			d.Plazas = plazas
 		}
-		b, err := BuildWith(d, ix, roms, c.Lang, time.FixedZone("fixture", fx.Bias*60), Options{Extended: c.Extended})
+		b, err := Build(d, ix, roms, c.Lang, time.FixedZone("fixture", fx.Bias*60))
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -35,11 +35,8 @@ static func programmes(b: Dictionary) -> Array[Dictionary]:
 
 
 ## What a programme file carries (Go identity, path + name): here its name and the SHA-256 of its bytes, since the
-## broadcast holds the bytes rather than a path. A marker (Extended Broadcast) is its content id and token.
+## broadcast holds the bytes rather than a path.
 static func identity(f: Dictionary) -> String:
-	if f.get("marker") is Dictionary:
-		var m: Dictionary = f["marker"]
-		return "%s|marker:%s" % [str(f.get("name", "")), str(m.get("content_id", ""))]
 	return "%s|%s" % [str(f.get("name", "")), _sha(f.get("data", PackedByteArray()))]
 
 

@@ -28,7 +28,6 @@ const RECEIVE := preload("res://Scripts/Data/satellaview/restella/restella_recei
 const PLAZA := preload("res://Scripts/Data/satellaview/restella/restella_plaza.gd")
 const PLAZA_FIXTURES := "res://Tests/fixtures/restella_plaza"
 const LIVE := preload("res://Scripts/Data/satellaview/restella/restella_live.gd")
-const MARKER := preload("res://Scripts/Data/satellaview/restella/restella_marker.gd")
 const RECEIVE_SCREEN := preload("res://Scripts/Data/satellaview/restella/restella_receive_screen.gd")
 const TOWN_FIXTURE := "res://Tests/fixtures/restella_town/town_fixture.json"
 const TOWN_GOLDEN := "res://Tests/fixtures/restella_town/town_golden.json"
@@ -36,7 +35,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 671
+const EXPECTED_CASES := 655
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -72,7 +71,6 @@ func _ready() -> void:
 	_end_clock_cases()
 	_shop_cases()
 	_live_cases()
-	_marker_cases()
 	_town_cases()
 	_receive_cases()
 	await _service_cases()
@@ -1736,7 +1734,7 @@ func _town_golden_cases() -> void:
 		var b := TOWN.build({"station": fx["station"], "catalog": catalog, "entries": resolved["entries"],
 			"towns": TOWN.town_states(now, [fx["schedule"]], {}), "now": now, "bias": int(fx["bias"]),
 			"lang": str(c["lang"]), "variant": str(c["variant"]), "local": local, "system_dir": root,
-			"plazas": plazas if bool(c.get("plaza", false)) else [], "extended": bool(c.get("extended", false))})
+			"plazas": plazas if bool(c.get("plaza", false)) else []})
 		b["export_id"] = int(c.get("export_id", 0))   # the revision stage() would set
 		var r := BSX.render(b)
 		_eq(str(r["error"]), "", "town/%s renders" % name)
@@ -1765,9 +1763,8 @@ func _town_golden_cases() -> void:
 				if int(f["program"]) >> 8 == 0:
 					zero += 1
 		_eq(zero, 0, "town/%s no file carries program number 0, which the BS-X BIOS never lists" % name)
-		var ext := bool(c.get("extended", false))
-		_eq(listed, 7 if ext else 6, "town/%s lists the programmes on air the player owns, not the future or missing ones (the ROM game only as a marker, the pack dump's three good selections, not the wrong one)" % name)
-		_eq(at_home, ([true, true, true, false, true, true, true] if ext else [true, true, false, true, true, true]) as Array[bool],
+		_eq(listed, 6, "town/%s lists the programmes on air the player owns, not the future, ROM or missing ones (the pack dump's three good selections, not the wrong one)" % name)
+		_eq(at_home, [true, true, false, true, true, true] as Array[bool],
 			"town/%s a SoundLink game is not bookable at home" % name)
 	_rm(root)
 
@@ -1896,39 +1893,6 @@ func _live_cases() -> void:
 		and LIVE.current(dir) == gen, "live/a failed swap leaves the running folder exactly as it was", str(bad))
 	DirAccess.remove_absolute(dir + ".next")
 	LIVE.remove_tree(root)
-
-
-## Extended Broadcast (Go 0719757, 2c2d441): the marker program byte for byte (Go's golden SHA-256), the WRAM
-## signature, and the selection rule that never launches a stale marker.
-func _marker_cases() -> void:
-	var tok := MARKER.token("tr_test", 1)
-	var rom := MARKER.rom(5, tok, 0x5000)
-	_eq(_sha(rom), "061b9f063324af57ea64f6044de0acde3530fa7ec94d2d90dd385b461f8ea046",
-		"marker/the program is byte-exact with Go's MarkerROM (its golden)")
-	_eq(BSX.find_bs_header(rom), 0x7FB0, "marker/a BS file with its header at $7FB0")
-	var wram := PackedByteArray()
-	wram.resize(0x20000)
-	_ok(MARKER.read(wram).is_empty(), "marker/empty WRAM carries no selection")
-	var sig := MARKER.signature(9, tok)
-	for i in sig.size():
-		wram[MARKER.WRAM_OFFSET + i] = sig[i]
-	var got := MARKER.read(wram)
-	_ok(int(got.get("revision", -1)) == 9 and got.get("token") == tok, "marker/the signature reads back")
-	var bad := wram.duplicate()
-	bad[MARKER.WRAM_OFFSET + 8] ^= 1
-	_ok(MARKER.read(bad).is_empty() and MARKER.read(wram.slice(0, MARKER.WRAM_OFFSET + 8)).is_empty(),
-		"marker/a damaged or short signature does not count")
-	_ok(MARKER.token("x", 7) != MARKER.token("x", 8) and MARKER.token("x", 7) != MARKER.token("y", 7),
-		"marker/tokens differ per content and airing")
-	var b := {"export_id": 9, "folders": [{"files": [{"marker": {"content_id": "tr_game", "token": tok}}]}]}
-	_eq(TOWN.selection(b, wram), {"ran": true, "content_id": "tr_game"}, "marker/a marker of this revision selects its game")
-	var older := b.duplicate(true)
-	older["export_id"] = 10
-	_eq(TOWN.selection(older, wram), {"ran": true, "content_id": ""}, "marker/a marker from another revision is stale: nothing launches")
-	var other := {"export_id": 9, "folders": [{"files": [{"marker": {"content_id": "x", "token": MARKER.token("x", 1)}}]}]}
-	_eq(TOWN.selection(other, wram)["content_id"], "", "marker/a token not on offer launches nothing")
-	_ok(not bool(TOWN.selection(b, PackedByteArray())["ran"]) and TOWN.has_markers(b) and not TOWN.has_markers({"folders": []}),
-		"marker/no signature, nothing ran; has_markers sees the marker")
 
 
 ## A Memory Pack dump (Go packdump_test.go, 1cbe3ba): 1 MiB, block i filled with 0x10 + i, a HiROM BS header in
