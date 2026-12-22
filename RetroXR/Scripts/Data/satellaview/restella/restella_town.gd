@@ -224,7 +224,9 @@ static func programme_data(manifest: Dictionary, local: Dictionary, system_dir: 
 ## The broadcast of `now`. `p` keys: station (station.json), catalog ({id: manifest}), entries (ReStellaSchedule
 ## resolved entries, with `s`/`e`), towns (town_states), now (unix), bias (minutes east of UTC: the windows are
 ## local time), lang (the player's, "ja", "en"...), variant ("jp" speaks Japanese), local (ReStellaLocal.scan),
-## system_dir, plazas (ReStellaCache.plazas: the Event Plaza buildings, exported only inside their window).
+## system_dir, plazas (ReStellaCache.plazas: the Event Plaza buildings, exported only inside their window), extended
+## (Go Options.Extended: standalone `load_mode: rom` games on air are listed in their building as Extended Broadcast
+## markers, ReStellaMarker; only for a client that can see a marker run and launch the game, else they stay out).
 ## Returns a ReStellaBsxExport broadcast.
 static func build(p: Dictionary) -> Dictionary:
 	var station: Dictionary = p.get("station", {})
@@ -234,6 +236,7 @@ static func build(p: Dictionary) -> Dictionary:
 	var lang := str(p.get("lang", "en"))
 	var local: Dictionary = p.get("local", {})
 	var system_dir := str(p.get("system_dir", ""))
+	var extended := bool(p.get("extended", false))
 	var used := {}
 	var take := func() -> int:
 		var v := ReStellaBsxExport.next_lci(used)
@@ -294,8 +297,11 @@ static func build(p: Dictionary) -> Dictionary:
 			if listed.size() >= MAX_FILES_PER_FOLDER:
 				break
 			var m: Variant = catalog.get(str(e.get("content_id", "")), null)
-			if not m is Dictionary or str((m as Dictionary).get("load_mode", "")) == "rom":
+			if not m is Dictionary:
 				continue
+			var standalone := str((m as Dictionary).get("load_mode", "")) == "rom"
+			if standalone and not extended:
+				continue   # a game that runs by itself is not BS data: without the bridge it has no place in the town
 			var data := programme_data(m, local, system_dir)
 			if data.is_empty():
 				continue
@@ -305,6 +311,18 @@ static func build(p: Dictionary) -> Dictionary:
 			var em: int = end[1]
 			var f := _channel(0x0103, (next_prog << 8) & 0xFFFF, ReStellaSjis.cut(str(e.get("title", "")), 20),
 				take.call(), ReStellaBsxExport.TYPE_FILE)
+			if standalone:
+				# Extended Broadcast (Go 2c2d441): never the game itself (a translation or an MSU-1 pack is no BS
+				# download) but a small marker whose start proves the player chose it; the client launches the game.
+				f.merge({"id": next_id & 0xFF, "desc": ReStellaSjis.cut(line(station, catalog, e, lang), 254),
+					"data": PackedByteArray(), "autostart": 1, "dest": 3, "at_home": true, "streamed": false,
+					"month": st["month"], "day": st["day"], "start_h": st["hour"], "start_m": st["minute"], "end_h": eh,
+					"end_m": em, "marker": {"content_id": str(e.get("content_id", "")),
+						"token": ReStellaMarker.token(str(e.get("content_id", "")), int(e["s"])), "colour": ReStellaMarker.COLOUR}})
+				listed.append(f)
+				next_prog += 1
+				next_id += 1
+				continue
 			f.merge({"id": next_id & 0xFF, "desc": ReStellaSjis.cut(line(station, catalog, e, lang), 254), "data": data,
 				"autostart": 1, "dest": ReStellaBsxExport.destination(data.size()), "at_home": not is_soundlink(m),
 				"streamed": false, "month": st["month"], "day": st["day"], "start_h": st["hour"],
@@ -616,6 +634,32 @@ static func _prepare(p: Dictionary) -> Dictionary:
 		"system_dir": str(p.get("system_dir", "")), "plazas": bun.get("plazas", [])})
 	return {"broadcast": b, "key": broadcast_key(str(bun["variant"]), slot_ids(bun["station"], resolved["entries"]),
 		resolved["entries"], now)}
+
+
+## The standalone content an Extended Broadcast marker selected (Go town.Selection), from the WRAM of the running
+## BS-X: {"ran": false} while no marker has started; once one has, "content_id" is the game the player chose, or ""
+## when the marker does not belong to `b` (another directory revision, received before a live update or a restart,
+## or a token `b` does not offer). Such a stale selection must never launch anything.
+static func selection(b: Dictionary, wram: PackedByteArray) -> Dictionary:
+	var sig := ReStellaMarker.read(wram)
+	if sig.is_empty():
+		return {"ran": false, "content_id": ""}
+	if b.is_empty() or int(sig["revision"]) != int(b.get("export_id", 0)) & 0xFF:
+		return {"ran": true, "content_id": ""}
+	for fo: Dictionary in b.get("folders", []):
+		for f: Dictionary in fo.get("files", []):
+			if f.get("marker") is Dictionary and (f["marker"] as Dictionary)["token"] == sig["token"]:
+				return {"ran": true, "content_id": str((f["marker"] as Dictionary)["content_id"])}
+	return {"ran": true, "content_id": ""}
+
+
+## Whether `b` lists any Extended Broadcast marker (Go HasMarkers).
+static func has_markers(b: Dictionary) -> bool:
+	for fo: Dictionary in b.get("folders", []):
+		for f: Dictionary in fo.get("files", []):
+			if f.get("marker") is Dictionary:
+				return true
+	return false
 
 
 ## The schedule a preparation with `p` (stage's dir, now, setting, lang, shell) reads from the cache: the variant

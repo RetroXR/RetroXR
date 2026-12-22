@@ -156,10 +156,19 @@ static func _link_include(entry: PackedByteArray, next: Dictionary) -> void:
 	entry[at + 3] = prog & 0xFF
 
 
+## A file's data as broadcast in directory revision `rev` (Go File.content): an Extended Broadcast marker's
+## (`marker`: {content_id, token, colour}) is generated with that revision, any other file's is its `data`.
+static func content(f: Dictionary, rev: int) -> PackedByteArray:
+	if f.get("marker") is Dictionary:
+		var m: Dictionary = f["marker"]
+		return ReStellaMarker.rom(rev, m["token"], int(m.get("colour", ReStellaMarker.COLOUR)))
+	return f["data"]
+
+
 ## The image a download file carries, and its directory size: Go Export's per-file block (BS header found, size
 ## from the header's block map, the flash-friendly header patch). {"data", "size", "error"}
-static func _file_image(f: Dictionary) -> Dictionary:
-	var raw: PackedByteArray = f["data"]
+static func _file_image(f: Dictionary, rev: int) -> Dictionary:
+	var raw: PackedByteArray = content(f, rev)
 	var off := find_bs_header(raw)
 	var size := raw.size()
 	var check := 2
@@ -243,7 +252,7 @@ static func render(b: Dictionary) -> Dictionary:
 				return {"files": files, "error": "item price exceeds 12 digits"}
 			d.append_array(rec)
 		for f: Dictionary in fl:
-			var img := _file_image(f)
+			var img := _file_image(f, rev)
 			if not str(img["error"]).is_empty():
 				return {"files": files, "error": img["error"]}
 			files.merge(channel_files(img["data"], int(f["lci"])), true)
