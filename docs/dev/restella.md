@@ -247,10 +247,14 @@ It is the directory's first byte and the town status' bytes 1-2 (`export_id` in 
 case `world_en_revision` checks the bytes against Go with revision 200.
 
 The Satellaview card shows what the BS-X was last handed (`ReStellaService.offered_info`, Go 037be07/6d80606): a
-"BS-X broadcast" row with the time, revision and programme count, or "Broadcast changed" once the schedule moved
-on. The identity is `ReStellaTown.broadcast_key` (variant + per slot the entry on air: content id, start, end), kept
-by `stage_town` and compared with `ReStellaTown.current_key` read from the cache at draw time, so it follows the
-clock, not the refresh interval.
+"BS-X broadcast" row with the time, revision and programme count. The identity is `ReStellaTown.broadcast_key`
+(variant + per slot the entry on air: content id, start, end), kept by `stage_town` and by every live swap that
+delivered, and compared with `ReStellaTown.current_key` read from the cache at draw time, so it follows the clock,
+not the refresh interval. When the schedule moved on, `ReStellaService.card_state` decides: a live swap that
+delivered the new generation already moved the key (nothing to say), while the swap is due the row reads "Updating
+to the programmes on air now.", and only a running town that could not be updated (the swap failed) gets "Live update
+failed. Save your game, then switch the BS-X off and on to receive it." A console that is off restages at its next
+power-on, so it gets no warning.
 
 Below that row each file the town was handed is listed under the building it was really exported in (`<title> to
 HH:MM`), and an export with no programme says "No native programmes exported at HH:MM" (Go 0c81cc6). A ready

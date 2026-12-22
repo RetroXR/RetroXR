@@ -363,6 +363,20 @@ static func live_due(running: bool, current_key: String, offered_key: String, tr
 	return running and not current_key.is_empty() and current_key != offered_key and current_key != tried_key
 
 
+## What the card's broadcast row says (offered_info).
+enum CardState { OFFERED, UPDATING, FAILED }
+
+
+## The card's broadcast row for a town `running` on its console: OFFERED while the schedule's broadcast
+## (`current_key`) is the one the town holds (`offered_key`, moved by every live swap that delivered) or no town runs
+## (the next power-on restages); UPDATING while a live swap to it is due; FAILED once that swap was tried (`tried_key`)
+## and the running town still holds the old broadcast.
+static func card_state(running: bool, current_key: String, offered_key: String, tried_key: String) -> CardState:
+	if not running or current_key.is_empty() or current_key == offered_key:
+		return CardState.OFFERED
+	return CardState.FAILED if current_key == tried_key else CardState.UPDATING
+
+
 ## Whether the console the town was staged for is still running it.
 func _town_running() -> bool:
 	if _live.is_empty() or not _live.get("host") is WeakRef:
@@ -411,18 +425,22 @@ func _town_params(shell: String, now: int) -> Dictionary:
 
 ## The broadcast the BS-X was last handed this session (Go Game.offered/offeredKey), as card rows: when it was
 ## prepared and its revision, then one row per file, captioned with the building it was really exported under: "<title> to HH:MM", or "No native
-## programmes exported" when it listed none, or, once the schedule moved on (a programme started or ended in some
-## building, or the variant changed: ReStellaTown.current_key differs from the key stage_town kept), the warning
-## that what the town receives is no longer what is on air, so the player saves before switching the BS-X off and
-## on (the RetroXR way to rebuild the town, like the Go client's Reset). [] before any town was prepared.
-## `now` can be handed in by a suite.
+## programmes exported" when it listed none. Once the schedule moved on (a programme started or ended in some
+## building, or the variant changed: ReStellaTown.current_key differs from the key last handed over) the row follows
+## card_state: a live swap that delivered the new generation already moved the key, so nothing warns; while the
+## swap is due (the next check_live) the row says it is updating; only when the running town could not be updated
+## (the swap failed) does it warn the player to save and switch the BS-X off and on. A console that is off restages
+## at its next power-on, so it gets no warning. [] before any town was prepared. `now` can be handed in by a suite.
 func offered_info(now: int = -1) -> Array:
 	if _offered.is_empty():
 		return []
 	var t := now if now >= 0 else int(Time.get_unix_time_from_system())
 	var key := ReStellaTown.current_key(_town_params(str(_offered["shell"]), t))
-	if key != str(_offered["key"]):
-		return [["BS-X broadcast", "Broadcast changed. Save your game, then switch the BS-X off and on to receive it."]]
+	match card_state(_town_running(), key, str(_offered["key"]), _live_tried):
+		CardState.UPDATING:
+			return [["BS-X broadcast", "Updating to the programmes on air now."]]
+		CardState.FAILED:
+			return [["BS-X broadcast", "Live update failed. Save your game, then switch the BS-X off and on to receive it."]]
 	var at := Time.get_datetime_dict_from_unix_time(int(_offered["at"]) + int(Time.get_time_zone_from_system().get("bias", 0)) * 60)
 	var hm := "%02d:%02d" % [int(at["hour"]), int(at["minute"])]
 	var rows: Array = []

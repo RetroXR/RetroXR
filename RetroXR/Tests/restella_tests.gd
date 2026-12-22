@@ -35,7 +35,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 655
+const EXPECTED_CASES := 661
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -1893,6 +1893,12 @@ func _live_cases() -> void:
 		and LIVE.current(dir) == gen, "live/a failed swap leaves the running folder exactly as it was", str(bad))
 	DirAccess.remove_absolute(dir + ".next")
 	LIVE.remove_tree(root)
+	# The card's broadcast row (ReStellaService.card_state).
+	_eq([SERVICE.card_state(true, "b", "b", ""), SERVICE.card_state(false, "b", "a", "b"), SERVICE.card_state(true, "", "a", "")],
+		[SERVICE.CardState.OFFERED, SERVICE.CardState.OFFERED, SERVICE.CardState.OFFERED],
+		"card/the town holds what is on air, or no town runs: the offered row")
+	_eq(SERVICE.card_state(true, "b", "a", ""), SERVICE.CardState.UPDATING, "card/a live swap is due: updating")
+	_eq(SERVICE.card_state(true, "b", "a", "b"), SERVICE.CardState.FAILED, "card/the swap was tried and the town still holds the old one: failed")
 
 
 ## A Memory Pack dump (Go packdump_test.go, 1cbe3ba): 1 MiB, block i filled with 0x10 + i, a HiROM BS header in
@@ -2420,8 +2426,8 @@ func _town_cases() -> void:
 	_ok(str(svc.offered_info(now)[0][1]).begins_with("No native programmes exported at"),
 		"town/card: a town that lists nothing says so, not as if the BS-X had not started")
 	svc._offered = kept_offer
-	_ok(str(svc.offered_info(now + 700)[0][1]).begins_with("Broadcast changed"),
-		"town/card: once the programme on air ended, the card warns that the town is not what is on air")
+	_ok(str(svc.offered_info(now + 700)[0][1]).begins_with("Offered at"),
+		"town/card: no console runs the town, so the next power-on restages it: no warning")
 	_ok(not FileAccess.file_exists(root.path_join("svc_town").path_join(pack.get_file())), "town/pack: the pack is not copied")
 	# Live update (Go 8dbe1e9): the running town's broadcast follows the schedule, only while its console runs.
 	var live_dir := root.path_join("svc_town")
@@ -2434,6 +2440,14 @@ func _town_cases() -> void:
 	host.is_powered_on = false
 	_ok(not svc.check_live(now + 700), "live/the console was switched off: nothing is swapped")
 	host.is_powered_on = true
+	_eq(str(svc.offered_info(now + 700)[0][1]), "Updating to the programmes on air now.",
+		"town/card: the schedule moved on while the town runs: the live swap is due, not a change to act on")
+	_write(live_dir + ".next", PackedByteArray([0]))   # a FILE where the staging folder goes: the swap fails
+	_ok(not svc.check_live(now + 700), "live/a swap that cannot finish replaces nothing")
+	_ok(str(svc.offered_info(now + 700)[0][1]).begins_with("Live update failed. Save your game"),
+		"town/card: only a running town that could not be updated warns")
+	DirAccess.remove_absolute(live_dir + ".next")
+	svc._live_tried = ""   # a failure is not retried for the same broadcast; the suite clears it to go on
 	_ok(svc.check_live(now + 700), "live/the programme ended while the town runs: the broadcast is replaced")
 	var gen1 := LIVE.current(live_dir)
 	var dir_file := ""
@@ -2445,7 +2459,8 @@ func _town_cases() -> void:
 		and not DirAccess.dir_exists_absolute(live_dir + ".next"),
 		"live/a new revision in the same folder, with the shell's copy, the card following it, no staging left", str(gen1))
 	_ok(not svc.check_live(now + 760), "live/the same broadcast is not swapped again")
-	_ok(not str(svc.offered_info(now + 760)[0][1]).begins_with("Broadcast changed"), "live/the card no longer warns")
+	_ok(str(svc.offered_info(now + 760)[0][1]).begins_with("No native programmes exported at"),
+		"live/the live swap delivered: the card shows the new generation, no warning")
 	# Untuning stops the service's timer, which a service outside the tree has not made: the unit just goes.
 	unit.free()
 	svc.free()
