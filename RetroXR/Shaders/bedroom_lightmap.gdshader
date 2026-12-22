@@ -10,10 +10,17 @@ void vertex() {
 	v_world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	v_local_pos = VERTEX;
 	v_local_normal = NORMAL;
+#ifndef FRAGMENT_UV
 	UV = shell_uv();
+#endif
 }
 
 void fragment() {
 	vec3 l = texture(lightmap, UV2).rgb * 2.0;
-	ALBEDO = shell_albedo(UV) * l * l * gi_tint;
+#ifdef FRAGMENT_UV
+	vec2 uv = shell_uv();
+#else
+	vec2 uv = UV;
+#endif
+	ALBEDO = shell_albedo(uv) * l * l * gi_tint;
 }

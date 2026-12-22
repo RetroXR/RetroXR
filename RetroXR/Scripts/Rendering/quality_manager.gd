@@ -764,6 +764,11 @@ func _probe_bisect_scenes(frames: int) -> void:
 ## WorldEnvironment's tonemapper (Environment.ToneMapper) for the step: the per-fragment tonemap's price.
 ## `"hide_shader": ["street_layer.gdshader", "StandardMaterial3D:1", "runtime"]` hides every geometry drawing
 ## with one of them (a file name, a BaseMaterial3D by shading mode, or a shader built in code).
+## `"subsampled": true` rebuilds the eye images as XR_FB subsampled ones for the step (needs glow off and foveation
+## on; the engine warns and refuses otherwise). `"sharpen": 0` sets the compositor's sharpening (0 off, 1 normal,
+## 2 quality, the project's). `"maps_fragment_uv": true` with `"bedroom_maps"` picks the wall UV per fragment.
+## `"foveation": 0` sets the foveation level for the step. `"kept_unshaded": true` draws the materials scripts keep in
+## their flat color (PropLighting.use_kept_bake).
 ## `lights_off` hides every Light3D; `max_lights` keeps the N strongest. The baseline is re-measured
 ## between steps, so a drift (heat, a settling room) shows instead of being read as a saving.
 func _probe_sweep(steps: Array, frames: int) -> void:
@@ -848,6 +853,7 @@ func _probe_sweep(steps: Array, frames: int) -> void:
 				if node is ShellLighting and s.get("full_shell", false):
 					lighting_steps[node] = "use_full_shell"
 				if node is ShellLighting and s.get("bedroom_maps", false):
+					node.set("maps_fragment_uv", bool(s.get("maps_fragment_uv", false)))
 					lighting_steps[node] = "use_bedroom_maps"
 				if node is PropLighting and s.get("vertex_props", false):
 					lighting_steps[node] = "use_vertex_props"
@@ -871,12 +877,42 @@ func _probe_sweep(steps: Array, frames: int) -> void:
 				if env != null:
 					tonemaps[env] = env.tonemap_mode
 					env.tonemap_mode = int(s["tonemap"]) as Environment.ToneMapper
+		var xr := XRServer.find_interface("OpenXR")
+		var subsampled := bool(s.get("subsampled", false)) and xr != null and xr.is_initialized()
+		if subsampled:
+			await _probe_subsampled(xr, true)
+		if s.has("sharpen"):
+			_probe_sharpen(int(s["sharpen"]))
+		var foveation_was := foveation_level
+		if s.has("foveation"):
+			# Never set_foveation_level(): it saves the preferences, with every boot override in them.
+			foveation_level = clampi(int(s["foveation"]), Foveation.OFF, Foveation.MAX) as Foveation
+			apply_foveation()
+			await get_tree().create_timer(2.0).timeout
+			print("[VRSProbe] foveation asked %d, level %d, live %s" % [int(s["foveation"]), int(foveation_level), foveation_live()])
+		var kept: Array[Node] = []
+		if bool(s.get("kept_unshaded", false)):
+			for node in root.find_children("*", "Node", true, false):
+				if node is PropLighting:
+					kept.append(node)
+					node.call("use_kept_bake", false)
 		var pso0 := _probe_pso_counts()
 		var measured := await _probe_average_gpu(rid, frames)
 		var pso1 := _probe_pso_counts()
 		print("[VRSProbe] pipelines compiled during the step (canvas/mesh/surface/draw/specialization): %s -> %s" % [pso0, pso1])
 		var draws := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 		var prims := int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+		if s.has("foveation"):
+			foveation_level = foveation_was
+			apply_foveation()
+			await get_tree().create_timer(2.0).timeout
+		for node in kept:
+			if is_instance_valid(node):
+				node.call("use_kept_bake", true)
+		if subsampled:
+			await _probe_subsampled(xr, false)
+		if s.has("sharpen"):
+			_probe_sharpen(int(ProjectSettings.get_setting(PROBE_SHARPENING_SETTING, 0)))
 		for n in hidden:
 			if is_instance_valid(n):
 				n.visible = true
@@ -903,6 +939,27 @@ func _probe_sweep(steps: Array, frames: int) -> void:
 			apply_eye_buffer_scale()
 		print("[VRSProbe] sweep %-28s gpu %6.2f ms (baseline %6.2f, saves %6.2f)  hid %d  lights %d  draws %d  prims %d" % [
 			str(s.get("label", "?")), measured, baseline, baseline - measured, hidden.size(), lights.size(), draws, prims])
+
+
+const PROBE_SHARPENING_SETTING := "xr/openxr/extensions/meta/composition_layer_settings/main_projection_layer/filtering/sharpening_mode"
+
+
+## The engine remakes the eye images on the next frame; give that time to finish before timing it.
+func _probe_subsampled(xr: XRInterface, on: bool) -> void:
+	xr.set("foveation_with_subsampled_images", on)
+	await get_tree().create_timer(2.0).timeout
+	print("[VRSProbe] subsampled asked %s, interface says %s, glow %s, foveation %d" % [
+		on, xr.get("foveation_with_subsampled_images"), glow_enabled, int(foveation_level)])
+
+
+func _probe_sharpen(mode: int) -> void:
+	var ext: Object = Engine.get_singleton("OpenXRFbCompositionLayerSettingsExtension") \
+		if Engine.has_singleton("OpenXRFbCompositionLayerSettingsExtension") else null
+	if ext == null:
+		print("[VRSProbe] sharpen %d refused: no composition layer settings extension" % mode)
+		return
+	ext.call("set_projection_layer_sharpening_mode", mode)
+	print("[VRSProbe] sharpen -> %d" % mode)
 
 
 ## Whether `g` draws any surface with one of `names` (the sweep's "hide_shader").

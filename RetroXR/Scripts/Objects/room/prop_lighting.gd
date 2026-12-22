@@ -298,12 +298,28 @@ static func _look(base: BaseMaterial3D) -> int:
 	return int(base.emission_enabled) | int(base.normal_enabled) << 1 | base.transparency << 2 | base.cull_mode << 5
 
 
+## Probe switch (sweep step `"kept_unshaded": true`): false draws kept materials in their flat color, to price the bake.
+var kept_bake := true
+
+
+func use_kept_bake(enabled: bool) -> void:
+	kept_bake = enabled
+	var moved := 0
+	for entry: Dictionary in _unlit.values():
+		var base := entry.source.get_ref() as BaseMaterial3D
+		var was: int = entry.state
+		if base != null and was != NATIVE:
+			_draw_native(base, entry)
+			moved += int(entry.state != was)
+	print("[PropLighting] kept materials on the bake %s, %d moved" % [enabled, moved])
+
+
 func _draw_native(base: BaseMaterial3D, entry: Dictionary) -> void:
 	entry.look = _look(base)
 	entry.glow = base.emission_enabled
 	if base.emission_enabled:
 		entry.state = NATIVE
-	elif _supported(base):
+	elif kept_bake and _supported(base):
 		entry.state = LIVE
 	else:
 		entry.state = UNSHADED

@@ -191,6 +191,7 @@ func _ready() -> void:
 	_retire_shell_lights()
 	_refresh()
 	if OS.get_cmdline_user_args().has("--bedroom-maps"):
+		maps_fragment_uv = OS.get_cmdline_user_args().has("--maps-fragment-uv")
 		use_bedroom_maps(true)
 
 
@@ -198,6 +199,9 @@ var _maps := {}
 var _mapped_materials := {}
 var _mapped_meshes := {}
 var _maps_on := false
+## Probe only: pick the mapped shell's tiling UV per fragment, as the volume shader does, not per vertex.
+var maps_fragment_uv := false
+var _fragment_uv_shader: Shader
 
 
 func use_bedroom_maps(enabled: bool) -> void:
@@ -226,11 +230,19 @@ func use_bedroom_maps(enabled: bool) -> void:
 			_maps[state] = ImageTexture.create_from_image(data.get_meta(state))
 	_maps_on = enabled
 	_update_maps()
+	if enabled:
+		var vertex_shader: Shader = load("res://Shaders/bedroom_lightmap.gdshader")
+		if maps_fragment_uv and _fragment_uv_shader == null:
+			_fragment_uv_shader = Shader.new()
+			_fragment_uv_shader.code = vertex_shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define FRAGMENT_UV")
+		for mat: ShaderMaterial in _mapped_materials.values():
+			mat.shader = _fragment_uv_shader if maps_fragment_uv else vertex_shader
 	for mi: MeshInstance3D in _mapped_meshes:
 		var pair: Array = _mapped_meshes[mi]
 		mi.mesh = pair[1] if enabled else pair[0]
 		mi.set_surface_override_material(0, _mapped_materials[pair[2]] if enabled else pair[2])
-	print("[ShellLighting] bedroom maps %s, %d meshes" % [enabled, _mapped_meshes.size()])
+	print("[ShellLighting] bedroom maps %s, %d meshes, UV per %s" % [enabled, _mapped_meshes.size(),
+		"fragment" if maps_fragment_uv else "vertex"])
 
 
 func _update_maps() -> void:

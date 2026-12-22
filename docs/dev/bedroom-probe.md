@@ -256,3 +256,40 @@ All steps kept the same three lights, 116 draws and 32,193 primitives. The
 headset census went from 78 to 51 per-pixel StandardMaterial3D entries. This
 is one stationary view of the headset save, so other views and mobile devices
 need their own timings.
+
+## A furnished bedroom on the Quest 3 (2026-12-21)
+
+The numbers above are for the bare room (114 draws). This is a player's saved
+bedroom with 19 objects (GameCube, Pico, four GBAs with their leads, a TV, all
+off): 293 draws, 193k primitives. 1.75x, MSAA 2x, High foveation, glow off,
+governor off, GPU at 640 MHz. Six paired 150-frame steps each, shuffled; every
+step has its own baseline. The controls moved by at most 0.08 ms.
+
+| Step | Median change in GPU ms |
+|---|---|
+| `subsampled` | -1.76 (-1.18 to -2.70) |
+| `bedroom_maps` + `maps_fragment_uv` | -0.71 (-0.58 to -0.79) |
+| `bedroom_maps`, UV per vertex | +2.26 |
+| sharpening 0 / 1 instead of 2 | -0.11 / -0.05 |
+| cords hidden | -0.29 |
+| all spawned objects hidden | -4.92 |
+| kept materials flat (`kept_unshaded`) | -0.19: what lighting them costs |
+| foveation Off / Medium | +5.88 / +1.47 |
+| foveation Max | 0.00 (Meta has three levels, so Max is High) |
+| MSAA off | -0.19 (-0.47 to +0.77) |
+
+* **The lightmaps were slow because their UV came from the vertex stage.** The
+  same lightmaps with the UV worked out per fragment beat the volume.
+* **The room sits on the 72 Hz limit.** From launch `VrApi` read 67-70 fps with
+  3-7 stale frames a second, and `CPU&GPU` near 43 ms.
+* **Remaking the eye images made it faster and it stayed so**: 14.86 ms over four
+  controls, 13.54 after a step to eye 1.8 and back with nothing else changed, and
+  72 fps with `CPU&GPU` near 27. Why is not known. It may be the images, or only
+  the frame loop catching up once a cheaper frame let it.
+* With subsampling on from launch the room held 72 fps at 12.08 ms, and the
+  lightmaps took a further 0.67. Head height differed between launches, so do not
+  subtract one launch's numbers from another's.
+* By kind, subsampled on (one 200-frame sample each, baseline 12.04): seven
+  systems 1.04 ms, four GameCube-GBA leads 0.52, the TV 0.51, the table 0.46.
+* No game was running, and nobody has looked at the subsampled image in the
+  headset; the screen captures show no damage.
