@@ -101,7 +101,7 @@ machine's `rom_path` once it has run, so everything that asks "is there a game" 
 `BiosBoot.is_empty_media` (`boot_disc_path` for a machine with no loader). A session is refused it
 (`net_boot_spec`): the NAND, its settings and the memory stick are the player's own.
 
-**Starting a game FROM the XMB needs RetroXR's PPSSPP branch** (`RetroXR/ppsspp`, `libretro-xmb`,
+**Starting a game FROM the XMB needs RetroXR's PPSSPP branch** (`RetroXR/ppsspp`, `retroxr`,
 two commits on v2.0.2, only `libretro/libretro.cpp`). The XMB asks the front end to boot the game
 (`PSP_RequestBoot`) and the libretro front end never looked, so it stayed on the PSP logo for good.
 With the branch the game boots, a game that exits goes back to the XMB, and a reset goes back to the
