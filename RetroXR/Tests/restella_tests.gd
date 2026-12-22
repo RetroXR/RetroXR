@@ -34,7 +34,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 596
+const EXPECTED_CASES := 600
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -65,6 +65,7 @@ func _ready() -> void:
 	_export_golden_cases()
 	_plaza_cases()
 	_event_people_cases()
+	_idle_cases()
 	_town_cases()
 	_receive_cases()
 	await _service_cases()
@@ -1747,6 +1748,22 @@ func _event_people_cases() -> void:
 		if int(fo["type"]) == 1:
 			npc_folders.append(int(fo["id"]))
 	_eq(npc_folders, [6] as Array[int], "town/event people get no dialogue folder: the BIOS runs them itself")
+
+
+## Idle lines (Go 891cd7e): an empty building shows its slot's `idle` line, rotating every 2 hours, with {on_air}
+## naming what the other buildings air now (filler and its own slot excluded), the greeting when it has none.
+func _idle_cases() -> void:
+	var t0 := SCHED.parse_ts("2026-12-24T16:00:00Z")   # an even 2-hour block
+	var slot := {"id": "news", "idle": {"en": ["On air: {on_air}.", "Second."], "ja": ["放送中：{on_air}"]}}
+	var entries := [
+		{"slot": "main", "title": "B", "s": t0 - 60, "e": t0 + 60}, {"slot": "main", "title": "A", "s": t0 - 120, "e": t0 + 60},
+		{"slot": "news", "title": "Own", "s": t0 - 60, "e": t0 + 60}, {"slot": "x", "title": "Fill", "source": "filler", "s": t0 - 60, "e": t0 + 60},
+		{"slot": "y", "title": "Later", "s": t0 + 60, "e": t0 + 120}, {"slot": "z", "title": "A", "s": t0 - 30, "e": t0 + 60}]
+	_eq(TOWN.idle_message(slot, entries, "main", t0, "en"), "On air: A, B.",
+		"town/idle names the other buildings on air in start order, once each, never filler, its own or later ones")
+	_eq(TOWN.idle_message(slot, entries, "main", t0 + 7200, "fr"), "Second.", "town/idle rotates every 2 hours, English when the language has none")
+	_eq(TOWN.idle_message(slot, [], "main", t0, "ja"), "放送中：ステーションの合間の番組", "town/idle says the station interlude when nothing else airs")
+	_eq(TOWN.idle_message({"id": "q"}, entries, "main", t0, "en"), "", "town/idle is empty for a slot without lines (the greeting stays)")
 
 
 ## Byte for byte against Go's bsx.Export alone, for what station data cannot produce yet (include chains, shop

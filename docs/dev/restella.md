@@ -245,6 +245,12 @@ Event people (Go 5c62a9c): the schedule's `npcs` may also name Fisher Take (46) 
 `ReStellaTown.EVENTS`). They raise their town flag only, with no dialogue folder: the BIOS runs them itself (Mr.
 Money pays 500/1000/5000G). The golden fixture raises 56.
 
+Idle lines (Go 891cd7e, station data of 46a4fba): a building with nothing on air shows one of its slot's `idle`
+lines instead of the greeting (`ReStellaTown.idle_message`), in the player's language else English, rotating every 2
+hours; `{on_air}` names up to three titles the other buildings air now (filler and its own slot excluded), else "the
+station interlude". The News Wall's news stand in World is such a building. The golden carries an idle and a
+greeting-only empty building.
+
 A programme's manifest may carry its own BS-X portrait (`mugshot` 0..16, Go 1c2e482): the first programme listed in a
 building sets that building's face; out of range or absent keeps the slot's. Covered by the golden (a valid, an
 out-of-range and a second-in-folder portrait).

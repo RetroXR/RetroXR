@@ -311,6 +311,10 @@ static func build(p: Dictionary) -> Dictionary:
 		# 076fcef, 2f92623): an empty plaza would invite the player into a building with nothing to receive.
 		if str(sl.get("id", "")) == EVENT_PLAZA and listed.is_empty() and plaza.is_empty():
 			continue
+		if listed.is_empty():
+			var idle := idle_message(sl, p.get("entries", []), first_slot, now, lang)
+			if not idle.is_empty():
+				fo["message"] = ReStellaSjis.cut(idle, 254)
 		folders.append(fo)
 	if not plaza.is_empty() and not folders.is_empty():
 		b["plaza"] = plaza["xml"]
@@ -328,6 +332,44 @@ static func build(p: Dictionary) -> Dictionary:
 			resident_line(dialogue, id, language, shift), id, now, jp), 254), "type": 1, "id": id, "mugshot": 16,
 			"purpose": 0, "files": []})
 	return b
+
+
+## The text a building shows while nothing is on air in it (Go idleMessage, Python idle_message, 891cd7e): one of
+## the slot's `idle` lines in `lang` (else English), rotated every 2 hours like the residents, with {on_air} replaced
+## by up to three titles the OTHER buildings air now (filler excluded, each title once, in start order), or "the
+## station interlude" when they air none. "" when the slot has no idle lines, so the greeting stays. The News Wall
+## uses it in World, where its Japanese magazines are filtered out.
+static func idle_message(slot: Dictionary, entries: Array, first_slot: String, now: int, lang: String) -> String:
+	var idle: Dictionary = slot.get("idle", {}) if slot.get("idle", {}) is Dictionary else {}
+	var lines: Array = idle.get(lang, []) if idle.get(lang, []) is Array else []
+	if lines.is_empty():
+		lines = idle.get("en", []) if idle.get("en", []) is Array else []
+		lang = "en"
+	if lines.is_empty():
+		return ""
+	var line := str(lines[floori(float(now) / 7200) % lines.size()])
+	if not line.contains("{on_air}"):
+		return line
+	# Go reads d.Entries sorted by start (SliceStable): sort a copy the same way, ties in their order.
+	var order: Array = []
+	for i in entries.size():
+		order.append([int((entries[i] as Dictionary)["s"]), i])
+	order.sort()
+	var titles: PackedStringArray = []
+	for o: Array in order:
+		var e: Dictionary = entries[int(o[1])]
+		var slot_id := str(e.get("slot", ""))
+		var title := str(e.get("title", ""))
+		if str(e.get("source", "")) == "filler" or (slot_id if not slot_id.is_empty() else first_slot) == str(slot.get("id", "")) \
+				or int(e["s"]) > now or now >= int(e["e"]) or titles.has(title):
+			continue
+		titles.append(title)
+		if titles.size() == 3:
+			break
+	var on := "ステーションの合間の番組" if lang == "ja" else "the station interlude"
+	if not titles.is_empty():
+		on = ("、" if lang == "ja" else ", ").join(titles)
+	return line.replace("{on_air}", on)
 
 
 ## What resident `id` says in `language` during 2-hour block `shift` (Go Build): the station's `npc_<id>_1`,

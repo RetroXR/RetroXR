@@ -19,7 +19,10 @@
     "slots": [
       {"id": "plaza", "name": "Event Plaza with a very long name", "building_id": 2, "mugshot": 16,
        "greeting": {"en": "Hello from the plaza! Today we have a lot of programmes for you, so stay tuned and enjoy them all.", "ja": "広場へようこそ！"}},
-      {"id": "radio", "name": "ラジオ局", "building_id": 1, "mugshot": 3, "greeting": {"en": "Radio here."}}, {"id": "event_plaza", "name": "Event Plaza", "building_id": 15, "mugshot": 0, "greeting": {"en": "Nothing today."}}
+      {"id": "radio", "name": "ラジオ局", "building_id": 1, "mugshot": 3, "greeting": {"en": "Radio here."}}, {"id": "event_plaza", "name": "Event Plaza", "building_id": 15, "mugshot": 0, "greeting": {"en": "Nothing today."}},
+      {"id": "news", "name": "News Wall", "building_id": 10, "mugshot": 16, "greeting": {"en": "News here."},
+       "idle": {"en": ["Rumour has it: {on_air} on air now.", "No issue today, come back soon."], "ja": ["いま放送中：{on_air}"]}},
+      {"id": "quiet", "name": "Quiet House", "building_id": 11, "mugshot": 16, "greeting": {"en": "Only the greeting."}}
     ],
     "dialogue": {
       "welcome": {"en": "W"},
