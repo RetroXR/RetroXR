@@ -160,7 +160,10 @@ claims them: flycast without nvmem died on its first write to a protected RAM pa
   64DD carries the console), the 32X spacer, a Wii Remote's and a MotionPlus's extension
   port, and the VMU/Memory Unit slots. A socket with nothing else to do uses
   `SeatedCollision.follow(host, zone)`; `withdraw_zone` takes back by zone for a
-  `has_dropped` that does not say what left. **Copies alone are not enough under Jolt**: manifold reduction keeps the
+  `has_dropped` that does not say what left. **Move the zone BEFORE lending**: the pose is read
+  once, so a bay moved afterward (`_seat_on_floor`, for a cartridge shorter than the unit's own) left
+  the copy standing proud, and a ray from above took the 32X instead of the cartridge (2026-12-21,
+  `bay_tests` `cartdrop/`). **Copies alone are not enough under Jolt**: manifold reduction keeps the
   four contact points spanning the most area per floor, the corners of the host's shell,
   and the part hanging under the middle loses its points. Jolt reduces only for a body
   reporting no contacts, so a lending host gets `max_contacts_reported >= 1` and its own

@@ -1330,6 +1330,23 @@ func _group_cartdrop() -> void:
 		"cartdrop/pulling the cartridge takes its box off the console, the adapter's stays")
 	await _clear()
 
+	# A 32X stands its bay on its slot's floor at the height of the cartridge that
+	# went in, and a Genesis cartridge is shorter than the 32X's own: the box is
+	# lent where the cartridge ends up, not where the bay stood before it. Lent
+	# early it stuck out of the top, and a ray from above took the 32X instead.
+	for media: String in ["genesis", "sega32x"]:
+		var unit := await _unit("sega_32x")
+		var game := await _cart(media)
+		(unit.get_node("MediaBay") as XRToolsSnapZone).pick_up_object(game)
+		await _wait(8)
+		var copies := SeatedCollision.lent_shapes(unit, game)
+		_ok(not copies.is_empty(), "cartdrop/a 32X carries a %s cartridge's box" % media)
+		for copy in copies:
+			var own := game.get_node(String(copy.name).trim_prefix("Lent")) as CollisionShape3D
+			var off := copy.global_position.distance_to(own.global_position)
+			_ok(off < 0.0005, "cartdrop/and it is where the %s cartridge is (%.2f mm off)" % [media, off * 1000.0])
+		await _clear()
+
 	# A console standing on its 64DD: the unit carries the console.
 	var dd := await _unit("nintendo_64dd")
 	var n64 := await _console("nintendo_64", "n64")

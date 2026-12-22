@@ -1618,17 +1618,18 @@ func _on_media_in(media: Node3D, slot := 0) -> void:
 	_turn_lever(true)
 	_media[slot] = media
 	print("[RetroExpansion] %s: game in bay %d: %s" % [expansion_id, slot + 1, media.get("rom_path")])
+	# Back-fill, exactly as a console does: a disk put into a 64DD is a 64DD disk.
+	if "systemid" in media and str(media.get("systemid")).is_empty():
+		media.set("systemid", ExpansionCatalog.media_of(expansion_id))
+	if "systemid" in media:
+		# Before the box is lent below: this moves the bay, and the box is lent at it.
+		_seat_on_floor(str(media.get("systemid")))
 	if _slot == null:
 		add_collision_exception_with(media)
 		# A cartridge standing out of the roof (a Game Boy's in a Super Game Boy)
 		# rides frozen: this unit carries its box, and passes it on to the console.
 		if media is CollisionObject3D:
 			SeatedCollision.lend(self, media as CollisionObject3D, _bays[slot])
-	# Back-fill, exactly as a console does: a disk put into a 64DD is a 64DD disk.
-	if "systemid" in media and str(media.get("systemid")).is_empty():
-		media.set("systemid", ExpansionCatalog.media_of(expansion_id))
-	if "systemid" in media:
-		_seat_on_floor(str(media.get("systemid")))
 	_swing_flaps(true)
 	_bind_nested(media)
 	_notify_host_media()
