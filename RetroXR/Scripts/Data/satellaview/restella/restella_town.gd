@@ -415,6 +415,10 @@ static func build(p: Dictionary) -> Dictionary:
 	# The Event Plaza building of the event on air (verified by hash when it was cached, ReStellaCache.plazas). The
 	# BIOS shows whatever the directory carries, so outside the event window no plaza is exported at all.
 	var plaza := ReStellaPlaza.on_air(p.get("plazas", []), now)
+	# The organiser line (Go PlazaLine, 36365df): JST and Japanese for the Japan schedule, else local time.
+	var jp_plaza := str(p.get("variant", "")) == "jp"
+	var plaza_line := ReStellaPlaza.line(p.get("plazas", []), now, "ja" if jp_plaza else lang,
+		9 * 3600 if jp_plaza else bias)
 	var next_prog := FIRST_PROGRAM
 	var next_id := 0
 	var folders: Array = b["folders"]
@@ -465,11 +469,15 @@ static func build(p: Dictionary) -> Dictionary:
 			listed.append(f)
 			next_prog += 1
 			next_id += 1
-		# The Event Plaza is advertised only while a downloadable event or its reconstructed building is on air (Go
-		# 076fcef, 2f92623): an empty plaza would invite the player into a building with nothing to receive.
-		if str(sl.get("id", "")) == EVENT_PLAZA and listed.is_empty() and plaza.is_empty():
+		# The Event Plaza is advertised only while a downloadable event, its reconstructed building or an organiser
+		# line (ReStellaPlaza.line: next episode, construction, after-run) is on air (Go 076fcef, 2f92623, 36365df):
+		# an empty plaza would invite the player into a building with nothing to receive.
+		var is_plaza := str(sl.get("id", "")) == EVENT_PLAZA
+		if is_plaza and listed.is_empty() and plaza.is_empty() and plaza_line.is_empty():
 			continue
-		if listed.is_empty():
+		if is_plaza and listed.is_empty() and not plaza_line.is_empty():
+			fo["message"] = plaza_line
+		elif listed.is_empty():
 			var idle := idle_message(sl, slots, p.get("entries", []), first_slot, now, lang)
 			if not idle.is_empty():
 				fo["message"] = ReStellaSjis.cut(idle, 254)

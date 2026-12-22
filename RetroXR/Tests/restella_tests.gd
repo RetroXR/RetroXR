@@ -35,7 +35,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 696
+const EXPECTED_CASES := 700
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -68,6 +68,7 @@ func _ready() -> void:
 	_plaza_cases()
 	_event_people_cases()
 	_idle_cases()
+	_plaza_line_cases()
 	_end_clock_cases()
 	_shop_cases()
 	_live_cases()
@@ -1823,6 +1824,69 @@ func _event_people_cases() -> void:
 		if int(fo["type"]) == 1:
 			npc_folders.append(int(fo["id"]))
 	_eq(npc_folders, [6] as Array[int], "town/event people get no dialogue folder: the BIOS runs them itself")
+
+
+## Event Plaza organiser line (Go 36365df plazaLineFixture/TestPlazaLinePhases): next episode while on air,
+## construction in the 2 days before the run, after-run for a day after it; a plaza kept that long after its window.
+func _plaza_line_cases() -> void:
+	var ts := func(s: String) -> int:
+		return SCHED.parse_ts(s)
+	var lines := func(en: String, ja: String) -> Dictionary:
+		return {"en": en, "ja": ja}
+	var first := {"id": "tent", "start": ts.call("2026-12-15T12:00:00Z"), "end": ts.call("2026-12-15T12:20:00Z"),
+		"next": ts.call("2026-12-15T18:00:00Z"), "run_start": ts.call("2026-12-15T12:00:00Z"),
+		"run_end": ts.call("2026-12-16T00:20:00Z"), "xml": "<x/>".to_utf8_buffer(),
+		"message": lines.call("Organiser: next episode {next}.", "かかりいん：つぎは{next}！"),
+		"construction": lines.call("Organiser: tent going up, opens {next}.", "かかりいん：テントは{next}から！"),
+		"after": lines.call("Organiser: thanks, heroes!", "かかりいん：ありがとう！")}
+	var last := first.duplicate()
+	last["start"] = ts.call("2026-12-16T00:00:00Z")
+	last["end"] = ts.call("2026-12-16T00:20:00Z")
+	last["next"] = -1
+	last["message"] = {}
+	var plazas := [first, last]
+	var cases := [
+		["2026-12-15T12:05:00Z", "en", 0, "Organiser: next episode Dec 15 18:00."],
+		["2026-12-15T12:05:00Z", "ja", 9, "かかりいん：つぎは12/16 03:00！"],
+		["2026-12-15T14:00:00Z", "en", 0, ""],
+		["2026-12-13T11:59:00Z", "en", 0, ""],
+		["2026-12-13T12:00:00Z", "en", 0, "Organiser: tent going up, opens Dec 15 12:00."],
+		["2026-12-15T11:59:00Z", "ja", 9, "かかりいん：テントは12/15 21:00から！"],
+		["2026-12-16T00:10:00Z", "en", 0, ""],
+		["2026-12-16T00:20:00Z", "en", 0, "Organiser: thanks, heroes!"],
+		["2026-12-17T00:19:00Z", "ja", 9, "かかりいん：ありがとう！"],
+		["2026-12-17T00:20:00Z", "en", 0, ""]]
+	var got := []
+	var want := []
+	for c: Array in cases:
+		got.append(PLAZA.line(plazas, ts.call(c[0]), c[1], int(c[2]) * 3600))
+		want.append(c[3])
+	_eq(got, want, "plaza/organiser line: next episode, nothing between episodes, construction 2 days before, after-run 1 day")
+	# Build puts it into the Event Plaza folder; with nothing on air there is no Event Plaza folder at all.
+	var station := {"slots": [{"id": "main", "name": "Main", "building_id": 2},
+		{"id": "event_plaza", "name": "Event Plaza", "building_id": 15, "greeting": {"en": "Event Plaza greeting"}}]}
+	var msgs := []
+	for at: String in ["2026-12-15T12:05:00Z", "2026-12-14T12:00:00Z", "2026-12-16T10:00:00Z", "2026-12-20T10:00:00Z"]:
+		var b := TOWN.build({"station": station, "catalog": {}, "entries": [], "towns": [], "now": ts.call(at), "lang": "en",
+			"local": {}, "system_dir": "", "plazas": plazas})
+		var m := ""
+		for fo: Dictionary in b["folders"]:
+			if int(fo["type"]) == 0 and int(fo["id"]) == 15:
+				m = str(fo["message"])
+		msgs.append(" ".join(m.replace("\n", " ").split(" ", false)))
+	_eq(msgs, ["Organiser: next episode Dec 15 18:00.", "Organiser: tent going up, opens Dec 15 12:00.",
+		"Organiser: thanks, heroes!", ""], "plaza/the Event Plaza folder shows the organiser line, none when nothing is on")
+	# Go TestEndedPlazaWindowKeptWhileItsAfterRunLineShows: an ended window stays while its after-run line shows.
+	var index := {"plazas": [
+		{"id": "tent", "start": "2026-12-19T10:00:00Z", "end": "2026-12-19T11:00:00Z", "url": "plaza/tent.xml",
+			"reconstructed": true, "run_start": "2026-12-19T10:00:00Z", "run_end": "2026-12-19T11:00:00Z",
+			"after": {"en": "Thanks!"}},
+		{"id": "tent", "start": "2026-12-18T10:00:00Z", "end": "2026-12-18T11:00:00Z", "url": "plaza/tent.xml",
+			"reconstructed": true}]}
+	var kept := PLAZA.wanted(index, ts.call("2026-12-20T10:59:00Z"))
+	_ok(kept.size() == 1 and str(kept[0]["after"].get("en", "")) == "Thanks!" and int(kept[0]["run_end"]) > 0,
+		"plaza/an ended window is kept while its run's after-run line shows", str(kept))
+	_eq(PLAZA.wanted(index, ts.call("2026-12-20T11:00:00Z")).size(), 0, "plaza/and dropped a day after the run")
 
 
 ## Idle lines (Go 891cd7e, 6688661): an empty building shows its slot's `idle` line, rotating every 2 hours, saying

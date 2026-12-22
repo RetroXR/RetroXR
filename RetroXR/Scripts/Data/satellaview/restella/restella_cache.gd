@@ -250,14 +250,13 @@ static func bundle(dir: String, now: int, wanted_variant: String = "") -> Dictio
 
 
 ## The Event Plaza buildings the cache holds for `now` (Go Data.Plazas): every plaza of the cached plaza index still
-## wanted (ReStellaPlaza.wanted) whose cached file hashes to the index's sha256, as {id, start, end, xml}. A file
-## that does not match is never shown.
+## wanted (ReStellaPlaza.wanted), as {id, start, end, xml, ...}; `xml` is the cached file only when it hashes to the
+## index's sha256, else empty: such a building is never shown (ReStellaPlaza.on_air), its organiser lines still are.
 static func plazas(dir: String, now: int) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for p: Dictionary in ReStellaPlaza.wanted(load_doc(dir, ReStellaPlaza.INDEX), now):
 		var path := file_for(dir, str(p["url"]))
 		var xml := FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else PackedByteArray()
-		if ReStellaPlaza.verified(xml, str(p["sha256"])):
-			p["xml"] = xml
-			out.append(p)
+		p["xml"] = xml if ReStellaPlaza.verified(xml, str(p["sha256"])) else PackedByteArray()
+		out.append(p)
 	return out

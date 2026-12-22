@@ -18,6 +18,11 @@ const INDEX := "plaza/index.json"
 const LOOKAHEAD := 8 * 86400
 ## How often the optional index is asked for again.
 const INDEX_EVERY := 30 * 60
+## How long the after-run line stays after a run's last airing, and how early the construction line shows before
+## its first (Go AfterRun/ConstructionLead).
+const AFTER_RUN := 86400
+const CONSTRUCTION_LEAD := 2 * 86400
+const MONTHS: PackedStringArray = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 
 ## Whether `url` is a plaza file the index may name: the protocol's own pattern, so a server cannot steer a path.
@@ -26,7 +31,9 @@ static func is_plaza_url(url: String) -> bool:
 
 
 ## The plazas of an index worth having at `now` (Go loadPlazas): well-formed, reconstructed, a window that has not
-## ended and starts within LOOKAHEAD. Each: {id, start, end (unix), sha256, url}.
+## ended (or whose run's after-run line still shows, AFTER_RUN past run_end) and starts within LOOKAHEAD. Each: {id,
+## start, end (unix), sha256, url, next, run_start, run_end (unix, -1 = none), message, construction, after
+## ({lang: text}, the organiser lines of airing plazas, see line)}.
 static func wanted(index: Dictionary, now: int) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var list: Variant = index.get("plazas", [])
@@ -42,11 +49,64 @@ static func wanted(index: Dictionary, now: int) -> Array[Dictionary]:
 		if s < 0 or e <= s or not is_plaza_url(url) or not pd.get("reconstructed", false) is bool \
 				or not bool(pd.get("reconstructed", false)):
 			continue
-		if e <= now or s > now + LOOKAHEAD:
+		var run_end := ReStellaSchedule.parse_ts(str(pd.get("run_end", "")))
+		if (e <= now and not (run_end >= 0 and run_end + AFTER_RUN > now)) or s > now + LOOKAHEAD:
 			continue
 		out.append({"id": str(pd.get("id", "")), "start": s, "end": e, "sha256": str(pd.get("sha256", "")).to_lower(),
-			"url": url})
+			"url": url, "next": ReStellaSchedule.parse_ts(str(pd.get("next", ""))),
+			"run_start": ReStellaSchedule.parse_ts(str(pd.get("run_start", ""))), "run_end": run_end,
+			"message": _lines(pd.get("message")), "construction": _lines(pd.get("construction")),
+			"after": _lines(pd.get("after"))})
 	return out
+
+
+static func _lines(v: Variant) -> Dictionary:
+	return v if v is Dictionary else {}
+
+
+## A {next} time for the door box (Go NextClock): "Dec 15 14:40" (en), "12/15 14:40" (ja), `bias` seconds east of UTC.
+static func next_clock(t: int, bias: int, language: String) -> String:
+	var d := Time.get_datetime_dict_from_unix_time(t + bias)
+	if language == "ja":
+		return "%d/%d %02d:%02d" % [d["month"], d["day"], d["hour"], d["minute"]]
+	return "%s %d %02d:%02d" % [MONTHS[int(d["month"]) - 1], d["day"], d["hour"], d["minute"]]
+
+
+## The Event Plaza folder message of an airing plaza among `plazas` (wanted's, Go PlazaLine), or "": the organiser
+## line with the next episode while a plaza with a message is on air, the construction line in the CONSTRUCTION_LEAD
+## before a run's first airing, the after-run line for AFTER_RUN after its last. Times in `bias` seconds east of UTC
+## (JST for the Japan schedule). A line that does not fit the 32x3 door box is dropped, so the greeting stays.
+static func line(plazas: Array, now: int, language: String, bias: int) -> String:
+	var pick := func(m: Dictionary, next: int) -> String:
+		var s := str(m.get(language, ""))
+		if s.is_empty():
+			s = str(m.get("en", ""))
+		if s.is_empty() or (s.contains("{next}") and next < 0):
+			return ""
+		s = s.replace("{next}", next_clock(next, bias, language) if next >= 0 else "")
+		if not ReStellaSjis.fits(s, ReStellaSjis.LINE_WIDTH, ReStellaSjis.BOX_LINES):
+			return ""
+		return s
+	var air := on_air(plazas, now)
+	if not air.is_empty():
+		return pick.call(_lines(air.get("message")), int(air.get("next", -1)))
+	for pv: Variant in plazas:
+		if not pv is Dictionary:
+			continue
+		var p: Dictionary = pv
+		var rs := int(p.get("run_start", -1))
+		var re := int(p.get("run_end", -1))
+		if rs < 0:
+			continue
+		if now < rs and now >= rs - CONSTRUCTION_LEAD:
+			var s: String = pick.call(_lines(p.get("construction")), rs)
+			if not s.is_empty():
+				return s
+		if re >= 0 and now >= re and now < re + AFTER_RUN:
+			var s: String = pick.call(_lines(p.get("after")), -1)
+			if not s.is_empty():
+				return s
+	return ""
 
 
 ## Whether `data` hashes to `want` (lower-case hex SHA-256).
