@@ -11,8 +11,9 @@
 ##     FLAT_SHADERS, which become a flat colour. Any other ShaderMaterial is
 ##     somebody's authored effect — the CRT phosphor, the screen, the outline —
 ##     and replacing one would be replacing the thing it was written for.
-##   • Opaque only. Transparent and script-owned surfaces retain their native
-##     material, with unshaded mode where it preserves their features.
+##   • Opaque only. A transparent surface keeps its native material, unshaded.
+##   • An override keeps its material too, since its scripts may hold it, but
+##     the renderer draws it with the prop shader (see _unlight).
 ##   • Nothing on the exterior layer. The volume is fitted to the room's inside,
 ##     and the street is nowhere near it.
 ##   • ControllerArt owns the unshaded materials used for its grab fade.
@@ -161,7 +162,12 @@ var _unlit := {}
 var _unlit_users := {}
 
 
+func _init() -> void:
+	process_priority = 1000
+
+
 func _ready() -> void:
+	set_process(is_instance_valid(_room))
 	if not ShellLighting.active():
 		return
 	var room := get_node_or_null(room_path) as Node3D
@@ -201,8 +207,12 @@ func _start(room: Node3D, shader: Shader, volume: Dictionary) -> void:
 		_retire_light(light as Light3D)
 	for node in room.find_children("*", "GeometryInstance3D", true, false):
 		_prepare_geometry(node as GeometryInstance3D)
-	print("[PropLighting] %d room light instances detached, %d native materials unshaded" %
-		[_room_lights.size(), _unlit.size()])
+	set_process(true)
+	var states := [0, 0, 0]
+	for entry: Dictionary in _unlit.values():
+		states[entry.state] += 1
+	print("[PropLighting] %d room light instances detached; kept materials: %d on the bake, %d unshaded, %d emissive" %
+		[_room_lights.size(), states[LIVE], states[UNSHADED], states[NATIVE]])
 
 
 ## The bake reads Light3D visibility, energy and masks. Keep those intact for
@@ -222,9 +232,8 @@ func _prepare_geometry(g: GeometryInstance3D) -> void:
 		return
 	if g is MeshInstance3D:
 		_convert(g)
-	# Keep script-owned materials typed. Screen swaps, alpha fades and vertex
-	# colours still work. An emissive material needs its native emission pass
-	# unless its owner supplies an unshaded equivalent.
+	# A script may keep its material, compare it or repaint it, so the object
+	# stays on the surface and only its light changes (_unlight).
 	if g.material_override != null:
 		_unlight(g, g.material_override)
 	elif g is MeshInstance3D and g.mesh != null:
@@ -235,22 +244,33 @@ func _prepare_geometry(g: GeometryInstance3D) -> void:
 			_unlight(g, g.multimesh.mesh.surface_get_material(i))
 
 
+## How a material its owner keeps is drawn now that no light reaches it.
+enum { NATIVE, UNSHADED, LIVE }
+
+## Seconds between looks at every feature of the kept materials. Emission alone is looked at each frame (_process).
+const RECHECK_SECONDS := 0.25
+var _recheck_in := RECHECK_SECONDS
+
+
+## Take a material that stays on its surface off Godot's lights. LIVE where the prop shader can draw it: an opaque
+## override left merely unshaded showed its raw colour, and a light gray plug glowed white in a dim room
+## (2026-12-21). A lit lamp keeps its own shader for its glow; what the prop shader cannot draw is unshaded.
 func _unlight(g: GeometryInstance3D, material: Material) -> void:
 	var base := material as BaseMaterial3D
-	if base == null or base.emission_enabled:
+	if base == null:
 		return
 	var key := base.get_instance_id()
 	if not _unlit.has(key):
 		if base.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
 			return
-		_unlit[key] = {"source": weakref(base), "mode": base.shading_mode, "users": 0}
+		_unlit[key] = {"source": weakref(base), "mode": base.shading_mode, "users": 0, "state": NATIVE, "look": -1, "glow": false}
+		_draw_native(base, _unlit[key])
 	var id := g.get_instance_id()
 	if not _unlit_users.has(id):
 		_unlit_users[id] = []
 	if not _unlit_users[id].has(key):
 		_unlit_users[id].append(key)
 		_unlit[key].users += 1
-	base.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
 
 func _release_unlit(id: int) -> void:
@@ -260,10 +280,102 @@ func _release_unlit(id: int) -> void:
 		if entry.users > 0:
 			continue
 		var base := entry.source.get_ref() as BaseMaterial3D
-		if base != null and base.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
-			base.shading_mode = entry.mode
+		if base != null:
+			if entry.state == LIVE:
+				# The engine only puts its own shader back when a feature changes, so change one and flush it.
+				base.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				base.get_rid()
+			if base.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
+				base.shading_mode = entry.mode
+				base.get_rid()
 		_unlit.erase(key)
 	_unlit_users.erase(id)
+
+
+## The features scripts switch on a material they keep, as one number. Changing any makes the engine bind its own
+## shader again, which undoes LIVE.
+static func _look(base: BaseMaterial3D) -> int:
+	return int(base.emission_enabled) | int(base.normal_enabled) << 1 | base.transparency << 2 | base.cull_mode << 5
+
+
+func _draw_native(base: BaseMaterial3D, entry: Dictionary) -> void:
+	entry.look = _look(base)
+	entry.glow = base.emission_enabled
+	if base.emission_enabled:
+		entry.state = NATIVE
+	elif _supported(base):
+		entry.state = LIVE
+	else:
+		entry.state = UNSHADED
+	base.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED if entry.state == UNSHADED else entry.mode
+	# get_rid() flushes the engine's own queued shader change, which would otherwise land on top of ours.
+	var rid := base.get_rid()
+	if entry.state != LIVE:
+		return
+	RenderingServer.material_set_shader(rid, _live_shader(base).get_rid())
+	var orm := base is ORMMaterial3D and (base as ORMMaterial3D).orm_texture != null
+	var metal_mapped := orm or base.metallic_texture != null
+	var rough_mapped := orm or base.roughness_texture != null
+	RenderingServer.material_set_param(rid, "metallic_share", 0.0 if metal_mapped else 1.0)
+	RenderingServer.material_set_param(rid, "roughness_share",
+		MAPPED_ROUGHNESS if rough_mapped and (metal_mapped or base.metallic <= 0.0) else 1.0)
+	_set_live_volume(rid, _volume)
+
+
+## A feature switch is not announced by the engine (no signal), and a lamp switched off again would stay on Godot's
+## lighting with no lights: black. Colours, textures and energies need none of this, they arrive by themselves.
+## Emission is looked at every frame, after the scripts have run: a lamp that blinked on and off between two slower
+## looks left its lens black.
+func _process(delta: float) -> void:
+	_recheck_in -= delta
+	var full := _recheck_in <= 0.0
+	if full:
+		_recheck_in = RECHECK_SECONDS
+	_recheck_native(full)
+
+
+func _recheck_native(full := true) -> void:
+	for key: int in _unlit:
+		var entry: Dictionary = _unlit[key]
+		var base := entry.source.get_ref() as BaseMaterial3D
+		if base != null and (base.emission_enabled != entry.glow or (full and _look(base) != entry.look)):
+			_draw_native(base, entry)
+
+
+func _set_live_volume(rid: RID, volume: Dictionary) -> void:
+	for param: String in ["irr", "dir"]:
+		var tex := volume[param] as Texture3D
+		RenderingServer.material_set_param(rid, "gi_" + param, tex.get_rid() if tex != null else null)
+	RenderingServer.material_set_param(rid, "gi_min", volume["min"])
+	RenderingServer.material_set_param(rid, "gi_size", volume["size"])
+	RenderingServer.material_set_param(rid, "gi_tint", volume.get("tint", Vector3.ONE))
+	RenderingServer.material_set_param(rid, "gi_unbounded", bool(volume.get("unbounded", false)))
+
+
+## The prop shader reading a StandardMaterial3D's own parameters (the shader's note on NATIVE_PARAMS), by variant.
+var _live_shaders: Dictionary = {}
+
+
+func _live_shader(base: BaseMaterial3D) -> Shader:
+	var from := _shader if base.cull_mode == BaseMaterial3D.CULL_BACK else _double_sided()
+	if base.normal_texture == null or not base.normal_enabled:
+		from = _without_normal_map(from)
+	var key := from.get_instance_id()
+	if not _live_shaders.has(key):
+		var head := "shader_type spatial;"
+		var shader := Shader.new()
+		shader.code = head + NL + "#define NATIVE_PARAMS" + from.code.substr(head.length())
+		_live_shaders[key] = shader
+		print("[PropLighting] prop shader for kept materials built (%d so far)" % _live_shaders.size())
+	return _live_shaders[key]
+
+
+## Whether `material` is a kept one drawn from the bake: its own shading mode still reads as lit.
+static func is_live(material: Material) -> bool:
+	if material == null or _active == null or not is_instance_valid(_active):
+		return false
+	var entry: Dictionary = _active._unlit.get(material.get_instance_id(), {})
+	return not entry.is_empty() and entry.state == LIVE
 
 
 ## The probe temporarily restores only the exact overrides this node replaced.
@@ -381,6 +493,10 @@ func _on_volume_changed(volume: Dictionary) -> void:
 			_materials.erase(id)
 		else:
 			_set_volume(mat, volume)
+	for entry: Dictionary in _unlit.values():
+		var base := entry.source.get_ref() as BaseMaterial3D
+		if base != null and entry.state == LIVE:
+			_set_live_volume(base.get_rid(), volume)
 
 
 func _convert(mi: MeshInstance3D) -> void:

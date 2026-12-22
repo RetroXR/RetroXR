@@ -4,7 +4,7 @@ extends "res://Tests/test_suite.gd"
 
 
 func _ready() -> void:
-	get_tree().create_timer(15.0).timeout.connect(func() -> void: get_tree().quit(1))
+	get_tree().create_timer(30.0).timeout.connect(func() -> void: get_tree().quit(1))
 	var room := Node3D.new()
 	add_child(room)
 	var lighting := PropLighting.new()
@@ -42,15 +42,34 @@ func _ready() -> void:
 	await get_tree().process_frame
 	_ok(shared_native.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED and shared_native.vertex_color_use_as_albedo,
 		"room/late mod and override share an unshaded material with vertex colours intact")
-	_ok(screen.get_active_material(0) == off and off.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED,
-		"room/typed screen survives on its own layer")
+	_ok(screen.get_active_material(0) == off and PropLighting.is_live(off),
+		"room/typed screen survives on its own layer, on the bake")
 	var new_mesh := BoxMesh.new()
 	new_mesh.material = StandardMaterial3D.new()
 	a.mesh = new_mesh
 	PropLighting.mesh_changed(a)
 	_ok(a.get_active_material(0) is ShaderMaterial and shared_native.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED,
 		"room/remeshing uses the bake without restoring a still-shared material")
+	var lens := StandardMaterial3D.new()
+	var led_mesh := _mesh(null)
+	led_mesh.set_surface_override_material(0, lens)
+	mod.add_child(led_mesh)
+	await get_tree().process_frame
+	_ok(led_mesh.get_active_material(0) == lens and PropLighting.is_live(lens),
+		"kept/an opaque override keeps its object and goes on the bake")
+	lens.emission_enabled = true
+	lighting._recheck_native()
+	_ok(not PropLighting.is_live(lens) and lens.shading_mode == BaseMaterial3D.SHADING_MODE_PER_PIXEL,
+		"kept/a lamp switched on keeps the shader that glows")
+	lens.emission_enabled = false
+	lighting._recheck_native()
+	_ok(PropLighting.is_live(lens), "kept/switched off it is on the bake again")
+	lens.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	lighting._recheck_native()
+	_ok(not PropLighting.is_live(lens) and lens.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED,
+		"kept/one made see-through falls back to unshaded")
 	mod.free()
+	_ok(lens.shading_mode == BaseMaterial3D.SHADING_MODE_PER_PIXEL, "kept/despawn restores it")
 	_ok(shared_native.shading_mode == BaseMaterial3D.SHADING_MODE_PER_PIXEL and off.shading_mode == BaseMaterial3D.SHADING_MODE_PER_PIXEL,
 		"room/despawn restores both native materials")
 	_ok(lighting._room_lights.size() == 1, "room/despawn unregisters the late light")
@@ -239,7 +258,7 @@ func _ready() -> void:
 	_ok(plain_mat != null and is_equal_approx(float(plain_mat.get_shader_parameter("roughness")), plain_src.roughness),
 		"sheen/an unmapped plastic keeps its scalar roughness")
 	for code: String in [(load(PropLighting.PROP_SHADER) as Shader).code, two_sided]:
-		_ok(code.contains("if (dielectric_specular > 0.0 && metallic < 1.0)")
+		_ok(code.contains("if (dielectric_specular > 0.0 && metal < 1.0)")
 			and code.contains("colour = mix(colour, spec, f * dielectric_specular);")
 			and code.contains("uniform float dielectric_specular : hint_range(0.0, 1.0) = 1.0;"),
 			"sheen/a non-metal mirrors the room (dielectric specular on by default)")
@@ -524,6 +543,7 @@ func _ready() -> void:
 	_check_bedroom_shell()
 	if DisplayServer.get_name() != "headless":
 		await _check_rendered_lights(volume)
+		await _check_rendered_override()
 	_finish()
 
 
@@ -570,6 +590,83 @@ func _check_rendered_lights(volume: Dictionary) -> void:
 	lighting.free()
 	_ok(await _center_red(viewport) > 0.25, "renderer/teardown restores lighting")
 	viewport.free()
+
+
+# A mod's painted plug: an opaque override its owner keeps. It must take the room's light, follow a repaint made on
+# the object itself, and let a lamp be switched on and off. Read from the picture: the node's material never changes.
+func _check_rendered_override() -> void:
+	var viewport := SubViewport.new()
+	viewport.own_world_3d = true
+	viewport.size = Vector2i(128, 128)
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(viewport)
+	var room := Node3D.new()
+	viewport.add_child(room)
+	var camera := Camera3D.new()
+	room.add_child(camera)
+	camera.position.z = 2
+	camera.current = true
+	camera.environment = Environment.new()
+	camera.environment.background_mode = Environment.BG_COLOR
+	camera.environment.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
+	camera.environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	var plug := MeshInstance3D.new()
+	plug.mesh = QuadMesh.new()
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = Color8(196, 196, 200)
+	plug.set_surface_override_material(0, paint)
+	room.add_child(plug)
+	var twin := MeshInstance3D.new()
+	twin.mesh = QuadMesh.new()
+	twin.mesh.surface_set_material(0, paint.duplicate())
+	twin.visible = false
+	room.add_child(twin)
+	var dim := {"irr": _flat_volume(Color(0.2, 0.2, 0.2)), "dir": _flat_volume(Color(0.5, 0.5, 1.0, 0.0)),
+		"min": -Vector3.ONE * 5.0, "size": Vector3.ONE * 10.0}
+	var lighting := PropLighting.new()
+	room.add_child(lighting)
+	lighting._start(room, load(PropLighting.PROP_SHADER), dim)
+	var lit := await _center_red(viewport)
+	plug.visible = false
+	twin.visible = true
+	var as_mesh := await _center_red(viewport)
+	plug.visible = true
+	twin.visible = false
+	print("[probe] painted plug %.3f, the same colour as a mesh material %.3f" % [lit, as_mesh])
+	_ok(plug.get_active_material(0) == paint and lit < 0.6 and lit > 0.1, "kept/a painted override takes the room's dim light")
+	_ok(absf(lit - as_mesh) < 0.02, "kept/and draws as the same colour does on a mesh")
+	paint.albedo_color = Color(0.0, 0.0, 0.9)
+	_ok(await _center_red(viewport) < lit * 0.5, "kept/a repaint on the kept material reaches the picture")
+	paint.emission = Color(1, 0, 0)
+	paint.emission_enabled = true
+	_ok(await _center_red(viewport) > 0.8, "kept/a lamp switched on glows")
+	paint.emission_enabled = false
+	paint.albedo_color = Color8(196, 196, 200)
+	_ok(absf(await _center_red(viewport) - lit) < 0.02, "kept/and switched off moments later is lit by the room again")
+	var bright := dim.duplicate()
+	bright["irr"] = _flat_volume(Color(0.8, 0.8, 0.8))
+	lighting._on_volume_changed(bright)
+	_ok(await _center_red(viewport) > lit + 0.1, "kept/the light switch reaches it")
+	lighting.free()
+	var lamp := OmniLight3D.new()
+	lamp.position.z = 1
+	lamp.light_energy = 5
+	room.add_child(lamp)
+	var with_lamp := await _center_red(viewport)
+	lamp.visible = false
+	_ok(with_lamp > 0.25 and await _center_red(viewport) < 0.05, "kept/teardown gives it back to Godot's lights")
+	viewport.free()
+
+
+func _flat_volume(color: Color) -> ImageTexture3D:
+	var slices: Array[Image] = []
+	for i in 2:
+		var slice := Image.create(2, 2, false, Image.FORMAT_RGBA8)
+		slice.fill(color)
+		slices.append(slice)
+	var out := ImageTexture3D.new()
+	out.create(Image.FORMAT_RGBA8, 2, 2, 2, false, slices)
+	return out
 
 
 func _center_red(viewport: SubViewport) -> float:

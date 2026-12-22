@@ -919,7 +919,9 @@ func _probe_draws_with(g: GeometryInstance3D, names: Array) -> bool:
 				mats.append(mesh.surface_get_material(i))
 	for m in mats:
 		var key := ""
-		if m is BaseMaterial3D:
+		if PropLighting.is_live(m):
+			key = "runtime"
+		elif m is BaseMaterial3D:
 			key = "StandardMaterial3D:%d" % int((m as BaseMaterial3D).shading_mode)
 		elif m is ShaderMaterial and (m as ShaderMaterial).shader != null:
 			var path := (m as ShaderMaterial).shader.resource_path
@@ -947,7 +949,9 @@ func _probe_shading_census() -> void:
 			if m == null:
 				continue
 			var key := m.get_class()
-			if m is BaseMaterial3D:
+			if PropLighting.is_live(m):
+				key += " on the bake"
+			elif m is BaseMaterial3D:
 				key += " shading %d" % int((m as BaseMaterial3D).shading_mode)
 				if m.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED:
 					lit_entries += 1
@@ -971,7 +975,8 @@ func _probe_shading_census() -> void:
 			continue
 		for i in mi.mesh.get_surface_count():
 			var m := mi.get_active_material(i) as BaseMaterial3D
-			if m == null or m.shading_mode != BaseMaterial3D.SHADING_MODE_PER_PIXEL or seen.has(m.get_instance_id()):
+			if m == null or m.shading_mode != BaseMaterial3D.SHADING_MODE_PER_PIXEL or PropLighting.is_live(m) \
+					or seen.has(m.get_instance_id()):
 				continue
 			seen[m.get_instance_id()] = true
 			var r: Array[String] = []

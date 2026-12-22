@@ -129,11 +129,22 @@ With a valid bake, PropLighting removes the room's Light3D instances from the
 rendering scenario. Their logical state still drives switches and bake updates.
 The same rule applies to lights and props added after startup, including mods.
 Preview subtrees marked to skip conversion and separate worlds are excluded.
-Supported opaque surfaces use the baked volume. Other native materials use
-unshaded mode where possible. Native emission and custom shaders can still
+Supported opaque surfaces use the baked volume. An opaque override keeps its
+own StandardMaterial3D on the surface, because scripts hold it, compare it and
+repaint it. The renderer draws it with the prop shader instead
+(`RenderingServer.material_set_shader`, the shader's `NATIVE_PARAMS` variant).
+The engine pushes the material's properties by name, so a repaint still
+arrives. Until 2026-12-21 these overrides were only made unshaded. They showed
+their raw color, and the light gray GameCube plug glowed white in the dim room.
+The engine puts its own shader back when a feature is switched on the material,
+and sends no signal, so PropLighting looks at emission every frame and at
+transparency, culling and normal mapping every 0.25 s. A lit lamp keeps the
+engine's shader for its glow. A surface the prop shader cannot draw
+(transparent, vertex colored, triplanar) is still unshaded. Native emission and custom shaders can still
 produce their own effects. A visible light node in a probe log therefore
 doesn't imply a real-time light pass. The shading census counts material
 entries and can include both an override and its active surface.
+A kept material on the bake is counted as "on the bake", not as lit.
 
 Run `godot --path RetroXR --xr-mode off --rendering-method mobile res://Tests/prop_lighting_tests.tscn`
 with a display to exercise the renderer. The test samples an ordinary lit

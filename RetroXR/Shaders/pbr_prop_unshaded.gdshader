@@ -23,14 +23,30 @@ shader_type spatial;
 
 render_mode blend_mix, depth_draw_opaque, cull_back, unshaded;
 
+// NATIVE_PARAMS (PropLighting._live_shader): the surface keeps its own StandardMaterial3D and only the renderer's
+// shader under it is this one. The uniforms take the names the engine pushes that material's properties by, so a
+// script that recolours its material still reaches the screen.
+#ifdef NATIVE_PARAMS
+#define albedo_color albedo
+#define albedo_tex texture_albedo
+#define normal_tex texture_normal
+#define has_albedo_tex true
+#define has_normal_tex true
+// A mapped metal draws as no metal and a mapped roughness at its map's usual level, as PropLighting._translate has it.
+uniform float metallic_share = 1.0;
+uniform float roughness_share = 1.0;
+#endif
+
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap;
 uniform sampler2D emission_tex : source_color, filter_linear_mipmap;
 uniform vec4 albedo_color : source_color = vec4(1.0);
 uniform vec3 emission_color : source_color = vec3(0.0);
 uniform float emission_energy = 0.0;
+#ifndef NATIVE_PARAMS
 uniform bool has_albedo_tex = false;
 uniform bool has_normal_tex = false;
+#endif
 uniform bool has_emission_tex = false;
 uniform float normal_scale : hint_range(0.0, 2.0) = 1.0;
 // The source material's metallic and roughness (scalars; a prop with a metallic
@@ -163,6 +179,13 @@ void vertex() {
 
 
 void fragment() {
+#ifdef NATIVE_PARAMS
+	float metal = metallic * metallic_share;
+	float rough = roughness * roughness_share;
+#else
+	float metal = metallic;
+	float rough = roughness;
+#endif
 	vec2 uv = UV;
 #ifdef SURFACE_UV
 	{
@@ -181,12 +204,12 @@ void fragment() {
 		uv = uv * tiles_per_metre + uv_offset;
 	}
 #endif
-	vec3 albedo = albedo_color.rgb;
+	vec3 base = albedo_color.rgb;
 	if (has_albedo_tex) {
-		albedo *= texture(albedo_tex, uv).rgb;
+		base *= texture(albedo_tex, uv).rgb;
 	}
 #ifdef SURFACE_UV
-	albedo = mix(albedo, albedo_color.rgb, paint_over);
+	base = mix(base, albedo_color.rgb, paint_over);
 #endif
 
 #ifdef VERTEX_GI
@@ -194,7 +217,7 @@ void fragment() {
 	vec3 n = normalize(v_world_normal);
 	vec3 v = normalize(mat3(INV_VIEW_MATRIX) * VIEW);
 	vec3 r = reflect(-v, n);
-	float gloss = 1.0 - roughness;
+	float gloss = 1.0 - rough;
 	float power = exp2(10.0 * gloss + 1.0);
 	float rl = clamp(dot(r, normalize(v_direction.xyz)), 0.0, 1.0);
 	float lobe = pow(rl, power) * (power + 2.0) * 0.125 * v_direction.a;
@@ -202,7 +225,7 @@ void fragment() {
 	float edge = 1.0 - clamp(dot(n, v), 0.0, 1.0);
 	float f = DIELECTRIC_F0 + (1.0 - DIELECTRIC_F0) * edge * edge * edge * edge * edge * gloss * gloss;
 	vec3 spec = v_room * (METAL_ROOM_ALBEDO * sky + min(lobe, METAL_HIGHLIGHT_MAX));
-	vec3 colour = mix(albedo * v_light, spec, f * dielectric_specular);
+	vec3 colour = mix(base * v_light, spec, f * dielectric_specular);
 #else
 	vec3 n = normalize(v_world_normal);
 #ifndef NO_NORMAL_MAP
@@ -249,7 +272,7 @@ void fragment() {
 	vec3 lit = irr * mix(far_side, ndl, dr.a);
 
 	vec3 light = mix(outside_light, lit, inside);
-	vec3 colour = albedo * light;
+	vec3 colour = base * light;
 	// What the surface mirrors, shared by a metal and by plastic. No probe or
 	// cube map here: the volume's dominant light direction stands in for the
 	// bright part of the room (a highlight that tightens with smoothness) and
@@ -257,7 +280,7 @@ void fragment() {
 	// each eye.
 	vec3 v = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 	vec3 r = reflect(-v, n);
-	float gloss = 1.0 - roughness;
+	float gloss = 1.0 - rough;
 	float power = exp2(10.0 * gloss + 1.0);
 	float rl = max(dot(r, l), 0.0);
 	float lobe = pow(rl, power) * (power + 2.0) * 0.125 * dr.a;
@@ -266,7 +289,7 @@ void fragment() {
 	float sky = mix(METAL_FLOOR, METAL_CEILING, smoothstep(-0.7, 0.8, r.y));
 	vec3 room = mix(outside_light, irr, inside);
 	float nv = clamp(dot(n, v), 0.0, 1.0);
-	if (dielectric_specular > 0.0 && metallic < 1.0) {
+	if (dielectric_specular > 0.0 && metal < 1.0) {
 		// Plastic mirrors 4% of the room face on, more toward grazing. Left out,
 		// a black console was albedo times irradiance and nothing else: the
 		// Genesis (albedo ~0.004 linear) drew as a featureless black blob on a
@@ -277,14 +300,14 @@ void fragment() {
 		vec3 spec = room * (METAL_ROOM_ALBEDO * sky + min(lobe, METAL_HIGHLIGHT_MAX));
 		colour = mix(colour, spec, f * dielectric_specular);
 	}
-	if (metallic > 0.0) {
+	if (metal > 0.0) {
 		// A metal mirrors the room instead of scattering into it.
 		// A broad sheen around the highlight, so a curved metal shows its form.
 		float sheen = pow(rl, max(power * 0.0625, 1.0)) * dr.a;
-		vec3 fresnel = mix(albedo, vec3(1.0), pow(1.0 - nv, 5.0));
+		vec3 fresnel = mix(base, vec3(1.0), pow(1.0 - nv, 5.0));
 		vec3 mirror = fresnel * room
 			* (METAL_ROOM_ALBEDO * (sky + sheen) + min(lobe, METAL_HIGHLIGHT_MAX));
-		colour = mix(colour, mirror, metallic);
+		colour = mix(colour, mirror, metal);
 	}
 #endif
 	vec3 emission = emission_color * emission_energy;
