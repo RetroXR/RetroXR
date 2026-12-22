@@ -77,7 +77,7 @@ const RESIDENT_FALLBACK_JA := "こんにちは！"
 
 ## The town states that apply around `now` (station.go Load + loadFallback): those of the weekly documents, or,
 ## when no week has an entry still to end, the fallback's mapped onto the current loop like its entries (two loops,
-## fountain and season set from the mapped start's month).
+## fountain set from the mapped start's month; the season is always the client's, see current_town).
 static func town_states(now: int, week_docs: Array, fallback_doc: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var live := false
@@ -113,13 +113,17 @@ static func town_states(now: int, week_docs: Array, fallback_doc: Dictionary) ->
 			m["end"] = ReStellaSchedule.format_ts(z)
 			var month: int = Time.get_datetime_dict_from_unix_time(a)["month"]
 			m["fountain"] = month
-			m["season"] = 1 + month % 12 / 3
 			mapped.append(m)
 	return mapped
 
 
-## The town state on at `now` (station.go CurrentTown): {fountain, season, npcs}.
-static func current_town(states: Array, now: int) -> Dictionary:
+## The town state on at `now` (station.go CurrentTown): {fountain, season, npcs}. The season is always chosen here,
+## on the client, from the player's climate (the published one is global): the Japan schedule (`variant` "jp") by
+## the JST month, the others by the local month (`bias` minutes east of UTC).
+static func current_town(states: Array, now: int, climate: String = CLIMATE_NORTHERN, variant: String = "",
+		bias: int = 0) -> Dictionary:
+	var shift := 9 * 3600 if variant == "jp" else bias * 60
+	var season := season_for(int(Time.get_datetime_dict_from_unix_time(now + shift)["month"]), climate)
 	for s: Variant in states:
 		if not s is Dictionary:
 			continue
@@ -129,10 +133,124 @@ static func current_town(states: Array, now: int) -> Dictionary:
 			var npcs: Array[int] = []
 			for id: Variant in (s as Dictionary).get("npcs", []):
 				npcs.append(int(id))
-			return {"fountain": int((s as Dictionary).get("fountain", 0)) & 0xFF,
-				"season": int((s as Dictionary).get("season", 0)) & 0xFF, "npcs": npcs}
+			return {"fountain": int((s as Dictionary).get("fountain", 0)) & 0xFF, "season": season, "npcs": npcs}
 	var month: int = Time.get_datetime_dict_from_unix_time(now)["month"]
-	return {"fountain": month, "season": 1 + month % 12 / 3, "npcs": [1, 6] as Array[int]}
+	return {"fountain": month, "season": season, "npcs": [1, 6] as Array[int]}
+
+
+## Town seasons, SatellaWave's numbering (Go station.Season*): 1 spring, 2 summer, 3 autumn, 4 winter (0 = none,
+## shown as spring). Verified in the real BIOS: only 4 shows snow.
+const SEASON_SPRING := 1
+const SEASON_SUMMER := 2
+const SEASON_AUTUMN := 3
+const SEASON_WINTER := 4
+
+## Climate settings (ReStellaService "climate"): where the player is, decided on this machine only, never sent.
+const CLIMATE_AUTO := "auto"
+const CLIMATE_NORTHERN := "northern"
+const CLIMATE_SOUTHERN := "southern"
+const CLIMATE_TROPICAL := "tropical"
+const CLIMATES: PackedStringArray = ["auto", "northern", "southern", "tropical"]
+
+
+## The town season of `month` (1..12) for a climate (Go SeasonFor): northern = meteorological seasons (winter
+## Dec-Feb, as in Japan); southern = the same six months on (December = summer); tropical = never winter or autumn,
+## summer Jun-Nov and spring Dec-May (the station's editorial choice: no snow).
+static func season_for(month: int, climate: String) -> int:
+	match climate:
+		CLIMATE_SOUTHERN:
+			month = (month + 5) % 12 + 1
+		CLIMATE_TROPICAL:
+			return SEASON_SUMMER if month >= 6 and month <= 11 else SEASON_SPRING
+	return (month + 9) % 12 / 3 + 1
+
+
+## IANA zones, a rough latitude table (Go tropicalZones/southernZones; exact names, a trailing "/" = prefix).
+## Anything not listed is northern.
+const TROPICAL_ZONES: PackedStringArray = [
+	"Pacific/Honolulu", "Pacific/Fiji", "Pacific/Guam", "Pacific/Tahiti", "Pacific/Port_Moresby", "Pacific/Noumea",
+	"Pacific/Apia", "Pacific/Tongatapu", "Pacific/Majuro", "Pacific/Palau", "Pacific/Saipan", "Pacific/Efate",
+	"Australia/Darwin",
+	"Asia/Singapore", "Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura", "Asia/Bangkok", "Asia/Manila",
+	"Asia/Kuala_Lumpur", "Asia/Ho_Chi_Minh", "Asia/Saigon", "Asia/Phnom_Penh", "Asia/Yangon", "Asia/Colombo",
+	"Asia/Kolkata", "Asia/Calcutta", "Asia/Dhaka", "Asia/Brunei", "Asia/Dili",
+	"Indian/", "America/Panama", "America/Bogota", "America/Caracas", "America/Lima", "America/Guayaquil",
+	"America/Costa_Rica", "America/Managua", "America/Tegucigalpa", "America/El_Salvador", "America/Guatemala",
+	"America/Belize", "America/Cancun", "America/Havana", "America/Jamaica", "America/Port-au-Prince",
+	"America/Santo_Domingo", "America/Puerto_Rico", "America/Barbados", "America/Martinique", "America/Guadeloupe",
+	"America/Port_of_Spain", "America/Curacao", "America/Aruba", "America/Nassau", "America/Paramaribo",
+	"America/Cayenne", "America/Guyana", "America/Manaus", "America/Belem", "America/Fortaleza", "America/Recife",
+	"America/Bahia", "America/Maceio", "America/Porto_Velho", "America/Rio_Branco", "America/Boa_Vista",
+	"Africa/Lagos", "Africa/Accra", "Africa/Abidjan", "Africa/Dakar", "Africa/Nairobi", "Africa/Kinshasa",
+	"Africa/Kampala", "Africa/Dar_es_Salaam", "Africa/Addis_Ababa", "Africa/Khartoum", "Africa/Luanda",
+	"Africa/Douala", "Africa/Lusaka", "Africa/Harare", "Africa/Kigali", "Africa/Mogadishu", "Africa/Lubumbashi",
+	"Atlantic/Cape_Verde", "Atlantic/St_Helena",
+]
+const SOUTHERN_ZONES: PackedStringArray = [
+	"Australia/", "Antarctica/", "Pacific/Auckland", "Pacific/Chatham", "Pacific/Norfolk", "Pacific/Easter",
+	"America/Argentina/", "America/Buenos_Aires", "America/Santiago", "America/Punta_Arenas", "America/Sao_Paulo",
+	"America/Montevideo", "America/Asuncion", "America/La_Paz", "America/Campo_Grande", "America/Cuiaba",
+	"Africa/Johannesburg", "Africa/Maputo", "Africa/Windhoek", "Africa/Gaborone", "Africa/Maseru", "Africa/Mbabane",
+	"Atlantic/Stanley", "Atlantic/South_Georgia", "NZ", "Brazil/East",
+]
+## Windows reports its own zone names (Time.get_time_zone_from_system), not IANA ones: the southern and tropical
+## ones are mapped to an IANA zone of the same climate (ours; any other name stays northern).
+const WINDOWS_ZONES := {
+	"AUS Eastern Standard Time": "Australia/Sydney", "AUS Central Standard Time": "Australia/Darwin",
+	"Cen. Australia Standard Time": "Australia/Adelaide", "E. Australia Standard Time": "Australia/Brisbane",
+	"W. Australia Standard Time": "Australia/Perth", "Tasmania Standard Time": "Australia/Hobart",
+	"New Zealand Standard Time": "Pacific/Auckland", "E. South America Standard Time": "America/Sao_Paulo",
+	"Argentina Standard Time": "America/Buenos_Aires", "Pacific SA Standard Time": "America/Santiago",
+	"South Africa Standard Time": "Africa/Johannesburg", "Hawaiian Standard Time": "Pacific/Honolulu",
+	"Singapore Standard Time": "Asia/Singapore", "SE Asia Standard Time": "Asia/Bangkok",
+	"India Standard Time": "Asia/Kolkata", "E. Africa Standard Time": "Africa/Nairobi",
+	"W. Central Africa Standard Time": "Africa/Lagos", "SA Pacific Standard Time": "America/Bogota",
+}
+
+
+static func _zone_in(zone: String, list: PackedStringArray) -> bool:
+	for z: String in list:
+		if zone == z or (z.ends_with("/") and zone.begins_with(z)):
+			return true
+	return false
+
+
+## The climate of an IANA zone name (Go ClimateFromZone): "" or unknown = northern.
+static func climate_from_zone(zone: String) -> String:
+	if _zone_in(zone, TROPICAL_ZONES):
+		return CLIMATE_TROPICAL
+	if _zone_in(zone, SOUTHERN_ZONES):
+		return CLIMATE_SOUTHERN
+	return CLIMATE_NORTHERN
+
+
+## The OS timezone as an IANA name, read on this machine only (Go LocalZone): $TZ when it names a zone, else the
+## /etc/localtime link (Linux, macOS), else Godot's system zone name when it is an IANA one, or a Windows name
+## through WINDOWS_ZONES. "" when unknown (Android usually): the auto climate is then northern.
+static func local_zone() -> String:
+	var tz := OS.get_environment("TZ").trim_prefix(":")
+	if tz.contains("/"):
+		return tz
+	var d := DirAccess.open("/etc")
+	if d != null and d.is_link("localtime"):
+		var target := d.read_link("localtime")
+		var i := target.find("zoneinfo/")
+		if i >= 0:
+			return target.substr(i + "zoneinfo/".length())
+	var name := str(Time.get_time_zone_from_system().get("name", ""))
+	if name.contains("/"):
+		return name
+	return str(WINDOWS_ZONES.get(name, ""))
+
+
+## The climate the town season follows (Go ResolveClimate): the Japan schedule always keeps Japan's seasons; else an
+## explicit setting wins and auto reads `zone` (the OS timezone).
+static func resolve_climate(setting: String, variant: String, zone: String) -> String:
+	if variant == "jp":
+		return CLIMATE_NORTHERN
+	if [CLIMATE_NORTHERN, CLIMATE_SOUTHERN, CLIMATE_TROPICAL].has(setting):
+		return setting
+	return climate_from_zone(zone)
 
 
 ## A station dialogue template filled for an entry (station.go Render): `lang`, else English.
@@ -246,7 +364,8 @@ static func selected_program(data: PackedByteArray, file: Dictionary) -> PackedB
 ## The broadcast of `now`. `p` keys: station (station.json), catalog ({id: manifest}), entries (ReStellaSchedule
 ## resolved entries, with `s`/`e`), towns (town_states), now (unix), bias (minutes east of UTC: the windows are
 ## local time), lang (the player's, "ja", "en"...), variant ("jp" speaks Japanese), local (ReStellaLocal.scan),
-## system_dir, plazas (ReStellaCache.plazas: the Event Plaza buildings, exported only inside their window).
+## system_dir, plazas (ReStellaCache.plazas: the Event Plaza buildings, exported only inside their window), climate
+## (resolve_climate's result: picks the town season).
 ## Standalone `load_mode: rom` games are never listed: RetroXR never launches a game chosen in town (Go's Extended
 ## Broadcast markers are deliberately not ported).
 ## Returns a ReStellaBsxExport broadcast.
@@ -271,7 +390,8 @@ static func build(p: Dictionary) -> Dictionary:
 		"extra": [_channel(0x0101, 0x0008, "Time Channel [BS-X]", 0, ReStellaBsxExport.TYPE_NONE),
 			_channel(0x0102, 0x0030, "Time Channel [Game]", 0, ReStellaBsxExport.TYPE_NONE)],
 	}
-	var state := current_town(p.get("towns", []), now)
+	var state := current_town(p.get("towns", []), now, str(p.get("climate", CLIMATE_NORTHERN)),
+		str(p.get("variant", "")), int(p.get("bias", 0)))
 	b["fountain"] = state["fountain"]
 	b["season"] = state["season"]
 	var flags := {}
@@ -560,7 +680,8 @@ static func is_shell_file(path: String) -> bool:
 ## `out_dir` (old ones removed first) and copies the BS-X shell beside them as CONTENT_NAME. libretro snes9x reads
 ## the broadcast from the directory of the content it was handed, so the caller boots the returned `content`
 ## instead of the shell itself. `p` keys: dir (the reStella cache), now, bias, lang, setting ("auto"/"world"/"jp"),
-## rom_dirs, memo_path (ReStellaLocal's memo, read only), system_dir, shell (the shell's path), out_dir.
+## rom_dirs, memo_path (ReStellaLocal's memo, read only), system_dir, shell (the shell's path), out_dir, climate
+## (the Town seasons setting: auto/northern/southern/tropical; auto reads `zone`, else local_zone()).
 ## Returns {"content": String ("" = boot the shell as it is), "files": int, "listed": int, "error": String}.
 static func stage(p: Dictionary) -> Dictionary:
 	var shell := str(p.get("shell", ""))
@@ -639,7 +760,9 @@ static func _prepare(p: Dictionary) -> Dictionary:
 	var b := build({"station": bun["station"], "catalog": bun["catalog"], "entries": resolved["entries"],
 		"towns": town_states(now, bun["weeks"], bun["fallback"]), "now": now, "bias": int(p.get("bias", 0)),
 		"lang": lang if not lang.is_empty() else "en", "variant": bun["variant"], "local": local,
-		"system_dir": str(p.get("system_dir", "")), "plazas": bun.get("plazas", [])})
+		"system_dir": str(p.get("system_dir", "")), "plazas": bun.get("plazas", []),
+		"climate": resolve_climate(str(p.get("climate", CLIMATE_AUTO)), str(bun["variant"]),
+			str(p.get("zone", local_zone())))})
 	return {"broadcast": b, "key": broadcast_key(str(bun["variant"]), slot_ids(bun["station"], resolved["entries"]),
 		resolved["entries"], now)}
 

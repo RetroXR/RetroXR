@@ -26,8 +26,9 @@ type fixture struct {
 	Bias  int    `json:"bias"`
 	Cases []struct {
 		Name, Lang, Variant string
-		ExportID            byte `json:"export_id"`
-		Plaza               bool `json:"plaza"` // the fixture's Event Plaza is on the station's plaza index
+		Climate             string `json:"climate"` // station.Data.Climate ("" = northern): picks the town season
+		ExportID            byte   `json:"export_id"`
+		Plaza               bool   `json:"plaza"` // the fixture's Event Plaza is on the station's plaza index
 	} `json:"cases"`
 	Plaza struct {
 		Start, End, File string // File: relative to the fixture
@@ -128,9 +129,11 @@ func TestGoldenExport(t *testing.T) {
 		plazas = []station.Plaza{{ID: "fixture", Start: ps, End: pe, XML: art, Reconstructed: true}}
 	}
 	out := map[string]map[string]string{}
+	// CurrentTown reads the World season in time.Local: the fixture's zone, so the golden does not depend on the host.
+	time.Local = time.FixedZone("fixture", fx.Bias*60)
 	for _, c := range fx.Cases {
 		d := &station.Data{Now: now, SlotIDs: ids, Station: fx.Station, Catalog: catalog, Entries: entries,
-			Town: fx.Schedule.Town, Variant: c.Variant}
+			Town: fx.Schedule.Town, Variant: c.Variant, Climate: c.Climate}
 		if c.Plaza {
 			d.Plazas = plazas
 		}

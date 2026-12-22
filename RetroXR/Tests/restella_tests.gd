@@ -35,7 +35,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 662
+const EXPECTED_CASES := 681
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -1734,7 +1734,7 @@ func _town_golden_cases() -> void:
 		var b := TOWN.build({"station": fx["station"], "catalog": catalog, "entries": resolved["entries"],
 			"towns": TOWN.town_states(now, [fx["schedule"]], {}), "now": now, "bias": int(fx["bias"]),
 			"lang": str(c["lang"]), "variant": str(c["variant"]), "local": local, "system_dir": root,
-			"plazas": plazas if bool(c.get("plaza", false)) else []})
+			"plazas": plazas if bool(c.get("plaza", false)) else [], "climate": str(c.get("climate", ""))})
 		b["export_id"] = int(c.get("export_id", 0))   # the revision stage() would set
 		var r := BSX.render(b)
 		_eq(str(r["error"]), "", "town/%s renders" % name)
@@ -2306,8 +2306,40 @@ func _six_buildings_cases() -> void:
 func _town_cases() -> void:
 	# Town state: the default when none is scheduled, and the fallback's states mapped onto the current loop.
 	var dec := SCHED.parse_ts("2026-12-24T22:30:00Z")
-	_eq(TOWN.current_town([], dec), {"fountain": 12, "season": 1, "npcs": [1, 6] as Array[int]},
+	_eq(TOWN.current_town([], dec), {"fountain": 12, "season": TOWN.SEASON_WINTER, "npcs": [1, 6] as Array[int]},
 		"town/no scheduled state: this month's fountain, winter, Dr. Hiroshi and Otakuman")
+	# Seasons (Go c0d7294): winter is Dec-Feb, chosen on the client from the climate, whatever the schedule says.
+	var winter_on := {12: 4, 1: 4, 2: 4, 3: 1, 5: 1, 6: 2, 8: 2, 9: 3, 11: 3}
+	var got_n := {}
+	for m: int in winter_on.keys():
+		got_n[m] = TOWN.season_for(m, TOWN.CLIMATE_NORTHERN)
+	_eq(got_n, winter_on, "town/seasons: northern winter is December to February (the old rule gave December spring)")
+	_eq([TOWN.season_for(12, TOWN.CLIMATE_SOUTHERN), TOWN.season_for(7, TOWN.CLIMATE_SOUTHERN)], [2, 4],
+		"town/seasons: southern December is summer, July winter")
+	var tropical_cold := 0
+	for m in range(1, 13):
+		if [3, 4].has(TOWN.season_for(m, TOWN.CLIMATE_TROPICAL)):
+			tropical_cold += 1
+	_eq(tropical_cold, 0, "town/seasons: tropical is never autumn or winter")
+	var climates := []
+	for c: Array in [["auto", "world", "Australia/Sydney"], ["auto", "world", "America/Argentina/Buenos_Aires"],
+			["auto", "world", "Pacific/Honolulu"], ["auto", "world", "Asia/Singapore"], ["auto", "world", "Europe/Rome"],
+			["auto", "world", ""], ["southern", "world", "Europe/Rome"], ["southern", "jp", "Australia/Sydney"],
+			["auto", "", "Australia/Perth"]]:
+		climates.append(TOWN.resolve_climate(c[0], c[1], c[2]))
+	_eq(climates, ["southern", "southern", "tropical", "tropical", "northern", "northern", "southern", "northern",
+		"southern"], "town/seasons: the climate from the zone, an explicit setting wins, Japan keeps Japan's seasons")
+	var dec22 := SCHED.parse_ts("2026-12-22T03:00:00Z")
+	var scheduled := [{"start": "2026-12-22T02:00:00Z", "end": "2026-12-22T04:00:00Z", "fountain": 12, "season": 1, "npcs": []}]
+	_eq([TOWN.current_town(scheduled, dec22, "northern", "jp")["season"], TOWN.current_town([], dec22, "northern", "jp")["season"],
+		TOWN.current_town(scheduled, dec22, "southern", "world")["season"]], [4, 4, 2],
+		"town/seasons: 22 December is winter in Japan whatever the schedule says (fallback too), summer in the south")
+	var feb28 := SCHED.parse_ts("2026-02-28T20:00:00Z")   # 1 March in Japan, still February at UTC-1
+	_eq([TOWN.current_town([], feb28, "northern", "jp")["season"], TOWN.current_town([], feb28, "northern", "world", -60)["season"]],
+		[1, 4], "town/seasons: Japan counts the JST month, the others the local month")
+	var fb_season := TOWN.town_states(dec, [], {"protocol_version": 1, "start": "2026-01-05T00:00:00Z", "entries": [],
+		"town": [{"start": "2026-01-05T00:00:00Z", "end": "2026-01-12T00:00:00Z", "fountain": 1, "npcs": []}]})
+	_ok(not (fb_season[0] as Dictionary).has("season"), "town/seasons: the fallback loop no longer sets a season")
 	var fb := {"protocol_version": 1, "start": "2026-01-05T00:00:00Z", "entries": [],
 		"town": [{"start": "2026-01-05T00:00:00Z", "end": "2026-01-12T00:00:00Z", "fountain": 1, "season": 1, "npcs": [18]}]}
 	var states := TOWN.town_states(dec, [], fb)

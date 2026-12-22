@@ -6,7 +6,9 @@
     {"name": "world_en", "lang": "en", "variant": "world"},
     {"name": "jp_ja", "lang": "ja", "variant": "jp"},
     {"name": "world_en_revision", "lang": "en", "variant": "world", "export_id": 200},
-    {"name": "world_en_plaza", "lang": "en", "variant": "world", "export_id": 7, "plaza": true}
+    {"name": "world_en_plaza", "lang": "en", "variant": "world", "export_id": 7, "plaza": true},
+    {"name": "world_en_southern", "lang": "en", "variant": "world", "climate": "southern"},
+    {"name": "world_en_tropical", "lang": "en", "variant": "world", "climate": "tropical"}
   ],
   "plaza": {"start": "2026-12-24T20:00:00Z", "end": "2026-12-25T02:00:00Z", "file": "../restella_plaza/plaza.xml"},
   "roms": {
