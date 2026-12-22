@@ -300,8 +300,16 @@ step has its own baseline. The controls moved by at most 0.08 ms.
 * No game was running, and nobody has looked at the subsampled image in the
   headset; the screen captures show no damage.
 
-**What shipped from this (2026-12-21).** The lightmaps, with the UV per fragment only, and subsampled eye images
-(`QualityManager._wants_subsampled`), in every room: on with foveation on and glow off, which is how every headset
-starts. Glow or foveation Off switches them off, and the eye images are remade. The sweep names in the table are the
-ones of that day; now `"subsampled": false` and `"bedroom_volume": true` are the control arms, and
-`vrsprobe.cfg` `"subsampled": false` holds them off from launch. Not measured: other rooms, a Quest 2, a game running.
+**What came of it (2026-12-21).** The lightmaps are on, with the UV per fragment only. **Subsampled eye images are
+OFF: they blink black.** Switched on from launch, a player saw the view flash black, and 4 of 12 `screencap`s in a
+row were black in both eyes, while `VrApi` read a steady 72 fps with no stale frames. The sweeps missed it because
+they timed frames and looked at one capture each, so **the 1.76 ms is not to be trusted**: it may be the price of
+frames that were never drawn. The cause is open. Before trying again, take a burst of captures and count the black
+ones:
+
+```bash
+adb shell 'mkdir -p /data/local/tmp/b; for i in 1 2 3 4 5 6 7 8 9 10 11 12; do screencap -p /data/local/tmp/b/$i.png; done'
+```
+
+`"subsampled": true` in `vrsprobe.cfg` or in a sweep step switches them on; `"bedroom_volume": true` is the
+lightmaps' control arm. Not measured: a Quest 2, a game running.

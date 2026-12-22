@@ -255,10 +255,10 @@ var _meta_images := false
 var _foveation_applied := false
 ## Whether the viewport reads the headset's density map (VRS_XR on a live XR interface).
 var _foveation_live: bool = false
-## XR_FB subsampled eye images: a tile the density map shades coarsely is also STORED coarsely, which saved 1.8 ms on
-## a Quest 3 in a furnished bedroom (bedroom-probe.md). On wherever they can be (_wants_subsampled).
-## vrsprobe.cfg "subsampled": false is the control arm.
-var _subsampled_allowed: bool = true
+## XR_FB subsampled eye images: a tile the density map shades coarsely is also STORED coarsely. OFF: on a Quest 3
+## about one frame in three came out black with them on, at a steady 72 fps by the runtime's count (bedroom-probe.md).
+## vrsprobe.cfg "subsampled": true switches them on for a test, wherever they can be (_wants_subsampled).
+var _subsampled_allowed: bool = false
 ## Engine glow. The rooms author it; this is the switch that can take it away,
 ## because it is the only full-frame post-process the mobile backend still runs
 ## and it is what reads the eye buffer back.
@@ -764,7 +764,7 @@ func _probe_bisect_scenes(frames: int) -> void:
 ## WorldEnvironment's tonemapper (Environment.ToneMapper) for the step: the per-fragment tonemap's price.
 ## `"hide_shader": ["street_layer.gdshader", "StandardMaterial3D:1", "runtime"]` hides every geometry drawing
 ## with one of them (a file name, a BaseMaterial3D by shading mode, or a shader built in code).
-## `"subsampled": false` rebuilds the eye images as plain ones for the step. `"sharpen": 0` sets the compositor's sharpening (0 off, 1 normal,
+## `"subsampled": true` rebuilds the eye images as subsampled ones for the step (false: as plain ones). `"sharpen": 0` sets the compositor's sharpening (0 off, 1 normal,
 ## 2 quality, the project's). `"bedroom_volume": true` puts the bedroom's walls back on the volume.
 ## `"foveation": 0` sets the foveation level for the step. `"kept_unshaded": true` draws the materials scripts keep in
 ## their flat color (PropLighting.use_kept_bake).
@@ -878,9 +878,9 @@ func _probe_sweep(steps: Array, frames: int) -> void:
 					tonemaps[env] = env.tonemap_mode
 					env.tonemap_mode = int(s["tonemap"]) as Environment.ToneMapper
 		var xr := XRServer.find_interface("OpenXR")
-		var plain := not bool(s.get("subsampled", true)) and xr != null and xr.is_initialized()
-		if plain:
-			await _probe_subsampled(xr, false)
+		var remade := s.has("subsampled") and xr != null and xr.is_initialized()
+		if remade:
+			await _probe_subsampled(xr, bool(s["subsampled"]))
 		if s.has("sharpen"):
 			_probe_sharpen(int(s["sharpen"]))
 		var foveation_was := foveation_level
@@ -909,7 +909,7 @@ func _probe_sweep(steps: Array, frames: int) -> void:
 		for node in kept:
 			if is_instance_valid(node):
 				node.call("use_kept_bake", true)
-		if plain:
+		if remade:
 			await _probe_subsampled(xr, _wants_subsampled())
 		if s.has("sharpen"):
 			_probe_sharpen(int(ProjectSettings.get_setting(PROBE_SHARPENING_SETTING, 0)))
