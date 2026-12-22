@@ -10,7 +10,7 @@
 ##     street; protocol/schemas/schedule.schema.json `town`), or the station's default (this month's fountain and
 ##     season, Dr. Hiroshi and Otakuman) when none does;
 ##   - a directory with one folder per slot (the slot's building, its greeting) holding the programmes on air NOW
-##     in that slot, at most 10, each with its time window in local time (clipped at midnight), the programme's
+##     in that slot, at most 10, each with its time window in local time (a real end past midnight), the programme's
 ##     dialogue as its description, and "At home" (bookable from the home menu) unless it is a SoundLink game;
 ##   - one NPC folder per resident in the street, with a line that rotates every two hours and a seasonal greeting.
 ## Only what is on air now: the BIOS does not enforce a file's window, so a listed future programme could be played
@@ -287,12 +287,9 @@ static func build(p: Dictionary) -> Dictionary:
 			if data.is_empty():
 				continue
 			var st := Time.get_datetime_dict_from_unix_time(int(e["s"]) + bias)
-			var en := Time.get_datetime_dict_from_unix_time(int(e["e"]) + bias)
-			var eh: int = en["hour"]
-			var em: int = en["minute"]
-			if floori(float(int(e["e"]) + bias) / 86400) != floori(float(int(e["s"]) + bias) / 86400):
-				eh = 23   # no cross-midnight windows
-				em = 59
+			var end := end_clock(int(e["s"]), int(e["e"]), bias)
+			var eh: int = end[0]
+			var em: int = end[1]
 			var f := _channel(0x0103, (next_prog << 8) & 0xFFFF, ReStellaSjis.cut(str(e.get("title", "")), 20),
 				take.call(), ReStellaBsxExport.TYPE_FILE)
 			f.merge({"id": next_id & 0xFF, "desc": ReStellaSjis.cut(line(station, catalog, e, lang), 254), "data": data,
@@ -370,6 +367,18 @@ static func idle_message(slot: Dictionary, entries: Array, first_slot: String, n
 	if not titles.is_empty():
 		on = ("、" if lang == "ja" else ", ").join(titles)
 	return line.replace("{on_air}", on)
+
+
+## The end time written in a file's broadcast window, [hour, minute] in local time (`bias` seconds east of UTC; Go
+## town.EndClock, 54b3488). A window crossing local midnight keeps its real end (23:30-0:30): verified with the real
+## BIOS, the Receive Program list shows "23:30~ 0:30" and the file downloads, since the BIOS neither rejects an end
+## earlier than the start nor enforces the window. Only a window of a day or more, which a clock time cannot express,
+## is clipped to 23:59.
+static func end_clock(start: int, end: int, bias: int) -> Array[int]:
+	if end - start >= 86400:
+		return [23, 59]
+	var t := Time.get_datetime_dict_from_unix_time(end + bias)
+	return [int(t["hour"]), int(t["minute"])]
 
 
 ## What resident `id` says in `language` during 2-hour block `shift` (Go Build): the station's `npc_<id>_1`,

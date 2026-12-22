@@ -34,7 +34,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 600
+const EXPECTED_CASES := 603
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -66,6 +66,7 @@ func _ready() -> void:
 	_plaza_cases()
 	_event_people_cases()
 	_idle_cases()
+	_end_clock_cases()
 	_town_cases()
 	_receive_cases()
 	await _service_cases()
@@ -1764,6 +1765,14 @@ func _idle_cases() -> void:
 	_eq(TOWN.idle_message(slot, entries, "main", t0 + 7200, "fr"), "Second.", "town/idle rotates every 2 hours, English when the language has none")
 	_eq(TOWN.idle_message(slot, [], "main", t0, "ja"), "放送中：ステーションの合間の番組", "town/idle says the station interlude when nothing else airs")
 	_eq(TOWN.idle_message({"id": "q"}, entries, "main", t0, "en"), "", "town/idle is empty for a slot without lines (the greeting stays)")
+
+
+## A window crossing local midnight keeps its real end (Go 54b3488); only a day or more is clipped to 23:59.
+func _end_clock_cases() -> void:
+	var s0 := SCHED.parse_ts("2026-12-24T22:30:00Z")
+	_eq(TOWN.end_clock(s0, s0 + 3600, 3600), [0, 30] as Array[int], "town/a window crossing local midnight ends at its real time")
+	_eq(TOWN.end_clock(s0, s0 + 1800, 0), [23, 0] as Array[int], "town/a window within the day ends at its time")
+	_eq(TOWN.end_clock(s0, s0 + 86400, 0), [23, 59] as Array[int], "town/a window of a day or more is clipped to 23:59")
 
 
 ## Byte for byte against Go's bsx.Export alone, for what station data cannot produce yet (include chains, shop

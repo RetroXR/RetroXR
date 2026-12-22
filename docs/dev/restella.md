@@ -183,7 +183,8 @@ A BS-X cartridge booted under a **tuned** Satellaview now receives the station's
   for the `jp` variant), town status from the scheduled `town` state covering now (fountain, season, residents;
   fallback states mapped onto the current loop like its entries; this month's default with Dr. Hiroshi and Otakuman
   when none), one folder per slot (building, greeting) with at most 10 programmes on air now, each with its local-time
-  window clipped at midnight, its dialogue as description and "At home" unless it is a SoundLink game; one NPC folder
+  window (a window crossing local midnight keeps its real end, 23:30-0:30, as the real BIOS accepts; only a day or
+  more is clipped to 23:59, `end_clock`, Go 54b3488), its dialogue as description and "At home" unless it is a SoundLink game; one NPC folder
   per resident in the street, line rotating every two hours, seasonal greetings (Japan time). Listed only when every
   file is the player's own and found by SHA-256 (ZIP members read out of the archive); `load_mode: rom` games never.
   `stage()` writes it all, offline, from the cache.
