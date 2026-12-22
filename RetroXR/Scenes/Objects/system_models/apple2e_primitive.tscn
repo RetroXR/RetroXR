@@ -1,0 +1,9 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/system_models/apple2e_model.gd" id="1_apple2e"]
+
+; The Apple IIe in primitives: everything is built by the script (RetroSystemModelApple2e),
+; in RetroXR-models' apple/apple2/console frame.
+
+[node name="Apple2eModel" type="Node3D"]
+script = ExtResource("1_apple2e")

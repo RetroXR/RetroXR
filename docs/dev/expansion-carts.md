@@ -1091,3 +1091,21 @@ until a power cycle, then Speedball 2 and disk 2). Probe runs want
 ~130 s after power-on, Turrican's title ~35 s. Seen of PUAE: the core LEDs are 0 power, 1 and 3
 DF0, 4 DF1; a bare A500's savestate carries a DSK1 chunk (an empty DF1) with the multidrive
 option off.
+## The Apple IIe and its Disk II drives (2026-12-22)
+
+- `apple2e_primitive` (`RetroSystemModelApple2e`, on the C64 wedge) is the Apple II's only
+  shipped model (`yields`; the PC tower is retired for it). It takes NO medium of its own:
+  `accepted_media_kinds()` is `["none"]` (an EMPTY list takes everything).
+- `apple2_disk2` and `apple2_disk2_second` are drives 1 and 2 of its one Disk II card: the same
+  body (`DiskIIBody`), each with a connector of its own (`apple2_disk_1`, `apple2_disk_2`) for
+  the two openings in the computer's back. No supply: they run off the computer.
+- AppleWin's disk control moves ONE drive, drive 1. So drive 1 is `swap_live` and drive 2 waits
+  for the next power-on; both filled boot as a `(MD)` drive list, whose second image AppleWin
+  puts in its DRIVE_2. Never `unit_drive` here: `AttachUnitImage` is VICE's bus units.
+- The body draws its door OPEN; `lever_closed_deg` 90 with `lever_closed_move` 14.2 mm shuts it.
+- **Sound**: the machine has a picture jack and no sound jack. `audio_gate()` keeps it from being
+  silenced as a console with no audio cord is, and `audio_speaker_positions()` plays it from its
+  own speaker.
+- Its game port is `apple2_controller` (a DE-9 like the Atari's, wired for analog paddles).
+- RESET is RETROK_END, AppleWin's reset key. Tests: `apple2e_tests`; pictures: `apple2e_probe`.
+

@@ -43,6 +43,10 @@ const PLUG_SIZES := {
 	# The FM Sound Unit's 50-way card-edge receptacle on its flat cable (RetroXR-models
 	# sega/master-system/fm-sound-unit, the plug model): 76.6 long, 9.6 thick, 11 deep.
 	"sms_expansion": Vector3(0.0766, 0.0096, 0.011),
+	# The Disk II's 20-way flat cable where it goes in one of the IIe's back openings (17.3
+	# wide, 53 tall), on edge: the cable's clamp.
+	"apple2_disk_1": Vector3(0.012, 0.032, 0.012),
+	"apple2_disk_2": Vector3(0.012, 0.032, 0.012),
 }
 const PLUG_SIZE_DEFAULT := Vector3(0.022, 0.014, 0.03)
 

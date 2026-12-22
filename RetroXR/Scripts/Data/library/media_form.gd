@@ -78,6 +78,12 @@ const EXTENSIONS := {
 		"prg": KIND_FLOPPY_525, "p00": KIND_FLOPPY_525,
 		"d81": KIND_FLOPPY,
 	},
+	# The Apple II (AppleWin's formats): the Disk II's 5.25-inch disks. A hard disk image
+	# (.hdv, .2mg) has no drive here and stays unlisted.
+	"apple2": {
+		"dsk": KIND_FLOPPY_525, "do": KIND_FLOPPY_525, "po": KIND_FLOPPY_525,
+		"nib": KIND_FLOPPY_525, "woz": KIND_FLOPPY_525,
+	},
 	# The Commodore 128 (x128's formats): C64 and C128 cartridges (.crt, .bin; the raw
 	# dumps named for a load address, .20 ... .b0, are the VIC-20's and x128 doesn't list
 	# them); tapes for the Datasette; the 1541's and 1571's 5.25-inch disks (.d64, .d71,

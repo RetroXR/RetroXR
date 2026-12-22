@@ -418,6 +418,8 @@ const _UNITS: Array = [
 	preload("res://Scripts/Data/systems/expansions/amiga_a501.gd"),
 	preload("res://Scripts/Data/systems/expansions/amiga_a520.gd"),
 	preload("res://Scripts/Data/systems/expansions/amiga1000_keyboard.gd"),
+	preload("res://Scripts/Data/systems/expansions/apple2_disk2.gd"),
+	preload("res://Scripts/Data/systems/expansions/apple2_disk2_second.gd"),
 ]
 
 ## The canonical order of the units, and it is LOAD-BEARING: sorted_ids() hands
@@ -438,6 +440,7 @@ const _ORDER: Array = [
 	"vic20_1541", "vic20_datasette",
 	"c128_1571", "c128_1581", "c128_1541", "c128_datasette",
 	"amiga_1010", "amiga_a501", "amiga_a520", "amiga1000_keyboard",
+	"apple2_disk2", "apple2_disk2_second",
 ]
 
 

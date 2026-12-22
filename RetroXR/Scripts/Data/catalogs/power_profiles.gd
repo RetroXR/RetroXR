@@ -73,6 +73,8 @@ const _ROWS := {
 	"c64_wedge":  {"inlet": "dc", "plug": "c64_power_plug", "brick": "c64_power_supply"},
 	# The VIC-20 CR's wedge: the same 7-pin DIN and the same supply.
 	"vic20_wedge": {"inlet": "dc", "plug": "c64_power_plug", "brick": "c64_power_supply"},
+	# The Apple IIe's supply is inside it: a C14 inlet on its back.
+	"apple2e_primitive": {"inlet": "c14"},
 	# The flat C128: its own brick's square 5-pin DIN in the right side's port band.
 	"c128_flat":  {"inlet": "dc", "plug": "c128_power_plug", "brick": "c128_power_supply"},
 	# The Amiga 500's external 312503 and its square 5-pin plug (the C128's connector, the

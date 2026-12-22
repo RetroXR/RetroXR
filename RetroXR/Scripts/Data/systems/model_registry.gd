@@ -51,10 +51,10 @@ const _SCENES := "res://Scenes/Objects/system_models/"
 ## mouse, monitor and speakers actually plug into.
 ##
 ## Not the C64, the VIC-20, the C128 and the Amiga: each has its own body (c64_wedge,
-## vic20_wedge, c128_flat, amiga500_wedge and amiga1000_desktop), and the tower is not
+## vic20_wedge, c128_flat, apple2e_primitive, amiga500_wedge and amiga1000_desktop), and the tower is not
 ## offered for them. A room saved with a tower for one becomes its own (RETIRED_ON).
 const _COMPUTER_PLATFORMS: Array[String] = [
-	"apple2", "atari800", "atarist",
+	"atari800", "atarist",
 	"amstradcpc", "dos", "msx",
 	"pc88", "pc98", "scummvm", "x1", "x68000", "spectravideo", "zx81",
 	"zxspectrum", "fmtowns", "amstrad_pcw", "commander_x16", "rp6502",
@@ -145,6 +145,12 @@ const _ROWS: Dictionary = {
 	# shipped model; xenu.c128's replaces it.
 	"c128_flat":            {"platform": "commodore_c128", "label": "Commodore 128", "yields": true,
 		"scene": _SCENES + "c128_flat.tscn", "sockets": ["c128_av_plug"]},
+	# The Apple IIe (RetroSystemModelApple2e) at the sizes of RetroXR-models'
+	# apple/apple2/console: its 63 keys, the composite VIDEO phono, the game port, a C14
+	# inlet, its own speaker, and the openings the Disk II drives' ribbons go in. Its only
+	# shipped model; a mod's own replaces it.
+	"apple2e_primitive":    {"platform": "apple2", "label": "Apple IIe", "yields": true,
+		"scene": _SCENES + "apple2e_primitive.tscn"},
 	# The Amiga 500 wedge (RetroSystemModelAmiga500) at the sizes of RetroXR-models'
 	# commodore/amiga500/console: its 94 keys, the internal drive in its right end with
 	# EJECT, the trapdoor bay the A501 goes in, the side expansion cover, and every socket
@@ -516,7 +522,8 @@ const RETIRED_ON := {
 	# 2026-12-10: the tower is no longer offered for the C64 and the VIC-20; each has
 	# its own wedge. 2026-12-12: nor for the C128, which has its flat case (c128_flat).
 	# 2026-12-14: nor for the Amiga (amiga500_wedge, amiga1000_desktop).
-	"pc_tower": ["c64", "vic20", "commodore_c128", "amiga"],
+	# 2026-12-22: nor for the Apple II (apple2e_primitive).
+	"pc_tower": ["c64", "vic20", "commodore_c128", "amiga", "apple2"],
 }
 
 

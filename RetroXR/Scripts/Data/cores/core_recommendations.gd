@@ -378,6 +378,10 @@ const RECOMMENDED := {
 		"core": "vice_xvic",
 		"why":  "The VICE build for the VIC-20, and the only VIC-20 core here",
 	},
+	"apple2": {
+		"core": "applewin",
+		"why":  "The Apple IIe itself with its Disk II card, and the only Apple II core here",
+	},
 	"commodore_c128": {
 		"core": "vice_x128",
 		"why":  "The VICE build for the C128 (its MMU, the 80-column VDC, the Z80), and the only C128 core here",

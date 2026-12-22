@@ -32,6 +32,8 @@ const LABELS := {
 	# plug onto the cassette port's 12-way edge, the 1541's into the serial port.
 	"cbm_cassette": "a Commodore cassette (12-way edge) plug",
 	"cbm_serial": "a 6-pin DIN serial plug",
+	"apple2_disk_1": "a Disk II ribbon (drive 1)",
+	"apple2_disk_2": "a Disk II ribbon (drive 2)",
 	# The Disk System RAM Adapter's cord, into the drive's RAM socket (a cord between two
 	# units: ExpansionCatalog `lead_to` / `lead_socket`).
 	"fds_ram": "a Disk System RAM Adapter plug",
@@ -159,6 +161,7 @@ const LABELS := {
 	"gamecube_controller": "a GameCube controller plug",
 	"playstation_controller": "a PlayStation controller plug",
 	"de9_controller": "a DE-9 joystick plug",
+	"apple2_controller": "an Apple II game port plug",
 	"wii_extension": "a Wii Remote extension plug",
 	"usb_a": "a USB-A plug",
 	"usb_micro_b": "a USB Micro-B plug",
