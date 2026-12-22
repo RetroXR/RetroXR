@@ -36,7 +36,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 646
+const EXPECTED_CASES := 653
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -65,6 +65,7 @@ func _ready() -> void:
 	_town_golden_cases()
 	_six_buildings_cases()
 	_export_golden_cases()
+	_pack_dump_cases()
 	_plaza_cases()
 	_event_people_cases()
 	_idle_cases()
@@ -1916,6 +1917,66 @@ func _marker_cases() -> void:
 	_eq(TOWN.selection(other, wram)["content_id"], "", "marker/a token not on offer launches nothing")
 	_ok(not bool(TOWN.selection(b, PackedByteArray())["ran"]) and TOWN.has_markers(b) and not TOWN.has_markers({"folders": []}),
 		"marker/no signature, nothing ran; has_markers sees the marker")
+
+
+## A Memory Pack dump (Go packdump_test.go, 1cbe3ba): 1 MiB, block i filled with 0x10 + i, a HiROM BS header in
+## block 0 allocating blocks 0, 1, 2, 7 (Tamori no Picross 8-13 sharing the pack with another programme).
+func _pack_dump() -> PackedByteArray:
+	var d := PackedByteArray()
+	for i in 8:
+		var block := PackedByteArray()
+		block.resize(0x20000)
+		block.fill(0x10 + i)
+		d.append_array(block)
+	var h := 0xFFB0
+	for k in 4:
+		d[h + 0x20 + k] = [0x87, 0, 0, 0][k]
+	d[h + 0x2A] = 0x33
+	for k in 4:
+		d[h + 0x2C + k] = [0x34, 0x12, 0xCB, 0xED][k]
+	return d
+
+
+## The payload a one-file broadcast of `data` sends on LCI 0x123: every fragment past its 10-byte header, in order.
+func _one_file_payload(data: PackedByteArray, dest: int) -> Dictionary:
+	var ch := func(prog: int, lci: int, t: int) -> Dictionary:
+		return {"service": 0x0101, "program": prog, "name": "c", "lci": lci, "timeout": 10, "type": t}
+	var f := {"service": 0x0103, "program": 0x0100, "name": "P", "lci": 0x123, "timeout": 10, "type": BSX.TYPE_FILE,
+		"id": 0, "desc": "", "data": data, "autostart": 1, "dest": dest, "at_home": true, "streamed": false, "month": 1,
+		"day": 1, "start_h": 0, "start_m": 0, "end_h": 1, "end_m": 0}
+	var b := {"welcome": ch.call(4, 0x120, BSX.TYPE_MESSAGE), "welcome_text": "Hi", "town": ch.call(5, 0x121, BSX.TYPE_TOWN),
+		"dir": ch.call(6, 0x122, BSX.TYPE_DIRECTORY), "town_apu": 3, "town_radio": 0, "town_npc": [], "fountain": 1, "season": 1,
+		"folders": [{"name": "F", "message": "m", "type": 0, "id": 2, "mugshot": 16, "purpose": 0, "files": [f]}], "extra": []}
+	var r := BSX.render(b)
+	var files: Dictionary = r["files"]
+	var out := PackedByteArray()
+	var n := 0
+	while files.has("BSX0123-%d.bin" % n):
+		out.append_array((files["BSX0123-%d.bin" % n] as PackedByteArray).slice(10))
+		n += 1
+	return {"payload": out, "fragments": n, "error": str(r["error"])}
+
+
+## Go 1cbe3ba: a pack dump's allocated blocks are gathered in pack order before export (Error 09 otherwise); a
+## contiguous bitmap, an extracted file's old bitmap and a block outside the file keep the linear read.
+func _pack_dump_cases() -> void:
+	var r := _one_file_payload(_pack_dump(), BSX.destination(0x100000))
+	var data: PackedByteArray = r["payload"]
+	_ok(str(r["error"]).is_empty() and int(r["fragments"]) == 16 and data.size() == 0x80000,
+		"packdump/the programme's four blocks are sent, 16 fragments", str(r))
+	var blocks := []
+	for i in 4:
+		blocks.append(data[i * 0x20000 + 0x100] if data.size() >= 0x80000 else -1)
+	_eq(blocks, [0x10, 0x11, 0x12, 0x17], "packdump/block 3 sent is pack block 7")
+	_eq(_sha(data), "568ec7c7d45412a10ed5efa29d1b6a53774845803379792bc84d7a97d90ba6f5",
+		"packdump/payload is byte-exact with Go's and Python's exporters")
+	var d := _pack_dump()
+	_ok(not BSX.program_blocks(d, 0xFFB0).is_empty(), "packdump/a non-contiguous dump is gathered")
+	for bm: int in [0x0F, 0xF0]:
+		d[0xFFD0] = bm
+		_ok(BSX.program_blocks(d, 0xFFB0).is_empty(), "packdump/bitmap 0x%02x keeps the linear read" % bm)
+	_ok(BSX.program_blocks(_pack_dump().slice(0, 0x80000), 0xFFB0).is_empty(),
+		"packdump/block 7 outside the file keeps the linear read")
 
 
 ## Byte for byte against Go's bsx.Export alone, for what station data cannot produce yet (include chains, shop

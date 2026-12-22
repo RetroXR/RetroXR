@@ -69,6 +69,30 @@ static func find_bs_header(data: PackedByteArray) -> int:
 	return -1
 
 
+## The programme's own 128 KiB blocks of a Memory Pack dump in pack order, or empty to keep the linear read (Go
+## bsx.programBlocks, 1cbe3ba). A dump of a whole pack that held several programmes keeps each one in the blocks the
+## BIOS allocated, listed by the header bitmap at 0x7FD0 (Tamori no Picross 8-13: 0x87 = blocks 0, 1, 2, 7; blocks
+## 3-6 are another programme); the linear read sends a foreign block and the BIOS gives Error 09 at launch. Only a
+## non-contiguous bitmap whose lowest block holds the header and whose blocks all lie in the file is gathered: a
+## contiguous one is the linear read already, and extracted files keep their old bitmap.
+static func program_blocks(data: PackedByteArray, off: int) -> PackedByteArray:
+	var bm := data[off + 0x20]
+	if bm == 0 or data[off + 0x21] != 0 or data[off + 0x22] != 0 or data[off + 0x23] != 0:
+		return PackedByteArray()
+	var blocks: Array[int] = []
+	for i in 8:
+		if (bm >> i) & 1 == 1:
+			blocks.append(i)
+	if blocks[-1] - blocks[0] + 1 == blocks.size():
+		return PackedByteArray()
+	if blocks[0] != off >> 17 or (blocks[-1] + 1) * 0x20000 > data.size():
+		return PackedByteArray()
+	var out := PackedByteArray()
+	for i in blocks:
+		out.append_array(data.slice(i * 0x20000, (i + 1) * 0x20000))
+	return out
+
+
 ## `data` cut in 32 KiB fragments, each with its 10-byte fragment header: {"BSX<LCI>-<n>.bin": bytes}.
 static func channel_files(data: PackedByteArray, lci: int) -> Dictionary:
 	var out := {}
@@ -185,6 +209,10 @@ static func _file_image(f: Dictionary, rev: int) -> Dictionary:
 	var start := 0
 	if off != -1:
 		start = off & 0xFF0000
+		var gathered := program_blocks(raw, off)
+		if not gathered.is_empty():
+			raw = gathered
+			start = 0
 	var arr := PackedByteArray()
 	arr.resize(size)
 	if start < raw.size():
