@@ -27,7 +27,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 652
+const EXPECTED_CASES := 654
 
 var _only := ""
 var _dir := ""
@@ -102,6 +102,9 @@ func _group_tv_defaults() -> void:
 	_eq(fresh.get_crt_params()["crt_mask_mode"], 3, "tvdefaults/save applied after defaults wins too")
 	var stock := scene.instantiate() as RetroTV
 	_eq(stock.get_crt_params()["crt_mask_mode"], 1, "tvdefaults/other televisions stay unchanged")
+	_eq(int(fresh.get_crt_params()["crt_phosphor"]), 0, "tvdefaults/a set is a color set unless its cabinet says")
+	fresh.set_crt_defaults({"crt_phosphor": 1.0})
+	_eq(fresh.get_crt_params()["crt_phosphor"], 1, "tvdefaults/a cabinet can have a green tube")
 	fresh.set_crt_defaults({"crt_halation": 0.06})
 	_eq(fresh.get_crt_params()["crt_halation"], 0.06, "tvdefaults/unedited values can take cabinet defaults")
 	var copy := fresh.get_crt_params()

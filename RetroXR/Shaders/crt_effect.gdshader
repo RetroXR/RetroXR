@@ -91,7 +91,7 @@ void fragment() {
 		// opaque (it is what the eye buffer's alpha carries under passthrough).
 		ALPHA = crt_border(wuv);
 	}
-	vec3 picture = clamp(col, 0.0, 1.0);
+	vec3 picture = clamp(crt_phosphor_apply(col), 0.0, 1.0);
 	float glass_wear = crt_glass_wear_mask(wuv);
 	ALBEDO = crt_glass_albedo(wuv);
 	EMISSION = picture + crt_glass_sheen(picture, NORMAL, VIEW, glass_wear, INV_VIEW_MATRIX);

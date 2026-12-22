@@ -54,7 +54,7 @@ void fragment() {
 		border = crt_border(wuv);
 		col *= border;
 	}
-	vec3 picture = clamp(col, 0.0, 1.0);
+	vec3 picture = clamp(crt_phosphor_apply(col), 0.0, 1.0);
 	ALBEDO = crt_glass_albedo(wuv) + picture + crt_glass_sheen(picture, NORMAL, VIEW);
 	ALPHA = border;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;

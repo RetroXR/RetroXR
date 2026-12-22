@@ -1030,6 +1030,7 @@ to doing nothing:
 
 A cabinet can seed the stock CRT shader from its `_ready()` using
 `(get_parent() as RetroTV).set_crt_defaults({"crt_mask_mode": 2})`.
+A monochrome monitor sets `crt_phosphor`: 1 green, 2 amber, 3 white (a build without it draws color).
 Only known CRT keys are merged; saved picture values and player edits take
 priority, even when restored before the cabinet enters the tree. Use this instead
 of `set_crt_params()` for defaults so loading a room cannot reset its picture.

@@ -61,12 +61,12 @@ void fragment() {
 	#ifdef CRT_FAST
 	float border = crt_enabled ? crt_border(wuv) : 1.0;
 	col *= border;
-	vec3 picture = clamp(col, 0.0, 1.0);
+	vec3 picture = clamp(crt_phosphor_apply(col), 0.0, 1.0);
 	ALBEDO = crt_glass_albedo(wuv) + picture + crt_glass_sheen(picture, NORMAL, VIEW);
 	ALPHA = border;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	#else
-	vec3 picture = clamp(col, 0.0, 1.0);
+	vec3 picture = clamp(crt_phosphor_apply(col), 0.0, 1.0);
 	float glass_wear = crt_glass_wear_mask(wuv);
 	ALBEDO = crt_glass_albedo(wuv);
 	EMISSION = picture + crt_glass_sheen(picture, NORMAL, VIEW, glass_wear, INV_VIEW_MATRIX);

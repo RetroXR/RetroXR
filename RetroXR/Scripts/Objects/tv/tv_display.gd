@@ -71,6 +71,7 @@ var _crt_params := {
 	"crt_glass_roughness": 0.12,
 	"crt_glass_wear": 0.35,
 	"crt_character": 0.35,
+	"crt_phosphor": 0,             # a one-color tube: 1 green, 2 amber, 3 white
 }
 
 ## The scale/size the derived uniforms were last solved for, so they are re-solved

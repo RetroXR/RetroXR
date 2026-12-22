@@ -43,6 +43,19 @@ vec3 crt_chroma_apply(vec3 c) {
 	return max(vec3(r, g, b), vec3(0.0));
 }
 
+// A one-color tube: 0 a color set, 1 green (P31), 2 amber (P3), 3 white (P4). The tube's own,
+// so everything on the glass is that color, the OSD too. Set by a cabinet (TvDisplay).
+uniform int crt_phosphor : hint_range(0, 3) = 0;
+
+vec3 crt_phosphor_apply(vec3 c) {
+	if (crt_phosphor == 0) {
+		return c;
+	}
+	float y = dot(c, vec3(0.299, 0.587, 0.114));
+	vec3 glow = crt_phosphor == 1 ? vec3(0.10, 1.0, 0.24) : (crt_phosphor == 2 ? vec3(1.0, 0.46, 0.04) : vec3(0.93, 1.0, 1.0));
+	return y * glow;
+}
+
 // The subcarrier's cycles across the picture's width: NTSC's 3.58 MHz against a home
 // computer's 8.18 MHz dot clock (the C64's VIC-II, the VIC-20's) over 320 pixels is 140.
 // One figure for every source: the dots are an artifact of the cable, not of the core.
