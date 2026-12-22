@@ -27,6 +27,7 @@ const COMPANIONS := preload("res://Scripts/Data/satellaview/restella/restella_co
 const RECEIVE := preload("res://Scripts/Data/satellaview/restella/restella_receive.gd")
 const PLAZA := preload("res://Scripts/Data/satellaview/restella/restella_plaza.gd")
 const PLAZA_FIXTURES := "res://Tests/fixtures/restella_plaza"
+const LIVE := preload("res://Scripts/Data/satellaview/restella/restella_live.gd")
 const RECEIVE_SCREEN := preload("res://Scripts/Data/satellaview/restella/restella_receive_screen.gd")
 const TOWN_FIXTURE := "res://Tests/fixtures/restella_town/town_fixture.json"
 const TOWN_GOLDEN := "res://Tests/fixtures/restella_town/town_golden.json"
@@ -34,7 +35,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 615
+const EXPECTED_CASES := 630
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -68,6 +69,7 @@ func _ready() -> void:
 	_idle_cases()
 	_end_clock_cases()
 	_shop_cases()
+	_live_cases()
 	_town_cases()
 	_receive_cases()
 	await _service_cases()
@@ -483,6 +485,11 @@ class FakeStation extends RefCounted:
 			return {"ok": false, "error": "HTTP 404"}
 		var d: Variant = docs[rel]
 		return {"ok": true, "bytes": d if d is PackedByteArray else JSON.stringify(d).to_utf8_buffer()}
+
+
+## A console as ReStellaService sees it: only whether it is powered on.
+class FakeHost extends RefCounted:
+	var is_powered_on := true
 
 
 ## The player's RomM, faked: one entry (`record`, what /api/roms/<id> answers) and each file's bytes by file id. Every
@@ -1821,6 +1828,59 @@ func _shop_cases() -> void:
 	_eq(str(BSX.render(b)["error"]), "", "shops/the town with its shops renders")
 
 
+## ReStellaLive (Go livetown, 5e52cb9/d0b8b81): a generation swap into the folder the core reads.
+func _live_cases() -> void:
+	var root := _tmp_dir()
+	var dir := root.path_join("town")
+	var rev_path := root.path_join("rev")
+	var mk := func(files: Array) -> Dictionary:
+		var ch := func(prog: int, lci: int, t: int) -> Dictionary:
+			return {"service": 0x0101, "program": prog, "name": "c", "lci": lci, "timeout": 10, "type": t}
+		var listed: Array = []
+		for f: Array in files:
+			var d := PackedByteArray()
+			d.resize(0x8000)
+			d.fill(int(f[2]))
+			listed.append({"service": 0x0103, "program": (listed.size() + 1) << 8, "name": str(f[0]), "lci": int(f[1]),
+				"timeout": 10, "type": BSX.TYPE_FILE, "id": listed.size(), "desc": "", "data": d, "autostart": 1, "dest": 3,
+				"at_home": true, "streamed": false, "month": 1, "day": 1, "start_h": 0, "start_m": 0, "end_h": 1, "end_m": 0})
+		return {"welcome": ch.call(4, 0x120, BSX.TYPE_MESSAGE), "welcome_text": "Hi", "town": ch.call(5, 0x125, BSX.TYPE_TOWN),
+			"dir": ch.call(6, 0x126, BSX.TYPE_DIRECTORY), "town_apu": 3, "town_radio": 0, "town_npc": [], "fountain": 1, "season": 1,
+			"folders": [{"name": "Main", "message": "", "type": 0, "id": 2, "mugshot": 16, "purpose": 0, "files": listed}], "extra": []}
+	var first: Dictionary = mk.call([["A", 0x127, 1], ["B", 0x128, 2]])
+	first["export_id"] = 5
+	BSX.export(first, dir)
+	LIVE.stamp(dir, first)
+	_write(rev_path, PackedByteArray([5]))
+	var shell := PackedByteArray([1, 2, 3])
+	var same: Dictionary = mk.call([["A", 0x127, 1], ["B", 0x128, 2]])
+	_ok(not bool(LIVE.swap(same, dir, shell, rev_path)["changed"]), "live/the same broadcast leaves the folder alone")
+	# Next: A stays, B is dropped, C takes B's LCI with other data: C must move to a fresh LCI, B's fragments stay.
+	var next: Dictionary = mk.call([["A", 0x127, 1], ["C", 0x128, 3]])
+	var r := LIVE.swap(next, dir, shell, rev_path)
+	_ok(bool(r["changed"]) and str(r["error"]).is_empty() and int(r["revision"]) == 6 and Array(FileAccess.get_file_as_bytes(rev_path)) == [6],
+		"live/the next generation carries the next revision", str(r))
+	var c_lci := int(next["folders"][0]["files"][1]["lci"])
+	_ok(c_lci != 0x128, "live/a programme never reuses an LCI the running generation used for other data")
+	_ok(FileAccess.file_exists(dir.path_join("BSX0128-0.bin")) and FileAccess.get_file_as_bytes(dir.path_join("BSX0128-0.bin"))[10] == 2,
+		"live/a dropped programme's fragments are carried one generation, so a download under way completes")
+	_ok(FileAccess.get_file_as_bytes(dir.path_join(TOWN.CONTENT_NAME)) == shell and int(LIVE.current(dir)["revision"]) == 6
+		and not DirAccess.dir_exists_absolute(dir + ".next") and not DirAccess.dir_exists_absolute(dir + ".old"),
+		"live/the folder holds the new generation, the shell's copy and no staging")
+	var r2 := LIVE.swap(mk.call([["A", 0x127, 1]]), dir, shell, rev_path)
+	_ok(bool(r2["changed"]) and not FileAccess.file_exists(dir.path_join("BSX0128-0.bin")),
+		"live/carried fragments go at the swap after")
+	# A swap that cannot finish (Windows: a file of the folder is open) leaves the running folder as it was.
+	var before := DirAccess.get_files_at(dir)
+	var gen := LIVE.current(dir)
+	_write(dir + ".next", PackedByteArray([0]))   # a FILE where the staging folder goes: the export fails
+	var bad := LIVE.swap(mk.call([["Z", 0x127, 9]]), dir, shell, rev_path)
+	_ok(not bool(bad["changed"]) and not str(bad["error"]).is_empty() and DirAccess.get_files_at(dir) == before
+		and LIVE.current(dir) == gen, "live/a failed swap leaves the running folder exactly as it was", str(bad))
+	DirAccess.remove_absolute(dir + ".next")
+	LIVE.remove_tree(root)
+
+
 ## Byte for byte against Go's bsx.Export alone, for what station data cannot produce yet (include chains, shop
 ## items): Tests/fixtures/restella_town/export_golden.json is what Go wrote for export_fixture.json.
 func _export_golden_cases() -> void:
@@ -2207,6 +2267,29 @@ func _town_cases() -> void:
 	_ok(str(svc.offered_info(now + 700)[0][1]).begins_with("Broadcast changed"),
 		"town/card: once the programme on air ended, the card warns that the town is not what is on air")
 	_ok(not FileAccess.file_exists(root.path_join("svc_town").path_join(pack.get_file())), "town/pack: the pack is not copied")
+	# Live update (Go 8dbe1e9): the running town's broadcast follows the schedule, only while its console runs.
+	var live_dir := root.path_join("svc_town")
+	var gen0 := LIVE.current(live_dir)
+	_eq(int(gen0.get("revision", -1)), int(svc._offered["revision"]), "live/stage stamps the folder's generation")
+	_ok(not svc.check_live(now + 700), "live/no console known to run the town: nothing is swapped")
+	var host := FakeHost.new()
+	svc.town_running_on(host)
+	_ok(not svc.check_live(now), "live/the schedule has not moved on: nothing is swapped")
+	host.is_powered_on = false
+	_ok(not svc.check_live(now + 700), "live/the console was switched off: nothing is swapped")
+	host.is_powered_on = true
+	_ok(svc.check_live(now + 700), "live/the programme ended while the town runs: the broadcast is replaced")
+	var gen1 := LIVE.current(live_dir)
+	var dir_file := ""
+	for fn: String in DirAccess.get_files_at(live_dir):
+		if FileAccess.get_file_as_bytes(live_dir.path_join(fn)).size() > 10 and fn.begins_with("BSX") and fn != BSX.MAP_FILE:
+			dir_file = fn
+	_ok(int(gen1["revision"]) != int(gen0["revision"]) and int(svc._offered["revision"]) == int(gen1["revision"])
+		and int(svc._offered["listed"]) == 0 and FileAccess.file_exists(live_dir.path_join(TOWN.CONTENT_NAME))
+		and not DirAccess.dir_exists_absolute(live_dir + ".next"),
+		"live/a new revision in the same folder, with the shell's copy, the card following it, no staging left", str(gen1))
+	_ok(not svc.check_live(now + 760), "live/the same broadcast is not swapped again")
+	_ok(not str(svc.offered_info(now + 760)[0][1]).begins_with("Broadcast changed"), "live/the card no longer warns")
 	# Untuning stops the service's timer, which a service outside the tree has not made: the unit just goes.
 	unit.free()
 	svc.free()

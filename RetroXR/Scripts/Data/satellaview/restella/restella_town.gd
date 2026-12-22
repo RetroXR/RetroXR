@@ -542,21 +542,8 @@ static func stage(p: Dictionary) -> Dictionary:
 	if not is_shell_file(shell):
 		return {"content": "", "files": 0, "listed": 0, "error": "not a BS-X shell: %s" % shell}
 	var dir := str(p.get("dir", ReStellaCache.default_dir()))
-	var now := int(p.get("now", 0))
-	var on_air := _on_air(p)
-	var bun: Dictionary = on_air["bundle"]
-	var resolved: Dictionary = on_air["resolved"]
-	var memo: Variant = null
-	var memo_path := str(p.get("memo_path", ""))
-	if not memo_path.is_empty() and FileAccess.file_exists(memo_path):
-		memo = JSON.parse_string(FileAccess.get_file_as_string(memo_path))
-	var local := ReStellaLocal.scan(PackedStringArray(p.get("rom_dirs", PackedStringArray())),
-		memo if memo is Dictionary else {})
-	var lang := str(p.get("lang", "en"))
-	var b := build({"station": bun["station"], "catalog": bun["catalog"], "entries": resolved["entries"],
-		"towns": town_states(now, bun["weeks"], bun["fallback"]), "now": now, "bias": int(p.get("bias", 0)),
-		"lang": lang if not lang.is_empty() else "en", "variant": bun["variant"], "local": local,
-		"system_dir": str(p.get("system_dir", "")), "plazas": bun.get("plazas", [])})
+	var prep := _prepare(p)
+	var b: Dictionary = prep["broadcast"]
 	var rev_path := str(p.get("revision_path", dir.path_join(REVISION_FILE)))
 	b["export_id"] = next_revision(rev_path)
 	var r := ReStellaBsxExport.export(b, out_dir)
@@ -574,15 +561,61 @@ static func stage(p: Dictionary) -> Dictionary:
 		return {"content": "", "files": 0, "listed": 0, "error": "cannot write %s" % content}
 	f.store_buffer(FileAccess.get_file_as_bytes(shell))
 	f.close()
+	# The generation a later live update (ReStellaLive.swap) starts from (Go livetown.Stamp).
+	ReStellaLive.stamp(out_dir, b)
 	var listed := 0
-	var offered: Array = []
 	for fo: Dictionary in b["folders"]:
 		listed += (fo["files"] as Array).size()
+	return {"content": content, "files": (r["written"] as PackedStringArray).size(), "listed": listed, "error": "",
+		"revision": int(b["export_id"]), "offered": offered_rows(b), "key": prep["key"], "broadcast": b}
+
+
+## Replaces the broadcast of a BS-X town that is running from `out_dir` with the one on air now, without a reset
+## (ReStellaLive.swap, Go ui.liveUpdate): same inputs as stage(). The BS-X shows the new programmes the next time the
+## player walks out into town and back home. Returns {"changed": bool, "revision", "offered", "key", "broadcast",
+## "error"}; on an error the running folder is left as it was.
+static func live_update(p: Dictionary) -> Dictionary:
+	var shell := str(p.get("shell", ""))
+	var out_dir := str(p.get("out_dir", ""))
+	if not is_shell_file(shell):
+		return {"changed": false, "error": "not a BS-X shell: %s" % shell}
+	var dir := str(p.get("dir", ReStellaCache.default_dir()))
+	var prep := _prepare(p)
+	var b: Dictionary = prep["broadcast"]
+	var r := ReStellaLive.swap(b, out_dir, FileAccess.get_file_as_bytes(shell),
+		str(p.get("revision_path", dir.path_join(REVISION_FILE))))
+	return {"changed": bool(r["changed"]), "revision": int(r["revision"]), "offered": offered_rows(b), "key": prep["key"],
+		"broadcast": b, "error": str(r["error"])}
+
+
+## What the card lists for a broadcast: [building, "<title> to HH:MM"] per file.
+static func offered_rows(b: Dictionary) -> Array:
+	var offered: Array = []
+	for fo: Dictionary in b["folders"]:
 		for fd: Dictionary in fo["files"]:
 			offered.append([str(fo["name"]), "%s to %02d:%02d" % [str(fd["name"]), int(fd["end_h"]), int(fd["end_m"])]])
-	return {"content": content, "files": (r["written"] as PackedStringArray).size(), "listed": listed, "error": "",
-		"revision": int(b["export_id"]), "offered": offered, "key": broadcast_key(str(bun["variant"]),
-			slot_ids(bun["station"], resolved["entries"]), resolved["entries"], now)}
+	return offered
+
+
+## The broadcast on air for stage()'s inputs, built from the cache and the player's ROMs, not exported, and its key.
+static func _prepare(p: Dictionary) -> Dictionary:
+	var now := int(p.get("now", 0))
+	var on_air := _on_air(p)
+	var bun: Dictionary = on_air["bundle"]
+	var resolved: Dictionary = on_air["resolved"]
+	var memo: Variant = null
+	var memo_path := str(p.get("memo_path", ""))
+	if not memo_path.is_empty() and FileAccess.file_exists(memo_path):
+		memo = JSON.parse_string(FileAccess.get_file_as_string(memo_path))
+	var local := ReStellaLocal.scan(PackedStringArray(p.get("rom_dirs", PackedStringArray())),
+		memo if memo is Dictionary else {})
+	var lang := str(p.get("lang", "en"))
+	var b := build({"station": bun["station"], "catalog": bun["catalog"], "entries": resolved["entries"],
+		"towns": town_states(now, bun["weeks"], bun["fallback"]), "now": now, "bias": int(p.get("bias", 0)),
+		"lang": lang if not lang.is_empty() else "en", "variant": bun["variant"], "local": local,
+		"system_dir": str(p.get("system_dir", "")), "plazas": bun.get("plazas", [])})
+	return {"broadcast": b, "key": broadcast_key(str(bun["variant"]), slot_ids(bun["station"], resolved["entries"]),
+		resolved["entries"], now)}
 
 
 ## The schedule a preparation with `p` (stage's dir, now, setting, lang, shell) reads from the cache: the variant

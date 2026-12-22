@@ -267,9 +267,17 @@ out-of-range and a second-in-folder portrait).
 
 Not done / known limits:
 - The pack boot with the broadcast is not yet run in the real emulator from RetroXR (only the paths are tested).
-- Built at power-on only (like the Go client's Reset): a programme that starts while the BS-X runs appears after a
-  restart. The schedule itself keeps refreshing while the town runs (the 15-minute tick only needs a tuned
-  Satellaview, never an idle console; Go 428f62d), so the card's "Broadcast changed" row is current.
+- Live updates (Go 5e52cb9, 8dbe1e9, d0b8b81; `ReStellaLive`, `ReStellaTown.live_update`,
+  `ReStellaService.check_live`): while the console a town was staged for stays powered on (`town_running_on`, called
+  by `ExpansionLaunch` after staging), every minute and after every refresh that changed the cache the service
+  compares the broadcast key with the one it handed the BS-X; when a programme started or ended, the next generation
+  is exported into `user://restella/town.next` with the next revision (never the one the BIOS holds, else it ignores
+  the change), an LCI the running generation used for other data is never reused, a dropped programme's fragments
+  are carried one generation (a download under way completes), and the folder is swapped in place with Go's portable
+  two-rename swap (Godot has no RENAME_EXCHANGE: the folder is missing for an instant, the core then finds no file,
+  never a mix). The BS-X shows the new list once the player walks out into town and back home (BIOS evidence in the
+  Go client). A swap that fails (Windows refusing to rename a folder with an open file) leaves the running folder as
+  it was, is not retried for the same broadcast, and a reboot restages. Not run with the real BIOS in RetroXR.
 - The Event Plaza (slot `event_plaza`) is left out of the directory while nothing is on air there and no plaza
   building is on air (Go 076fcef, 2f92623).
 - Linked include files (Go c50650a, f93335e, c1ecffc, 4d8882c): a file's `includes` (one level; a nested chain is

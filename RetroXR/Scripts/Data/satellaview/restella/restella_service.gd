@@ -83,6 +83,13 @@ var _packs_requested := {}
 var _packs_busy := false
 ## The town last handed to a BS-X this session: {key, at, shell, listed, revision} (offered_info), {} before.
 var _offered: Dictionary = {}
+## The town running now, for live updates: {"shell", "out", "host": WeakRef of the console} ({} = none known).
+var _live: Dictionary = {}
+## The broadcast key a live update was last tried for: a failure is not retried every check (Go liveTried).
+var _live_tried := ""
+var _live_timer: Timer = null
+## How often a running town compares its broadcast with the schedule (reads the cache, so not every frame).
+const LIVE_CHECK_SECONDS := 60.0
 
 
 func _ready() -> void:
@@ -94,6 +101,10 @@ func _ready() -> void:
 	_timer.wait_time = TICK_SECONDS
 	_timer.timeout.connect(_on_tick)
 	add_child(_timer)
+	_live_timer = Timer.new()
+	_live_timer.wait_time = LIVE_CHECK_SECONDS
+	_live_timer.timeout.connect(check_live)
+	add_child(_live_timer)
 	# The panel has something to say before any Satellaview tunes in: the BIOS, and what the cache holds.
 	_queue({"status": true})
 
@@ -329,9 +340,64 @@ func stage_town(shell: String) -> String:
 		return ""
 	_offered = {"key": str(r["key"]), "at": int(p["now"]), "shell": path, "listed": int(r["listed"]),
 		"revision": int(r["revision"]), "offered": r["offered"]}
+	_live = {"shell": path, "out": out, "host": null}
+	_live_tried = ""
 	status_changed.emit()
 	print("[ReStella] broadcast staged: %d programme(s) on air, %d file(s) in %s" % [r["listed"], r["files"], out])
 	return str(r["content"])
+
+
+## The console the town just staged runs on (ExpansionLaunch, right after stage_town): while it stays powered on,
+## its broadcast follows the schedule live (check_live).
+func town_running_on(host: Object) -> void:
+	if _live.is_empty() or host == null:
+		return
+	_live["host"] = weakref(host)
+	if _live_timer != null and _live_timer.is_inside_tree() and autostart_timer:
+		_live_timer.start()
+
+
+## Whether a live update is due (Go liveDue): a town runs, the schedule's broadcast differs from the one it was
+## handed, and that broadcast was not already tried (a failure is not retried every check; a reboot restages).
+static func live_due(running: bool, current_key: String, offered_key: String, tried_key: String) -> bool:
+	return running and not current_key.is_empty() and current_key != offered_key and current_key != tried_key
+
+
+## Whether the console the town was staged for is still running it.
+func _town_running() -> bool:
+	if _live.is_empty() or not _live.get("host") is WeakRef:
+		return false
+	var host: Variant = (_live["host"] as WeakRef).get_ref()
+	return host is Object and is_instance_valid(host) and bool((host as Object).get("is_powered_on"))
+
+
+## The running town's broadcast follows the schedule without a reset (Go ui.checkLive/liveUpdate, ReStellaLive): when
+## a programme started or ended since the town was handed its broadcast, the next generation is swapped into the
+## folder the core reads; the BS-X shows it once the player walks out into town and back home. Run by the live timer
+## and after every refresh. `now` can be handed in by a suite. Returns true when the broadcast was replaced.
+func check_live(now: int = -1) -> bool:
+	if not is_tuned() or not _town_running():
+		if _live_timer != null and not _town_running():
+			_live_timer.stop()
+		return false
+	var p := _town_params(str(_live["shell"]), now if now >= 0 else int(Time.get_unix_time_from_system()))
+	var key := ReStellaTown.current_key(p)
+	if not live_due(true, key, str(_offered.get("key", "")), _live_tried):
+		return false
+	_live_tried = key
+	p["out_dir"] = str(_live["out"])
+	var r := ReStellaTown.live_update(p)
+	if not str(r["error"]).is_empty():
+		push_warning("[ReStella] broadcast not updated live (%s): switch the BS-X off and on to refresh it" % r["error"])
+		return false
+	_offered["key"] = str(r["key"])
+	if bool(r["changed"]):
+		_offered.merge({"at": int(p["now"]), "listed": (r["offered"] as Array).size(), "revision": int(r["revision"]),
+			"offered": r["offered"]}, true)
+		print("[ReStella] broadcast updated live: revision %d, %d programme(s)" % [int(r["revision"]), (r["offered"] as Array).size()])
+		Activity.note("New programmes on air: step out into town and back home to see them", ActivityLog.Tone.INFO, 6.0)
+	status_changed.emit()
+	return bool(r["changed"])
 
 
 ## What stage_town and offered_info read: the cache, the clock, the language, the setting, the ROMs, the shell.
@@ -612,6 +678,8 @@ func _job_done(r: Dictionary, p: Dictionary) -> void:
 	elif bool(sync.get("changed", false)) and is_inside_tree() \
 			and not get_tree().get_nodes_in_group(ReStellaPamphlet.GROUP).is_empty():
 		_want["pamphlet"] = true
+	if bool(sync.get("changed", false)):
+		check_live()
 	_kick()
 
 

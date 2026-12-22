@@ -433,6 +433,8 @@ func broadcast_content(spec: Dictionary, rom_path: String) -> String:
 	if restella == null or not restella.has_method("stage_town"):
 		return rom_path
 	var staged := str(restella.call("stage_town", rom_path))
+	if not staged.is_empty() and restella.has_method("town_running_on"):
+		restella.call("town_running_on", _host)
 	return staged if not staged.is_empty() else rom_path
 
 
@@ -462,6 +464,8 @@ func broadcast_paths(ident: String, paths: Array[String]) -> Array[String]:
 		return paths
 	var out: Array[String] = []
 	out.assign(Array(PackedStringArray(restella.call("broadcast_paths", ident, PackedStringArray(paths)))))
+	if out.size() == paths.size() and out != paths and restella.has_method("town_running_on"):
+		restella.call("town_running_on", _host)
 	return out if out.size() == paths.size() else paths
 
 
