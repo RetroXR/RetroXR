@@ -15,3 +15,7 @@ which = "room"
 [node name="BalconyLight" type="Node" parent="." groups=["chicago_balcony"]]
 script = ExtResource("2_lamp")
 which = "balcony"
+
+[node name="BedroomLamps" type="Node" parent="." groups=["chicago_bedroom"]]
+script = ExtResource("2_lamp")
+which = "bedroom"

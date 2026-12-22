@@ -7,7 +7,8 @@ extends "res://Tests/test_suite.gd"
 const ROOM_SCENE := "res://Scenes/ChicagoHighRiseScene.tscn"
 const SET_SCENE := "res://Scenes/Objects/room/chicago_set.tscn"
 const DATA := "res://imported-assets/chicago_tower/room_data.json"
-const BAKED := ["floor", "wall", "ceiling", "trim", "concrete", "snow"]
+const BAKED := ["floor", "wall", "ceiling", "trim", "concrete", "kitchen", "snow"]
+const BAKED_BED := ["bed_floor", "bed_wall", "bed_ceiling", "bed_trim"]
 
 var _only := ""
 
@@ -27,6 +28,7 @@ func _ready() -> void:
 	_catalog()
 	_room_scene()
 	await _the_set()
+	await _rooms()
 	await _lit()
 	await _path_traced()
 	_finish()
@@ -81,11 +83,14 @@ func _room_scene() -> void:
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(DATA))
 	_ok(src.contains('scene_id = "chicago"'), "scene/its root says which room it is")
 	_eq(str(data.get("room_id", "")), "chicago", "scene/and so does its data")
-	# A save names a plug's socket by Outlets/<name>/TopPort: the five outlets keep their names.
-	for i in 5:
+	# A save names a plug's socket by Outlets/<name>/TopPort: the outlets keep their names.
+	for i in 7:
 		_ok(src.contains('[node name="Outlet%d" parent="Outlets" instance=' % i), "scene/outlet %d keeps its name" % i)
 	_ok(src.contains('group = &"chicago_room"') and src.contains('group = &"chicago_balcony"'),
 		"scene/the two switch gangs drive the set's groups")
+	_ok(src.contains('group = &"chicago_bedroom"') and src.contains('parent="BedroomSwitch"'), "scene/the bedroom has a switch of its own")
+	var bs := _authored("BedroomSwitch", "transform") as Transform3D
+	_ok(bs.basis.z.dot(Vector3.RIGHT) > 0.99 and bs.origin.x > float(data["bedroom"]["split_x"]), "scene/...on the bedroom's side of the wall, facing into it", str(bs))
 	var rig := _authored("PlayerRig", "transform") as Transform3D
 	var spawn: Array = data["spawn"]
 	_ok(rig.origin.distance_to(Vector3(spawn[0], spawn[1], spawn[2])) < 0.001, "scene/the player stands at the spawn")
@@ -119,7 +124,8 @@ func _the_set() -> void:
 	var draws := 0
 	for n: Node in set_node.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D
-		if mi.mesh == null or set_node.get_node("EntryDoor").is_ancestor_of(mi) or set_node.get_node("ClosetDoor").is_ancestor_of(mi):
+		if mi.mesh == null or ["EntryDoor", "ClosetDoor", "BathDoor", "BedroomDoor"].any(func(d: String) -> bool:
+				return set_node.get_node(d).is_ancestor_of(mi)):
 			continue
 		for i in mi.mesh.get_surface_count():
 			draws += 1
@@ -149,17 +155,17 @@ func _the_set() -> void:
 	var built: AABB = vol.call("_room_bounds", no_lights)
 	vol.queue_free()
 	for at: Array in [["the switch plate", Vector3(-3.31, 1.2, -2.99)], ["the closet door", Vector3(2.3, 1.0, -3.07)],
-			["the balcony's rail", Vector3(0.0, 1.0, 4.7)]]:
+			["the balcony's rail", Vector3(0.0, 1.0, 4.7)], ["the bathroom's door", Vector3(6.75, 1.0, -1.55)]]:
 		_ok(reach.has_point(at[1]) and built.has_point(at[1]), "set/the props' light volume reaches %s" % at[0], str(built))
 	# ...and it is told of a wall switch, and has every state the switches reach to build ahead: left to its poll
 	# the doors' light trailed the walls' by up to half a second and a build
 	var ahead: Array = set_node.call("prop_volume_states")
-	_eq(ahead.size(), (data["states"] as Dictionary).size(), "set/a light state for the props' volume a switch state")
+	_eq(ahead.size(), 2 * (data["states"] as Dictionary).size(), "set/a light state for the props' volume a switch state, the bedroom's with it")
 	var keys := {}
 	for st: Dictionary in ahead:
 		var on_lights: Array[Light3D] = []
 		on_lights.assign(st["on"])
-		keys[RuntimePropVolume._key(on_lights, st["ambient"])] = true
+		keys[RuntimePropVolume._key(on_lights, st["ambient"], st["zones"])] = true
 		_eq((st["on"] as Array).size() + (st["off"] as Array).size(), (data["lights"] as Array).size(), "set/...each naming every lamp, on or off")
 	_eq(keys.size(), ahead.size(), "set/...and no two alike")
 	_ok(RuntimePropVolume.new().has_method("refresh"), "set/the volume takes a switch's word at once")
@@ -191,7 +197,7 @@ func _the_set() -> void:
 	# the switch groups: each gang's lamps, each state its own lightmap and range
 	var mats: Dictionary = set_node.get("_mats")
 	_eq(str(set_node.get("state")), "room", "set/it starts with the room's lamps on")
-	for group: String in ["chicago_room", "chicago_balcony"]:
+	for group: String in ["chicago_room", "chicago_balcony", "chicago_bedroom"]:
 		_eq(get_tree().get_nodes_in_group(group).size(), 1, "set/one member in %s" % group)
 	get_tree().call_group("chicago_room", "set_lit", false)
 	_eq(str(set_node.get("state")), "off", "set/the room gang off: dark")
@@ -246,6 +252,126 @@ func _the_set() -> void:
 	await get_tree().process_frame
 
 
+## A thing in a hand, as far as the set asks.
+class HeldThing extends Node3D:
+	func is_picked_up() -> bool:
+		return true
+
+
+# --- rooms/ ---------------------------------------------------------------------
+
+## With the door between them shut, the room the player is not in is not drawn, nor what stands in it.
+func _rooms() -> void:
+	if not _wanted("rooms/"):
+		return
+	var script: GDScript = load("res://Scripts/Objects/room/chicago/chicago_set.gd")
+	for c: Array in [["living", false, [true, false]], ["bed", false, [false, true]], ["out", false, [true, true]],
+			["living", true, [true, true]], ["bed", true, [true, true]]]:
+		_eq(Array(script.call("rooms_shown", c[0], c[1])), c[2], "rooms/eye %s, door %s" % [c[0], "open" if c[1] else "shut"])
+	var room := Node3D.new()
+	room.name = "Room"
+	add_child(room)
+	var set_node := (load(SET_SCENE) as PackedScene).instantiate() as Node3D
+	set_node.name = "Set"
+	set_node.set("force_dynamic", "on")
+	room.add_child(set_node)
+	var cam := Camera3D.new()
+	room.add_child(cam)
+	cam.make_current()
+	# what the player brought: one thing a room, one on the balcony, one hidden for a reason of its own, and a cord
+	# lying in the bedroom with its plug in the living room; and the room scene's own bedroom switch
+	var things := {}
+	for t: Array in [["sofa", Vector3(0, 0, 0)], ["bed", Vector3(6, 0, -0.5)], ["snowman", Vector3(6, 0, 4)],
+			["secret", Vector3(6, 0, 0)], ["cord", Vector3(5, 0, 0)]]:
+		var n := Node3D.new()
+		n.name = t[0]
+		n.add_to_group("spawned")
+		room.add_child(n)
+		n.position = t[1]
+		things[t[0]] = n
+	(things["secret"] as Node3D).visible = false
+	var held := HeldThing.new()
+	held.add_to_group("spawned")
+	room.add_child(held)
+	held.position = Vector3(6, 0, 0.5)
+	things["held"] = held
+	var plug := RigidBody3D.new()
+	plug.freeze = true
+	(things["cord"] as Node3D).add_child(plug)
+	plug.global_position = Vector3(1, 0, 0)
+	var sw := Node3D.new()
+	sw.name = "BedroomSwitch"
+	room.add_child(sw)
+	sw.position = Vector3(3.75, 1.2, -0.1)
+	cam.position = Vector3(0, 1.5, 0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var shown := func(n: String) -> bool: return (things[n] as Node3D).visible
+	var part := func(n: String) -> bool: return (set_node.find_child(n, true, false) as Node3D).is_visible_in_tree()
+	var door := set_node.get_node_or_null("BedroomDoor") as VRDoor
+	_ok(door != null and door.is_room_door() and door.is_latched(), "rooms/the bedroom has a door, a room's, latched")
+	for n: String in ["BedroomClosetLeft", "BedroomClosetRight"]:
+		_ok(set_node.get_node_or_null(n) is VRSlidingDoor, "rooms/%s slides" % n)
+	_ok(part.call("floor") and not part.call("bed_floor") and not part.call("bed_glass") and not part.call("BathDoor")
+		and not part.call("bed_leaf_a"), "rooms/in the living room, door shut: the bedroom is not drawn")
+	_ok(part.call("concrete") and part.call("outside_bg") and door.is_visible_in_tree(), "rooms/...the balcony, the city and the door are")
+	_ok(shown.call("sofa") and not shown.call("bed") and not sw.visible, "rooms/...and what stands in the bedroom went with it, its switch too")
+	_ok(shown.call("snowman"), "rooms/what is on the balcony is drawn")
+	_ok(shown.call("cord"), "rooms/a cord with an end in this room is drawn")
+	_ok(shown.call("held"), "rooms/a thing in a hand is drawn, wherever its origin is")
+	var lit := {}
+	for n: Node in set_node.get_children():
+		if n is SpotLight3D and (n as Light3D).visible:
+			lit[str(n.get_meta("group"))] = true
+	_ok(lit.has("room") and not lit.has("bed"), "rooms/the hidden room's lamps are off", str(lit.keys()))
+	# carried through: put down in the bedroom since, it goes at the next look
+	(things["sofa"] as Node3D).position = Vector3(6, 0, 1)
+	set_node.call("_hide_things")
+	_ok(not shown.call("sofa"), "rooms/a thing moved into the hidden room is hidden")
+	(things["sofa"] as Node3D).position = Vector3.ZERO
+	set_node.call("_hide_things")
+	_ok(shown.call("sofa"), "rooms/...and shown again back in this one")
+	door.open_to(40.0, false)
+	for i in 3:
+		await get_tree().process_frame
+	_ok(part.call("bed_floor") and part.call("floor") and shown.call("bed") and sw.visible, "rooms/the door open: both are drawn")
+	_ok(not shown.call("secret"), "rooms/what was hidden for its own reason stays hidden")
+	# into the bedroom, and the leaf against the closet's wall, not the glass's
+	var tip := door.global_transform.affine_inverse() * Vector3(4.3, 1.0, -1.0)
+	_ok(tip.z > 0.0, "rooms/the door's swing side is the bedroom's", str(tip))
+	door.close(false)
+	cam.position = Vector3(6, 1.5, 0)
+	for i in 3:
+		await get_tree().process_frame
+	_ok(part.call("bed_floor") and not part.call("floor") and not part.call("glass") and not part.call("EntryDoor")
+		and shown.call("bed") and not shown.call("sofa"), "rooms/in the bedroom, door shut: the living room is not drawn")
+	var env: Environment = set_node.get("_env")
+	var amb := env.ambient_light_energy
+	get_tree().call_group("chicago_bedroom", "set_lit", false)
+	_ok(env.ambient_light_energy < amb * 0.5, "rooms/its switch darkens what stands in it", "%.3f -> %.3f" % [amb, env.ambient_light_energy])
+	var data: Dictionary = set_node.get("data")
+	var mats: Dictionary = set_node.get("_mats")
+	_eq((mats["bed_floor"] as ShaderMaterial).get_shader_parameter("light_tex"), load("res://imported-assets/chicago_tower/lightmaps/bed_off.png"), "rooms/...and its walls")
+	_eq(str(set_node.get("state")), str(data["default_state"]), "rooms/...and leaves the living room's lamps alone")
+	cam.position = Vector3(3, 1.5, 4)
+	for i in 3:
+		await get_tree().process_frame
+	_ok(part.call("bed_floor") and part.call("floor"), "rooms/on the balcony both are drawn")
+	# a headset's props: a lamp stops at the wall, and each room has its own ambient
+	var lamp := OmniLight3D.new()
+	lamp.omni_range = 20.0
+	lamp.set_meta("prop_box", AABB(Vector3(-50, -50, -50), Vector3(50, 100, 100)))
+	room.add_child(lamp)
+	var lamps: Array[Light3D] = [lamp]
+	var out := RuntimePropVolume.compute(RuntimePropVolume._snapshot(lamps), AABB(Vector3(-1, 0, 0), Vector3(2, 1, 1)), Vector3i(2, 1, 1),
+		Vector3(0.1, 0.1, 0.1), [{"box": AABB(Vector3(0, -5, -5), Vector3(10, 10, 10)), "ambient": Vector3(0.3, 0.3, 0.3)}])
+	var irr: PackedByteArray = out[0]
+	_ok(irr.decode_half(0) > 0.3 and absf(irr.decode_half(8) - 0.3) < 0.01, "rooms/the props' volume: a lamp stops at the wall, the ambient is the room's",
+		"%.2f %.2f" % [irr.decode_half(0), irr.decode_half(8)])
+	room.queue_free()
+	await get_tree().process_frame
+
+
 # --- lit/ -----------------------------------------------------------------------
 
 ## The desktop lights the room for real; a Quest (Android) keeps the baked, unshaded room it was measured with.
@@ -271,11 +397,11 @@ func _lit() -> void:
 		var mats: Dictionary = set_node.get("_mats")
 		var lit := mode == "on"
 		var shaders := 0
-		for part: String in BAKED:
+		for part: String in BAKED + BAKED_BED:
 			var path := (mats[part] as ShaderMaterial).shader.resource_path
 			if path.ends_with("_shadowed.gdshader") == lit:
 				shaders += 1
-		_eq(shaders, BAKED.size(), "lit/%s: every baked surface on the %s shader" % [mode, "shadowed" if lit else "unshaded"])
+		_eq(shaders, BAKED.size() + BAKED_BED.size(), "lit/%s: every baked surface on the %s shader" % [mode, "shadowed" if lit else "unshaded"])
 		var casting := 0
 		var twins := 0
 		var tagged := 0
@@ -306,7 +432,26 @@ func _lit() -> void:
 			any = 0
 			for v in lum:
 				any += 1 if v > 0.0 else 0
-			_eq(any, rig.size(), "lit/on: both gangs on, it counts every lamp")
+			var bed_rig := rig.filter(func(r: Array) -> bool: return r[6] == "bed").size()
+			_eq(any, rig.size() - bed_rig, "lit/on: both gangs on, it counts every lamp but the bedroom's")
+			_ok(lum.size() <= 8, "lit/on: ...within the shader's eight", str(lum.size()))
+			lum = (mats["bed_floor"] as ShaderMaterial).get_shader_parameter("light_lum")
+			_eq(lum.size(), bed_rig, "lit/on: the bedroom's shell counts its own alone")
+			# a lamp through the wall is nothing to the other room's shell: each reads its own lamps' tag
+			var tags := {}
+			for n: Node in set_node.get_children():
+				if n is SpotLight3D:
+					var g := "bed" if str(n.get_meta("group")) == "bed" else "living"
+					tags[g] = tags.get(g, []) + [snappedf(2.0 * (n as SpotLight3D).light_specular, 0.001)]
+			for e: Array in [["living", "floor"], ["bed", "bed_floor"]]:
+				var tag := snappedf(float((mats[e[1]] as ShaderMaterial).get_shader_parameter("room_tag")), 0.001)
+				_ok((tags[e[0]] as Array).all(func(v: float) -> bool: return v == tag), "lit/on: the %s shell reads its lamps' tag" % e[0])
+			_ok(absf(float(tags["bed"][0]) - float(tags["living"][0])) > 0.02, "lit/on: ...and the two are apart")
+			var walls := 0
+			for n: Node in set_node.get_children():
+				if n is MeshInstance3D and (n as MeshInstance3D).cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
+					walls += 1
+			_eq(walls, 3, "lit/on: the wall between the rooms casts, round its doorway, and is not drawn")
 		else:
 			_eq(twins, 0, "lit/off: no twins")
 			_eq(casting, 0, "lit/off: no light casts (the Quest's lights)")
@@ -365,12 +510,12 @@ func _check_traced(set_node: Node3D, rig: Array, traced: bool) -> void:
 	var tag := "on" if traced else "off"
 	var mats: Dictionary = set_node.get("_mats")
 	var right := 0
-	for part: String in BAKED:
+	for part: String in BAKED + BAKED_BED:
 		var path := (mats[part] as ShaderMaterial).shader.resource_path.get_file()
 		var want := ("pt_snow" if part == "snow" else "pt_surface") if traced \
 			else ("baked_snow_shadowed" if part == "snow" else "baked_surface_shadowed")
 		right += 1 if path == want + ".gdshader" else 0
-	_eq(right, BAKED.size(), "pt/%s: every baked surface on its %s shader" % [tag, "traced" if traced else "shadowed"])
+	_eq(right, BAKED.size() + BAKED_BED.size(), "pt/%s: every baked surface on its %s shader" % [tag, "traced" if traced else "shadowed"])
 	_eq((mats["glow_room"] as ShaderMaterial).shader.resource_path.get_file(),
 		"pt_glow.gdshader" if traced else "glow.gdshader", "pt/%s: the lenses' shader" % tag)
 	set_node.call("set_state_name", "both")
@@ -389,7 +534,7 @@ func _check_traced(set_node: Node3D, rig: Array, traced: bool) -> void:
 	# named here, not asked of the set: the outside's pictures, the storm, the glass and the lenses (the night's light
 	# comes in through them, and a lamp sits in its lens)
 	var outside := ["outside_bg", "outside_fg", "home_wall", "home_balc", "city_lights", "glass", "door_glass",
-		"rail_glass", "glow_room", "glow_balcony", "flakes_door", "flakes_drift", "flakes_mid", "flakes_near"]
+		"rail_glass", "glow_room", "glow_balcony", "glow_bed", "bed_glass", "flakes_door", "flakes_drift", "flakes_mid", "flakes_near"]
 	var shell_casts := 0
 	var outside_casts := 0
 	var outside_seen := 0
@@ -398,8 +543,8 @@ func _check_traced(set_node: Node3D, rig: Array, traced: bool) -> void:
 		if str(mi.name) in outside:
 			outside_seen += 1
 			outside_casts += 1 if on else 0
-		elif str(mi.name) in ["floor", "wall", "ceiling", "trim", "concrete", "snow"]:
+		elif str(mi.name) in BAKED + BAKED_BED:
 			shell_casts += 1 if on else 0
 	_eq(outside_seen, outside.size(), "pt/%s: every outside mesh found" % tag)
-	_eq(shell_casts, 6 if traced else 0, "pt/%s: the shell %s" % [tag, "casts" if traced else "casts nothing (its shadows are baked)"])
+	_eq(shell_casts, BAKED.size() + BAKED_BED.size() if traced else 0, "pt/%s: the shell %s" % [tag, "casts" if traced else "casts nothing (its shadows are baked)"])
 	_eq(outside_casts, 0, "pt/%s: the outside, the glass and the lenses never cast" % tag)

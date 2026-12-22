@@ -129,11 +129,14 @@ func refresh() -> void:
 
 
 ## What a built volume is kept under: the lights that made it and the ambient.
-static func _key(lights: Array[Light3D], ambient: Vector3) -> String:
+static func _key(lights: Array[Light3D], ambient: Vector3, zones: Array = []) -> String:
 	var parts := PackedStringArray()
 	for l in lights:
 		parts.append("%d:%.3f:%s" % [l.get_instance_id(), l.light_energy, l.light_color.to_html()])
 	parts.append("%d/%d/%d" % [roundi(ambient.x * 500.0), roundi(ambient.y * 500.0), roundi(ambient.z * 500.0)])
+	for z: Dictionary in zones:
+		var a: Vector3 = z["ambient"]
+		parts.append("zone %d/%d/%d" % [roundi(a.x * 500.0), roundi(a.y * 500.0), roundi(a.z * 500.0)])
 	return ",".join(parts)
 
 
@@ -146,18 +149,33 @@ func _rebuild() -> void:
 	if _bounds.size == Vector3.ZERO:
 		_bounds = _room_bounds(lights)
 	var ambient := _ambient()
-	var key := RuntimePropVolume._key(lights, ambient)
+	var zones := _zones()
+	var key := RuntimePropVolume._key(lights, ambient, zones)
 	if _cache.has(key):
 		_use(_cache[key])       # a state seen before (or built ahead): at once
 		return
-	_build(key, RuntimePropVolume._snapshot(lights), ambient, true)
+	_build(key, RuntimePropVolume._snapshot(lights), ambient, true, zones)
 
 
+## Where in the room the ambient is another (a node of BOUNDS_GROUP answers `prop_volume_zones()`: for each, a world
+## `box` and its `ambient`, linear): the other rooms of a home, each with its own switch.
+func _zones() -> Array:
+	var out: Array = []
+	for n: Node in get_tree().get_nodes_in_group(BOUNDS_GROUP):
+		if room.is_ancestor_of(n) and n.has_method("prop_volume_zones"):
+			out.append_array(n.call("prop_volume_zones"))
+	return out
+
+
+## A lamp with a `prop_box` meta (a world AABB) lights nothing outside it: the wall between two rooms, which this
+## arithmetic does not otherwise see.
 static func _snapshot(lights: Array[Light3D]) -> Array:
 	var snap: Array = []
 	for l in lights:
 		var col := l.light_color.srgb_to_linear()
 		var row := {"col": Vector3(col.r, col.g, col.b) * l.light_energy}
+		if l.has_meta("prop_box"):
+			row["box"] = l.get_meta("prop_box")
 		if l is DirectionalLight3D:
 			row["kind"] = 2
 			row["dir"] = l.global_transform.basis.z.normalized()
@@ -182,8 +200,9 @@ static func _snapshot(lights: Array[Light3D]) -> Array:
 
 ## Build one light state on a worker. `show` puts it on the props when it is done; without, it is only kept (a state
 ## built ahead).
-func _build(key: String, snap: Array, ambient: Vector3, show: bool) -> void:
-	var uniform := RuntimePropVolume.is_uniform(snap)
+func _build(key: String, snap: Array, ambient: Vector3, show: bool, zones: Array = []) -> void:
+	var uniform := RuntimePropVolume.is_uniform(snap) and zones.all(func(z: Dictionary) -> bool:
+		return (z["ambient"] as Vector3).is_equal_approx(ambient))
 	var dims := Vector3i(2, 2, 2) if uniform else Vector3i((_bounds.size / TEXEL).ceil())
 	dims = dims.max(Vector3i(2, 2, 2))
 	if dims.x * dims.y * dims.z > MAX_TEXELS:
@@ -193,7 +212,7 @@ func _build(key: String, snap: Array, ambient: Vector3, show: bool) -> void:
 	_busy = true
 	var t0 := Time.get_ticks_msec()
 	BackgroundTask.start(func() -> void:
-		var out := RuntimePropVolume.compute(snap, bounds, dims, ambient)
+		var out := RuntimePropVolume.compute(snap, bounds, dims, ambient, zones)
 		_apply.call_deferred(out, bounds, dims, snap.size(), t0, key, show, uniform), false, "RuntimePropVolume")
 
 
@@ -230,7 +249,7 @@ func _ambient() -> Vector3:
 
 
 ## Pure arithmetic, run on a worker: [irr bytes RGBAH, dir bytes RGBA8], z-major slices of y rows of x.
-static func compute(snap: Array, bounds: AABB, dims: Vector3i, ambient: Vector3) -> Array:
+static func compute(snap: Array, bounds: AABB, dims: Vector3i, ambient: Vector3, zones: Array = []) -> Array:
 	var step := bounds.size / Vector3(dims)
 	var irr := PackedByteArray()
 	irr.resize(dims.x * dims.y * dims.z * 8)
@@ -242,8 +261,13 @@ static func compute(snap: Array, bounds: AABB, dims: Vector3i, ambient: Vector3)
 			for x in dims.x:
 				var p := bounds.position + (Vector3(x, y, z) + Vector3(0.5, 0.5, 0.5)) * step
 				var sum := ambient
+				for z_row: Dictionary in zones:
+					if (z_row["box"] as AABB).has_point(p):
+						sum = z_row["ambient"]
 				var axis := Vector3.ZERO
 				for row: Dictionary in snap:
+					if row.has("box") and not (row["box"] as AABB).has_point(p):
+						continue
 					var kind: int = row["kind"]
 					var to_light: Vector3
 					var atten := 1.0
@@ -347,9 +371,10 @@ func _build_ahead() -> void:
 			if on.has(l) or (not off.has(l) and l.is_visible_in_tree()):
 				lights.append(l)
 		var ambient: Vector3 = s["ambient"]
-		var key := RuntimePropVolume._key(lights, ambient)
+		var zones: Array = s.get("zones", [])
+		var key := RuntimePropVolume._key(lights, ambient, zones)
 		if not _cache.has(key):
-			_build(key, RuntimePropVolume._snapshot(lights), ambient, false)
+			_build(key, RuntimePropVolume._snapshot(lights), ambient, false, zones)
 			return
 
 

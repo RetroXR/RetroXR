@@ -1,6 +1,6 @@
 # The Chicago High-Rise (the room `chicago`)
 
-An apartment on the 37th floor over Lincoln Park in Chicago, at night, in a blizzard: a glass wall onto the park,
+A one-bedroom apartment on the 37th floor over Lincoln Park in Chicago, at night, in a blizzard: a glass wall onto the park,
 Lake Shore Drive and the lake, and a sliding door onto a balcony with the storm blowing past it. Built and baked in
 RetroXR-models `rooms/chicago` from OpenStreetMap (credited in the About panel, ODbL). It was that repository's mod
 `xenu.chicagotower` for a day and was never published, so there is nothing to migrate and no pack to refuse.
@@ -9,7 +9,7 @@ RetroXR-models `rooms/chicago` from OpenStreetMap (credited in the About panel, 
 
 | | |
 |---|---|
-| `Scenes/ChicagoHighRiseScene.tscn` | the room: `xr_init.gd`, the PlayerRig, the set, a two-gang switch plate, five `WallOutlet`s. GENERATED |
+| `Scenes/ChicagoHighRiseScene.tscn` | the room: `xr_init.gd`, the PlayerRig, the set, a two-gang switch plate, the bedroom's one-gang (`BedroomSwitch`), seven `WallOutlet`s. GENERATED |
 | `Scenes/Objects/room/chicago_set.tscn` | the set alone (what the models repo's demo runs). GENERATED |
 | `imported-assets/chicago_tower/` | `room_data.json` (GENERATED), the GLB, textures, lightmaps, the wind (its README lists them) |
 | `Scripts/Objects/room/chicago/chicago_set.gd` | builds the set from `room_data.json`: materials, lights, probe, colliders, sound, doors, the storm |
@@ -20,7 +20,7 @@ RetroXR-models `rooms/chicago` from OpenStreetMap (credited in the About panel, 
 **GENERATED means written by RetroXR-models `rooms/chicago/make_scenes.py`** (`build_all.py --from scenes`; the
 checkout found by `--project`, `$RETROXR_PROJECT` or `~/RetroXR-project`): change the generator and run it, never
 the file. `rooms/chicago/import_game.py` then imports new assets as they ship: textures VRAM Compressed, High
-Quality on `lightmap_*`, `reflect_*`, `outside_*`, `home_wall` and `floor`, the GLB at `generate_lods=false`. The
+Quality on `lightmap_*`, `bed_*`, `reflect_*`, `outside_*`, `home_wall` and `floor`, the GLB at `generate_lods=false`. The
 script and shaders are hand-written and live only here; the models repo's `godot_demo` stages its copy of the set
 from this checkout at the same `res://` paths, so **`chicago_set.gd` must keep running with no game around it**:
 `VRSlidingDoor`, `VRDoor` and the interior door's model are looked up by path, never by class, and the demo falls
@@ -29,11 +29,36 @@ back to a stand-in leaf and bare openings.
 A shipped room's card on the SCENE tab is added BY HAND in `scene_view.gd` (only mod rooms get one from
 `RoomCatalog`); `chicago_room_tests` checks it is there.
 
-## How it draws (21 draws, 69 k triangles, all unshaded on a Quest; a desktop's is lit, below)
+## Two rooms, and the one nobody is in
+
+It was a studio until 2026-12-22. The living room kept its size, its place and its names; a wall with a door in it
+(`BedroomDoor`, a `VRDoor`) and the **bedroom** were added on its +X side, with a closet behind two sliding leaves
+(`BedroomClosetLeft`, `BedroomClosetRight`: `VRSlidingDoor`s, each covering half), a bathroom door that never opens
+(`BathDoor`), a kitchenette in the living room (looks only) and the balcony run along both. The bedroom has its own
+1024 lightmap in two states (`BED_PASSES`: dark, lamps on; `BAKED_BED`), its own reflection in its window, its own
+probe and its own switch (group `chicago_bedroom`, `set_bedroom`). **Each room is baked with the door SHUT**: no light
+of one lies on the other's floor, and the balcony's lamp and the storm by the bedroom's window do not know the
+bedroom's switch.
+
+**With that door shut, the room the player is not in is hidden, and everything standing in it** (`_update_rooms`,
+`rooms_shown`). The two windows are in one plane, so neither room sees into the other through them; on the balcony, or
+with the door off its latch, both are drawn. Hidden with a room: its shell, its doors, the switch plate and outlets on
+its walls, and every `spawned` object whose origin and bodies are all in it (`_seen`: a thing in a hand is never
+hidden, a cord with one plug in the drawn room is drawn whole). What has been moved since is looked at again every
+half second. Only what the set hid does it show again. It is this player's picture alone: machines there run on and
+are heard, nothing is saved or sent. A camera OBJECT left in the hidden room (an EyeToy, a Game Boy Camera) films an
+empty one.
+
+A lamp knows its side of the wall three ways: on a desktop the shell reads only lamps with its own room's tag
+(`ROOM_LIGHT_SPECULAR`, `BED_LIGHT_SPECULAR`), and three shadow-only boxes (`divider`) stop a lamp on what the player
+brought; on a headset a lamp's `prop_box` meta and `prop_volume_zones()` (the bedroom's own ambient) do it in
+`RuntimePropVolume`, to within its 0.3 m texel. `chicago_room_tests` `rooms/`.
+
+## How it draws (30 draws and 40 k triangles with both rooms, all unshaded on a Quest; a desktop's is lit, below)
 
 - **The shell** is unshaded with its light baked in four states (`off`, `room`, `balcony`, `both`): one 2048
   lightmap a state, each with its own range. The two gangs (`SwitchPlate/RoomLamps`, `SwitchPlate/BalconyLight`,
-  `LightSwitch` on the groups `chicago_room` and `chicago_balcony`) pick the state. Three omnis and a dim
+  `LightSwitch` on the groups `chicago_room` and `chicago_balcony`) pick the state. Five omnis and a dim
   directional light only what the player brings.
 - **The balcony's light is baked ALONE** (`lamp`) and added: `balcony` = off + lamp, `both` = room + lamp.
   Indoors it is all bounce off the snow; baked as a whole state the walls came out grainy, and `both` carried
@@ -56,7 +81,7 @@ A shipped room's card on the SCENE tab is added BY HAND in `scene_view.gd` (only
 
 ## What Godot lights itself
 
-The wall switches, the outlets, the two hinged doors and whatever the player brings are lit by the set's three omnis,
+The wall switches, the outlets, the hinged doors and whatever the player brings are lit by the set's five omnis,
 one faint directional and the environment's ambient, per light state (`room_data.json` `lights`, `ambient`); on a
 headset `RuntimePropVolume` builds the props' volume from the same. **The data's colors are LINEAR and the set turns
 them into sRGB `Color`s** (`_color`): handed over raw, the warm lamps were orange and the night blue, and a white
@@ -101,8 +126,8 @@ through them.
 else is lit; `force_dynamic` = `on`/`off` forces it for a probe, a test or the models repo's demo). It is the
 Starlight Arcade's arrangement (`starlight-arcade.md`, its `baked_surface_shadowed`):
 
-- **The lamps are real lights where the bake's hang** (`DESKTOP_RIG`: the six cans, 59 degrees, and the balcony's
-  downlight, 75; from RetroXR-models `params.py` `CANS`/`BALC_LIGHT` and `build_room.py` `build_lights`, written into
+- **The lamps are real lights where the bake's hang** (`DESKTOP_RIG`: the six cans and the bedroom's three, 59 degrees, and the
+  balcony's two downlights, 75; from RetroXR-models `params.py` `CANS`/`BED_CANS`/`BALC_LIGHTS` and `build_room.py` `build_lights`, written into
   the script by hand because the models checkout had no `build/` to run `make_scenes.py` from). They cast as the
   game's Shadows setting allows (`no_shadow_mobile`), follow the two gangs, and replace the data's two omnis, which
   stay the Quest's. The faint night light through the glass (the data's `always` directional) is kept shadowless.
@@ -118,10 +143,11 @@ Starlight Arcade's arrangement (`starlight-arcade.md`, its `baked_surface_shadow
   the shell is multiplied by the color over the lamps' total, which in the dark room is the color over 0.01: a TV's
   glow would burn the wall white. (The Starlight Arcade's shader has no such filter.)
 - The shell casts no shadow (its own are in the bake), so a prop under the balcony's table is not in the table's
-  shadow, and a lamp lights a prop through a wall.
+  shadow. The wall between the two rooms does cast (`_build_divider`). The shader takes eight lamps a shell: the living
+  room's six and the balcony's two are all of them.
 
 How it looks and costs: `DevTools/room/chicago_light_probe` (windowed; `--dynamic=on|off`, `--props` puts a coffee
-table and a Genesis in the room and a NES on the balcony's table, cameras `table` and `bistro`; `--time` times each
+table and a Genesis in the room and a NES on the balcony's table, cameras `table` and `bistro`; `--door=<deg>` stands the bedroom's door open, `--bed=off` darkens it; `--time` times each
 state from the spawn with vsync off). `chicago_room_tests` `lit/`.
 
 ## Path traced (desktop, NVIDIA's engine fork)

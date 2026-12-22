@@ -41,7 +41,8 @@ const ICONS := "res://Textures/SystemIcons"
 const STREAMED := "streamed_texture_2d"
 # Drawn by shaders that never read UV (the street projects its panoramas from VERTEX), so 4.8's
 # streaming gets no feedback for them and leaves them at their smallest mip: never streamed.
-const NEVER_STREAMED := ["res://imported-assets/bedroom/street/"]
+# The Chicago High-Rise samples its own by direction, floor plan and lightmap UV.
+const NEVER_STREAMED := ["res://imported-assets/bedroom/street/", "res://imported-assets/chicago_tower/"]
 const RASTER := ["png", "jpg", "jpeg", "webp", "tga", "bmp"]
 ## "normal" as a word of the file name: _normal, Normal_, NormalGL. Not
 ## "trees_NormalTree_Bark", which is a tree's bark.

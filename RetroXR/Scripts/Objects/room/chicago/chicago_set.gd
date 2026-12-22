@@ -8,7 +8,12 @@
 ## imported-assets/chicago_tower/room_data.json, which RetroXR-models rooms/chicago/make_scenes.py writes from the
 ## Blender build.
 ##
-## The shell is unshaded with its light baked in four states: the two wall switches (the room's lamps, the
+## It is two rooms, the living room and the bedroom behind its door, over one balcony. The bedroom has its own lightmap
+## (dark, and its lamps on), its own switch (chicago_bedroom) and its own closet. WHAT IS NOT SEEN IS NOT DRAWN: with
+## the bedroom's door shut, the room the player is not in is hidden, and everything standing in it with it
+## (_update_rooms). Only this player's picture changes: a machine in the hidden room runs on, and is heard.
+##
+## The living room's shell is unshaded with its light baked in four states: the two wall switches (the room's lamps, the
 ## balcony's light) pick one through the groups chicago_room and chicago_balcony (chicago_lamp_group.gd), and
 ## set_room/set_balcony do the same here. The city outside is one render projected onto proxies of itself; the
 ## snow near the glass is real flakes in boxes, moved in their shader by a wind this script gusts.
@@ -22,7 +27,18 @@ extends Node3D
 
 const ROOT := "res://imported-assets/chicago_tower/"
 const SHADERS := "res://Shaders/chicago/"
-const BAKED := ["floor", "wall", "ceiling", "trim", "concrete", "snow"]
+const BAKED := ["floor", "wall", "ceiling", "trim", "concrete", "kitchen", "snow"]
+## The bedroom's: each on the living room's texture (its name past the prefix) and the bedroom's lightmap.
+const BAKED_BED := ["bed_floor", "bed_wall", "bed_ceiling", "bed_trim"]
+## Each room's own meshes in the GLB: hidden with it. The rest (the balcony, the storm, the city) is always drawn.
+const LIVING_PARTS := ["floor", "wall", "ceiling", "trim", "kitchen", "glow_room", "glass"]
+const BED_PARTS := ["bed_floor", "bed_wall", "bed_ceiling", "bed_trim", "glow_bed", "bed_glass"]
+## The room scene's own nodes beside this one that stand in one room or the other, hidden as what the player brings is.
+const FIXTURES := ["SwitchPlate", "BedroomSwitch"]
+## The bedroom's door counts as open past this, or whenever its latch is off.
+const DOOR_SHOW_DEG := 0.25
+## How often, in seconds, what has been carried or put down since is looked at again while a room is hidden.
+const ROOMS_POLL := 0.5
 ## The blended layers, back to front: the storm and the city's lights, the rail's glass, the window. All BELOW 0, the
 ## priority of everything else that blends: at 1 and 2 the window drew after whatever stood in the room in front of
 ## it and does not write depth, and its frost lay over the spawn menu.
@@ -33,13 +49,17 @@ const PRIORITY_GLASS := -1
 ## on this script's own stand-in (set_door, toggle_door).
 const SLIDING_DOOR := "res://Scripts/Objects/room/vr_sliding_door.gd"
 const HINGED_DOOR := "res://Scripts/Objects/room/vr_door.gd"
+## The game's room-sound volume, by path for the same reason.
+const AMBIENCE := "res://Scripts/Audio/room_ambience.gd"
 ## The render layer the shell adds on a desktop, which only the lamps' negative twins reach (_build_lights). The
 ## Starlight Arcade's, free in the game (it uses 1 << 9, 15, 18 and 20); the two rooms are never loaded together.
 const SHADOW_LAYER := 1 << 17
 ## Every light of the desktop's rig and its twin has this light_specular, and the shell's light() counts only a light
 ## that does (shadowed.gdshaderinc's ROOM_TAG is twice it): a TV's glow on the wall must not be read as a lamp.
 const ROOM_LIGHT_SPECULAR := 0.37
-## The desktop's lamps, where the bake's hang (RetroXR-models rooms/chicago: params.py CANS, CAN_WATTS, BALC_LIGHT,
+## The bedroom's lamps' tag: a lamp of one room, through the wall, is nothing to the other's shell.
+const BED_LIGHT_SPECULAR := 0.43
+## The desktop's lamps, where the bake's hang (RetroXR-models rooms/chicago: params.py CANS, CAN_WATTS, BED_CANS, BALC_LIGHTS,
 ## build_room.py build_lights; Godot's frame, x, z, -y of Blender's). The data's `lights` are the Quest's, two omnis
 ## that only light props; these stand where the light comes from, so a shadow falls the way the bake's do.
 ## pos, way it shines, half angle, range, energy, color (linear), group. Energies set against the Quest's lights on
@@ -52,6 +72,10 @@ const DESKTOP_RIG := [
 	[Vector3(0.0, 2.72, -1.3), Vector3.DOWN, 59.0, 6.0, 1.3, [1.0, 0.76, 0.5], "room"],
 	[Vector3(2.3, 2.72, -1.3), Vector3.DOWN, 59.0, 6.0, 1.3, [1.0, 0.76, 0.5], "room"],
 	[Vector3(0.4, 2.85, 3.85), Vector3.DOWN, 75.0, 4.5, 1.4, [1.0, 0.86, 0.66], "balcony"],
+	[Vector3(5.65, 2.85, 3.85), Vector3.DOWN, 75.0, 4.5, 1.4, [1.0, 0.86, 0.66], "balcony"],
+	[Vector3(4.75, 2.72, 1.3), Vector3.DOWN, 59.0, 6.0, 1.15, [1.0, 0.76, 0.5], "bed"],
+	[Vector3(6.55, 2.72, 1.3), Vector3.DOWN, 59.0, 6.0, 1.15, [1.0, 0.76, 0.5], "bed"],
+	[Vector3(5.65, 2.72, -0.5), Vector3.DOWN, 59.0, 6.0, 1.15, [1.0, 0.76, 0.5], "bed"],
 ]
 ## Godot's spot cone falloff for the rig, and shadowed.gdshaderinc's copy of it.
 const RIG_CONE_ATTENUATION := 1.0
@@ -63,7 +87,7 @@ const DESKTOP_AMBIENT := 0.5
 const SHADOW_STRENGTH := {"surface": 0.85, "snow": 0.9}
 ## Path traced (NVIDIA's engine fork, the game's Path Tracing switch): how the shell's surfaces take the light. Paint
 ## and plaster are rough; the floor and the trim keep a little sheen, so a lamp and the city show in them.
-const PT_ROUGHNESS := {"floor": 0.55, "wall": 0.9, "ceiling": 0.92, "trim": 0.45, "concrete": 0.85}
+const PT_ROUGHNESS := {"floor": 0.55, "wall": 0.9, "ceiling": 0.92, "trim": 0.45, "concrete": 0.85, "kitchen": 0.5}
 ## Path traced: how bright a lamp's lens is against the bake's level for it (pt_glow): the balcony's 7 comes out 1.3,
 ## about what the raster lens tonemaps to. At 0.6 the rail's lenses bloomed into white blobs (the tracer's output is not
 ## tonemapped by the room's AgX); the room's light is the Light3D's either way.
@@ -71,7 +95,7 @@ const PT_LENS_GAIN := 0.18
 ## What stays out of the traced shadows: the pictures and the storm outside (the night's light comes through them),
 ## the glass, and a lamp's own lens, which a lamp sits in.
 const PT_NO_CAST := ["outside_bg", "outside_fg", "home_wall", "home_balc", "city_lights", "glass", "rail_glass",
-	"glow_room", "glow_balcony"]
+	"glow_room", "glow_balcony", "glow_bed", "bed_glass"]
 
 ## The light state to start in when nothing switches it (the demo); the game's switches set it at once.
 @export var start_state: String = ""
@@ -87,7 +111,11 @@ const PT_NO_CAST := ["outside_bg", "outside_fg", "home_wall", "home_balc", "city
 var data: Dictionary = {}
 var room_on := true
 var balcony_on := false
+var bed_on := true
 var state := "room"
+## Which rooms are drawn: both, unless the door between them is shut and the player is in one of them.
+var living_shown := true
+var bed_shown := true
 ## 0 shut .. 1 open, whoever moves the leaf.
 var door_open := 0.0
 ## Lit for real: a desktop's lamps cast and the shell takes their shadows. A Quest keeps the unshaded shell and the
@@ -114,11 +142,24 @@ var _door_target := 0.0
 var _wind_in: AudioStreamPlayer = null
 var _wind_out: AudioStreamPlayer = null
 var _glass_z := 3.0
+var _split_x := INF
+var _bed_door: Node3D = null
+var _bed_probe: ReflectionProbe = null
+## What each room is made of: the GLB's parts, the doors that are one room's alone.
+var _living_nodes: Array[Node3D] = []
+var _bed_nodes: Array[Node3D] = []
+## What this script has hidden with a room, by instance id, and the bodies it is judged by.
+var _hidden: Dictionary = {}
+var _bodies: Dictionary = {}
+var _rooms_poll := 0.0
+var _side := ""
+var _divider: Array[MeshInstance3D] = []
 
 
 func _ready() -> void:
 	data = JSON.parse_string(FileAccess.get_file_as_string(ROOT + "room_data.json"))
 	_glass_z = float(data["glass_z"])
+	_split_x = float(data["bedroom"]["split_x"])
 	_wind = _v3(data["wind"])
 	add_to_group(&"prop_volume_bounds")
 	dynamic = pick_dynamic(force_dynamic, OS.has_feature("android"))
@@ -137,6 +178,9 @@ func _ready() -> void:
 	_build_audio()
 	_build_door()
 	_build_hinged_doors()
+	_build_bed_leaves()
+	_build_divider()
+	_gather_rooms()
 	if start_door > 0.0:
 		set_door(start_door)
 	var start: String = start_state if start_state != "" else str(data["default_state"])
@@ -187,12 +231,12 @@ func _on_path_tracing_changed(on: bool) -> void:
 
 ## The shaders, the shell's shadows and the lamps' for the way the room is drawn now: path traced or not.
 func _apply_path_traced() -> void:
-	for part: String in BAKED:
+	for part: String in BAKED + BAKED_BED:
 		var m := _mats[part] as ShaderMaterial
 		var want := _shader(_shell_shader(part))
 		if m.shader != want:
 			m.shader = want
-	for part: String in ["glow_room", "glow_balcony"]:
+	for part: String in ["glow_room", "glow_balcony", "glow_bed"]:
 		var g := _mats[part] as ShaderMaterial
 		var want := _shader("pt_glow" if path_traced else "glow")
 		if g.shader != want:
@@ -200,6 +244,8 @@ func _apply_path_traced() -> void:
 	var casting := 0
 	for node: Node in find_children("*", "MeshInstance3D", true, false):
 		var mi := node as MeshInstance3D
+		if mi in _divider:
+			continue
 		var cast := path_traced and _casts_when_traced(mi)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		casting += 1 if cast else 0
@@ -220,6 +266,8 @@ func _apply_path_traced() -> void:
 			qm.call("configure_light", l)
 		else:
 			l.shadow_enabled = l.has_meta("casts")
+	for mi in _divider:
+		mi.visible = not path_traced        # traced, the walls themselves cast
 	print("[chicago] path traced %s: shell on %s, %d meshes cast, twins %s" % ["on" if path_traced else "off",
 		"pt_surface" if path_traced else "baked_surface_shadowed" if dynamic else "baked_surface", casting,
 		"off" if path_traced else "on" if dynamic else "none"])
@@ -271,15 +319,17 @@ func _build_materials() -> void:
 	var ex: Dictionary = data["exposure"]
 	var lr: float = data["light_range"]
 	var world_to_local := Projection(global_transform.affine_inverse())
-	for part: String in BAKED:
+	for part: String in BAKED + BAKED_BED:
+		var of := part.trim_prefix("bed_")
 		var m := ShaderMaterial.new()
 		m.shader = _shader(_shell_shader(part))
-		m.set_shader_parameter("albedo_tex", _tex(tex[part]))
-		m.set_shader_parameter("roughness", float(PT_ROUGHNESS.get(part, 0.85)))
+		m.set_shader_parameter("albedo_tex", _tex(tex[of]))
+		m.set_shader_parameter("roughness", float(PT_ROUGHNESS.get(of, 0.85)))
 		m.set_shader_parameter("exposure", float(ex["baked"]))
 		if dynamic:
 			m.set_shader_parameter("shadow_strength", float(SHADOW_STRENGTH["surface"]))
 			m.set_shader_parameter("cone_attenuation", RIG_CONE_ATTENUATION)
+			m.set_shader_parameter("room_tag", 2.0 * (BED_LIGHT_SPECULAR if part in BAKED_BED else ROOM_LIGHT_SPECULAR))
 		_mats[part] = m
 	# the snow: the same baked light, turned by a scanned surface's relief
 	var sn: Dictionary = data["snow"]
@@ -291,14 +341,15 @@ func _build_materials() -> void:
 	snow.set_shader_parameter("tile", float(sn["tile"]))
 	snow.set_shader_parameter("relief", float(sn["relief"]))
 	snow.set_shader_parameter("sparkle", float(sn["sparkle"]))
-	snow.set_shader_parameter("lamp_pos", _v3(sn["lamp_pos"]))
+	snow.set_shader_parameter("lamp_pos", _v3(sn["lamp_pos"][0]))
+	snow.set_shader_parameter("lamp_pos2", _v3(sn["lamp_pos"][1]))
 	snow.set_shader_parameter("lamp_color", _v3(sn["lamp_color"]))
 	snow.set_shader_parameter("room_dir", _v3(sn["room_dir"]))
 	snow.set_shader_parameter("sky", float(sn["sky"]))
-	for part: String in ["glow_room", "glow_balcony"]:
+	for part: String in ["glow_room", "glow_balcony", "glow_bed"]:
 		var m := ShaderMaterial.new()
 		m.shader = _shader("pt_glow" if path_traced else "glow")
-		m.set_shader_parameter("color", _v3(data["glow"][part]["color"]))
+		m.set_shader_parameter("color", _v3((data["bedroom"]["glow"] if part == "glow_bed" else data["glow"][part])["color"]))
 		m.set_shader_parameter("emit_gain", PT_LENS_GAIN)
 		_mats[part] = m
 	var hw := ShaderMaterial.new()
@@ -344,20 +395,8 @@ func _build_materials() -> void:
 	cl.set_shader_parameter("plane_speed", float(data["planes"]["speed"]))
 	_mats["city_lights"] = cl
 	# the glass: drawn after the rail's glass and the storm behind it, before anything in the room
-	var rf: Dictionary = data["reflect"]
-	var gl := ShaderMaterial.new()
-	gl.shader = _shader("glass_frost")
-	gl.render_priority = PRIORITY_GLASS
-	gl.set_shader_parameter("frost_tex", _tex(tex["frost"]))
-	gl.set_shader_parameter("to_local", world_to_local)
-	gl.set_shader_parameter("box_min", _v3(rf["box_min"]))
-	gl.set_shader_parameter("box_max", _v3(rf["box_max"]))
-	gl.set_shader_parameter("reflect_q", _v3(rf["q"]))
-	gl.set_shader_parameter("light_range", lr)
-	gl.set_shader_parameter("exposure", float(ex["glass"]))
-	gl.set_shader_parameter("sill", float(data["glass_span"][0]))
-	gl.set_shader_parameter("head", float(data["glass_span"][1]))
-	_mats["glass"] = gl
+	_mats["glass"] = _glass_material(data["reflect"], world_to_local)
+	_mats["bed_glass"] = _glass_material(data["bedroom"]["reflect"], world_to_local)
 	var rg := ShaderMaterial.new()
 	rg.shader = _shader("rail_glass")
 	rg.render_priority = PRIORITY_RAIL_GLASS
@@ -383,11 +422,30 @@ func _build_materials() -> void:
 			# what only the gusts lift (the spindrift off the rail): its brightness follows the wind
 			_gusty.append([m, float(f["gain"]), float(f["gust"])])
 		m.set_shader_parameter("color", _v3(st["flake_color"]))
-		m.set_shader_parameter("lamp_pos", _v3(st["lamp_pos"]))
+		m.set_shader_parameter("lamp_pos", _v3(st["lamp_pos"][0]))
+		m.set_shader_parameter("lamp_pos2", _v3(st["lamp_pos"][1]))
 		m.set_shader_parameter("glass_z", _glass_z)
 		m.set_shader_parameter("inside", 1.0 if key == "door" else 0.0)
 		_mats["flakes_" + key] = m
 		_flakes.append(m)
+
+
+## A room's window: its frost, and the room reflected in it (`rf`: where the reflection was rendered from, and the box
+## it stands on).
+func _glass_material(rf: Dictionary, world_to_local: Projection) -> ShaderMaterial:
+	var gl := ShaderMaterial.new()
+	gl.shader = _shader("glass_frost")
+	gl.render_priority = PRIORITY_GLASS
+	gl.set_shader_parameter("frost_tex", _tex(data["tex"]["frost"]))
+	gl.set_shader_parameter("to_local", world_to_local)
+	gl.set_shader_parameter("box_min", _v3(rf["box_min"]))
+	gl.set_shader_parameter("box_max", _v3(rf["box_max"]))
+	gl.set_shader_parameter("reflect_q", _v3(rf["q"]))
+	gl.set_shader_parameter("light_range", float(data["light_range"]))
+	gl.set_shader_parameter("exposure", float(data["exposure"]["glass"]))
+	gl.set_shader_parameter("sill", float(data["glass_span"][0]))
+	gl.set_shader_parameter("head", float(data["glass_span"][1]))
+	return gl
 
 
 func _apply_materials(root: Node) -> void:
@@ -451,6 +509,9 @@ func _build_lights() -> void:
 		l.light_specular = 0.4
 		l.shadow_enabled = false
 		l.set_meta("group", d["group"])
+		var stops := _stops_at(str(d["group"]))
+		if stops.has_volume():
+			l.set_meta("prop_box", global_transform * stops)
 		l.add_to_group("no_shadow")
 		add_child(l)
 		if d.has("pos"):
@@ -459,6 +520,17 @@ func _build_lights() -> void:
 			var dir := _v3(d["dir"])
 			l.basis = Basis.looking_at(dir, Vector3.FORWARD if absf(dir.normalized().dot(Vector3.UP)) > 0.95 else Vector3.UP)
 		_lights.append(l)
+
+
+## Where a room's lamps reach on what the player brings (RuntimePropVolume's `prop_box`): their own side of the wall
+## between the two rooms. The balcony's and the night's come in through the glass of both: no box.
+func _stops_at(group: String) -> AABB:
+	match group:
+		"room":
+			return AABB(Vector3(_split_x - 50.0, -50.0, -50.0), Vector3(50.0, 100.0, 100.0))
+		"bed":
+			return AABB(Vector3(_split_x, -50.0, -50.0), Vector3(50.0, 100.0, 100.0))
+	return AABB()
 
 
 ## The desktop's lamps (DESKTOP_RIG), each casting and with its negative twin; the data's lights that are neither the
@@ -495,7 +567,7 @@ func _add_rig_light(r: Array, twin: bool) -> void:
 	s.spot_angle_attenuation = RIG_CONE_ATTENUATION
 	s.light_energy = float(r[4])
 	s.light_color = _color(r[5])
-	s.light_specular = ROOM_LIGHT_SPECULAR
+	s.light_specular = BED_LIGHT_SPECULAR if r[6] == "bed" else ROOM_LIGHT_SPECULAR
 	s.shadow_enabled = not twin
 	s.set_meta("group", r[6])
 	if twin:
@@ -514,17 +586,33 @@ func _add_rig_light(r: Array, twin: bool) -> void:
 
 
 func _build_probe() -> void:
-	var p: Dictionary = data["probe"]
-	_probe = ReflectionProbe.new()
-	_probe.name = "ReflectionProbe"
-	_probe.size = _v3(p["size"])
-	_probe.position = _v3(p["center"])
-	_probe.origin_offset = _v3(p["origin"]) - _v3(p["center"])
-	_probe.box_projection = true
-	_probe.interior = true
-	_probe.update_mode = ReflectionProbe.UPDATE_ONCE
-	_probe.intensity = 0.8
-	add_child(_probe)
+	_probe = _room_probe("ReflectionProbe", data["probe"])
+	_bed_probe = _room_probe("BedroomProbe", data["bedroom"]["probe"])
+
+
+func _room_probe(probe_name: String, p: Dictionary) -> ReflectionProbe:
+	var probe := ReflectionProbe.new()
+	probe.name = probe_name
+	probe.size = _v3(p["size"])
+	probe.position = _v3(p["center"])
+	probe.origin_offset = _v3(p["origin"]) - _v3(p["center"])
+	probe.box_projection = true
+	probe.interior = true
+	probe.update_mode = ReflectionProbe.UPDATE_ONCE
+	probe.intensity = 0.8
+	add_child(probe)
+	return probe
+
+
+## The probes are UPDATE_ONCE, and toggling the mode asks for one more capture. One whose room is hidden would take a
+## picture of nothing: it waits for the room to be shown (_show_rooms).
+func _recapture(probe: ReflectionProbe, shown: bool) -> void:
+	if probe == null:
+		return
+	probe.set_meta("stale", not shown)
+	if shown:
+		probe.update_mode = ReflectionProbe.UPDATE_ALWAYS
+		probe.set_deferred("update_mode", ReflectionProbe.UPDATE_ONCE)
 
 
 func _build_colliders() -> void:
@@ -554,18 +642,33 @@ func prop_volume_states() -> Array:
 	var out: Array = []
 	for s: String in data["states"]:
 		var sw: Array = data["states"][s]
-		var lit := {"room": bool(sw[0]), "balcony": bool(sw[1]), "always": true}
-		var on: Array[Light3D] = []
-		var off: Array[Light3D] = []
-		for l: Light3D in _lights:
-			if lit[str(l.get_meta("group"))]:
-				on.append(l)
-			else:
-				off.append(l)
-		var amb: Array = data["ambient"][s]
-		var c := _color(amb[0]).srgb_to_linear() * float(amb[1])
-		out.append({"on": on, "off": off, "ambient": Vector3(c.r, c.g, c.b)})
+		for bed: bool in [true, false]:
+			var lit := {"room": bool(sw[0]), "balcony": bool(sw[1]), "bed": bed, "always": true}
+			var on: Array[Light3D] = []
+			var off: Array[Light3D] = []
+			for l: Light3D in _lights:
+				if lit[str(l.get_meta("group"))]:
+					on.append(l)
+				else:
+					off.append(l)
+			out.append({"on": on, "off": off, "ambient": _linear_ambient(data["ambient"][s]), "zones": _bed_zone(bed)})
 	return out
+
+
+static func _linear_ambient(amb: Array) -> Vector3:
+	return _v3(amb[0]) * float(amb[1])
+
+
+## The bedroom's own ambient, for RuntimePropVolume: what its switch gives it, whatever the living room's says.
+func prop_volume_zones() -> Array:
+	return _bed_zone(bed_on)
+
+
+func _bed_zone(on: bool) -> Array:
+	var b: Dictionary = data["bedroom"]
+	var lo := Vector3(_split_x, -1.0, _v3(b["min"]).z - 1.0)
+	var hi := Vector3(_v3(b["max"]).x + 1.0, _v3(b["max"]).y + 1.0, _glass_z)
+	return [{"box": global_transform * AABB(lo, hi - lo), "ambient": _linear_ambient(b["ambient"]["bed" if on else "off"])}]
 
 
 func _collider_body(body_name: String, layer: int, boxes: Array) -> StaticBody3D:
@@ -598,7 +701,8 @@ func _wind_player(file: String) -> AudioStreamPlayer:
 	a.name = file.to_pascal_case()
 	a.stream = load(path)
 	a.volume_db = -60.0
-	RoomAmbience.adopt(a)
+	if ResourceLoader.exists(AMBIENCE):
+		(load(AMBIENCE) as Script).call("adopt", a)
 	add_child(a)
 	a.play()
 	return a
@@ -673,13 +777,28 @@ func _build_hinged_doors() -> void:
 	entry.position = _v3(hd["entry"])
 	add_child(entry)
 	_no_shadows(entry)
+	# the bathroom's, in the bedroom's back wall: shut for good too
+	var bath := scene.instantiate() as Node3D
+	bath.name = "BathDoor"
+	bath.position = _v3(hd["bath"])
+	add_child(bath)
+	_no_shadows(bath)
 	if not ResourceLoader.exists(HINGED_DOOR):
 		return
+	_hang_door("ClosetDoor", scene, _v3(hd["closet"]), 0.0, "chicago closet")
+	# the model's front is its +Z: turned to face the bedroom, which it swings into, against the closet's wall
+	_bed_door = _hang_door("BedroomDoor", scene, _v3(hd["bedroom"]), 90.0, "chicago bedroom")
+	print("[chicago] the entry's and the bathroom's doors hang shut; the closet's and the bedroom's open")
+
+
+## The game's interior door on its own hinge (a VRDoor): the opening's bottom middle, and the way it faces.
+func _hang_door(node_name: String, scene: PackedScene, at: Vector3, yaw_deg: float, log_name: String) -> Node3D:
 	var closet := (load(HINGED_DOOR) as Script).new() as Node3D
-	closet.name = "ClosetDoor"
-	closet.position = _v3(hd["closet"])
+	closet.name = node_name
+	closet.position = at
+	closet.rotation.y = deg_to_rad(yaw_deg)
 	closet.set("open_deg", 105.0)
-	closet.set("log_name", "chicago closet")
+	closet.set("log_name", log_name)
 	closet.set("model", NodePath("Model/Door"))
 	closet.set("leaf_surfaces", PackedStringArray(["Door_Leaf"]))
 	closet.set("knob_surfaces", PackedStringArray(["Lockset"]))
@@ -690,7 +809,183 @@ func _build_hinged_doors() -> void:
 	closet.add_child(model)
 	add_child(closet)
 	_no_shadows(closet)
-	print("[chicago] the entry door hangs shut; the closet door opens")
+	return closet
+
+
+## The bedroom closet's two sliding leaves: each the GLB's mesh on a VRSlidingDoor of its own (the demo leaves them
+## where the model stands them, shut).
+func _build_bed_leaves() -> void:
+	if not ResourceLoader.exists(SLIDING_DOOR):
+		return
+	var leaves: Dictionary = data["bedroom"]["leaves"]
+	for part: String in leaves:
+		var d: Dictionary = leaves[part]
+		var mi := _model.find_child(part, true, false) as MeshInstance3D
+		if mi == null:
+			push_warning("[chicago] no %s in the model: the bedroom's closet has a leaf short" % part)
+			continue
+		var door := (load(SLIDING_DOOR) as Script).new() as Node3D
+		door.name = "BedroomClosetLeft" if part == "bed_leaf_a" else "BedroomClosetRight"
+		door.position = _v3(d["center"])
+		door.set("slide_axis", _v3(d["axis"]))
+		door.set("travel", float(d["travel"]))
+		door.set("leaf_size", _v3(d["size"]))
+		door.set("handle_offset", _v3(d["handle"]) - _v3(d["center"]))
+		door.set("log_name", "chicago bedroom closet " + ("left" if part == "bed_leaf_a" else "right"))
+		var leaf := Node3D.new()
+		leaf.name = "Leaf"
+		door.add_child(leaf)
+		add_child(door)
+		var world := mi.global_transform
+		mi.get_parent().remove_child(mi)
+		leaf.add_child(mi)
+		mi.global_transform = world
+
+
+## The wall between the rooms, for the desktop's lamps alone: the shell casts nothing (its shadows are baked), so what
+## the player brings to one room was lit by the other's lamps. Seen by no camera; the doorway is left open in it.
+func _build_divider() -> void:
+	if not dynamic:
+		return
+	for b: Array in data["bedroom"]["divider"]:
+		var mi := MeshInstance3D.new()
+		mi.name = "Divider%d" % _divider.size()
+		var box := BoxMesh.new()
+		box.size = _v3(b[1])
+		mi.mesh = box
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		add_child(mi)
+		mi.position = _v3(b[0])
+		_divider.append(mi)
+
+
+# ── the room nobody is in ─────────────────────────────────────────────────────
+
+func _gather_rooms() -> void:
+	for part: String in LIVING_PARTS:
+		_living_nodes.append(_model.find_child(part, true, false) as Node3D)
+	for part: String in BED_PARTS:
+		_bed_nodes.append(_model.find_child(part, true, false) as Node3D)
+	for n: String in ["BalconyDoor", "EntryDoor", "ClosetDoor"]:
+		_living_nodes.append(get_node_or_null(n) as Node3D)
+	for n: String in ["BathDoor", "BedroomClosetLeft", "BedroomClosetRight"]:
+		_bed_nodes.append(get_node_or_null(n) as Node3D)
+	_living_nodes = _living_nodes.filter(func(n: Node3D) -> bool: return n != null)
+	_bed_nodes = _bed_nodes.filter(func(n: Node3D) -> bool: return n != null)
+
+
+## Which room a point of the set's frame is in: "living", "bed", or "out" (the balcony, which sees into both).
+func side_of(p: Vector3) -> String:
+	if p.z > _glass_z:
+		return "out"
+	return "bed" if p.x > _split_x else "living"
+
+
+## Which rooms are drawn for an eye on `side`: [living, bed]. The two windows are in one plane, so neither room sees
+## into the other through them: the door is all there is between them.
+static func rooms_shown(side: String, door_open: bool) -> Array[bool]:
+	return [door_open or side != "bed", door_open or side != "living"]
+
+
+func _bed_door_open() -> bool:
+	if _bed_door == null:
+		return true         # the demo's opening stands empty
+	return float(_bed_door.call("get_angle_deg")) > DOOR_SHOW_DEG or not bool(_bed_door.call("is_latched"))
+
+
+func _update_rooms(delta: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	var side := side_of(to_local(cam.global_position)) if cam != null else "out"
+	var show := rooms_shown(side, _bed_door_open())
+	if side != _side:
+		_side = side
+		if dynamic:
+			_apply_ambient()
+	if show[0] != living_shown or show[1] != bed_shown:
+		_show_rooms(show[0], show[1])
+		return
+	if living_shown and bed_shown:
+		return
+	_rooms_poll += delta
+	if _rooms_poll >= ROOMS_POLL:
+		_rooms_poll = 0.0
+		_hide_things()
+
+
+func _show_rooms(living: bool, bed: bool) -> void:
+	living_shown = living
+	bed_shown = bed
+	for n in _living_nodes:
+		n.visible = living
+	for n in _bed_nodes:
+		n.visible = bed
+	_bodies.clear()
+	_rooms_poll = 0.0
+	var hid := _hide_things()
+	_apply_lamps()
+	for e: Array in [[_probe, living], [_bed_probe, bed]]:
+		var probe := e[0] as ReflectionProbe
+		if e[1] and bool(probe.get_meta("stale", false)):
+			_recapture(probe, true)
+	print("[chicago] drawn: living room %s, bedroom %s; %d things hidden" % ["yes" if living else "no", "yes" if bed else "no", hid])
+
+
+## What the player has brought goes with the room it stands in, the room's switches and outlets too. A thing in
+## a hand is always drawn, and one that reaches into a drawn room (a cord's far plug) is drawn whole. Only what this
+## hid is shown again: something hidden for a reason of its own stays so. Returns how many are hidden.
+func _hide_things() -> int:
+	var room := get_parent()
+	if room == null:
+		return 0
+	var things: Array[Node3D] = []
+	for n: String in FIXTURES:
+		var f := room.get_node_or_null(n) as Node3D
+		if f != null:
+			things.append(f)
+	var outlets := room.get_node_or_null("Outlets")
+	if outlets != null:
+		for o in outlets.get_children():
+			if o is Node3D:
+				things.append(o)
+	for n: Node in get_tree().get_nodes_in_group(&"spawned"):
+		if n is Node3D and room.is_ancestor_of(n):
+			things.append(n)
+	var hidden := {}
+	for t in things:
+		var id := t.get_instance_id()
+		var hide := not _seen(t)
+		if hide and (t.visible or _hidden.has(id)):
+			t.visible = false
+			hidden[id] = t
+		elif not hide and _hidden.has(id):
+			t.visible = true
+	_hidden = hidden
+	return hidden.size()
+
+
+func _seen(t: Node3D) -> bool:
+	if living_shown and bed_shown:
+		return true
+	if t.has_method("is_picked_up") and bool(t.call("is_picked_up")):
+		return true
+	var id := t.get_instance_id()
+	if not _bodies.has(id):
+		_bodies[id] = t.find_children("*", "RigidBody3D", true, false)
+	if _point_seen(t.global_position):
+		return true
+	for b: Variant in _bodies[id]:
+		if is_instance_valid(b) and _point_seen((b as Node3D).global_position):
+			return true
+	return false
+
+
+func _point_seen(at: Vector3) -> bool:
+	match side_of(to_local(at)):
+		"living":
+			return living_shown
+		"bed":
+			return bed_shown
+	return true
 
 
 func _no_shadows(root: Node) -> void:
@@ -727,6 +1022,12 @@ func set_balcony(on: bool) -> void:
 	_apply_state()
 
 
+## The bedroom's own switch: its three cans.
+func set_bedroom(on: bool) -> void:
+	bed_on = on
+	_apply_state()
+
+
 ## By name, for the demo and the probe: off, room, balcony or both.
 func set_state_name(s: String) -> void:
 	var sw: Array = data["states"][s]
@@ -751,6 +1052,13 @@ func _apply_state() -> void:
 		var m := _mats[part] as ShaderMaterial
 		m.set_shader_parameter("light_tex", lm)
 		m.set_shader_parameter("light_range", lr)
+	var bd: Dictionary = data["bedroom"]
+	var bed := "bed" if bed_on else "off"
+	for part: String in BAKED_BED:
+		var m := _mats[part] as ShaderMaterial
+		m.set_shader_parameter("light_tex", _tex(bd["lightmaps"][bed]))
+		m.set_shader_parameter("light_range", float(bd["lightmap_range"][bed]))
+	(_mats["glow_bed"] as ShaderMaterial).set_shader_parameter("level", float(bd["glow"]["on" if bed_on else "off"]))
 	var sn: Dictionary = data["snow"]
 	(_mats["snow"] as ShaderMaterial).set_shader_parameter("lamp", float(sn["lamp"]) if balcony_on else 0.0)
 	(_mats["snow"] as ShaderMaterial).set_shader_parameter("room", float(sn["room"]) if room_on else 0.0)
@@ -763,35 +1071,53 @@ func _apply_state() -> void:
 	gl.set_shader_parameter("reflect_tex", _tex(data["reflect_tex"][state]))
 	gl.set_shader_parameter("frost_light", frost)
 	(_mats["rail_glass"] as ShaderMaterial).set_shader_parameter("frost_light", frost)
+	# the bedroom's window takes its frost's light from its own lamps and the balcony's
+	var bg := _mats["bed_glass"] as ShaderMaterial
+	bg.set_shader_parameter("reflect_tex", _tex(bd["reflect_tex"][bed]))
+	bg.set_shader_parameter("frost_light", _v3(st["frost_light"][_state_for(bed_on, balcony_on)]))
 	for m in _flakes:
 		m.set_shader_parameter("room_light", _v3(st["room_light"]) if room_on else Vector3.ZERO)
 		m.set_shader_parameter("lamp_light", _v3(st["lamp_light"]) if balcony_on else Vector3.ZERO)
-	var amb: Array = data["ambient"][state]
-	_env.ambient_light_color = _color(amb[0])
-	_env.ambient_light_energy = float(amb[1]) * (DESKTOP_AMBIENT if dynamic else 1.0)
-	var on := {"room": room_on, "balcony": balcony_on, "always": true}
-	for l: Light3D in _lights:
-		l.visible = on[str(l.get_meta("group"))] and not (path_traced and l.has_meta("twin"))
-	if dynamic:
-		_push_shadow_lights()
+	_apply_ambient()
+	_apply_lamps()
 	# On a headset the doors and the switch plate take their light from a volume built off these lights: told now,
 	# it changes with the walls instead of at its next look (half a second) plus a build.
 	var vol := get_parent().get_node_or_null("RuntimePropVolume") if get_parent() != null else null
 	if vol != null and vol.has_method("refresh"):
 		vol.call("refresh")
-	if _probe != null:
-		# re-capture: the probe is UPDATE_ONCE, and toggling the mode asks for one more capture
-		_probe.update_mode = ReflectionProbe.UPDATE_ALWAYS
-		_probe.set_deferred("update_mode", ReflectionProbe.UPDATE_ONCE)
+	_recapture(_probe, living_shown)
+	_recapture(_bed_probe, bed_shown)
+
+
+## The ambient on what Godot lights: the living room's, or on a desktop the bedroom's while the player is in it. (A
+## headset's comes from the prop volume, which knows both rooms at once: prop_volume_zones.)
+func _apply_ambient() -> void:
+	var amb: Array = data["ambient"][state]
+	if dynamic and _side == "bed":
+		amb = data["bedroom"]["ambient"]["bed" if bed_on else "off"]
+	_env.ambient_light_color = _color(amb[0])
+	_env.ambient_light_energy = float(amb[1]) * (DESKTOP_AMBIENT if dynamic else 1.0)
+
+
+## Each lamp by its switch; on a desktop a hidden room's lamps are off as well (they cast, and light nothing seen). A
+## headset's stay: they are what the prop volume is built from, and cost nothing there.
+func _apply_lamps() -> void:
+	var on := {"room": room_on and (living_shown or not dynamic), "bed": bed_on and (bed_shown or not dynamic),
+		"balcony": balcony_on, "always": true}
+	for l: Light3D in _lights:
+		l.visible = on[str(l.get_meta("group"))] and not (path_traced and l.has_meta("twin"))
+	if dynamic:
+		_push_shadow_lights(BAKED, false)
+		_push_shadow_lights(BAKED_BED, true)
 
 
 ## The shell's own copy of the lamps that are lit, for the unblocked total its shadows are a fraction of.
-func _push_shadow_lights() -> void:
+func _push_shadow_lights(parts: Array, bed: bool) -> void:
 	var pos := PackedVector4Array()
 	var dir := PackedVector4Array()
 	var lum := PackedFloat32Array()
 	for l: Light3D in _lights:
-		if not l.has_meta("casts"):
+		if not l.has_meta("casts") or (str(l.get_meta("group")) == "bed") != bed:
 			continue
 		var s := l as SpotLight3D
 		var fwd := -s.basis.z.normalized()
@@ -801,7 +1127,7 @@ func _push_shadow_lights() -> void:
 		var way := (global_basis * fwd).normalized()
 		pos.append(Vector4(at.x, at.y, at.z, 1.0 / s.spot_range))
 		dir.append(Vector4(way.x, way.y, way.z, cos(deg_to_rad(s.spot_angle))))
-	for part: String in BAKED:
+	for part: String in parts:
 		var m := _mats[part] as ShaderMaterial
 		m.set_shader_parameter("light_count", lum.size())
 		m.set_shader_parameter("light_pos", pos)
@@ -813,6 +1139,7 @@ func _push_shadow_lights() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	_update_rooms(delta)
 	# the wind gusts: never still, now and then half again as hard
 	var gust := 0.85 + 0.22 * sin(_t * 0.13) + 0.16 * sin(_t * 0.31 + 1.7) + 0.10 * sin(_t * 0.83 + 0.4)
 	var vel := _wind * gust

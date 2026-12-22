@@ -1,6 +1,8 @@
 ## The Chicago High-Rise lit on a desktop against baked, photographed and timed. Windowed, never --headless:
 ##   godot --path RetroXR --resolution 1280x720 --position 20,20 res://DevTools/room/chicago_light_probe.tscn \
 ##     -- --out=<dir> [--dynamic=on|off] [--pt=on [--set-raster]] [--props] [--time] [--cams=spawn,sofa,...]
+## `--states=room,off` keeps to those light states, `--bed=off` puts the bedroom's lamps out, `--door=<deg>` stands the
+## bedroom's door open (shut, the room the camera is not in is not drawn: `--time` measures both).
 ## Builds the real set (not the room scene: its PlayerRig wants a headset), forces its lighting (`--dynamic`, the
 ## control `off` is the Quest's baked path), and shoots every light state through the data's review cameras and,
 ## with `--props`, a coffee table and a Genesis in the room and a NES on the balcony's table, from `table` and
@@ -19,6 +21,9 @@ const NES := "res://imported-assets/consoles/nes/nes_console.glb"
 ## the probe's own cameras: eye, look at, fov
 const EXTRA_CAMS := {
 	"table": [Vector3(0.75, 1.25, -0.55), Vector3(-0.45, 0.35, 0.45), 60.0],
+	"doorway": [Vector3(1.2, 1.55, 0.9), Vector3(5.6, 1.1, -0.9), 70.0],
+	"from_bed": [Vector3(6.6, 1.55, 0.6), Vector3(2.4, 1.1, -0.9), 70.0],
+	"bed_door": [Vector3(6.9, 1.55, 1.2), Vector3(3.8, 1.1, -0.7), 70.0],
 	"bistro": [Vector3(-3.25, 1.3, 3.25), Vector3(-2.4, 0.75, 4.05), 62.0],
 }
 
@@ -28,6 +33,9 @@ var _props := false
 var _time := false
 var _cams: PackedStringArray = []
 var _pt := false
+var _states: PackedStringArray = []
+var _bed := true
+var _door := 0.0
 ## With --pt=on: the tracer runs but the set keeps its raster shaders (a control for the traced shell's).
 var _set_raster := false
 
@@ -46,6 +54,12 @@ func _ready() -> void:
 			_props = true
 		elif a == "--time":
 			_time = true
+		elif a.begins_with("--states="):
+			_states = a.trim_prefix("--states=").split(",")
+		elif a == "--bed=off":
+			_bed = false
+		elif a.begins_with("--door="):
+			_door = float(a.trim_prefix("--door="))
 		elif a.begins_with("--cams="):
 			_cams = a.trim_prefix("--cams=").split(",")
 	if _out.is_empty():
@@ -81,6 +95,11 @@ func _run() -> void:
 	for i in 10:
 		await get_tree().process_frame
 	var data: Dictionary = set_node.get("data")
+	if _states.is_empty():
+		_states = PackedStringArray(data["states"].keys())
+	set_node.call("set_bedroom", _bed)
+	if _door > 0.0:
+		set_node.get_node("BedroomDoor").call("open_to", _door, false)
 	for n: Node in set_node.get_children():
 		if n is Light3D:
 			var l := n as Light3D
@@ -93,7 +112,7 @@ func _run() -> void:
 		cams[k] = EXTRA_CAMS[k]
 	var names: Array = Array(_cams) if not _cams.is_empty() else (["table", "bistro"] if _props else ["spawn", "sofa", "door"])
 	var written := 0
-	for st: String in data["states"]:
+	for st: String in _states:
 		set_node.call("set_state_name", st)
 		for n: String in names:
 			if not cams.has(n):
@@ -126,8 +145,7 @@ func _measure(set_node: Node3D, cam: Camera3D, s: Array) -> void:
 	RenderingServer.viewport_set_measure_render_time(vp, true)
 	cam.fov = float(s[2])
 	cam.look_at_from_position(s[0], s[1], Vector3.UP)
-	var data: Dictionary = set_node.get("data")
-	for st: String in data["states"]:
+	for st: String in _states:
 		set_node.call("set_state_name", st)
 		for i in 60:
 			await get_tree().process_frame
@@ -138,7 +156,8 @@ func _measure(set_node: Node3D, cam: Camera3D, s: Array) -> void:
 			await get_tree().process_frame
 			gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp)
 		var ms := float(Time.get_ticks_usec() - t0) / 1000.0 / n
-		print("[probe] time %s %s: %.3f ms a frame, %.3f ms GPU" % [st, _mode(), ms, gpu / n])
+		print("[probe] time %s %s, door %s: %.3f ms a frame, %.3f ms GPU, %d draws" % [st, _mode(), "open" if _door > 0.0 else "shut",
+			ms, gpu / n, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
 
 
 ## The tracer leaves a surface out until its hit shader has compiled in the background, so on a cold shader cache the

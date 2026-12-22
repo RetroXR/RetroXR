@@ -19,6 +19,7 @@ uniform vec3 color = vec3(0.10, 0.11, 0.14);
 uniform vec3 room_light = vec3(0.0);        // the room's lamps through the glass
 uniform vec3 lamp_light = vec3(0.0);        // the balcony's own light
 uniform vec3 lamp_pos = vec3(0.0, 2.8, 3.9);
+uniform vec3 lamp_pos2 = vec3(5.65, 2.8, 3.9);
 uniform float glass_z = 3.0;
 uniform float inside = 0.0;                 // 1: the flakes that blow in through the open door
 uniform float door_open = 0.0;
@@ -45,7 +46,9 @@ void vertex() {
 	POSITION = PROJECTION_MATRIX * vp;
 	float bright = fade * smoothstep(near_fade.x, near_fade.y, -vp.z) * sz / (sz + len * 0.6);
 	vec3 d = p - lamp_pos;
-	vec3 lit = color + room_light * exp(-max(p.z - glass_z, 0.0) / 2.5) + lamp_light / (1.0 + dot(d, d) * 0.35);
+	vec3 d2 = p - lamp_pos2;
+	vec3 lit = color + room_light * exp(-max(p.z - glass_z, 0.0) / 2.5) 
+		+ lamp_light * (1.0 / (1.0 + dot(d, d) * 0.35) + 1.0 / (1.0 + dot(d2, d2) * 0.35));
 	// through the door: thinning as it comes in, gone a couple of meters into the warm
 	float in_fade = clamp((p.z - box_min.z) / box_size.z, 0.0, 1.0);
 	bright *= mix(1.0, in_fade * in_fade * door_open, inside);

@@ -2,7 +2,7 @@
 ## every node in its group, and this node is the group's one member, passing it on to the room.
 extends Node
 
-## "room" or "balcony".
+## "room", "balcony" or "bedroom".
 @export var which: String = "room"
 
 
@@ -12,5 +12,7 @@ func set_lit(on: bool) -> void:
 		return
 	if which == "balcony":
 		room.call("set_balcony", on)
+	elif which == "bedroom":
+		room.call("set_bedroom", on)
 	else:
 		room.call("set_room", on)
