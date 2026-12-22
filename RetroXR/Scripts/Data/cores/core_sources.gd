@@ -467,7 +467,7 @@ const SOURCES := {
 	# VeMUlator is GPLv3, so the source for these binaries sits on the tag.
 	"vemulator": {
 		"repo":  "RetroXR/vemulator-libretro",
-		"known_tag": "retroxr-vemulator-libretro-v7",  # link interface v1
+		"known_tag": "retroxr-vemulator-libretro-v8",  # the BIOS icons as LEDs
 		"label": "VeMUlator (retroXR build)",
 		"assets": {
 			"Windows": "vemulator_libretro.dll.zip",
