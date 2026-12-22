@@ -1102,7 +1102,7 @@ option off.
 - AppleWin's disk control moves ONE drive, drive 1. So drive 1 is `swap_live` and drive 2 waits
   for the next power-on; both filled boot as a `(MD)` drive list, whose second image AppleWin
   puts in its DRIVE_2. Never `unit_drive` here: `AttachUnitImage` is VICE's bus units.
-- The body draws its door OPEN; `lever_closed_deg` 90 with `lever_closed_move` 14.2 mm shuts it.
+- The body draws its door OPEN; `lever_closed_deg` 90 with `lever_closed_move` 10.8 mm shuts it.
 - **Sound**: the machine has a picture jack and no sound jack. `audio_gate()` keeps it from being
   silenced as a console with no audio cord is, and `audio_speaker_positions()` plays it from its
   own speaker.

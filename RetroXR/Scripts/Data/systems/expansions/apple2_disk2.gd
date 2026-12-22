@@ -27,11 +27,11 @@ const ROW := {
 	"lead_anchor": "CordExit",
 	"media_anchor": "DiskAnchor",
 	# The door hangs over the slot when shut: from its open pose a quarter turn down about
-	# its pins while they slide 14.2 mm forward.
+	# its pins while they slide 10.8 mm forward.
 	"lever_node": "DoorPivot",
 	"lever_axis": Vector3(1, 0, 0),
 	"lever_closed_deg": 90.0,
-	"lever_closed_move": Vector3(0.0, 0.0, 0.0142),
+	"lever_closed_move": Vector3(0.0, 0.0, 0.0108),
 	"led_node": "ActivityLED",
 	"swap_live": true,
 	"body": "disk_ii",
