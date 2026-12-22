@@ -27,7 +27,11 @@ type fixture struct {
 	Cases []struct {
 		Name, Lang, Variant string
 		ExportID            byte `json:"export_id"`
+		Plaza               bool `json:"plaza"` // the fixture's Event Plaza is on the station's plaza index
 	} `json:"cases"`
+	Plaza struct {
+		Start, End, File string // File: relative to the fixture
+	} `json:"plaza"`
 	Roms map[string]struct {
 		Size     int  `json:"size"`
 		Seed     int  `json:"seed"`
@@ -102,10 +106,23 @@ func TestGoldenExport(t *testing.T) {
 	}
 	ix := scan.NewIndex("")
 	ix.Scan([]string{roms})
+	var plazas []station.Plaza
+	if fx.Plaza.File != "" {
+		art, err := os.ReadFile(filepath.Join(filepath.Dir(os.Getenv("FIXTURE")), fx.Plaza.File))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ps, _ := time.Parse(time.RFC3339, fx.Plaza.Start)
+		pe, _ := time.Parse(time.RFC3339, fx.Plaza.End)
+		plazas = []station.Plaza{{ID: "fixture", Start: ps, End: pe, XML: art, Reconstructed: true}}
+	}
 	out := map[string]map[string]string{}
 	for _, c := range fx.Cases {
 		d := &station.Data{Now: now, SlotIDs: ids, Station: fx.Station, Catalog: catalog, Entries: entries,
 			Town: fx.Schedule.Town, Variant: c.Variant}
+		if c.Plaza {
+			d.Plazas = plazas
+		}
 		b, err := Build(d, ix, roms, c.Lang, time.FixedZone("fixture", fx.Bias*60))
 		if err != nil {
 			t.Fatal(err)

@@ -205,7 +205,8 @@ static func programme_data(manifest: Dictionary, local: Dictionary, system_dir: 
 ## The broadcast of `now`. `p` keys: station (station.json), catalog ({id: manifest}), entries (ReStellaSchedule
 ## resolved entries, with `s`/`e`), towns (town_states), now (unix), bias (minutes east of UTC: the windows are
 ## local time), lang (the player's, "ja", "en"...), variant ("jp" speaks Japanese), local (ReStellaLocal.scan),
-## system_dir. Returns a ReStellaBsxExport broadcast.
+## system_dir, plazas (ReStellaCache.plazas: the Event Plaza buildings, exported only inside their window).
+## Returns a ReStellaBsxExport broadcast.
 static func build(p: Dictionary) -> Dictionary:
 	var station: Dictionary = p.get("station", {})
 	var catalog: Dictionary = p.get("catalog", {})
@@ -247,6 +248,9 @@ static func build(p: Dictionary) -> Dictionary:
 	## Program number 0x0000 is never listed by the BS-X BIOS (verified in Snes9x with the real BIOS: the file
 	## carrying it is missing from the Receive Program list, the same file with any other number shows). SatellaWave
 	## starts there, so its first file would be invisible: allocation starts at FIRST_PROGRAM, as in the Go client.
+	# The Event Plaza building of the event on air (verified by hash when it was cached, ReStellaCache.plazas). The
+	# BIOS shows whatever the directory carries, so outside the event window no plaza is exported at all.
+	var plaza := ReStellaPlaza.on_air(p.get("plazas", []), now)
 	var next_prog := FIRST_PROGRAM
 	var next_id := 0
 	var folders: Array = b["folders"]
@@ -297,11 +301,13 @@ static func build(p: Dictionary) -> Dictionary:
 			listed.append(f)
 			next_prog += 1
 			next_id += 1
-		# The Event Plaza is advertised only while a downloadable event is on air (Go 076fcef, Python 5318cfd):
-		# an empty plaza would invite the player into a building with nothing to receive.
-		if str(sl.get("id", "")) == EVENT_PLAZA and listed.is_empty():
+		# The Event Plaza is advertised only while a downloadable event or its reconstructed building is on air (Go
+		# 076fcef, 2f92623): an empty plaza would invite the player into a building with nothing to receive.
+		if str(sl.get("id", "")) == EVENT_PLAZA and listed.is_empty() and plaza.is_empty():
 			continue
 		folders.append(fo)
+	if not plaza.is_empty() and not folders.is_empty():
+		b["plaza"] = plaza["xml"]
 
 	# Satebo speaks through the original welcome channel, not a street NPC id.
 	var jp := str(p.get("variant", "")) == "jp"
@@ -401,7 +407,7 @@ static func stage(p: Dictionary) -> Dictionary:
 	var b := build({"station": bun["station"], "catalog": bun["catalog"], "entries": resolved["entries"],
 		"towns": town_states(now, bun["weeks"], bun["fallback"]), "now": now, "bias": int(p.get("bias", 0)),
 		"lang": lang if not lang.is_empty() else "en", "variant": bun["variant"], "local": local,
-		"system_dir": str(p.get("system_dir", ""))})
+		"system_dir": str(p.get("system_dir", "")), "plazas": bun.get("plazas", [])})
 	var rev_path := str(p.get("revision_path", dir.path_join(REVISION_FILE)))
 	b["export_id"] = next_revision(rev_path)
 	var r := ReStellaBsxExport.export(b, out_dir)

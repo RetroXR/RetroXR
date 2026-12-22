@@ -2,7 +2,8 @@
 ##
 ## Port of client/internal/bsx/export.go of reStella View, itself the subset of LuigiBlood's SatellaWave "Export
 ## BS-X" (MIT) the station uses: welcome message, town status, directory (folders + download files) and the channel
-## map BSX0124-0.bin. Not ported, as in Go: shop items, include files, Event Plaza/scripts, patches.
+## map BSX0124-0.bin, with shop items, include files and the Event Plaza expansion (ReStellaPlaza). Not ported, as
+## in Go: script expansions (the bytecode is undocumented), patches.
 ##
 ## libretro snes9x reads these files from its CONTENT directory (bsx.c S9xBSXSetStream, S9xGetDirectory falls back
 ## to g_rom_dir), so RetroXR writes them beside the BS-X shell it boots (ReStellaService.stage_town).
@@ -13,7 +14,8 @@
 ##             end_h, end_m, at_home, streamed}
 ##   folder    {name, message, type (0 building, 1 NPC), id, mugshot, purpose, files: [file]}
 ##   broadcast {welcome, welcome_text, town, town_apu, town_radio, town_npc: [ids 0..63], fountain, season, dir,
-##             folders: [folder], extra: [channel] (the time channels)}
+##             folders: [folder], extra: [channel] (the time channels), plaza: PackedByteArray (optional: one
+##             SatellaWave <eventplaza> element, the Event Plaza on air)}
 ## `render` returns the files as {name: bytes} without touching a disk; `export` writes them.
 class_name ReStellaBsxExport
 extends RefCounted
@@ -265,7 +267,11 @@ static func render(b: Dictionary) -> Dictionary:
 				if i + 1 < chain.size():
 					_link_include(entry, chain[i + 1])
 				d.append_array(entry)
-	d.append(0)
+	# The tail: the Event Plaza expansion of the event on air (Go expansionPacket), else one 0 byte.
+	var tail := ReStellaPlaza.expansion_packet(b.get("plaza", PackedByteArray()), not folders.is_empty(), d.size())
+	if not str(tail["error"]).is_empty():
+		return {"files": files, "error": tail["error"]}
+	d.append_array(tail["bytes"])
 	if d.size() > MAX_DIRECTORY:
 		return {"files": files, "error": "broadcast too big for the BS-X directory"}
 	files.merge(channel_files(d, int(b["dir"]["lci"])), true)

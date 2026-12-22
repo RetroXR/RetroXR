@@ -5,8 +5,10 @@
   "cases": [
     {"name": "world_en", "lang": "en", "variant": "world"},
     {"name": "jp_ja", "lang": "ja", "variant": "jp"},
-    {"name": "world_en_revision", "lang": "en", "variant": "world", "export_id": 200}
+    {"name": "world_en_revision", "lang": "en", "variant": "world", "export_id": 200},
+    {"name": "world_en_plaza", "lang": "en", "variant": "world", "export_id": 7, "plaza": true}
   ],
+  "plaza": {"start": "2026-12-24T20:00:00Z", "end": "2026-12-25T02:00:00Z", "file": "../restella_plaza/plaza.xml"},
   "roms": {
     "prog_a.bs": {"size": 262144, "seed": 3, "bs_header": true},
     "prog_b (BS SoundLink).bs": {"size": 589824, "seed": 5, "bs_header": false},

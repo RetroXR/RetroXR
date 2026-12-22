@@ -25,6 +25,8 @@ const PACK := preload("res://Scripts/Data/satellaview/restella/restella_pack.gd"
 const LAUNCH := preload("res://Scripts/Data/satellaview/restella/restella_launch.gd")
 const COMPANIONS := preload("res://Scripts/Data/satellaview/restella/restella_companions.gd")
 const RECEIVE := preload("res://Scripts/Data/satellaview/restella/restella_receive.gd")
+const PLAZA := preload("res://Scripts/Data/satellaview/restella/restella_plaza.gd")
+const PLAZA_FIXTURES := "res://Tests/fixtures/restella_plaza"
 const RECEIVE_SCREEN := preload("res://Scripts/Data/satellaview/restella/restella_receive_screen.gd")
 const TOWN_FIXTURE := "res://Tests/fixtures/restella_town/town_fixture.json"
 const TOWN_GOLDEN := "res://Tests/fixtures/restella_town/town_golden.json"
@@ -32,7 +34,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 576
+const EXPECTED_CASES := 594
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -61,6 +63,7 @@ func _ready() -> void:
 	_town_golden_cases()
 	_six_buildings_cases()
 	_export_golden_cases()
+	_plaza_cases()
 	_town_cases()
 	_receive_cases()
 	await _service_cases()
@@ -1686,11 +1689,16 @@ func _town_golden_cases() -> void:
 	var now := SCHED.parse_ts(str(fx["now"]))
 	var resolved := SCHED.resolve(now, [fx["schedule"]], {})
 	var local := LOCAL.scan(PackedStringArray([root]))
+	var plazas := []
+	if fx.get("plaza") is Dictionary:
+		plazas = [{"id": "fixture", "start": SCHED.parse_ts(str(fx["plaza"]["start"])), "end": SCHED.parse_ts(str(fx["plaza"]["end"])),
+			"xml": FileAccess.get_file_as_bytes(TOWN_FIXTURE.get_base_dir().path_join(str(fx["plaza"]["file"])).simplify_path())}]
 	for c: Dictionary in fx["cases"]:
 		var name := str(c["name"])
 		var b := TOWN.build({"station": fx["station"], "catalog": catalog, "entries": resolved["entries"],
 			"towns": TOWN.town_states(now, [fx["schedule"]], {}), "now": now, "bias": int(fx["bias"]),
-			"lang": str(c["lang"]), "variant": str(c["variant"]), "local": local, "system_dir": root})
+			"lang": str(c["lang"]), "variant": str(c["variant"]), "local": local, "system_dir": root,
+			"plazas": plazas if bool(c.get("plaza", false)) else []})
 		b["export_id"] = int(c.get("export_id", 0))   # the revision stage() would set
 		var r := BSX.render(b)
 		_eq(str(r["error"]), "", "town/%s renders" % name)
@@ -1747,6 +1755,124 @@ func _export_golden_cases() -> void:
 				if want.has(f + ":hex"):
 					detail += " got %s want %s" % [(files[f] as PackedByteArray).hex_encode(), want[f + ":hex"]]
 		_ok(detail.is_empty() or want.has(":error"), "export/%s every file is byte-exact with the Go exporter" % name, detail)
+
+
+## The Event Plaza: SatellaWave's own export of three synthetic plazas (Tests/fixtures/restella_plaza, the Go
+## client's testdata), byte for byte; what SatellaWave refuses; the index fetched by hash; the town exporting the
+## plaza only inside its window.
+func _plaza_cases() -> void:
+	var re := RegEx.create_from_string("(?s)<eventplaza .*?</eventplaza>")
+	for c: String in ["basic", "padded", "still"]:
+		var dir := PLAZA_FIXTURES.path_join(c)
+		var src := FileAccess.get_file_as_string(dir.path_join("repo.xml"))
+		var x := XMLParser.new()
+		x.open_buffer(src.to_utf8_buffer())
+		var welcome := ""
+		var fo := {}
+		var in_msg := false
+		while x.read() == OK:
+			if x.get_node_type() == XMLParser.NODE_ELEMENT:
+				in_msg = x.get_node_name() == "message" and welcome.is_empty()
+				if x.get_node_name() == "folder" and fo.is_empty():
+					fo = {"name": x.get_named_attribute_value_safe("name"), "message": x.get_named_attribute_value_safe("message"),
+						"type": 0, "id": int(x.get_named_attribute_value_safe("id")),
+						"mugshot": int(x.get_named_attribute_value_safe("mugshot")), "purpose": 0, "files": []}
+			elif x.get_node_type() == XMLParser.NODE_TEXT and in_msg:
+				welcome = x.get_node_data()
+				in_msg = false
+		var b := {"welcome": {"service": 0x0101, "program": 0x0004, "name": "Welcome Message", "lci": 0x120, "timeout": 10,
+				"type": BSX.TYPE_MESSAGE}, "welcome_text": welcome,
+			"town": {"service": 0x0101, "program": 0x0005, "name": "Town Status", "lci": 0x121, "timeout": 10, "type": BSX.TYPE_TOWN},
+			"town_apu": 3, "town_radio": 0, "fountain": 0, "season": 0, "town_npc": [],
+			"dir": {"service": 0x0101, "program": 0x0006, "name": "Directory", "lci": 0x122, "timeout": 10, "type": BSX.TYPE_DIRECTORY},
+			"folders": [fo], "extra": [{"service": 0x0101, "program": 0x0008, "name": "Time Channel [BS-X]", "lci": 0, "timeout": 10, "type": 0},
+				{"service": 0x0102, "program": 0x0030, "name": "Time Channel [Game]", "lci": 0, "timeout": 10, "type": 0}],
+			"plaza": re.search(src).get_string().to_utf8_buffer()}
+		var r := BSX.render(b)
+		var files: Dictionary = r["files"]
+		var want := {}
+		for f: String in DirAccess.get_files_at(dir):
+			if f.ends_with(".bin.golden"):
+				want[f.trim_suffix(".golden")] = FileAccess.get_file_as_bytes(dir.path_join(f))
+		var bad := ""
+		for f: String in want.keys():
+			if not files.has(f) or files[f] != want[f]:
+				bad += " " + f
+		_ok(str(r["error"]).is_empty() and files.size() == want.size() and want.size() == 4 and bad.is_empty(),
+			"plaza/%s: every file is byte-exact with SatellaWave's own export" % c, "%s%s" % [r["error"], bad])
+	var good := FileAccess.get_file_as_bytes(PLAZA_FIXTURES.path_join("plaza.xml"))
+	_ok(not PLAZA.encode(good, 0).is_empty(), "plaza/the synthetic plaza encodes")
+	var text := good.get_string_from_utf8()
+	var refused := 0
+	for bad: String in [text.replace("<door>", "<door>2"), text.replace("<map>", "<map>00"),
+			"<!DOCTYPE x><eventplaza/>", "<folder/>"]:
+		if PLAZA.encode(bad.to_utf8_buffer(), 0).is_empty():
+			refused += 1
+	_eq(refused, 4, "plaza/a bad door, a bad map, a DOCTYPE and another root are refused, as SatellaWave does")
+	_ok(not str(PLAZA.expansion_packet(good, false, 0)["error"]).is_empty(),
+		"plaza/a plaza with no folder is refused, like SatellaWave warns")
+
+	# The index, fetched by hash: a matching file is kept, a mismatching one never shown, a path outside plaza/ ignored.
+	var now := SCHED.parse_ts("2026-12-19T09:00:00Z")
+	var art := "<eventplaza name=\"Fest\"></eventplaza>".to_utf8_buffer()
+	var sum := _sha(art)
+	var st := FakeStation.new()
+	st.docs = _station_docs()
+	st.docs["plaza/fest.xml"] = art
+	var worse := art.duplicate()
+	worse.append(0x20)
+	st.docs["plaza/bad.xml"] = worse
+	st.docs[PLAZA.INDEX] = {"protocol_version": 1, "plazas": [
+		{"id": "fest", "event_id": "e", "title": "E", "start": "2026-12-19T10:00:00Z", "end": "2026-12-19T12:00:00Z",
+			"sha256": sum, "url": "plaza/fest.xml", "reconstructed": true},
+		{"id": "bad", "event_id": "f", "title": "F", "start": "2026-12-19T12:00:00Z", "end": "2026-12-19T14:00:00Z",
+			"sha256": sum, "url": "plaza/bad.xml", "reconstructed": true},
+		{"id": "evil", "event_id": "g", "title": "G", "start": "2026-12-19T10:00:00Z", "end": "2026-12-19T14:00:00Z",
+			"sha256": sum, "url": "../catalog.json", "reconstructed": true}]}
+	var dir := _tmp_dir()
+	var r: Dictionary = SYNC.run(dir, now, st.fetch)
+	_ok(bool(r["ok"]) and not st.asked.has("../catalog.json"), "plaza/sync fetches the plaza index and never a path outside plaza/", str(st.asked))
+	var seen: Array[String] = []
+	for at: int in [now, now + 3600, now + 3 * 3600, now + 6 * 3600]:
+		var on := PLAZA.on_air(CACHE.plazas(dir, at), at)
+		seen.append(str(on.get("id", "")))
+		if not on.is_empty() and on["xml"] != art:
+			seen.append("wrong bytes")
+	_eq(seen, ["", "fest", "", ""] as Array[String],
+		"plaza/only inside its window, and a file whose hash does not match is never shown")
+	_ok(not FileAccess.file_exists(CACHE.file_for(dir, "plaza/bad.xml")), "plaza/a mismatching download is not kept")
+	st.down = true
+	r = SYNC.run(dir, now + CACHE.STATIC_EVERY + 1, st.fetch)
+	_ok(not PLAZA.on_air(CACHE.plazas(dir, now + 3600), now + 3600).is_empty() and not (r["failed"] as Dictionary).has(PLAZA.INDEX),
+		"plaza/offline, the verified copy comes from the cache, and the optional index is no refresh failure")
+	var old := FakeStation.new()
+	old.docs = _station_docs()
+	var dir2 := _tmp_dir()
+	r = SYNC.run(dir2, now, old.fetch)
+	_ok(bool(r["ok"]) and not bool(r["offline"]) and (r["failed"] as Dictionary).is_empty(),
+		"plaza/a station with no plaza index refreshes cleanly", str(r))
+	_rm(dir)
+	_rm(dir2)
+
+	# The town: the plaza building and its expansion only while its event is on air.
+	var t0 := SCHED.parse_ts("2026-12-24T18:00:00Z")
+	var station := {"slots": [{"id": "main", "name": "Main", "building_id": 2}, {"id": "event_plaza", "name": "Event Plaza",
+		"building_id": 15}]}
+	var plazas := [{"id": "fest", "start": t0, "end": t0 + 4 * 3600, "xml": good}]
+	var got: Array[bool] = []
+	for at: int in [t0 - 60, t0, t0 + 4 * 3600]:
+		var b := TOWN.build({"station": station, "catalog": {}, "entries": [], "towns": [], "now": at, "lang": "en",
+			"local": {}, "system_dir": "", "plazas": plazas})
+		var folder := false
+		for fo: Dictionary in b["folders"]:
+			folder = folder or (int(fo["type"]) == 0 and int(fo["id"]) == 15)
+		var files: Dictionary = BSX.render(b)["files"]
+		var dir_bytes: PackedByteArray = files["BSX%04X-0.bin" % int(b["dir"]["lci"])]
+		var carried := dir_bytes.hex_encode().contains("reStella Fest".to_ascii_buffer().hex_encode())
+		got.append(b.has("plaza") and folder and carried)
+		if not b.has("plaza") and (folder or carried):
+			got.append(true)
+	_eq(got, [false, true, false] as Array[bool], "plaza/the town exports the plaza building only inside its event window")
 
 
 ## A Go bsx.Broadcast as JSON (field names as Go marshals them) turned into ReStellaBsxExport's dictionary, with

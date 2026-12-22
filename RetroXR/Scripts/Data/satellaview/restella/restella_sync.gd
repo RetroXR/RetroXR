@@ -14,6 +14,7 @@ extends RefCounted
 
 ## {"ok": bool, "error": String, "fetched": [rel], "failed": {rel: why}, "kept": [rel], "offline": bool,
 ##  "changed": bool, "pruned": int}
+## The Event Plaza files come last and are optional (_plazas): they never change `ok`, `offline` or `failed`.
 ## `ok` is false only when nothing usable is left (no index at all, or an unsupported protocol). `offline` means
 ## the index could not be fetched this time and the cached copy is what the client goes on with.
 ## `variant` is the schedule the client follows (ReStellaBios.variant_for); the index decides whether it is published
@@ -40,6 +41,7 @@ static func run(dir: String, now: int, fetch: Callable, force: bool = false, var
 	for rel: String in ReStellaCache.wanted(now, index, followed):
 		if ReStellaCache.is_due(rel, meta, now, force):
 			_one(dir, rel, now, fetch, meta, report)
+	_plazas(dir, now, fetch, meta, force)
 	report["pruned"] = ReStellaCache.prune(dir, now)
 	ReStellaCache.save_meta(dir, meta)
 	return report
@@ -87,3 +89,47 @@ static func _one(dir: String, rel: String, now: int, fetch: Callable, meta: Dict
 	(report["fetched"] as Array).append(rel)
 	report["changed"] = true
 	return true
+
+
+## The Event Plaza files (Go loadPlazas): the plaza index, OPTIONAL (an older station has none, so a failure is never
+## an error of the refresh and never makes the client offline), then every plaza on air now or within
+## ReStellaPlaza.LOOKAHEAD whose cached copy does not hash to the index's sha256. A download is kept only when its
+## hash matches; a mismatch is dropped and asked for again after RETRY_AFTER.
+static func _plazas(dir: String, now: int, fetch: Callable, meta: Dictionary, force: bool) -> void:
+	var rel := ReStellaPlaza.INDEX
+	var rec: Dictionary = meta.get(rel, {}) if meta.get(rel) is Dictionary else {}
+	var failed := int(rec.get("failed_at", 0))
+	var fetched := int(rec.get("fetched_at", 0))
+	var due := fetched <= 0 or force or now - fetched >= ReStellaPlaza.INDEX_EVERY
+	if failed > fetched and now - failed < ReStellaCache.RETRY_AFTER:
+		due = false
+	if due:
+		var bytes := _bytes_of(fetch.call(rel))
+		if not bytes.is_empty() and ReStellaCache.validate(rel, ReStellaCache.parse(bytes)).is_empty() \
+				and ReStellaCache.store(dir, rel, bytes):
+			rec["fetched_at"] = now
+			rec.erase("failed_at")
+		else:
+			rec["failed_at"] = now
+		meta[rel] = rec
+	for p: Dictionary in ReStellaPlaza.wanted(ReStellaCache.load_doc(dir, rel), now):
+		var url := str(p["url"])
+		var path := ReStellaCache.file_for(dir, url)
+		if FileAccess.file_exists(path) and ReStellaPlaza.verified(FileAccess.get_file_as_bytes(path), str(p["sha256"])):
+			continue
+		var prec: Dictionary = meta.get(url, {}) if meta.get(url) is Dictionary else {}
+		if int(prec.get("failed_at", 0)) > 0 and now - int(prec["failed_at"]) < ReStellaCache.RETRY_AFTER:
+			continue
+		var bytes := _bytes_of(fetch.call(url))
+		if bytes.size() <= ReStellaCache.MAX_BYTES and ReStellaPlaza.verified(bytes, str(p["sha256"])) \
+				and ReStellaCache.store(dir, url, bytes):
+			meta[url] = {"fetched_at": now}
+		else:
+			meta[url] = {"failed_at": now}
+
+
+## The bytes of a fetch result, empty when it failed.
+static func _bytes_of(res: Variant) -> PackedByteArray:
+	if res is Dictionary and bool((res as Dictionary).get("ok", false)) and (res as Dictionary).get("bytes") is PackedByteArray:
+		return (res as Dictionary)["bytes"]
+	return PackedByteArray()

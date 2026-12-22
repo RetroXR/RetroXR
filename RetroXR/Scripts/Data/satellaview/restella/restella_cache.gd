@@ -158,6 +158,9 @@ static func validate(rel: String, data: Variant) -> String:
 	elif rel == STATION:
 		if not d.get("name") is String:
 			return "the station has no name"
+	elif rel == ReStellaPlaza.INDEX:
+		if not d.get("plazas") is Array:
+			return "the plaza index lists no plazas"
 	elif rel.begins_with("schedules/"):
 		if not d.get("entries") is Array:
 			return "the schedule has no entries"
@@ -226,7 +229,7 @@ static func prune(dir: String, now: int) -> int:
 
 ## Everything the cache holds that a client reads, for `now`, in the variant asked for (effective_variant decides
 ## which one that is): {"index", "station", "catalog": {id: manifest}, "weeks": [docs], "fallback",
-## "has_schedule": bool, "variant": String}
+## "has_schedule": bool, "variant": String, "plazas": [{id, start, end, xml}]}
 ## `has_schedule` is false when no week and no fallback is cached: the pamphlet then says nothing was received yet.
 static func bundle(dir: String, now: int, wanted_variant: String = "") -> Dictionary:
 	var index := load_doc(dir, INDEX)
@@ -242,4 +245,19 @@ static func bundle(dir: String, now: int, wanted_variant: String = "") -> Dictio
 			weeks.append(doc)
 	var fallback := load_doc(dir, fallback_rel(index, variant))
 	return {"index": index, "station": load_doc(dir, STATION), "catalog": catalog, "weeks": weeks,
-		"fallback": fallback, "has_schedule": not weeks.is_empty() or not fallback.is_empty(), "variant": variant}
+		"fallback": fallback, "has_schedule": not weeks.is_empty() or not fallback.is_empty(), "variant": variant,
+		"plazas": plazas(dir, now)}
+
+
+## The Event Plaza buildings the cache holds for `now` (Go Data.Plazas): every plaza of the cached plaza index still
+## wanted (ReStellaPlaza.wanted) whose cached file hashes to the index's sha256, as {id, start, end, xml}. A file
+## that does not match is never shown.
+static func plazas(dir: String, now: int) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for p: Dictionary in ReStellaPlaza.wanted(load_doc(dir, ReStellaPlaza.INDEX), now):
+		var path := file_for(dir, str(p["url"]))
+		var xml := FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else PackedByteArray()
+		if ReStellaPlaza.verified(xml, str(p["sha256"])):
+			p["xml"] = xml
+			out.append(p)
+	return out
