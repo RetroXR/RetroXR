@@ -4082,6 +4082,17 @@ func _group_lead() -> void:
 	await _wait(20)
 	_ok(flap.basis.is_equal_approx(Basis.IDENTITY) and flap.position.is_zero_approx(), "lead/and opens with it")
 
+	# A shell that draws its door shut (lever_drawn_shut) starts open, and shuts to the drawn pose.
+	ExpansionCatalog._mod_shells["vic20_1541"] = {"owner": "test.shut", "fields": {"lever_drawn_shut": true}, "variants": {}}
+	var shut := await _unit("vic20_1541")
+	var shut_door := shut.get("_lever") as Node3D
+	_ok(shut_door != null and (shut_door.position - door_at).is_equal_approx(Vector3(0.0, 0.0027, 0.0)),
+		"lead/a shell drawn shut starts with its door open", str(shut_door.position - door_at) if shut_door != null else "no door")
+	shut.call("_turn_lever", true)
+	await _wait(20)
+	_ok(shut_door != null and shut_door.position.is_equal_approx(door_at), "lead/and shuts to the drawn pose")
+	ExpansionCatalog.drop_mod("test.shut")
+
 	# Saved and put back: the plug's socket on the unit's entry, not the console's list.
 	var persistence := ScenePersistence.new()
 	var ids := {c64: 1, tape_deck: 2, drive: 3}

@@ -312,6 +312,9 @@
 ##               by `lever_closed_move` (meters, in its parent's frame): a door that
 ##               pushes down shut over the slot (the early VIC-1541's) slides instead
 ##               of turning.
+##   lever_drawn_shut
+##               true for a shell that draws its door shut: its open pose is the drawn one
+##               less the turn and the move above. Absent, the drawn pose is open.
 ##   lever_parts other shell nodes that move with the lever, each its own way: an array
 ##               of {"node": name, "axis": Vector3, "closed_deg": float, "closed_move":
 ##               Vector3 (meters, in its parent's frame)}, each closed and opened with the
@@ -618,6 +621,7 @@ const FIELDS := {
 	"lever_axis": Vector3(0, 0, 1),
 	"lever_closed_deg": 0.0,
 	"lever_closed_move": Vector3.ZERO,
+	"lever_drawn_shut": false,
 	"lever_parts": [],
 	"led_node": "AccessLed",
 	"swap_live": false,
@@ -722,7 +726,7 @@ const _SHELL_FIELDS := {
 	# The empties of the unit's own sockets for its cable's other end (`lead_sockets`).
 	"lead_sockets": TYPE_ARRAY, "lead_socket_roll_deg": TYPE_FLOAT,
 	"media_anchor": TYPE_STRING, "lever_node": TYPE_STRING, "lever_axis": TYPE_VECTOR3,
-	"lever_closed_deg": TYPE_FLOAT, "lever_closed_move": TYPE_VECTOR3, "lever_parts": TYPE_ARRAY, "led_node": TYPE_STRING,
+	"lever_closed_deg": TYPE_FLOAT, "lever_closed_move": TYPE_VECTOR3, "lever_drawn_shut": TYPE_BOOL, "lever_parts": TYPE_ARRAY, "led_node": TYPE_STRING,
 }
 
 ## unit id -> {owner, fields, variants: {variant id -> fields}}.

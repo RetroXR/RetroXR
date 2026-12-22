@@ -1103,6 +1103,7 @@ option off.
   for the next power-on; both filled boot as a `(MD)` drive list, whose second image AppleWin
   puts in its DRIVE_2. Never `unit_drive` here: `AttachUnitImage` is VICE's bus units.
 - The body draws its door OPEN; `lever_closed_deg` 90 with `lever_closed_move` 10.8 mm shuts it.
+  A shell that draws it shut sets `lever_drawn_shut`: its open pose is the drawn one less that turn and move.
 - **Sound**: the machine has a picture jack and no sound jack. `audio_gate()` keeps it from being
   silenced as a console with no audio cord is, and `audio_speaker_positions()` plays it from its
   own speaker.

@@ -870,6 +870,7 @@ these empties (names in a row's fields, overridable by the shell):
 | `LidPivot` | Datasette | the door; opens `lid_open_deg` (35) about X, front edge up, spring-loaded like a disc lid |
 | `DiskAnchor` (`media_anchor`) | 1541 | the seated disk's origin and frame; it slides in along the unit's -Z |
 | `LeverPivot` (`lever_node`) | 1541 | turned `lever_closed_deg` (-90) about `lever_axis` (+Z) behind a disk |
+| `DoorPivot` (`lever_node`) | Disk II | turned 90 about +X and moved 10.8 mm out behind a disk. A shell that draws its door shut sets `lever_drawn_shut` |
 | `ActivityLED` (`led_node`) | 1541 | lit by the core's drive LED |
 
 The Commodore 128's are the same kind: `c128_1571` (its lamp `DriveLED`, the cord from

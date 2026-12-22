@@ -811,6 +811,13 @@ func _build_lead() -> void:
 		if _lever != null:
 			_lever_rest = _lever.basis
 			_lever_rest_at = _lever.position
+			if bool(ExpansionCatalog.field_of(_shell_id(), "lever_drawn_shut")):
+				var axis: Vector3 = ExpansionCatalog.field_of(_shell_id(), "lever_axis")
+				var deg := float(ExpansionCatalog.field_of(_shell_id(), "lever_closed_deg"))
+				_lever_rest = _lever.basis * Basis(axis.normalized(), -deg_to_rad(deg))
+				_lever_rest_at -= ExpansionCatalog.field_of(_shell_id(), "lever_closed_move") as Vector3
+				_lever.basis = _lever_rest
+				_lever.position = _lever_rest_at
 	_lever_parts.clear()
 	for entry: Variant in (ExpansionCatalog.field_of(_shell_id(), "lever_parts") as Array):
 		if not (entry is Dictionary):
