@@ -28,8 +28,6 @@ extends RefCounted
 ## by the BS-X BIOS, so allocation starts at 1 (Go town.FirstProgram).
 const FIRST_PROGRAM := 1
 const MAX_FILES_PER_FOLDER := 10
-## A file bigger than this goes to the 8 Mbit destination (2) instead of the 4 Mbit memory pack (1).
-const SMALL_PACK := 0x80000
 const LOOP := 7 * 86400
 
 const WELCOME_JA := "reStella Viewへようこそ！みんなでサテラビューを復活させるオープンソースプロジェクトだよ！"
@@ -293,7 +291,7 @@ static func build(p: Dictionary) -> Dictionary:
 			var f := _channel(0x0103, (next_prog << 8) & 0xFFFF, ReStellaSjis.cut(str(e.get("title", "")), 20),
 				take.call(), ReStellaBsxExport.TYPE_FILE)
 			f.merge({"id": next_id & 0xFF, "desc": ReStellaSjis.cut(line(station, catalog, e, lang), 254), "data": data,
-				"autostart": 1, "dest": 2 if data.size() > SMALL_PACK else 1, "at_home": not is_soundlink(m),
+				"autostart": 1, "dest": ReStellaBsxExport.destination(data.size()), "at_home": not is_soundlink(m),
 				"streamed": false, "month": st["month"], "day": st["day"], "start_h": st["hour"],
 				"start_m": st["minute"], "end_h": eh, "end_m": em})
 			# A programme may carry its own BS-X portrait (manifest `mugshot` 0..16, Go 1c2e482): the folder's first

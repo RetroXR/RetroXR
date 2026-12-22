@@ -34,8 +34,16 @@ const MAP_FILE := "BSX0124-0.bin"
 const FRAGMENT := 32768
 const MAX_DIRECTORY := 0x4000
 const MAX_MAP := 1485
-## What a destination may hold: 1 and 3 are the 4 Mbit memory pack / PSRAM, 2 the 8 Mbit.
+## What a destination may hold: 1 the 4 Mbit PSRAM, 3 the Memory Pack's free space, 2 the whole 8 Mbit pack.
 const DEST_LIMITS := {1: 0x80000, 2: 0x100000, 3: 0x80000}
+
+
+## The download destination of a broadcast ROM of `size` bytes, as SatellaWave picks it by default (Go
+## bsx.Destination, 7c10cf5): 3 (Memory Pack free space) up to 512 KiB, 2 (whole Memory Pack) above. Never 1
+## (PSRAM): with Snes9x (stock and the RetroXR fork) every PSRAM download fails on "view now" with Error 09, native
+## Arkanoid and F-Zero included (real BIOS, reStella wiki PSRAM-downloads.md).
+static func destination(size: int) -> int:
+	return 3 if size <= 0x80000 else 2
 
 
 ## SatellaWave's Program.GetNextLCI(): the next free logical channel after 0x0120, never MAP_LCI.

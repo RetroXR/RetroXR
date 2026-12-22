@@ -209,6 +209,10 @@ and leaves the pack (second path, the `SetPackPath` flash with its battery and s
 no shell or a failed export: the pairing is handed over unchanged (`ReStellaService.with_broadcast`, tested in
 `town/pack:`). Stock snes9x does not set `g_rom_dir` on that load; RetroXR does not ship it.
 
+Downloads go to the Memory Pack like SatellaWave's default, never PSRAM (Go 7c10cf5,
+`ReStellaBsxExport.destination`): destination 3 (the pack's free space) up to 512 KiB, 2 (the whole pack) above.
+Destination 1 (PSRAM) failed on "view now" with Error 09 in the real BIOS on stock Snes9x and the RetroXR fork.
+
 Program numbers start at 1 (`ReStellaTown.FIRST_PROGRAM`, Go `town.FirstProgram`): the real BS-X BIOS never lists
 a file carrying program number 0 (SatellaWave's first allocation), so the first building would look empty.
 

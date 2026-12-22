@@ -34,7 +34,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 603
+const EXPECTED_CASES := 604
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -1642,6 +1642,8 @@ func _sjis_cases() -> void:
 		used[v] = true
 		lcis.append(v)
 	_eq(lcis, [0x120, 0x125, 0x126, 0x127, 0x128] as Array[int], "bsx/next_lci skips the channel map's 0x0124")
+	_eq([BSX.destination(0x20000), BSX.destination(0x80000), BSX.destination(0x80001)], [3, 3, 2],
+		"bsx/downloads go to the Memory Pack (3, whole pack 2 above 512 KiB), never PSRAM (1)")
 
 
 ## The fixture's ROMs, made the way Tools/gen/restella_town_golden makes them. {name: bytes}
