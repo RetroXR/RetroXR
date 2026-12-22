@@ -77,6 +77,9 @@ var _setting := "auto"
 ## Which hemisphere the town seasons follow (ReStellaTown.CLIMATES): "auto" reads the OS timezone; the Japan schedule
 ## always keeps Japan's seasons. Decided on this machine only, never sent.
 var _climate := ReStellaTown.CLIMATE_AUTO
+## Whether the town's copy of the BS-X shell gets the project's BIOS text fixes (ReStellaBiosPatch, Go Settings "BIOS
+## text fixes"): on by default; the player's own file is never written either way.
+var _bios_patches := true
 var _warned := false
 var _warn_pending := false
 var _requested := {}
@@ -102,6 +105,7 @@ func _ready() -> void:
 	_setting = wanted if ReStellaBios.SETTINGS.has(wanted) else "auto"
 	var climate := str(saved.get("climate", ReStellaTown.CLIMATE_AUTO))
 	_climate = climate if ReStellaTown.CLIMATES.has(climate) else ReStellaTown.CLIMATE_AUTO
+	_bios_patches = bool(saved.get("bios_patches", true))
 	_timer = Timer.new()
 	_timer.wait_time = TICK_SECONDS
 	_timer.timeout.connect(_on_tick)
@@ -243,7 +247,10 @@ func options_choices() -> Array:
 		{"caption": "Town seasons", "items": ["Automatic", "Northern hemisphere", "Southern hemisphere",
 			"Tropical (no snow)"], "selected": ReStellaTown.CLIMATES.find(_climate),
 		"note": "Automatic reads your system's time zone. The Japan schedule always uses Japan's seasons. "
-			+ "Decided on this device, never sent; the town changes the next time the BS-X is switched on."}]
+			+ "Decided on this device, never sent; the town changes the next time the BS-X is switched on."},
+		{"caption": "BIOS text fixes", "items": ["Off", "On"], "selected": 1 if _bios_patches else 0,
+		"note": "Small English text fixes for known BS-X BIOS dumps, applied to the copy the town boots. "
+			+ "Your own BIOS file is never changed."}]
 	if _romm_configured():
 		var n := int(_status.get("romm_count", 0))
 		out.append({"caption": "RomM: %d of this schedule's ROMs are on your server" % n,
@@ -261,6 +268,8 @@ func options_choose(row: int, item: int) -> void:
 		if item >= 0 and item < ReStellaTown.CLIMATES.size():
 			set_climate_setting(ReStellaTown.CLIMATES[item])
 	elif row == 2:
+		set_bios_patches(item == 1)
+	elif row == 3:
 		set_romm_armed(item == 1)
 
 
@@ -291,6 +300,19 @@ func set_climate_setting(climate: String) -> void:
 
 func climate_setting() -> String:
 	return _climate
+
+
+## The "BIOS text fixes" setting, saved; the next town staged (or live update) boots the copy accordingly.
+func set_bios_patches(on: bool) -> void:
+	if on == _bios_patches:
+		return
+	_bios_patches = on
+	_save_setting("bios_patches", on)
+	print("[ReStella] BIOS text fixes: %s" % ("on" if on else "off"))
+
+
+func bios_patches_on() -> bool:
+	return _bios_patches
 
 
 func set_romm_armed(on: bool) -> void:
@@ -446,7 +468,7 @@ func _town_params(shell: String, now: int) -> Dictionary:
 		"now": now, "bias": int(Time.get_time_zone_from_system().get("bias", 0)),
 		"lang": language_override if not language_override.is_empty() else OS.get_locale_language(),
 		"setting": _setting, "rom_dirs": _rom_dirs(), "memo_path": memo_path if not memo_path.is_empty() else MEMO_PATH,
-		"system_dir": _system_dir(), "shell": shell, "climate": _climate}
+		"system_dir": _system_dir(), "shell": shell, "climate": _climate, "bios_patches": _bios_patches}
 
 
 ## The broadcast the BS-X was last handed this session (Go Game.offered/offeredKey), as card rows: when it was

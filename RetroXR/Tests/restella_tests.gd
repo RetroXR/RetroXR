@@ -35,7 +35,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 700
+const EXPECTED_CASES := 708
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -68,6 +68,7 @@ func _ready() -> void:
 	_plaza_cases()
 	_event_people_cases()
 	_idle_cases()
+	_bios_patch_cases()
 	_plaza_line_cases()
 	_end_clock_cases()
 	_shop_cases()
@@ -853,7 +854,7 @@ func _service_cases() -> void:
 	unit.free()
 	_ok(not svc.is_tuned(), "service/a unit that is gone is not tuned")
 	_eq(SERVICE._dl_key(7), "romm:dl:7", "service/RomM downloads share the SPAWN tab's Activity rows")
-	_eq(svc.options_choices().size(), 2, "service/no RomM server: the schedule and seasons rows, no download row")
+	_eq(svc.options_choices().size(), 3, "service/no RomM server: the schedule, seasons and BIOS fixes rows, no download row")
 	# Town seasons (Go 1965530): a row beside the schedule, saved, handed to the town staging.
 	var seasons: Dictionary = svc.options_choices()[1]
 	_eq([seasons["caption"], seasons["selected"]], ["Town seasons", 0], "service/the Town seasons row, automatic at first")
@@ -870,10 +871,19 @@ func _service_cases() -> void:
 	again_c.queue_free()
 	svc.options_choose(1, 9)
 	_eq(svc.climate_setting(), "southern", "service/an out-of-range seasons choice changes nothing")
+	# BIOS text fixes (Go 5a33c48): on by default, a card row, saved, handed to the town staging.
+	var fixes: Dictionary = svc.options_choices()[2]
+	_eq([fixes["caption"], fixes["selected"], svc._town_params("", 0)["bios_patches"]], ["BIOS text fixes", 1, true],
+		"service/BIOS text fixes are on by default")
+	svc.options_choose(2, 0)
+	_eq([svc.bios_patches_on(), svc._town_params("", 0)["bios_patches"],
+		JSON.parse_string(FileAccess.get_file_as_string(root.path_join("settings.json")))["bios_patches"]],
+		[false, false, false], "service/turning them off reaches the staging and is saved")
+	svc.options_choose(2, 1)
 	svc.romm_configured_override = true
 	var row: Array = svc.options_choices()
-	_ok(row.size() == 3 and (row[2]["items"] as Array).has("Download all"), "service/with RomM: one Download all button")
-	_ok(str(row[2]["note"]).contains("downloaded on demand"), "service/and its text says the files are downloaded on demand")
+	_ok(row.size() == 4 and (row[3]["items"] as Array).has("Download all"), "service/with RomM: one Download all button")
+	_ok(str(row[3]["note"]).contains("downloaded on demand"), "service/and its text says the files are downloaded on demand")
 	# An MSU-1 pack due from RomM: fetched on the worker through the injected RomM, said on the Activity record, once.
 	var rom := _rom(61)
 	var msu := _rom(62, 64)
@@ -1887,6 +1897,35 @@ func _plaza_line_cases() -> void:
 	_ok(kept.size() == 1 and str(kept[0]["after"].get("en", "")) == "Thanks!" and int(kept[0]["run_end"]) > 0,
 		"plaza/an ended window is kept while its run's after-run line shows", str(kept))
 	_eq(PLAZA.wanted(index, ts.call("2026-12-20T11:00:00Z")).size(), 0, "plaza/and dropped a day after the run")
+
+
+## BIOS text patches (Go biospatch, 5a33c48/4ca2ee7): IPS records applied in memory, only by hash.
+func _bios_patch_cases() -> void:
+	const BP := preload("res://Scripts/Data/satellaview/restella/restella_bios_patch.gd")
+	var base := PackedByteArray([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+	# PATCH, record @2 "AB", RLE @6 x3 0xEE, EOF, truncate to 9.
+	var ips := "PATCH".to_ascii_buffer() + PackedByteArray([0, 0, 2, 0, 2, 0x41, 0x42, 0, 0, 6, 0, 0, 0, 3, 0xEE]) \
+		+ "EOF".to_ascii_buffer() + PackedByteArray([0, 0, 9])
+	var r: Dictionary = BP.apply_ips(base, ips)
+	_eq([r["error"], r["data"]], ["", PackedByteArray([0, 1, 0x41, 0x42, 4, 5, 0xEE, 0xEE, 0xEE])],
+		"bios patch/IPS records, RLE records and the truncation size")
+	_eq(base, PackedByteArray([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]), "bios patch/the input is never changed in place")
+	var past := "PATCH".to_ascii_buffer() + PackedByteArray([0, 0, 9, 0, 2, 1, 1]) + "EOF".to_ascii_buffer()
+	_ok(not str(BP.apply_ips(base, past)["error"]).is_empty() and not str(BP.apply_ips(base, "NOPE0000".to_ascii_buffer())["error"]).is_empty(),
+		"bios patch/a record past the end and a non-IPS file are refused")
+	var good := {"id": "t", "target_sha256": BP.sha256(base), "patch_sha256": BP.sha256(ips), "ips": ips.hex_encode(),
+		"result_sha256": BP.sha256(r["data"])}
+	var bad_result := good.duplicate()
+	bad_result["result_sha256"] = BP.sha256(base)
+	var other := PackedByteArray([9, 9, 9])
+	_eq([BP.apply_with(base, [good]), BP.apply_with(other, [good])["data"], BP.apply_with(base, [bad_result])["applied"]],
+		[{"data": r["data"], "applied": PackedStringArray(["t"])}, other, PackedStringArray()],
+		"bios patch/applied only to the BIOS it targets and only when the result hashes as the manifest says")
+	# The embedded patch is the Go client's file, byte for byte (its manifest's patch_sha256), and parses as IPS.
+	for p: Dictionary in BP.PATCHES:
+		var raw := str(p["ips"]).hex_decode()
+		_ok(BP.sha256(raw) == str(p["patch_sha256"]) and raw.size() == 141, "bios patch/%s is the manifest's file" % p["id"])
+	_eq(BP.boot_bytes(other, true), other, "bios patch/an unknown BIOS boots as it is")
 
 
 ## Idle lines (Go 891cd7e, 6688661): an empty building shows its slot's `idle` line, rotating every 2 hours, saying

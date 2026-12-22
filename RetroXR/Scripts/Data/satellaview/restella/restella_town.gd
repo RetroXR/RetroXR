@@ -781,7 +781,8 @@ static func is_shell_file(path: String) -> bool:
 ## the broadcast from the directory of the content it was handed, so the caller boots the returned `content`
 ## instead of the shell itself. `p` keys: dir (the reStella cache), now, bias, lang, setting ("auto"/"world"/"jp"),
 ## rom_dirs, memo_path (ReStellaLocal's memo, read only), system_dir, shell (the shell's path), out_dir, climate
-## (the Town seasons setting: auto/northern/southern/tropical; auto reads `zone`, else local_zone()).
+## (the Town seasons setting: auto/northern/southern/tropical; auto reads `zone`, else local_zone()), bios_patches
+## (default true: the copy booted gets ReStellaBiosPatch's text fixes; the player's shell is only read).
 ## Returns {"content": String ("" = boot the shell as it is), "files": int, "listed": int, "error": String}.
 static func stage(p: Dictionary) -> Dictionary:
 	var shell := str(p.get("shell", ""))
@@ -806,7 +807,7 @@ static func stage(p: Dictionary) -> Dictionary:
 	var f := FileAccess.open(content, FileAccess.WRITE)
 	if f == null:
 		return {"content": "", "files": 0, "listed": 0, "error": "cannot write %s" % content}
-	f.store_buffer(FileAccess.get_file_as_bytes(shell))
+	f.store_buffer(ReStellaBiosPatch.boot_bytes(FileAccess.get_file_as_bytes(shell), bool(p.get("bios_patches", true))))
 	f.close()
 	# The generation a later live update (ReStellaLive.swap) starts from (Go livetown.Stamp).
 	ReStellaLive.stamp(out_dir, b)
@@ -829,7 +830,8 @@ static func live_update(p: Dictionary) -> Dictionary:
 	var dir := str(p.get("dir", ReStellaCache.default_dir()))
 	var prep := _prepare(p)
 	var b: Dictionary = prep["broadcast"]
-	var r := ReStellaLive.swap(b, out_dir, FileAccess.get_file_as_bytes(shell),
+	var r := ReStellaLive.swap(b, out_dir, ReStellaBiosPatch.boot_bytes(FileAccess.get_file_as_bytes(shell),
+		bool(p.get("bios_patches", true))),
 		str(p.get("revision_path", dir.path_join(REVISION_FILE))))
 	return {"changed": bool(r["changed"]), "revision": int(r["revision"]), "offered": offered_rows(b), "key": prep["key"],
 		"broadcast": b, "error": str(r["error"])}
