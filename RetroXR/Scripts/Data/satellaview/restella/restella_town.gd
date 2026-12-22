@@ -48,6 +48,11 @@ const RESIDENTS := {
 	36: "Tell", 37: "Sachiko", 38: "Akiko", 39: "Rocky", 40: "Jitsu Hyoue", 41: "Quack", 42: "TeeVee", 43: "Wide TeeVee",
 }
 
+## The event people the schedule may raise WITHOUT a dialogue folder (Go town.Events, Python EVENTS, 5c62a9c): the
+## BIOS runs them itself (Mr. Money pays 500/1000/5000G for 56/57/58, Fisher Take 46 buys fish). The schedule's
+## `npcs` may name them (schema max 63) like residents.
+const EVENTS := {46: "Fisher Take", 56: "Mr. Money", 57: "Mr. Money", 58: "Mr. Money"}
+
 ## The slot id of the Event Plaza, hidden from the directory while it has nothing on air.
 const EVENT_PLAZA := "event_plaza"
 
@@ -233,7 +238,8 @@ static func build(p: Dictionary) -> Dictionary:
 	b["season"] = state["season"]
 	var npcs: Array[int] = []
 	for id: int in state["npcs"]:
-		if RESIDENTS.has(id):   # never raise a flag the town has no person for (44/45 are script triggers)
+		# Never raise a flag the town has no person for (44/45 are script triggers); event people get a flag only.
+		if RESIDENTS.has(id) or EVENTS.has(id):
 			npcs.append(id)
 	b["town_npc"] = npcs
 

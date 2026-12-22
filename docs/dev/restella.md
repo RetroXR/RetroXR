@@ -241,6 +241,10 @@ rotating one per 2-hour block, else `npc_<id>`, else a plain hello, in Japanese 
 and Saint Lucy's Day for the Kimono Girl (13 December, Japan time) are prefixed by `festive_line`, as in Go. The
 golden fixture carries rotating, single and broken (`npc_18_2` without `_1`) lines and a script id.
 
+Event people (Go 5c62a9c): the schedule's `npcs` may also name Fisher Take (46) and Mr. Money (56/57/58,
+`ReStellaTown.EVENTS`). They raise their town flag only, with no dialogue folder: the BIOS runs them itself (Mr.
+Money pays 500/1000/5000G). The golden fixture raises 56.
+
 A programme's manifest may carry its own BS-X portrait (`mugshot` 0..16, Go 1c2e482): the first programme listed in a
 building sets that building's face; out of range or absent keeps the slot's. Covered by the golden (a valid, an
 out-of-range and a second-in-folder portrait).

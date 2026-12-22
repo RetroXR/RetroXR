@@ -34,7 +34,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 594
+const EXPECTED_CASES := 596
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -64,6 +64,7 @@ func _ready() -> void:
 	_six_buildings_cases()
 	_export_golden_cases()
 	_plaza_cases()
+	_event_people_cases()
 	_town_cases()
 	_receive_cases()
 	await _service_cases()
@@ -1730,6 +1731,22 @@ func _town_golden_cases() -> void:
 		_eq(listed, 3, "town/%s lists the three programmes on air the player owns, not the future, ROM or missing ones" % name)
 		_eq(at_home, [true, true, false] as Array[bool], "town/%s a SoundLink game is not bookable at home" % name)
 	_rm(root)
+
+
+## Event people (Go 5c62a9c): Mr. Money and Fisher Take raise their town flag from the schedule but get no dialogue
+## folder; the script triggers 44/45 still raise nothing.
+func _event_people_cases() -> void:
+	var t0 := SCHED.parse_ts("2026-12-24T18:00:00Z")
+	var towns := [{"start": "2026-12-24T00:00:00Z", "end": "2026-12-25T00:00:00Z", "fountain": 12, "season": 4,
+		"npcs": [6, 46, 57, 44]}]
+	var b := TOWN.build({"station": {"slots": [{"id": "main", "name": "Main", "building_id": 2}]}, "catalog": {},
+		"entries": [], "towns": towns, "now": t0, "lang": "en", "local": {}, "system_dir": ""})
+	_eq(b["town_npc"], [6, 46, 57] as Array[int], "town/event people raise their flag, a script trigger does not")
+	var npc_folders: Array[int] = []
+	for fo: Dictionary in b["folders"]:
+		if int(fo["type"]) == 1:
+			npc_folders.append(int(fo["id"]))
+	_eq(npc_folders, [6] as Array[int], "town/event people get no dialogue folder: the BIOS runs them itself")
 
 
 ## Byte for byte against Go's bsx.Export alone, for what station data cannot produce yet (include chains, shop
