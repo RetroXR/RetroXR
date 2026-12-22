@@ -35,7 +35,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 681
+const EXPECTED_CASES := 687
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -852,11 +852,27 @@ func _service_cases() -> void:
 	unit.free()
 	_ok(not svc.is_tuned(), "service/a unit that is gone is not tuned")
 	_eq(SERVICE._dl_key(7), "romm:dl:7", "service/RomM downloads share the SPAWN tab's Activity rows")
-	_eq(svc.options_choices().size(), 1, "service/no RomM server: only the schedule row, no download row")
+	_eq(svc.options_choices().size(), 2, "service/no RomM server: the schedule and seasons rows, no download row")
+	# Town seasons (Go 1965530): a row beside the schedule, saved, handed to the town staging.
+	var seasons: Dictionary = svc.options_choices()[1]
+	_eq([seasons["caption"], seasons["selected"]], ["Town seasons", 0], "service/the Town seasons row, automatic at first")
+	svc.options_choose(1, 2)
+	_eq(svc.climate_setting(), "southern", "service/choosing Southern hemisphere sets it")
+	_eq(svc._town_params("", 0)["climate"], "southern", "service/and the staged town is told")
+	_eq(str(JSON.parse_string(FileAccess.get_file_as_string(root.path_join("settings.json")))["climate"]), "southern",
+		"service/the seasons setting is saved")
+	var again_c := SERVICE.new()
+	again_c.settings_path_override = root.path_join("settings.json")
+	again_c.autostart_timer = false
+	add_child(again_c)
+	_eq(again_c.climate_setting(), "southern", "service/a new session starts with the saved seasons")
+	again_c.queue_free()
+	svc.options_choose(1, 9)
+	_eq(svc.climate_setting(), "southern", "service/an out-of-range seasons choice changes nothing")
 	svc.romm_configured_override = true
 	var row: Array = svc.options_choices()
-	_ok(row.size() == 2 and (row[1]["items"] as Array).has("Download all"), "service/with RomM: one Download all button")
-	_ok(str(row[1]["note"]).contains("downloaded on demand"), "service/and its text says the files are downloaded on demand")
+	_ok(row.size() == 3 and (row[2]["items"] as Array).has("Download all"), "service/with RomM: one Download all button")
+	_ok(str(row[2]["note"]).contains("downloaded on demand"), "service/and its text says the files are downloaded on demand")
 	# An MSU-1 pack due from RomM: fetched on the worker through the injected RomM, said on the Activity record, once.
 	var rom := _rom(61)
 	var msu := _rom(62, 64)

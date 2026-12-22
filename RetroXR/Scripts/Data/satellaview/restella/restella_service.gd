@@ -74,6 +74,9 @@ var _armed := false
 ## Which schedule to follow: "auto" (Japan if the player's language or the BS-X BIOS in use is Japanese, else World),
 ## "world" or "jp" -- the last two are the manual override. See ReStellaBios.variant_for.
 var _setting := "auto"
+## Which hemisphere the town seasons follow (ReStellaTown.CLIMATES): "auto" reads the OS timezone; the Japan schedule
+## always keeps Japan's seasons. Decided on this machine only, never sent.
+var _climate := ReStellaTown.CLIMATE_AUTO
 var _warned := false
 var _warn_pending := false
 var _requested := {}
@@ -97,6 +100,8 @@ func _ready() -> void:
 	_armed = bool(saved.get("romm_armed", false))
 	var wanted := str(saved.get("schedule", "auto"))
 	_setting = wanted if ReStellaBios.SETTINGS.has(wanted) else "auto"
+	var climate := str(saved.get("climate", ReStellaTown.CLIMATE_AUTO))
+	_climate = climate if ReStellaTown.CLIMATES.has(climate) else ReStellaTown.CLIMATE_AUTO
 	_timer = Timer.new()
 	_timer.wait_time = TICK_SECONDS
 	_timer.timeout.connect(_on_tick)
@@ -234,7 +239,11 @@ func options_choices() -> Array:
 	var out: Array = [{"caption": "Schedule", "items": ["Automatic", "World", "Japan"],
 		"selected": ReStellaBios.SETTINGS.find(_setting),
 		"note": "Automatic follows Japan when your language or your BS-X BIOS is Japanese, otherwise World. "
-			+ "World or Japan forces that schedule."}]
+			+ "World or Japan forces that schedule."},
+		{"caption": "Town seasons", "items": ["Automatic", "Northern hemisphere", "Southern hemisphere",
+			"Tropical (no snow)"], "selected": ReStellaTown.CLIMATES.find(_climate),
+		"note": "Automatic reads your system's time zone. The Japan schedule always uses Japan's seasons. "
+			+ "Decided on this device, never sent; the town changes the next time the BS-X is switched on."}]
 	if _romm_configured():
 		var n := int(_status.get("romm_count", 0))
 		out.append({"caption": "RomM: %d of this schedule's ROMs are on your server" % n,
@@ -249,6 +258,9 @@ func options_choose(row: int, item: int) -> void:
 		if item >= 0 and item < ReStellaBios.SETTINGS.size():
 			set_schedule_setting(ReStellaBios.SETTINGS[item])
 	elif row == 1:
+		if item >= 0 and item < ReStellaTown.CLIMATES.size():
+			set_climate_setting(ReStellaTown.CLIMATES[item])
+	elif row == 2:
 		set_romm_armed(item == 1)
 
 
@@ -265,6 +277,20 @@ func set_schedule_setting(setting: String) -> void:
 
 func schedule_setting() -> String:
 	return _setting
+
+
+## The Town seasons setting (ReStellaTown.CLIMATES), saved. Only the season changes, so nothing is fetched again:
+## the next town staged picks it up.
+func set_climate_setting(climate: String) -> void:
+	if not ReStellaTown.CLIMATES.has(climate) or climate == _climate:
+		return
+	_climate = climate
+	_save_setting("climate", climate)
+	print("[ReStella] town seasons: %s" % climate)
+
+
+func climate_setting() -> String:
+	return _climate
 
 
 func set_romm_armed(on: bool) -> void:
@@ -420,7 +446,7 @@ func _town_params(shell: String, now: int) -> Dictionary:
 		"now": now, "bias": int(Time.get_time_zone_from_system().get("bias", 0)),
 		"lang": language_override if not language_override.is_empty() else OS.get_locale_language(),
 		"setting": _setting, "rom_dirs": _rom_dirs(), "memo_path": memo_path if not memo_path.is_empty() else MEMO_PATH,
-		"system_dir": _system_dir(), "shell": shell}
+		"system_dir": _system_dir(), "shell": shell, "climate": _climate}
 
 
 ## The broadcast the BS-X was last handed this session (Go Game.offered/offeredKey), as card rows: when it was
