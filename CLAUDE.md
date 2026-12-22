@@ -86,7 +86,7 @@ python Tools/build.py windows --jobs 8 -- verbose=yes    # extra args go to scon
 - libretro-godot (the one submodule) builds from **`extensions/`** (`extensions/SConstruct`;
   `extensions/libretro-godot/Temp/SConscript` is a VariantDir, there is no `extensions/Temp/`). Output:
   `RetroXR/libretro-godot/`.
-- scons is not on PATH: Windows `$APPDATA/Python/Python314/Scripts/scons.exe`, which `build.py` finds by itself (`~/.local/bin/scons` does not exist, 2026-12-04); Linux/WSL
+- scons on Windows is `~/.local/bin/scons` (on the Bash PATH; `$APPDATA/Python/Python314` is gone, 2026-12-21), which `build.py` finds by itself; Linux/WSL
   `~/.local/bin` (`uv tool install scons` on CachyOS, `pip install --user scons` elsewhere).
 - Linux, Windows and Android each need their own callback trampoline ABI
   (`CallbackTrampolines.cpp`). macOS runs software-rendered cores only.
@@ -95,9 +95,9 @@ python Tools/build.py windows --jobs 8 -- verbose=yes    # extra args go to scon
 
 ### The Quest ships a PATCHED engine — `docs/dev/engine-patches.md`
 
-**The project is on Godot 4.8 since 2026-12-04**: upstream 4.8-stable (`6b1d9928da`, merged in 2026-12-11, as RC 2 and RC 3 were) plus the 28 commits of
+**The project is on Godot 4.8 since 2026-12-04**: upstream 4.8-stable (`6b1d9928da`, merged in 2026-12-11, as RC 2 and RC 3 were) plus the 29 commits of
 `docs/patches/godot-4.8/series` on engine branch `retroxr-4.8` in `~/godot` (github.com/RetroXR/godot):
-the Quest defects stock Godot has (a boot deadlock among them), the two quit hangs, a release build's abort on quit with a visual node leaked past the tree, 64 MiB VMA blocks and
+the Quest defects stock Godot has (a boot deadlock among them), the two quit hangs, a background job's `load()` kept in memory for good and crashing the quit, a release build's abort on quit with a visual node leaked past the tree, 64 MiB VMA blocks and
 the XR viewport's unused color buffer freed (~-450 MB on a Quest together, performance.md), a block-compressed
 texture's upload staging sized to its data and not four times it (performance.md, "Hitches as a game list opens"), and the
 ETC2 encoder on in Android templates (upstream's `etcpak_export_templates`, defaulted on). The 4.7.2
@@ -112,7 +112,7 @@ python Tools/place_engine.py --target debug     # local Quest export; --check on
 # the local libs: a clone of github.com/RetroXR/godot at ENGINE_COMMIT (~/godot, else
 # $RETROXR_GODOT_DIR), built for template_debug and again for template_release:
 git clone https://github.com/RetroXR/godot ~/godot && git -C ~/godot checkout "$(cat Tools/engine/ENGINE_COMMIT)"
-cd ~/godot && ANDROID_HOME=C:/android/sdk "$APPDATA/Python/Python314/Scripts/scons.exe" platform=android arch=arm64 target=template_debug generate_apk=no -j14
+cd ~/godot && ANDROID_HOME=C:/android/sdk scons platform=android arch=arm64 target=template_debug generate_apk=no -j14
 # and once per engine move, the export templates the editor itself installs (`4.8.stable` is OUR
 # editor's version string since the stable merge; it was `4.8.rc` before): target=template_release generate_apk=yes,
 # then copy ~/godot/bin/android_source.zip and the two APKs into %APPDATA%/Godot/export_templates/4.8.stable/
@@ -201,8 +201,9 @@ C:\Program Files\Godot\Godot_v4.8-retroxr_win64\Godot_v4.8-retroxr_win64_console
 RC 1 saves text scenes as `format=5`, which upstream reverted after RC 1 and this engine cannot read,
 and even 4.8-stable's editor rewrites texture `.import`s (the roughness-hint patch) and is not `ENGINE_COMMIT`.
 **Never with 4.7.2 either** (still in `C:\Program Files\Godot\`): it rewrites `project.godot` and every
-`.import` back. Linux: `~/Godot/Godot_v4.8-retroxr_linux.x86_64` (built the same way). CI runs the
-official 4.8-stable (`GODOT_VERSION` in the workflows), which only imports and exports.
+`.import` back. Linux: `~/Godot/Godot_v4.8-retroxr_linux.x86_64` (built the same way). `release.yml` runs the
+official 4.8-stable (`GODOT_VERSION`), which only imports and exports; `tests.yml` runs the suites on OUR editor, built from
+`ENGINE_COMMIT` and cached by it (~40 min more on the first run after an engine move).
 
 ### Compile / import check
 ```bash

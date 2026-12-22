@@ -5,8 +5,8 @@ Moved verbatim out of `CLAUDE.md` on 2026-09-18; `CLAUDE.md` keeps the summary a
 ### Godot 4.8 (2026-12-04): the engine every build ships now
 
 The project moved to 4.8 on 2026-12-04. The engine is upstream 4.8-stable (`6b1d9928da`, merged 2026-12-11; RC 3,
-`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 28 commits in `docs/patches/godot-4.8/series`, on
-branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`b62142ece6`, the 28th patch on the 4.8-stable merge `a76bd8e473`). Everything
+`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 29 commits in `docs/patches/godot-4.8/series`, on
+branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`63c9c599d8`, the 29th patch on the 4.8-stable merge `a76bd8e473`). Everything
 below about the 4.7.2 patches still describes what each one does; how the 4.8 set differs:
 
 - **Carried over unchanged** (12): the discardable scene buffers and their subsampled twins, every clear
@@ -108,6 +108,31 @@ The engine was tested before the move on the desktop (145/147 suites, the bedroo
 Forward+ and Mobile) and on a Quest 3 in the player's own Chicago room (four boots with streaming off and on;
 the frame drawn as before). Texture streaming is ON since 2026-12-04, the model textures imported with the
 streamed importer (`performance.md`, "Texture streaming").
+
+### A load's leftover pool run (2026-12-21): `godot-4.8-resource-loader-leftover-run.patch`
+
+`load()` called from a `WorkerThreadPool` task posts a pool task for the file and then runs the load itself while
+it waits (`_load_complete_inner()`), and nobody takes the posted run back. Three faults came of it, all in upstream
+4.8-stable and in `master` of this date, whose `resource_loader.cpp` is the same file:
+
+- **Every file such a job loaded stayed in memory for good**, on any machine: the leftover run dropped the last
+  reference to the load's token without deleting it (39 of 39 sound takes still cached).
+- **It loaded each file a second time** when it landed on the thread that had done the load: 600 loads for 300 files
+  with 4 workers.
+- **It crashed or hung the quit**: `clear_thread_load_tasks()` freed the load tasks the queued runs point at. With 4
+  workers, 300 files and a quit as soon as the job was done, 29 of 30 runs; 0 of 40 with the patch.
+
+The pool's run now returns at once when the load is done, deletes the token if it held the last reference, and is
+counted, so the cleanup waits for it. `background_task_tests` `load/` is the regression case.
+
+Found as `pointer_fit_tests` crashing 0xC0000005 on CI AFTER its 353 checks, and never here: R.O.B.'s 36 motor takes
+decode in one job, and the runs left behind outlived the suite. **CI has 4 workers and this desktop 20, and a CPU
+affinity mask does not change that**: Godot counts the machine's cores. To meet CI's pool locally, run a copy of the
+project (directory junctions will do) with an `override.cfg` of `[threading]` `worker_pool/max_threads=4`. A Quest
+has 4 too (`max_threads.android`). Not run on a headset.
+
+`tests.yml` ran the suites on a stock Godot until this; it builds and caches our editor now, as nothing else can
+pass a suite that needs an engine fix.
 
 ### Desktop releases ship it too (2026-11-18)
 

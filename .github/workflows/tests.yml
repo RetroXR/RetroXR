@@ -15,10 +15,63 @@ on:
   workflow_dispatch:
 
 env:
-  GODOT_VERSION: 4.8-stable
+  GODOT_VERSION: 4.8-stable   # what our engine is based on; only names the SCons cache here
 
 jobs:
+  # The suites run on OUR engine, the one the game ships on and is developed with: a stock Godot has the
+  # bugs docs/patches/godot-4.8 fixes, and one of them crashed a suite on its way out here and nowhere else
+  # (docs/dev/engine-patches.md, "A load's leftover pool run"). Built from Tools/engine/ENGINE_COMMIT and
+  # cached by it, so only the first run after an engine move builds anything (~40 minutes).
+  engine:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: Tools/engine/ENGINE_COMMIT, sparse-checkout-cone-mode: false }
+
+      - id: pin
+        shell: bash
+        run: echo "commit=$(tr -d '[:space:]' < Tools/engine/ENGINE_COMMIT)" >> "$GITHUB_OUTPUT"
+
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: engine-editor
+          key: engine-editor-v1-windows-${{ steps.pin.outputs.commit }}
+
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+        with: { repository: RetroXR/godot, ref: "${{ steps.pin.outputs.commit }}", path: godot }
+
+      # As release.yml's engine job installs them, so the editor has the feature set of the local one.
+      - name: Build the editor
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: bash
+        working-directory: godot
+        run: |
+          set -euo pipefail
+          pip install 'scons==4.10.*' zstandard
+          python misc/scripts/install_d3d12_sdk_windows.py
+          python misc/scripts/install_angle.py
+          python misc/scripts/install_accesskit.py
+          scons platform=windows target=editor arch=x86_64
+          mkdir -p ../engine-editor
+          cp bin/godot.windows.editor.x86_64.exe bin/godot.windows.editor.x86_64.console.exe ../engine-editor/
+
+      - name: It is the pinned engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          short=$(cut -c1-9 <<< "${{ steps.pin.outputs.commit }}")
+          version=$(engine-editor/godot.windows.editor.x86_64.console.exe --version | tr -d '\r')
+          echo "$version"
+          [[ "$version" == *".custom_build.$short"* ]] || { echo "::error::the editor is $version, not engine commit $short"; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        with: { name: engine-editor, path: engine-editor, retention-days: 1 }
+
   tests:
+    needs: engine
     runs-on: windows-latest
     # The suites themselves are ~8 minutes; the rest is the extension build on a
     # cold cache. Bounded so a wedged run costs an hour, not the six-hour default.
@@ -51,15 +104,14 @@ jobs:
 
       # No export templates: nothing is exported here, so the editor binary on
       # its own is enough to import the project and run a scene headless.
-      - name: Install Godot ${{ env.GODOT_VERSION }}
+      - uses: actions/download-artifact@v4
+        with: { name: engine-editor, path: godot-bin }
+
+      - name: Use our engine
         shell: pwsh
         run: |
-          $base = "https://github.com/godotengine/godot-builds/releases/download/$env:GODOT_VERSION"
-          Invoke-WebRequest "$base/Godot_v${env:GODOT_VERSION}_win64.exe.zip" -OutFile godot.zip
-          Expand-Archive godot.zip -DestinationPath godot-bin
-          "GODOT=$PWD/godot-bin/Godot_v${env:GODOT_VERSION}_win64_console.exe" |
+          "GODOT=$PWD/godot-bin/godot.windows.editor.x86_64.console.exe" |
             Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-          Remove-Item godot.zip -Force
 
       # A cold .godot/ makes Godot abort with "Main scene's path could not be
       # resolved from UID", so this has to run before any suite loads a scene.

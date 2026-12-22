@@ -1,0 +1,120 @@
+From 63c9c599d898c6896da057d12c813050a7014597 Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Mon, 21 Dec 2026 19:25:51 -0500
+Subject: [PATCH] ResourceLoader: a load's leftover pool run does nothing and
+ is waited for
+
+load() called from a WorkerThreadPool task spawns a pool task for the file
+and then runs the load itself while waiting for it, so the pool's own run of
+it stays queued. With few workers one such run per file waited behind the
+calling task. When it landed on the thread that had done the load it loaded
+the file a second time; it dropped the last reference to the token without
+deleting it, which kept the load task and its resource for good; and
+clear_thread_load_tasks() freed the tasks these runs still pointed at, a
+crash or a hang at quit (4 workers, 300 files, quit once the job is done:
+29 of 30 runs).
+
+The pool's run now returns at once when the load is done, deletes the token
+if it held the last reference, and is counted, so the cleanup waits for it.
+Same code on upstream master.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ core/io/resource_loader.cpp | 39 +++++++++++++++++++++++++++++++++++--
+ core/io/resource_loader.h   |  2 ++
+ 2 files changed, 39 insertions(+), 2 deletions(-)
+
+diff --git a/core/io/resource_loader.cpp b/core/io/resource_loader.cpp
+index 6993d6e28c..ede6b4a007 100644
+--- a/core/io/resource_loader.cpp
++++ b/core/io/resource_loader.cpp
+@@ -696,6 +696,38 @@ void ResourceLoader::_run_load_task(void *p_userdata) {
+ 	print_verbose(vformat("Completed load for: '%s' remapped '%s' at thread %d", load_task.local_path, remapped_path, thread_index));
+ }
+ 
++// RetroXR: whoever waits for a load in the pool runs it itself (_load_complete_inner()), which leaves the pool's own run
++// of it queued. load() called from a pool task always goes that way, so with few workers one such run per file waited
++// behind the calling task. Each then loaded its file a second time when it landed on the thread that had done the load,
++// and dropped the last reference to the token without deleting it, keeping the load task and its resource for good.
++// clear_thread_load_tasks() freed the tasks under the runs still queued: a crash or a hang at quit (2026-12-21).
++void ResourceLoader::_run_load_task_from_pool(void *p_userdata) {
++	ThreadLoadTask *load_task = (ThreadLoadTask *)p_userdata;
++	LoadToken *load_token = nullptr;
++	bool already_done = false;
++	{
++		MutexLock thread_load_lock(thread_load_mutex);
++		// The reference taken for this run in _load_start() keeps the token, and so the task, alive until here.
++		load_token = load_task->load_token;
++		already_done = load_task->status != THREAD_LOAD_IN_PROGRESS;
++		if (!already_done) {
++			load_token->reference(); // _run_load_task() gives up the run's own reference.
++		}
++	}
++
++	if (!already_done) {
++		_run_load_task(load_task);
++	}
++
++	// `load_task` may be gone from here on.
++	if (load_token->unreference()) {
++		memdelete(load_token);
++	}
++
++	MutexLock thread_load_lock(thread_load_mutex);
++	pool_runs_pending--;
++}
++
+ String ResourceLoader::_validate_local_path(const String &p_path) {
+ 	ResourceUID::ID uid = ResourceUID::get_singleton()->text_to_id(p_path);
+ 	if (uid != ResourceUID::INVALID_ID) {
+@@ -852,7 +884,8 @@ Ref<ResourceLoader::LoadToken> ResourceLoader::_load_start(const String &p_path,
+ 				load_task_ptr->thread_id = Thread::get_caller_id();
+ 			}
+ 		} else {
+-			load_task_ptr->task_id = WorkerThreadPool::get_singleton()->add_native_task(&ResourceLoader::_run_load_task, load_task_ptr);
++			pool_runs_pending++;
++			load_task_ptr->task_id = WorkerThreadPool::get_singleton()->add_native_task(&ResourceLoader::_run_load_task_from_pool, load_task_ptr);
+ 		}
+ 	} // MutexLock(thread_load_mutex).
+ 
+@@ -1599,7 +1632,8 @@ void ResourceLoader::clear_thread_load_tasks() {
+ 	cleaning_tasks = true;
+ 
+ 	while (true) {
+-		bool none_running = true;
++		// RetroXR: a run still queued in the pool points at its task even when the load itself is long done.
++		bool none_running = pool_runs_pending == 0;
+ 		for (int tid : yielders) {
+ 			WorkerThreadPool::get_singleton()->notify_yield_over(tid);
+ 		}
+@@ -1806,6 +1840,7 @@ HashMap<int, String> ResourceLoader::thread_waiting_on;
+ LocalVector<int> ResourceLoader::yielders;
+ 
+ bool ResourceLoader::cleaning_tasks = false;
++uint32_t ResourceLoader::pool_runs_pending = 0;
+ 
+ HashMap<String, ResourceLoader::LoadToken *> ResourceLoader::user_load_tokens;
+ 
+diff --git a/core/io/resource_loader.h b/core/io/resource_loader.h
+index b708c5a4bf..37825758dd 100644
+--- a/core/io/resource_loader.h
++++ b/core/io/resource_loader.h
+@@ -223,6 +223,7 @@ private:
+ 				connections_propagated(false) {}
+ 	};
+ 	static void _run_load_task(void *p_userdata);
++	static void _run_load_task_from_pool(void *p_userdata);
+ 
+ 	static thread_local bool import_thread;
+ 	static thread_local int load_nesting;
+@@ -236,6 +237,7 @@ private:
+ 	static HashMap<int, String> thread_waiting_on;
+ 	static LocalVector<int> yielders;
+ 	static bool cleaning_tasks;
++	static uint32_t pool_runs_pending; // Load tasks handed to the WorkerThreadPool that have not returned yet.
+ 
+ 	static HashMap<String, LoadToken *> user_load_tokens;
+ 
+-- 
+2.55.0.windows.3
+

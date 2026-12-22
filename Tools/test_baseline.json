@@ -34,7 +34,7 @@
     "autoload_order_tests": 8,
     "av_switch_tests": 121,
     "av_tests": 1584,
-    "background_task_tests": 4,
+    "background_task_tests": 6,
     "bay_tests": 255,
     "binding_tests": 268,
     "book_flop_tests": 270,

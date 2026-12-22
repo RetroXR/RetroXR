@@ -100,7 +100,9 @@ NOISE = re.compile(
     r"|initialize_openxr_module"
     r"|Unicode parsing error"
     r"|Failed to create XR instance"
-    r"|OpenXR was requested but failed to start",
+    r"|OpenXR was requested but failed to start"
+    r"|OpenXR: Failed to enumerate"
+    r"|separate rendering thread feature is experimental",
     re.IGNORECASE,
 )
 
@@ -299,6 +301,14 @@ def _annotation(message: str, title: str, file: str = "") -> str:
     return f"::error {where}title={esc(title, True)}::{esc(message)}"
 
 
+def _why(status: str, checks: int, failures: int, out: str) -> str:
+    """What a red suite's annotation and summary say, a crash that left no message of its own included."""
+    said = interesting(out)[:3000]
+    if status == "CRASH" and checks and not failures:
+        said = (f"The process crashed on its way out: its {checks} checks had all passed.\n" + said).strip()
+    return said or "(no output)"
+
+
 def github_report(results: list[tuple[str, str, int, int, float]], outputs: dict[str, str],
                   dropped: list[str], wall: float) -> None:
     """The run's own page on GitHub, where a job is otherwise one check whatever it ran.
@@ -310,7 +320,7 @@ def github_report(results: list[tuple[str, str, int, int, float]], outputs: dict
     bad = [r for r in results if r[1] != "OK"]
 
     if os.environ.get("GITHUB_ACTIONS") == "true":
-        notes = [_annotation(interesting(outputs[n])[:3000] or "(no output)",
+        notes = [_annotation(_why(s, c, f, outputs[n]),
                              f"{n}: {s}" + (f", {f} of {c} checks failed" if f else ""),
                              f"RetroXR/Tests/{n}.gd")
                  for n, s, c, f, _ in bad]
@@ -340,7 +350,7 @@ def github_report(results: list[tuple[str, str, int, int, float]], outputs: dict
         for n, s, c, f, _ in bad:
             # <pre>, not a fence: the output may hold backticks of its own.
             md += [f"<details open><summary><b>{n}</b>: {s}, {f} of {c} checks failed</summary>", "",
-                   f"<pre>{html.escape(interesting(outputs[n])[:3000]) or '(no output)'}</pre>",
+                   f"<pre>{html.escape(_why(s, c, f, outputs[n]))}</pre>",
                    "</details>", ""]
     md += ["<details><summary>Every suite</summary>", "",
            "| Suite | Result | Checks | Failed | Time |", "|---|---|---:|---:|---:|"]
