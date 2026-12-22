@@ -255,8 +255,9 @@ var _meta_images := false
 var _foveation_applied := false
 ## Whether the viewport reads the headset's density map (VRS_XR on a live XR interface).
 var _foveation_live: bool = false
-## XR_FB subsampled eye images: a tile the density map shades coarsely is also STORED coarsely. OFF: on a Quest 3
-## about one frame in three came out black with them on, at a steady 72 fps by the runtime's count (bedroom-probe.md).
+## XR_FB subsampled eye images: a tile the density map shades coarsely is also STORED coarsely. OFF until
+## ENGINE_COMMIT has the direct pass's MSAA format fix: the black frames once blamed on them were that bug
+## (bedroom-probe.md).
 ## vrsprobe.cfg "subsampled": true switches them on for a test, wherever they can be (_wants_subsampled).
 var _subsampled_allowed: bool = false
 ## Engine glow. The rooms author it; this is the switch that can take it away,

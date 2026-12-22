@@ -1071,7 +1071,8 @@ Foveation is the headset's own density map, given to the renderer through `VRS_X
 (`QualityManager.apply_foveation`). RetroXR's own generated map (`VRS_TEXTURE`, the "Godot" choice of the old
 Graphics > Foveation Method row, the sections below) put fully black frames on a Quest 3's screen, about one in
 three (screen captures 5 of 15 black with it, 0 of 30 with foveation off), and a picture fixed in space after an
-eye buffer change. Not chased into the engine: on 2026-12-05 the map, its menu row, the saved
+eye buffer change. Meta's map later blinked the same way, from an engine bug that needs direct drawing, foveation and
+MSAA together (bedroom-probe.md, "What came of it"); it may have been this one too, not tested. At the time: on 2026-12-05 the map, its menu row, the saved
 `foveation_method` key (now ignored on load) and the `vrsprobe.cfg` knobs that drove it (`vrs_mode`,
 `vrs_radius`, `vrs_strength`) were deleted. The sections below that measure "our map" are history; the
 `fov_pattern` probe still measures what Meta's map really does.

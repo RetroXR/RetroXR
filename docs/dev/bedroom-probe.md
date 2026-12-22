@@ -300,16 +300,26 @@ step has its own baseline. The controls moved by at most 0.08 ms.
 * No game was running, and nobody has looked at the subsampled image in the
   headset; the screen captures show no damage.
 
-**What came of it (2026-12-21).** The lightmaps are on, with the UV per fragment only. **Subsampled eye images are
-OFF: they blink black.** Switched on from launch, a player saw the view flash black, and 4 of 12 `screencap`s in a
-row were black in both eyes, while `VrApi` read a steady 72 fps with no stale frames. The sweeps missed it because
-they timed frames and looked at one capture each, so **the 1.76 ms is not to be trusted**: it may be the price of
-frames that were never drawn. The cause is open. Before trying again, take a burst of captures and count the black
-ones:
+**What came of it (2026-12-21, cause found 2026-12-22).** The lightmaps are on, with the UV per fragment only. A
+player saw the view flash black, and subsampled eye images were blamed and switched off. **They were not the cause:
+plain images blink as well.** The cause is the engine patch behind `render_directly_to_target`: under MSAA it resolved
+an RGB10A2 buffer into the headset's RGBA8 sRGB image, and Vulkan requires the two formats to match
+(`VUID-VkSubpassDescription2-externalFormatResolve-09339`, found with the validation layer in a test APK). It shows
+only with direct drawing, foveation AND MSAA all on; why foveation matters is not known.
 
-```bash
-adb shell 'mkdir -p /data/local/tmp/b; for i in 1 2 3 4 5 6 7 8 9 10 11 12; do screencap -p /data/local/tmp/b/$i.png; done'
-```
+The fix is engine branch `fix-direct-msaa-format` (`edac4c9e5e`), **not in `ENGINE_COMMIT` yet**, so a build from the
+pinned engine still blinks. Black frames per set of eye images, Quest 3, five sets a launch:
+
+| build | launches | sets with black frames |
+|---|---|---|
+| same APK, format fix off | 3 | 13 of 15 |
+| format fix on | 6 | 0 of 30 |
+| engine with no test switches: plain, subsampled (3), 4x MSAA (2) | 6 | 0 of 30 |
+
+Subsampled images re-measured on the fixed engine, 2x MSAA: about 12.2 ms on against 15.2 off, **3.0 ms saved**
+(six swaps over three launches). The 1.76 ms above was taken with black frames in it; use this one. They stay off
+until the engine fix is pinned. A sweep times frames and never sees a black one, so film the screen
+(`screenrecord`) and count the black frames too: `VrApi` read a steady 72 fps throughout.
 
 `"subsampled": true` in `vrsprobe.cfg` or in a sweep step switches them on; `"bedroom_volume": true` is the
 lightmaps' control arm. Not measured: a Quest 2, a game running.
