@@ -3,6 +3,7 @@
   "suites": {
     "activity_tests": 82,
     "amiga_tests": 129,
+    "apple2e_tests": 34,
     "appliance_pointer_tests": 264,
     "arcade_attract_tests": 193,
     "arcade_bay_tests": 229,
