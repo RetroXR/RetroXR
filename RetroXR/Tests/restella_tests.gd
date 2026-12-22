@@ -34,7 +34,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 604
+const EXPECTED_CASES := 611
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -67,6 +67,7 @@ func _ready() -> void:
 	_event_people_cases()
 	_idle_cases()
 	_end_clock_cases()
+	_shop_cases()
 	_town_cases()
 	_receive_cases()
 	await _service_cases()
@@ -1775,6 +1776,39 @@ func _end_clock_cases() -> void:
 	_eq(TOWN.end_clock(s0, s0 + 3600, 3600), [0, 30] as Array[int], "town/a window crossing local midnight ends at its real time")
 	_eq(TOWN.end_clock(s0, s0 + 1800, 0), [23, 0] as Array[int], "town/a window within the day ends at its time")
 	_eq(TOWN.end_clock(s0, s0 + 86400, 0), [23, 59] as Array[int], "town/a window of a day or more is clipped to 23:59")
+
+
+## ROM item shops (Go a34b171): open in their JST windows with one souvenir each; Dr. Hiroshi is a person who sells,
+## raising his flag in place of the last of five residents and getting no chat folder.
+func _shop_cases() -> void:
+	var dialogue := {"shop_b8_item": {"en": "Postcard"}, "shop_b8_greeting": {"en": "Hi"}, "shop_p1_item": {"en": "Badge", "ja": "バッジ"},
+		"shop_p1_greeting": {"en": "Science!"}, "shop_b20_item": {"en": "Rat"}}
+	var at := func(jst: int) -> int:
+		return SCHED.parse_ts("2026-12-24T00:00:00Z") + (jst - 9 + 24) % 24 * 3600
+	var open_at := func(jst: int) -> Array[String]:
+		var keys: Array[String] = []
+		for fo: Dictionary in TOWN.shop_folders(dialogue, "en", at.call(jst), 0):
+			keys.append(str(fo["name"]))
+		return keys
+	_eq(open_at.call(7), ["Convenience Center"] as Array[String], "shops/at 7 JST only the Convenience Center is open (no Beach House text)")
+	_eq(open_at.call(14), ["Convenience Center", "Dr. Hiroshi"] as Array[String], "shops/Dr. Hiroshi sells 13-18 JST")
+	_eq(open_at.call(2), ["Sewerage"] as Array[String], "shops/the Sewerage opens past midnight (21-3 JST)")
+	var fo: Dictionary = TOWN.shop_folders(dialogue, "ja", at.call(14), 4)[1]
+	_ok(int(fo["purpose"]) == 1 and int(fo["type"]) == 1 and int(fo["id"]) == 1 and (fo["items"] as Array).size() == 1
+		and str(fo["items"][0]["name"]) == "バッジ" and int(fo["items"][0]["price"]) == TOWN.SOUVENIR_PRICE and int(fo["items"][0]["id"]) == 5,
+		"shops/a shop folder (purpose 1) sells one souvenir, numbered after the previous items", str(fo))
+	var towns := [{"start": "2026-12-24T00:00:00Z", "end": "2026-12-25T00:00:00Z", "fountain": 12, "season": 4, "npcs": [2, 5, 6, 7, 8]}]
+	var b := TOWN.build({"station": {"slots": [{"id": "main", "name": "Main", "building_id": 2}], "dialogue": dialogue},
+		"catalog": {}, "entries": [], "towns": towns, "now": at.call(14), "lang": "en", "local": {}, "system_dir": ""})
+	var raised: Array = b["town_npc"]
+	raised.sort()
+	_eq(raised, [1, 2, 5, 6, 7], "shops/the shopkeeper replaces the last of five residents in the street")
+	var chat: Array[int] = []
+	for f: Dictionary in b["folders"]:
+		if int(f["type"]) == 1 and int(f["purpose"]) == 0:
+			chat.append(int(f["id"]))
+	_eq(chat, [2, 5, 6, 7] as Array[int], "shops/the shopkeeper and the replaced resident get no chat folder")
+	_eq(str(BSX.render(b)["error"]), "", "shops/the town with its shops renders")
 
 
 ## Byte for byte against Go's bsx.Export alone, for what station data cannot produce yet (include chains, shop

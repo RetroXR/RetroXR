@@ -26,6 +26,13 @@
     ],
     "dialogue": {
       "welcome": {"en": "W"},
+      "shop_b8_greeting": {"en": "Welcome to the Convenience Center!", "ja": "いらっしゃいませ！"},
+      "shop_b8_item": {"en": "Town postcard", "ja": "町の絵はがき"},
+      "shop_b8_desc": {"en": "A postcard of the town square.", "ja": "広場の絵はがき"},
+      "shop_b8_usage": {"en": "A souvenir to keep.", "ja": "記念に取っておこう。"},
+      "shop_p1_greeting": {"en": "Science for sale!"},
+      "shop_p1_item": {"en": "Lab badge"},
+      "shop_b6_greeting": {"en": "The beach is closed."},
       "program_start": {"en": "Now on air: {title}", "ja": "放送中：{title}～"},
       "npc_1_1": {"en": "First rotating line.", "ja": "ひとつめ。"},
       "npc_1_2": {"en": "Second rotating line.", "ja": "ふたつめ。"},

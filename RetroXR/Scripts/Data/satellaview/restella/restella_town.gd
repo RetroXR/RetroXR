@@ -51,6 +51,22 @@ const RESIDENTS := {
 ## `npcs` may name them (schema max 63) like residents.
 const EVENTS := {46: "Fisher Take", 56: "Mr. Money", 57: "Mr. Money", 58: "Mr. Money"}
 
+## The four ROM item sellers the BS-X BIOS knows (Go town.Shops, Python SHOPS, a34b171; reStella wiki
+## Native-economy-research.md): the BIOS adds its ROM items itself when the directory carries a shop folder (purpose
+## 1) of that kind and id. `npc`: a person (folder type 1, town flag raised) instead of a building. Open hours are JST,
+## from <= hour < to, wrapping past midnight; editorial (the station's), no source says when each shop aired. Texts
+## come from the station's dialogue, keys shop_<key>_{greeting,item,desc,usage}.
+const SHOPS: Array[Dictionary] = [
+	{"key": "b8", "npc": false, "id": 8, "name": "Convenience Center", "from": 6, "to": 24},
+	{"key": "b6", "npc": false, "id": 6, "name": "Beach House", "from": 9, "to": 19},
+	{"key": "b20", "npc": false, "id": 20, "name": "Sewerage", "from": 21, "to": 3},
+	{"key": "p1", "npc": true, "id": 1, "name": "Dr. Hiroshi", "from": 13, "to": 18},
+]
+## The price of each shop's text-only souvenir (ours).
+const SOUVENIR_PRICE := 100
+## SatellaWave allows five ordinary town flags at once: a shopkeeper replaces the last resident.
+const MAX_TOWN_FLAGS := 5
+
 ## The slot id of the Event Plaza, hidden from the directory while it has nothing on air.
 const EVENT_PLAZA := "event_plaza"
 
@@ -234,12 +250,11 @@ static func build(p: Dictionary) -> Dictionary:
 	var state := current_town(p.get("towns", []), now)
 	b["fountain"] = state["fountain"]
 	b["season"] = state["season"]
-	var npcs: Array[int] = []
+	var flags := {}
 	for id: int in state["npcs"]:
 		# Never raise a flag the town has no person for (44/45 are script triggers); event people get a flag only.
 		if RESIDENTS.has(id) or EVENTS.has(id):
-			npcs.append(id)
-	b["town_npc"] = npcs
+			flags[id] = true
 
 	var slots: Array = station.get("slots", []) if station.get("slots", []) is Array else []
 	var first_slot := "main"
@@ -320,8 +335,38 @@ static func build(p: Dictionary) -> Dictionary:
 	var shift := floori(float(now) / 7200)
 	var language := "ja" if jp else "en"
 	var dialogue: Dictionary = station.get("dialogue", {}) if station.get("dialogue", {}) is Dictionary else {}
+	var shops := shop_folders(dialogue, language, now, next_id)
+	var shop_npc := {}
+	for fo: Dictionary in shops:
+		if int(fo["type"]) != 1:
+			continue
+		var sid := int(fo["id"])
+		shop_npc[sid] = true
+		if bool(flags.get(sid, false)):
+			continue
+		var raised := 0
+		for on: bool in flags.values():
+			if on:
+				raised += 1
+		if raised >= MAX_TOWN_FLAGS:
+			var ids: Array = state["npcs"]
+			for i in range(ids.size() - 1, -1, -1):
+				if RESIDENTS.has(int(ids[i])) and bool(flags.get(int(ids[i]), false)):
+					flags[int(ids[i])] = false
+					break
+		flags[sid] = true
+	folders.append_array(shops)
+	var npcs: Array[int] = []
 	for id: int in state["npcs"]:
-		if not RESIDENTS.has(id):
+		if bool(flags.get(id, false)) and not npcs.has(id):
+			npcs.append(id)
+	for id: int in flags.keys():
+		if bool(flags[id]) and not npcs.has(id):
+			npcs.append(id)
+	b["town_npc"] = npcs
+	for id: int in state["npcs"]:
+		# A shopkeeper sells instead of chatting; a resident a shopkeeper replaced is not in the street.
+		if not RESIDENTS.has(id) or not bool(flags.get(id, false)) or shop_npc.has(id):
 			continue
 		folders.append({"name": str(RESIDENTS[id]), "message": ReStellaSjis.cut(festive_line(
 			resident_line(dialogue, id, language, shift), id, now, jp), 254), "type": 1, "id": id, "mugshot": 16,
@@ -377,6 +422,39 @@ static func end_clock(start: int, end: int, bias: int) -> Array[int]:
 		return [23, 59]
 	var t := Time.get_datetime_dict_from_unix_time(end + bias)
 	return [int(t["hour"]), int(t["minute"])]
+
+
+## Whether `shop` (a SHOPS row) is open at `now`: its hours are JST, like the town residents' (Go Shop.Open).
+static func shop_open(shop: Dictionary, now: int) -> bool:
+	var h: int = Time.get_datetime_dict_from_unix_time(now + 9 * 3600)["hour"]
+	if int(shop["from"]) < int(shop["to"]):
+		return int(shop["from"]) <= h and h < int(shop["to"])
+	return h >= int(shop["from"]) or h < int(shop["to"])
+
+
+## The shop folders open at `now` (Go shopFolders), each with one souvenir broadcast item (text only, ours), the
+## items numbered from `first_id`. ROM items are never broadcast: the BIOS lists them itself for these sellers, and
+## a broadcast copy would be an inert RAM item. A shop whose item text the station does not carry stays closed.
+static func shop_folders(dialogue: Dictionary, language: String, now: int, first_id: int) -> Array[Dictionary]:
+	var text := func(key: String, part: String) -> String:
+		var v: Variant = dialogue.get("shop_%s_%s" % [key, part], {})
+		if not v is Dictionary:
+			return ""
+		var t := str((v as Dictionary).get(language, ""))
+		return t if not t.is_empty() else str((v as Dictionary).get("en", ""))
+	var out: Array[Dictionary] = []
+	var next := first_id
+	for s: Dictionary in SHOPS:
+		var key := str(s["key"])
+		if not shop_open(s, now) or str(text.call(key, "item")).is_empty():
+			continue
+		out.append({"name": str(s["name"]), "message": ReStellaSjis.cut(text.call(key, "greeting"), 254),
+			"type": 1 if bool(s["npc"]) else 0, "id": int(s["id"]), "mugshot": 16, "purpose": 1, "files": [],
+			"items": [{"id": next & 0xFF, "name": ReStellaSjis.cut(text.call(key, "item"), 20),
+				"desc": ReStellaSjis.cut(text.call(key, "desc"), 36), "usage": str(text.call(key, "usage")),
+				"price": SOUVENIR_PRICE}]})
+		next += 1
+	return out
 
 
 ## What resident `id` says in `language` during 2-hour block `shift` (Go Build): the station's `npc_<id>_1`,
