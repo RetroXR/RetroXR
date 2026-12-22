@@ -35,7 +35,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 694
+const EXPECTED_CASES := 695
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -1856,14 +1856,18 @@ func _shop_cases() -> void:
 		"shop_p1_greeting": {"en": "Science!"}, "shop_b20_item": {"en": "Rat"}}
 	var at := func(jst: int) -> int:
 		return SCHED.parse_ts("2026-12-24T00:00:00Z") + (jst - 9 + 24) % 24 * 3600
-	var open_at := func(jst: int) -> Array[String]:
+	var open_at := func(jst: int, lang: String = "ja") -> Array[String]:
 		var keys: Array[String] = []
-		for fo: Dictionary in TOWN.shop_folders(dialogue, "en", at.call(jst), 0):
+		for fo: Dictionary in TOWN.shop_folders(dialogue, lang, at.call(jst), 0):
 			keys.append(str(fo["name"]))
 		return keys
 	_eq(open_at.call(7), ["Convenience Center"] as Array[String], "shops/at 7 JST only the Convenience Center is open (no Beach House text)")
 	_eq(open_at.call(14), ["Convenience Center", "Dr. Hiroshi"] as Array[String], "shops/Dr. Hiroshi sells 13-18 JST")
-	_eq(open_at.call(2), ["Sewerage"] as Array[String], "shops/the Sewerage opens past midnight (21-3 JST)")
+	_eq(open_at.call(2), ["Convenience Center", "Sewerage"] as Array[String],
+		"shops/the Sewerage opens past midnight (21-3 JST), the Convenience Center around the clock (Go 3172a7b)")
+	_eq([open_at.call(4), open_at.call(4, "en")], [["Convenience Center"] as Array[String],
+		["Convenience Center", "Sewerage", "Dr. Hiroshi"] as Array[String]],
+		"shops/the hours are Japan's only: outside the Japan schedule every shop is always open")
 	var fo: Dictionary = TOWN.shop_folders(dialogue, "ja", at.call(14), 4)[1]
 	_ok(int(fo["purpose"]) == 1 and int(fo["type"]) == 1 and int(fo["id"]) == 1 and (fo["items"] as Array).size() == 1
 		and str(fo["items"][0]["name"]) == "バッジ" and int(fo["items"][0]["price"]) == TOWN.SOUVENIR_PRICE and int(fo["items"][0]["id"]) == 5,

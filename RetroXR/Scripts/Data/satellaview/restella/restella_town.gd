@@ -54,10 +54,11 @@ const EVENTS := {46: "Fisher Take", 56: "Mr. Money", 57: "Mr. Money", 58: "Mr. M
 ## The four ROM item sellers the BS-X BIOS knows (Go town.Shops, Python SHOPS, a34b171; reStella wiki
 ## Native-economy-research.md): the BIOS adds its ROM items itself when the directory carries a shop folder (purpose
 ## 1) of that kind and id. `npc`: a person (folder type 1, town flag raised) instead of a building. Open hours are JST,
-## from <= hour < to, wrapping past midnight; editorial (the station's), no source says when each shop aired. Texts
-## come from the station's dialogue, keys shop_<key>_{greeting,item,desc,usage}.
+## from <= hour < to, wrapping past midnight; editorial (the station's), no source says when each shop aired. They
+## apply to the Japan schedule only (Go 3172a7b): World players live in every timezone, so there every shop is always
+## open, like the residents. Texts come from the station's dialogue, keys shop_<key>_{greeting,item,desc,usage}.
 const SHOPS: Array[Dictionary] = [
-	{"key": "b8", "npc": false, "id": 8, "name": "Convenience Center", "from": 6, "to": 24},
+	{"key": "b8", "npc": false, "id": 8, "name": "Convenience Center", "from": 0, "to": 24},   # around the clock
 	{"key": "b6", "npc": false, "id": 6, "name": "Beach House", "from": 9, "to": 19},
 	{"key": "b20", "npc": false, "id": 20, "name": "Sewerage", "from": 21, "to": 3},
 	{"key": "p1", "npc": true, "id": 1, "name": "Dr. Hiroshi", "from": 13, "to": 18},
@@ -628,7 +629,8 @@ static func shop_open(shop: Dictionary, now: int) -> bool:
 	return h >= int(shop["from"]) or h < int(shop["to"])
 
 
-## The shop folders open at `now` (Go shopFolders), each with one souvenir broadcast item (text only, ours), the
+## The shop folders open at `now` (Go shopFolders): in their windows for the Japan schedule (`language` "ja", the only
+## one speaking Japanese), always otherwise. Each has one souvenir broadcast item (text only, ours), the
 ## items numbered from `first_id`. ROM items are never broadcast: the BIOS lists them itself for these sellers, and
 ## a broadcast copy would be an inert RAM item. A shop whose item text the station does not carry stays closed.
 static func shop_folders(dialogue: Dictionary, language: String, now: int, first_id: int) -> Array[Dictionary]:
@@ -642,7 +644,7 @@ static func shop_folders(dialogue: Dictionary, language: String, now: int, first
 	var next := first_id
 	for s: Dictionary in SHOPS:
 		var key := str(s["key"])
-		if not shop_open(s, now) or str(text.call(key, "item")).is_empty():
+		if (language == "ja" and not shop_open(s, now)) or str(text.call(key, "item")).is_empty():
 			continue
 		out.append({"name": str(s["name"]), "message": ReStellaSjis.cut(text.call(key, "greeting"), 254),
 			"type": 1 if bool(s["npc"]) else 0, "id": int(s["id"]), "mugshot": 16, "purpose": 1, "files": [],
