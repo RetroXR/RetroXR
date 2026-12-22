@@ -452,6 +452,25 @@ const TABLE_SCENE            := "res://Scenes/Objects/furniture/table.tscn"
 const NIGHTSTAND_SCENE       := "res://Scenes/Objects/furniture/nightstand.tscn"
 const MISSION_NIGHTSTAND_SCENE := "res://Scenes/Objects/furniture/mission_nightstand.tscn"
 const MISSION_CHEST_SCENE    := "res://Scenes/Objects/furniture/mission_chest.tscn"
+## The bedroom's lamps, boomboxes, plants and clocks (BedroomDecor), one scene each.
+const BEDROOM_DECOR_IDS := ["lamp_ceramic", "lamp_oak", "lamp_touch", "lamp_swing_arm", "lamp_gooseneck", "lamp_halogen",
+	"boombox_silver", "boombox_cd", "boombox_red", "plant_pothos", "plant_snake", "plant_cactus",
+	"clock_led_black", "clock_led_wood", "clock_twin_bell"]
+const LAMP_CERAMIC_SCENE := "res://Scenes/Objects/decor/lamp_ceramic.tscn"
+const LAMP_OAK_SCENE := "res://Scenes/Objects/decor/lamp_oak.tscn"
+const LAMP_TOUCH_SCENE := "res://Scenes/Objects/decor/lamp_touch.tscn"
+const LAMP_SWING_ARM_SCENE := "res://Scenes/Objects/decor/lamp_swing_arm.tscn"
+const LAMP_GOOSENECK_SCENE := "res://Scenes/Objects/decor/lamp_gooseneck.tscn"
+const LAMP_HALOGEN_SCENE := "res://Scenes/Objects/decor/lamp_halogen.tscn"
+const BOOMBOX_SILVER_SCENE := "res://Scenes/Objects/decor/boombox_silver.tscn"
+const BOOMBOX_CD_SCENE := "res://Scenes/Objects/decor/boombox_cd.tscn"
+const BOOMBOX_RED_SCENE := "res://Scenes/Objects/decor/boombox_red.tscn"
+const PLANT_POTHOS_SCENE := "res://Scenes/Objects/decor/plant_pothos.tscn"
+const PLANT_SNAKE_SCENE := "res://Scenes/Objects/decor/plant_snake.tscn"
+const PLANT_CACTUS_SCENE := "res://Scenes/Objects/decor/plant_cactus.tscn"
+const CLOCK_LED_BLACK_SCENE := "res://Scenes/Objects/decor/clock_led_black.tscn"
+const CLOCK_LED_WOOD_SCENE := "res://Scenes/Objects/decor/clock_led_wood.tscn"
+const CLOCK_TWIN_BELL_SCENE := "res://Scenes/Objects/decor/clock_twin_bell.tscn"
 # The RETRO XR living-room set (DrawerFurniture, RetroXR-models generic/living-room): TV stands, bookcases, coffee
 # tables. Every drawer and sliding door is a VRDrawer, every hinged door a VRDoor's DoorHinge: articulated controls.
 const LIVING_ROOM_IDS := ["tv_stand_mission", "tv_stand_wall_unit", "tv_stand_credenza", "tv_stand_bench",
@@ -779,6 +798,21 @@ const PLAIN_SCENES := {
 	"tv_stand_corner": TV_STAND_CORNER_SCENE,
 	"tv_stand_cubby": TV_STAND_CUBBY_SCENE,
 	"bookshelf_oak": BOOKSHELF_OAK_SCENE,
+	"lamp_ceramic": LAMP_CERAMIC_SCENE,
+	"lamp_oak": LAMP_OAK_SCENE,
+	"lamp_touch": LAMP_TOUCH_SCENE,
+	"lamp_swing_arm": LAMP_SWING_ARM_SCENE,
+	"lamp_gooseneck": LAMP_GOOSENECK_SCENE,
+	"lamp_halogen": LAMP_HALOGEN_SCENE,
+	"boombox_silver": BOOMBOX_SILVER_SCENE,
+	"boombox_cd": BOOMBOX_CD_SCENE,
+	"boombox_red": BOOMBOX_RED_SCENE,
+	"plant_pothos": PLANT_POTHOS_SCENE,
+	"plant_snake": PLANT_SNAKE_SCENE,
+	"plant_cactus": PLANT_CACTUS_SCENE,
+	"clock_led_black": CLOCK_LED_BLACK_SCENE,
+	"clock_led_wood": CLOCK_LED_WOOD_SCENE,
+	"clock_twin_bell": CLOCK_TWIN_BELL_SCENE,
 	"bookshelf_mission": BOOKSHELF_MISSION_SCENE,
 	"bookshelf_midcentury": BOOKSHELF_MIDCENTURY_SCENE,
 	"bookshelf_cube": BOOKSHELF_CUBE_SCENE,
@@ -3716,6 +3750,7 @@ static func _save_kind_rows() -> Array:
 		[Nightstand, "nightstand"],
 		# The scene says which piece it is (`type_id`), as a Seat's does.
 		[DrawerFurniture, "", &"_drawer_furniture_entry"],
+		[BedroomDecor, "", &"_bedroom_decor_entry"],
 		# Pose only, and in the table for the table's reason: PLAIN_SCENES is read when LOADING. The
 		# scene says which seat it is (`type_id`); that the player sits on it is this session's.
 		[Seat, "", &"_seat_entry"],
@@ -3903,6 +3938,10 @@ func _battery_entry(cell: BatteryCell, id: int, n3d: Node3D,
 
 func _seat_entry(seat: Seat, id: int, n3d: Node3D, _node_to_id: Dictionary) -> Dictionary:
 	return _base(id, seat.type_id, n3d)
+
+
+func _bedroom_decor_entry(piece: BedroomDecor, id: int, n3d: Node3D, _node_to_id: Dictionary) -> Dictionary:
+	return _base(id, piece.type_id, n3d)
 
 
 func _drawer_furniture_entry(piece: DrawerFurniture, id: int, n3d: Node3D, _node_to_id: Dictionary) -> Dictionary:

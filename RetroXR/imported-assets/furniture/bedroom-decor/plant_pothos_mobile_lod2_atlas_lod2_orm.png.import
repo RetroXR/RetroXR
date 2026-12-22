@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://dsjhc4kph8bap"
+path.s3tc="res://.godot/imported/plant_pothos_mobile_lod2_atlas_lod2_orm.png-f788f520cc3c47f57c7aa12e5f4554e4.s3tc.stex"
+path.etc2="res://.godot/imported/plant_pothos_mobile_lod2_atlas_lod2_orm.png-f788f520cc3c47f57c7aa12e5f4554e4.etc2.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/furniture/bedroom-decor/plant_pothos_mobile_lod2_atlas_lod2_orm.png"
+dest_files=["res://.godot/imported/plant_pothos_mobile_lod2_atlas_lod2_orm.png-f788f520cc3c47f57c7aa12e5f4554e4.s3tc.stex", "res://.godot/imported/plant_pothos_mobile_lod2_atlas_lod2_orm.png-f788f520cc3c47f57c7aa12e5f4554e4.etc2.stex"]
+
+[params]
+
+compress/high_quality=false
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://b3hmol7hv3vo6"
+path.s3tc="res://.godot/imported/clock_twin_bell_mobile_lod2_dial_2.png-b2c18351dafe880e7ea6286f3811002b.s3tc.stex"
+path.etc2="res://.godot/imported/clock_twin_bell_mobile_lod2_dial_2.png-b2c18351dafe880e7ea6286f3811002b.etc2.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/furniture/bedroom-decor/clock_twin_bell_mobile_lod2_dial_2.png"
+dest_files=["res://.godot/imported/clock_twin_bell_mobile_lod2_dial_2.png-b2c18351dafe880e7ea6286f3811002b.s3tc.stex", "res://.godot/imported/clock_twin_bell_mobile_lod2_dial_2.png-b2c18351dafe880e7ea6286f3811002b.etc2.stex"]
+
+[params]
+
+compress/high_quality=false
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

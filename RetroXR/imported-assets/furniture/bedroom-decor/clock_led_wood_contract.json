@@ -1,0 +1,89 @@
+{
+ "units": "meters, glTF frame (Godot): +Y up, the front faces +Z, x to the right seen from the front; the ORIGIN is on the floor in the middle of the base",
+ "size": [
+  0.235,
+  0.0762,
+  0.1396
+ ],
+ "centre": [
+  0.0,
+  0.0381,
+  -0.0012
+ ],
+ "levels": [
+  "clock_led_wood_mobile",
+  "clock_led_wood_mobile_lod1",
+  "clock_led_wood_mobile_lod2"
+ ],
+ "master": "clock_led_wood_high",
+ "tolerance": 0.0005,
+ "markers": [
+  {
+   "node": "CordExit",
+   "position": [
+    0.0705,
+    0.018,
+    -0.071
+   ],
+   "z_axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "note": "the mains cord leaves the back here, along local -Z"
+  }
+ ],
+ "own_nodes": [
+  "Display",
+  "Snooze"
+ ],
+ "triangles": {
+  "high": 1558,
+  "lod0": 1110,
+  "lod1": 770,
+  "lod2": 414
+ },
+ "display": {
+  "node": "Display",
+  "size": [
+   0.116,
+   0.029
+  ],
+  "digit_height_m": 0.0199,
+  "lit": [
+   120,
+   255,
+   46
+  ],
+  "ghost": [
+   8,
+   24,
+   6
+  ],
+  "back": [
+   4,
+   7,
+   4
+  ],
+  "note": "UVs 0..1, +V up; the texture shipped on it reads 7:42 and stands in for the real time"
+ },
+ "snooze": {
+  "node": "Snooze",
+  "travel_mm": 2
+ },
+ "collision": [
+  {
+   "name": "Body",
+   "centre": [
+    0.0,
+    0.0378,
+    -0.0012
+   ],
+   "size": [
+    0.235,
+    0.0756,
+    0.1396
+   ]
+  }
+ ]
+}

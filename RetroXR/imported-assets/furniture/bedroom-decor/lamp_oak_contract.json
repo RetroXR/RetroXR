@@ -1,0 +1,189 @@
+{
+ "units": "meters, glTF frame (Godot): +Y up, the front faces +Z, x to the right seen from the front; the ORIGIN is on the floor in the middle of the base",
+ "size": [
+  0.2476,
+  0.433,
+  0.2476
+ ],
+ "centre": [
+  0.0,
+  0.2165,
+  -0.0
+ ],
+ "levels": [
+  "lamp_oak_mobile",
+  "lamp_oak_mobile_lod1",
+  "lamp_oak_mobile_lod2"
+ ],
+ "master": "lamp_oak_high",
+ "tolerance": 0.0005,
+ "markers": [
+  {
+   "node": "BulbCenter",
+   "position": [
+    0.0,
+    0.353,
+    0.0
+   ],
+   "z_axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "note": "the middle of the bulb: an omni light goes here"
+  },
+  {
+   "node": "CordExit",
+   "position": [
+    0.0,
+    0.01,
+    -0.07
+   ],
+   "z_axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "note": "the mains cord leaves the base here, along local -Z (out of the back)"
+  }
+ ],
+ "own_nodes": [
+  "Shade",
+  "Bulb",
+  "Switch"
+ ],
+ "triangles": {
+  "high": 13304,
+  "lod0": 5560,
+  "lod1": 2692,
+  "lod2": 1456
+ },
+ "switch": {
+  "kind": "turn_key",
+  "axis": [
+   1,
+   0,
+   0
+  ],
+  "step_deg": 90
+ },
+ "light": {
+  "kind": "omni",
+  "watts": 60,
+  "color": [
+   1.0,
+   0.78,
+   0.52
+  ],
+  "glow": [
+   "Shade",
+   "Bulb"
+  ]
+ },
+ "collision": [
+  {
+   "name": "Body",
+   "centre": [
+    0.0,
+    0.02706,
+    -0.0035
+   ],
+   "size": [
+    0.126,
+    0.05413,
+    0.133
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    0.0,
+    0.1714,
+    0.0
+   ],
+   "size": [
+    0.072,
+    0.23454,
+    0.072
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    0.0,
+    0.22552,
+    0.0
+   ],
+   "size": [
+    0.2476,
+    0.01804,
+    0.2476
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    0.06169,
+    0.35181,
+    0.0
+   ],
+   "size": [
+    0.07756,
+    0.12629,
+    0.004
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    -0.02034,
+    0.34279,
+    0.0
+   ],
+   "size": [
+    0.01904,
+    0.10825,
+    0.1023
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    -0.03833,
+    0.40594,
+    0.0
+   ],
+   "size": [
+    0.02422,
+    0.01804,
+    0.17396
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    0.0,
+    0.42398,
+    0.0
+   ],
+   "size": [
+    0.2476,
+    0.01804,
+    0.2476
+   ]
+  },
+  {
+   "name": "Shade",
+   "centre": [
+    0.0,
+    0.33,
+    0.0
+   ],
+   "size": [
+    0.244,
+    0.2,
+    0.244
+   ]
+  }
+ ]
+}

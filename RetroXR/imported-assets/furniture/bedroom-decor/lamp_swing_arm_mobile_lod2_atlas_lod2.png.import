@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://bvjpsc366byqc"
+path.s3tc="res://.godot/imported/lamp_swing_arm_mobile_lod2_atlas_lod2.png-2f722ca3f4bde05e96d9a7d74cebfd35.s3tc.stex"
+path.etc2="res://.godot/imported/lamp_swing_arm_mobile_lod2_atlas_lod2.png-2f722ca3f4bde05e96d9a7d74cebfd35.etc2.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/furniture/bedroom-decor/lamp_swing_arm_mobile_lod2_atlas_lod2.png"
+dest_files=["res://.godot/imported/lamp_swing_arm_mobile_lod2_atlas_lod2.png-2f722ca3f4bde05e96d9a7d74cebfd35.s3tc.stex", "res://.godot/imported/lamp_swing_arm_mobile_lod2_atlas_lod2.png-2f722ca3f4bde05e96d9a7d74cebfd35.etc2.stex"]
+
+[params]
+
+compress/high_quality=false
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

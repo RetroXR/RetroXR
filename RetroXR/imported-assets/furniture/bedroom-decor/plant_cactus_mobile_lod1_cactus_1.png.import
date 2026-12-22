@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://co5p1lob2rnlv"
+path.s3tc="res://.godot/imported/plant_cactus_mobile_lod1_cactus_1.png-e11a8c6b4136a42a779b175ff82ae036.s3tc.stex"
+path.etc2="res://.godot/imported/plant_cactus_mobile_lod1_cactus_1.png-e11a8c6b4136a42a779b175ff82ae036.etc2.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/furniture/bedroom-decor/plant_cactus_mobile_lod1_cactus_1.png"
+dest_files=["res://.godot/imported/plant_cactus_mobile_lod1_cactus_1.png-e11a8c6b4136a42a779b175ff82ae036.s3tc.stex", "res://.godot/imported/plant_cactus_mobile_lod1_cactus_1.png-e11a8c6b4136a42a779b175ff82ae036.etc2.stex"]
+
+[params]
+
+compress/high_quality=false
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

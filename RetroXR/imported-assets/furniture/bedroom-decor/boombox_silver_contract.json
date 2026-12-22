@@ -1,0 +1,111 @@
+{
+ "units": "meters, glTF frame (Godot): +Y up, the front faces +Z, x to the right seen from the front; the ORIGIN is on the floor in the middle of the base",
+ "size": [
+  0.425,
+  0.2762,
+  0.1251
+ ],
+ "centre": [
+  0.0,
+  0.1381,
+  -0.00045
+ ],
+ "levels": [
+  "boombox_silver_mobile",
+  "boombox_silver_mobile_lod1",
+  "boombox_silver_mobile_lod2"
+ ],
+ "master": "boombox_silver_high",
+ "tolerance": 0.0007,
+ "markers": [],
+ "own_nodes": [
+  "Handle",
+  "CassetteDoor",
+  "Antenna"
+ ],
+ "triangles": {
+  "high": 7880,
+  "lod0": 4048,
+  "lod1": 1904,
+  "lod2": 1112
+ },
+ "cassette_door": {
+  "axis": [
+   1,
+   0,
+   0
+  ],
+  "open_deg": 35
+ },
+ "handle": {
+  "axis": [
+   1,
+   0,
+   0
+  ],
+  "fold_deg": -90,
+  "note": "modelled standing; folds back behind the case"
+ },
+ "antenna": {
+  "axis": [
+   0,
+   0,
+   1
+  ],
+  "pose_deg": 180
+ },
+ "collision": [
+  {
+   "name": "Body",
+   "centre": [
+    0.0,
+    0.1075,
+    -0.0002
+   ],
+   "size": [
+    0.41,
+    0.215,
+    0.1246
+   ]
+  },
+  {
+   "name": "Handle",
+   "centre": [
+    -0.20365,
+    0.2205,
+    0.0
+   ],
+   "size": [
+    0.01771,
+    0.105,
+    0.014
+   ]
+  },
+  {
+   "name": "Handle",
+   "centre": [
+    0.20365,
+    0.2205,
+    0.0
+   ],
+   "size": [
+    0.01771,
+    0.105,
+    0.014
+   ]
+  },
+  {
+   "name": "Handle",
+   "centre": [
+    0.0,
+    0.266,
+    0.0
+   ],
+   "size": [
+    0.38958,
+    0.02,
+    0.02
+   ]
+  }
+ ]
+}

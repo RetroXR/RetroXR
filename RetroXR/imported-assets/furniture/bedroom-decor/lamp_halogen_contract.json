@@ -1,0 +1,219 @@
+{
+ "units": "meters, glTF frame (Godot): +Y up, the front faces +Z, x to the right seen from the front; the ORIGIN is on the floor in the middle of the base",
+ "size": [
+  0.29342,
+  0.28577,
+  0.104
+ ],
+ "centre": [
+  0.04671,
+  0.14288,
+  -0.004
+ ],
+ "levels": [
+  "lamp_halogen_mobile",
+  "lamp_halogen_mobile_lod1",
+  "lamp_halogen_mobile_lod2"
+ ],
+ "master": "lamp_halogen_high",
+ "tolerance": 0.0005,
+ "markers": [
+  {
+   "node": "BulbCenter",
+   "position": [
+    0.09271,
+    0.22527,
+    -0.0
+   ],
+   "z_axis": [
+    -0.10453,
+    -0.99452,
+    -0.0
+   ],
+   "note": "the lamp: a spot light goes here, shining along local +Z"
+  },
+  {
+   "node": "CordExit",
+   "position": [
+    0.0,
+    0.016,
+    -0.056
+   ],
+   "z_axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "note": "the mains cord leaves the base here, along local -Z (out of the back)"
+  }
+ ],
+ "own_nodes": [
+  "Shade",
+  "Switch"
+ ],
+ "triangles": {
+  "high": 1564,
+  "lod0": 1076,
+  "lod1": 660,
+  "lod2": 416
+ },
+ "switch": {
+  "kind": "slide",
+  "axis": [
+   1,
+   0,
+   0
+  ],
+  "positions_mm": [
+   0,
+   9,
+   18
+  ],
+  "note": "off, low, high"
+ },
+ "light": {
+  "kind": "spot",
+  "watts": 20,
+  "cone_deg": 110,
+  "color": [
+   1.0,
+   0.82,
+   0.58
+  ],
+  "glow": [
+   "Shade"
+  ]
+ },
+ "collision": [
+  {
+   "name": "Body",
+   "centre": [
+    0.0,
+    0.03572,
+    -0.004
+   ],
+   "size": [
+    0.2,
+    0.07144,
+    0.104
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    -0.07112,
+    0.0893,
+    0.0
+   ],
+   "size": [
+    0.03675,
+    0.03572,
+    0.08687
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    -0.05713,
+    0.13098,
+    0.0
+   ],
+   "size": [
+    0.03388,
+    0.04763,
+    0.034
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    -0.04374,
+    0.1667,
+    0.0
+   ],
+   "size": [
+    0.02495,
+    0.02381,
+    0.034
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    -0.03034,
+    0.20242,
+    0.0
+   ],
+   "size": [
+    0.03388,
+    0.04763,
+    0.034
+   ]
+  },
+  {
+   "name": "Shade",
+   "centre": [
+    0.082,
+    0.24761,
+    0.0
+   ],
+   "size": [
+    0.22284,
+    0.05249,
+    0.084
+   ]
+  },
+  {
+   "name": "Shade",
+   "centre": [
+    0.05638,
+    0.27981,
+    0.0
+   ],
+   "size": [
+    0.14876,
+    0.01191,
+    0.078
+   ]
+  },
+  {
+   "name": "Shade",
+   "centre": [
+    0.14542,
+    0.22376,
+    0.0
+   ],
+   "size": [
+    0.05098,
+    0.00534,
+    0.052
+   ]
+  },
+  {
+   "name": "Shade",
+   "centre": [
+    0.09324,
+    0.23024,
+    0.0
+   ],
+   "size": [
+    0.09166,
+    0.00762,
+    0.052
+   ]
+  },
+  {
+   "name": "Shade",
+   "centre": [
+    0.04105,
+    0.23672,
+    0.0
+   ],
+   "size": [
+    0.05098,
+    0.00534,
+    0.052
+   ]
+  }
+ ]
+}

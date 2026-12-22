@@ -1,0 +1,102 @@
+{
+ "units": "meters, glTF frame (Godot): +Y up, the front faces +Z, x to the right seen from the front; the ORIGIN is on the floor in the middle of the base",
+ "size": [
+  0.11447,
+  0.169,
+  0.054
+ ],
+ "centre": [
+  0.0,
+  0.0845,
+  -0.005
+ ],
+ "levels": [
+  "clock_twin_bell_mobile",
+  "clock_twin_bell_mobile_lod1",
+  "clock_twin_bell_mobile_lod2"
+ ],
+ "master": "clock_twin_bell_high",
+ "tolerance": 0.00097,
+ "markers": [],
+ "own_nodes": [
+  "HourHand",
+  "MinuteHand",
+  "SecondHand",
+  "AlarmHand"
+ ],
+ "triangles": {
+  "high": 16720,
+  "lod0": 6360,
+  "lod1": 3216,
+  "lod2": 1556
+ },
+ "hands": {
+  "axis": [
+   0,
+   0,
+   1
+  ],
+  "clockwise": "negative",
+  "rest": "every hand points at 12",
+  "nodes": [
+   "HourHand",
+   "MinuteHand",
+   "SecondHand",
+   "AlarmHand"
+  ]
+ },
+ "collision": [
+  {
+   "name": "Body",
+   "centre": [
+    0.0,
+    0.02465,
+    -0.005
+   ],
+   "size": [
+    0.11447,
+    0.04929,
+    0.054
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    0.0,
+    0.07042,
+    -0.0055
+   ],
+   "size": [
+    0.114,
+    0.04225,
+    0.053
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    0.0,
+    0.11971,
+    -0.001
+   ],
+   "size": [
+    0.10869,
+    0.05633,
+    0.046
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    0.0,
+    0.15844,
+    0.0
+   ],
+   "size": [
+    0.09473,
+    0.02113,
+    0.004
+   ]
+  }
+ ]
+}

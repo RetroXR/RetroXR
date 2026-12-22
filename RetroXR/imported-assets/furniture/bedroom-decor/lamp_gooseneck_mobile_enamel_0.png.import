@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://diai8hyd1cc6v"
+path.s3tc="res://.godot/imported/lamp_gooseneck_mobile_enamel_0.png-cb1df4d7355cb2056884a6efd3d7ee41.s3tc.stex"
+path.etc2="res://.godot/imported/lamp_gooseneck_mobile_enamel_0.png-cb1df4d7355cb2056884a6efd3d7ee41.etc2.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/furniture/bedroom-decor/lamp_gooseneck_mobile_enamel_0.png"
+dest_files=["res://.godot/imported/lamp_gooseneck_mobile_enamel_0.png-cb1df4d7355cb2056884a6efd3d7ee41.s3tc.stex", "res://.godot/imported/lamp_gooseneck_mobile_enamel_0.png-cb1df4d7355cb2056884a6efd3d7ee41.etc2.stex"]
+
+[params]
+
+compress/high_quality=false
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

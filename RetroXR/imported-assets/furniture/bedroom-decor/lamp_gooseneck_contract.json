@@ -1,0 +1,216 @@
+{
+ "units": "meters, glTF frame (Godot): +Y up, the front faces +Z, x to the right seen from the front; the ORIGIN is on the floor in the middle of the base",
+ "size": [
+  0.26893,
+  0.3392,
+  0.157
+ ],
+ "centre": [
+  0.05947,
+  0.1696,
+  -0.0035
+ ],
+ "levels": [
+  "lamp_gooseneck_mobile",
+  "lamp_gooseneck_mobile_lod1",
+  "lamp_gooseneck_mobile_lod2"
+ ],
+ "master": "lamp_gooseneck_high",
+ "tolerance": 0.0005,
+ "markers": [
+  {
+   "node": "BulbCenter",
+   "position": [
+    0.1154,
+    0.24733,
+    -0.0
+   ],
+   "z_axis": [
+    0.38723,
+    -0.92198,
+    -0.0
+   ],
+   "note": "the lamp: a spot light goes here, shining along local +Z"
+  },
+  {
+   "node": "CordExit",
+   "position": [
+    0.0,
+    0.01,
+    -0.082
+   ],
+   "z_axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "note": "the mains cord leaves the base here, along local -Z (out of the back)"
+  }
+ ],
+ "own_nodes": [
+  "Shade",
+  "Bulb",
+  "Switch"
+ ],
+ "triangles": {
+  "high": 6368,
+  "lod0": 2716,
+  "lod1": 1312,
+  "lod2": 762
+ },
+ "switch": {
+  "kind": "rocker",
+  "axis": [
+   0,
+   0,
+   1
+  ],
+  "tilt_deg": 9
+ },
+ "light": {
+  "kind": "spot",
+  "watts": 40,
+  "cone_deg": 80,
+  "color": [
+   1.0,
+   0.82,
+   0.58
+  ],
+  "glow": [
+   "Shade",
+   "Bulb"
+  ]
+ },
+ "collision": [
+  {
+   "name": "Body",
+   "centre": [
+    0.0,
+    0.0212,
+    -0.0035
+   ],
+   "size": [
+    0.15,
+    0.0424,
+    0.157
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    -0.03642,
+    0.13427,
+    0.0
+   ],
+   "size": [
+    0.02555,
+    0.18373,
+    0.0184
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    0.12308,
+    0.19267,
+    0.0
+   ],
+   "size": [
+    0.09529,
+    0.03866,
+    0.125
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    0.13263,
+    0.2332,
+    0.0
+   ],
+   "size": [
+    0.12261,
+    0.0424,
+    0.11402
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    0.00728,
+    0.26853,
+    0.0
+   ],
+   "size": [
+    0.08602,
+    0.0848,
+    0.01005
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    0.11552,
+    0.28267,
+    0.0
+   ],
+   "size": [
+    0.10063,
+    0.05653,
+    0.0853
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    0.07011,
+    0.32507,
+    0.0
+   ],
+   "size": [
+    0.09936,
+    0.02827,
+    0.04634
+   ]
+  },
+  {
+   "name": "Shade",
+   "centre": [
+    0.11364,
+    0.18853,
+    0.0
+   ],
+   "size": [
+    0.07175,
+    0.02913,
+    0.1218
+   ]
+  },
+  {
+   "name": "Shade",
+   "centre": [
+    0.13298,
+    0.22639,
+    0.0
+   ],
+   "size": [
+    0.11896,
+    0.0466,
+    0.11726
+   ]
+  },
+  {
+   "name": "Shade",
+   "centre": [
+    0.11802,
+    0.28174,
+    0.0
+   ],
+   "size": [
+    0.09963,
+    0.06408,
+    0.08535
+   ]
+  }
+ ]
+}

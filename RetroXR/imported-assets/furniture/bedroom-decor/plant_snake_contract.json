@@ -1,0 +1,83 @@
+{
+ "units": "meters, glTF frame (Godot): +Y up, the front faces +Z, x to the right seen from the front; the ORIGIN is on the floor in the middle of the base",
+ "size": [
+  0.18317,
+  0.36485,
+  0.18407
+ ],
+ "centre": [
+  0.00544,
+  0.18243,
+  -0.00031
+ ],
+ "levels": [
+  "plant_snake_mobile",
+  "plant_snake_mobile_lod1",
+  "plant_snake_mobile_lod2"
+ ],
+ "master": "plant_snake_high",
+ "tolerance": 0.0005,
+ "markers": [],
+ "own_nodes": [],
+ "triangles": {
+  "high": 1892,
+  "lod0": 1122,
+  "lod1": 642,
+  "lod2": 374
+ },
+ "collision": [
+  {
+   "name": "Leaves",
+   "soft": true,
+   "centre": [
+    0.00544,
+    0.24143,
+    -0.00031
+   ],
+   "size": [
+    0.18317,
+    0.24685,
+    0.18407
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    0.0,
+    0.02283,
+    0.0
+   ],
+   "size": [
+    0.1071,
+    0.04567,
+    0.1071
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    0.0,
+    0.07135,
+    0.0
+   ],
+   "size": [
+    0.12467,
+    0.05138,
+    0.12467
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    0.0,
+    0.11702,
+    0.0
+   ],
+   "size": [
+    0.152,
+    0.03996,
+    0.152
+   ]
+  }
+ ]
+}

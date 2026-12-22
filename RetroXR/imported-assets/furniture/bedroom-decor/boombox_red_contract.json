@@ -1,0 +1,62 @@
+{
+ "units": "meters, glTF frame (Godot): +Y up, the front faces +Z, x to the right seen from the front; the ORIGIN is on the floor in the middle of the base",
+ "size": [
+  0.2676,
+  0.19445,
+  0.067
+ ],
+ "centre": [
+  -0.0138,
+  0.09723,
+  0.0025
+ ],
+ "levels": [
+  "boombox_red_mobile",
+  "boombox_red_mobile_lod1",
+  "boombox_red_mobile_lod2"
+ ],
+ "master": "boombox_red_high",
+ "tolerance": 0.00094,
+ "markers": [],
+ "own_nodes": [
+  "CassetteDoor",
+  "Antenna"
+ ],
+ "triangles": {
+  "high": 3356,
+  "lod0": 2036,
+  "lod1": 1248,
+  "lod2": 696
+ },
+ "cassette_door": {
+  "axis": [
+   1,
+   0,
+   0
+  ],
+  "open_deg": 35
+ },
+ "antenna": {
+  "axis": [
+   0,
+   0,
+   1
+  ],
+  "pose_deg": 167
+ },
+ "collision": [
+  {
+   "name": "Body",
+   "centre": [
+    -0.0138,
+    0.0755,
+    0.0022
+   ],
+   "size": [
+    0.2676,
+    0.151,
+    0.0664
+   ]
+  }
+ ]
+}

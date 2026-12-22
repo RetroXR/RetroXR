@@ -1,0 +1,110 @@
+{
+ "units": "meters, glTF frame (Godot): +Y up, the front faces +Z, x to the right seen from the front; the ORIGIN is on the floor in the middle of the base",
+ "size": [
+  0.4206,
+  0.1682,
+  0.26297
+ ],
+ "centre": [
+  0.0,
+  0.0841,
+  0.0033
+ ],
+ "levels": [
+  "boombox_cd_mobile",
+  "boombox_cd_mobile_lod1",
+  "boombox_cd_mobile_lod2"
+ ],
+ "master": "boombox_cd_high",
+ "tolerance": 0.0011,
+ "markers": [],
+ "own_nodes": [
+  "CDLid",
+  "CassetteDoor",
+  "Antenna"
+ ],
+ "triangles": {
+  "high": 21668,
+  "lod0": 6782,
+  "lod1": 2988,
+  "lod2": 1980
+ },
+ "cassette_door": {
+  "axis": [
+   1,
+   0,
+   0
+  ],
+  "open_deg": 30
+ },
+ "cd_lid": {
+  "axis": [
+   1,
+   0,
+   0
+  ],
+  "open_deg": -65
+ },
+ "antenna": {
+  "axis": [
+   0,
+   0,
+   1
+  ],
+  "pose_deg": 180
+ },
+ "collision": [
+  {
+   "name": "Body",
+   "centre": [
+    0.0,
+    0.0827,
+    0.00067
+   ],
+   "size": [
+    0.42,
+    0.1654,
+    0.25733
+   ]
+  },
+  {
+   "name": "CDLid",
+   "centre": [
+    0.07379,
+    0.16038,
+    0.004
+   ],
+   "size": [
+    0.00642,
+    0.00556,
+    0.05798
+   ]
+  },
+  {
+   "name": "CDLid",
+   "centre": [
+    0.00963,
+    0.1629,
+    0.0065
+   ],
+   "size": [
+    0.12192,
+    0.0106,
+    0.159
+   ]
+  },
+  {
+   "name": "CDLid",
+   "centre": [
+    -0.06417,
+    0.16188,
+    0.004
+   ],
+   "size": [
+    0.02567,
+    0.00855,
+    0.11244
+   ]
+  }
+ ]
+}

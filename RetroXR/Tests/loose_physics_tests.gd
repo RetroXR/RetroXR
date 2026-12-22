@@ -45,6 +45,9 @@ const APPLIANCE_SCENES := [
 	"res://Scenes/Objects/room/robot_gamer.tscn",
 ]
 
+## The bedroom's lamps, boomboxes, plants and clocks (2026-12-22).
+const DECOR_DIR := "res://Scenes/Objects/decor/"
+
 const DROP_HEIGHT := 1.0
 
 
@@ -72,7 +75,11 @@ func _root_props(path: String) -> Dictionary:
 
 
 func _scene_values() -> void:
-	for path: String in LOOSE_SCENES:
+	var scenes := Array(LOOSE_SCENES)
+	for file in DirAccess.get_files_at(DECOR_DIR):
+		if file.ends_with(".tscn"):
+			scenes.append(DECOR_DIR + file)
+	for path: String in scenes:
 		var p := _root_props(path)
 		var short := path.get_file()
 		_ok(float(p.get("linear_damp", 0.0)) <= 0.1, "%s/no air drag" % short, "linear_damp %s" % p.get("linear_damp", 0.0))

@@ -1595,6 +1595,22 @@ const OBJECTS := [
 	["Storage Box",     "trash_can"],
 	# Pick it up and pull the trigger: it plays its handheld (RobotGamer).
 	["Robot Gamer",     "robot_gamer"],
+	# For a nightstand, a desk or a shelf (BedroomDecor): lamps that switch, clocks at the real time, and props.
+	["Ceramic Lamp", "lamp_ceramic"],
+	["Oak Lamp", "lamp_oak"],
+	["Touch Lamp", "lamp_touch"],
+	["Swing-Arm Lamp", "lamp_swing_arm"],
+	["Gooseneck Lamp", "lamp_gooseneck"],
+	["Halogen Desk Lamp", "lamp_halogen"],
+	["Silver Boombox", "boombox_silver"],
+	["CD Boombox", "boombox_cd"],
+	["Red Cassette Radio", "boombox_red"],
+	["Pothos", "plant_pothos"],
+	["Snake Plant", "plant_snake"],
+	["Cactus", "plant_cactus"],
+	["Clock Radio", "clock_led_black"],
+	["Woodgrain Clock Radio", "clock_led_wood"],
+	["Twin-Bell Alarm Clock", "clock_twin_bell"],
 ]
 
 ## Standalone spawnable props, shown on their own rather than under a console

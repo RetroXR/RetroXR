@@ -57,6 +57,7 @@
     "data_paths_tests": 87,
     "deck_model_tests": 196,
     "deck_tests": 379,
+    "decor_tests": 186,
     "desktop_hold_tests": 148,
     "desktop_pad_tests": 102,
     "desktop_window_tests": 88,

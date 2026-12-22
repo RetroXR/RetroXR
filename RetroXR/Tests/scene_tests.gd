@@ -1781,7 +1781,7 @@ func _test_thumbnail() -> void:
 # ── The save side's type table (ScenePersistence._save_kind_rows) ─────────────
 
 ## PLAIN_SCENES types whose save row picks the type at save time (a peripheral,
-## an audio deck, a battery, a cabinet, a stand, a seat, a DrawerFurniture or an arcade bay by its
+## an audio deck, a battery, a cabinet, a stand, a seat, a DrawerFurniture, a BedroomDecor or an arcade bay by its
 ## scene, a Virtual Boy pack or tap or a toy base by its kind), or that are an old name read back
 ## only ("ray_gun", the retired robot mod's type).
 const _BUILT_TYPES := ["light_gun", "ray_gun", "xenu.robotgamer:robot",
@@ -1799,7 +1799,10 @@ const _BUILT_TYPES := ["light_gun", "ray_gun", "xenu.robotgamer:robot",
 	"computer_desk_laminate", "computer_desk_corner", "computer_desk_mission",
 	"sofa_midcentury", "sofa_overstuffed", "sofa_futon", "stool_mission", "stool_midcentury", "chair_desk",
 	"chair_papasan", "pouf", "bed_captain", "bed_brass", "bed_waterbed", "bed_wooden", "bed_racecar",
-	"floor_cushion_square", "floor_cushion_round", "zabuton", "flip_chair", "floor_pillow", "floor_rocker"]
+	"floor_cushion_square", "floor_cushion_round", "zabuton", "flip_chair", "floor_pillow", "floor_rocker",
+	"lamp_ceramic", "lamp_oak", "lamp_touch", "lamp_swing_arm", "lamp_gooseneck", "lamp_halogen",
+	"boombox_silver", "boombox_cd", "boombox_red", "plant_pothos", "plant_snake", "plant_cactus",
+	"clock_led_black", "clock_led_wood", "clock_twin_bell"]
 
 
 ## PLAIN_SCENES is read only when LOADING; a type with no save row is never

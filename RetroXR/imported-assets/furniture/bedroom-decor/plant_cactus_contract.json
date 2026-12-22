@@ -1,0 +1,82 @@
+{
+ "units": "meters, glTF frame (Godot): +Y up, the front faces +Z, x to the right seen from the front; the ORIGIN is on the floor in the middle of the base",
+ "size": [
+  0.16534,
+  0.22422,
+  0.1662
+ ],
+ "centre": [
+  0.0003,
+  0.11211,
+  -0.00035
+ ],
+ "levels": [
+  "plant_cactus_mobile",
+  "plant_cactus_mobile_lod1",
+  "plant_cactus_mobile_lod2"
+ ],
+ "master": "plant_cactus_high",
+ "tolerance": 0.00443,
+ "markers": [],
+ "own_nodes": [],
+ "triangles": {
+  "high": 5832,
+  "lod0": 2894,
+  "lod1": 1214,
+  "lod2": 796
+ },
+ "collision": [
+  {
+   "name": "Body",
+   "centre": [
+    0.0,
+    0.0327,
+    0.0
+   ],
+   "size": [
+    0.13748,
+    0.0654,
+    0.13748
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    0.0003,
+    0.1308,
+    -0.00035
+   ],
+   "size": [
+    0.16534,
+    0.1308,
+    0.1662
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    -0.00151,
+    0.20554,
+    0.00101
+   ],
+   "size": [
+    0.11583,
+    0.01869,
+    0.11903
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    0.00161,
+    0.21955,
+    0.00079
+   ],
+   "size": [
+    0.07568,
+    0.00934,
+    0.08242
+   ]
+  }
+ ]
+}

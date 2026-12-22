@@ -1,0 +1,57 @@
+{
+ "units": "meters, glTF frame (Godot): +Y up, the front faces +Z, x to the right seen from the front; the ORIGIN is on the floor in the middle of the base",
+ "size": [
+  0.41134,
+  0.26448,
+  0.31089
+ ],
+ "centre": [
+  -0.05704,
+  0.13224,
+  0.0058
+ ],
+ "levels": [
+  "plant_pothos_mobile",
+  "plant_pothos_mobile_lod1",
+  "plant_pothos_mobile_lod2"
+ ],
+ "master": "plant_pothos_high",
+ "tolerance": 0.0011,
+ "markers": [],
+ "own_nodes": [],
+ "triangles": {
+  "high": 8674,
+  "lod0": 4736,
+  "lod1": 2136,
+  "lod2": 1616
+ },
+ "collision": [
+  {
+   "name": "Leaves",
+   "soft": true,
+   "centre": [
+    -0.05704,
+    0.13413,
+    0.0058
+   ],
+   "size": [
+    0.41134,
+    0.26069,
+    0.31089
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    0.0,
+    0.0625,
+    0.0
+   ],
+   "size": [
+    0.146,
+    0.125,
+    0.146
+   ]
+  }
+ ]
+}
