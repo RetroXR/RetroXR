@@ -2853,6 +2853,18 @@
 		"res://Shaders/connector.gdshader",
 		"res://Scenes/Objects/cables/rca_port.tscn"
 	],
+	"token:expansion:apple2_disk2": [
+		"res://Scenes/Objects/expansion.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
+	"token:expansion:apple2_disk2_second": [
+		"res://Scenes/Objects/expansion.tscn",
+		"res://Textures/menu_copies/parts/m_8c50d0984d5f15f64548.res",
+		"res://Textures/menu_copies/parts/m_526b9cff512ec9e03e38.res",
+		"res://Textures/menu_copies/parts/m_773ed63053fd7848b557.res",
+		"res://Textures/menu_copies/parts/m_afae004dd326575f338e.res",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
 	"token:expansion:bsx_cart": [
 		"res://Scenes/Objects/expansion.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
@@ -3863,6 +3875,23 @@
 		"res://Scenes/Objects/cables/rca_port.tscn",
 		"res://Scenes/Objects/cables/rca_jack.tscn",
 		"res://Scenes/Objects/cables/rca_jack.res"
+	],
+	"token:model:apple2:apple2e_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/system_models/apple2e_primitive.tscn",
+		"res://Scenes/Objects/cables/iec_c14_port.tscn",
+		"res://Scenes/Objects/cables/iec_c14_inlet.res",
+		"res://Scenes/Objects/cables/power_port.tscn",
+		"res://Scenes/Objects/cables/rca_port.tscn",
+		"res://Scenes/Objects/cables/rca_jack.tscn",
+		"res://Scenes/Objects/cables/rca_jack.res",
+		"res://Scenes/Objects/cables/unit_lead_port.tscn"
 	],
 	"token:model:arcade:arcade_cabinet_generic": [
 		"res://Scenes/Objects/system.tscn",

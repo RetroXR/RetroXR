@@ -265,7 +265,7 @@ func _build_rear(b: Dictionary, cavity: SurfaceTool, pan: SurfaceTool) -> void:
 		_box(cavity, Vector3(x - 10.5, 86.2, z - 0.25) * MM, Vector3(x + 10.5, 88.6, z) * MM, ["+z"])
 	_box(_st(b, SUPPLY), Vector3(-144.2, 6.2, z - 0.5) * MM, Vector3(-74.4, 54.0, z) * MM, ["+z"])
 	_box(cavity, Vector3(74.0, 18.3, z - 0.3) * MM, Vector3(143.4, 31.8, z) * MM, ["+z"])
-	var roles := {"metal": PLUG_METAL, "core": PLUG_BLACK, "cavity": DARK, "insulator": PLUG_BLACK, "shell": PLUG_BLACK, "gold": GOLD, "pin": PLUG_METAL}
+	var roles := {"metal": PLUG_METAL, "core": PLUG_BLACK, "cavity": DARK, "insulator": PLUG_BLACK, "shell": PLUG_BLACK, "pin": PLUG_METAL}
 	var panel := z - 0.5
 	ConnectorShapes.rca_jack(_connector_sink(b, _rear_frame(VIDEO * MM), roles), panel - VIDEO.z, 5.6, 2.5)
 	for at: Vector3 in [CASSETTE_OUT, CASSETTE_IN]:
