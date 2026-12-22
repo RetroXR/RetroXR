@@ -327,6 +327,15 @@ func supports_disk_control() -> bool:
 	return str(info.get("disk_control", "false")) == "true"
 
 
+## True when what runs in an empty machine (the PSP's XMB) sees a disc put into its drive,
+## or taken out, as it happens. The running core's own answer, not its .info's: a PPSSPP
+## without disc control runs the XMB too, and there a disc needs a restart. So does one in
+## an archive, which only a power-on unpacks.
+func shell_reads_drive(disc: String) -> bool:
+	return has_disk_control and not disc.get_extension().to_lower() in RomCompat.UNPACKABLE \
+		and not BiosBoot.save_media_file(_host.resolve_core_name(), _host.systemid).is_empty()
+
+
 ## True when this machine's media can leave while the program keeps running: a
 ## disc drive of either kind, or a floppy machine. A cartridge deck cannot — the
 ## program itself lives on the cart.
@@ -456,9 +465,14 @@ func on_disk_control_ready(has_control: bool, count: int, current_index: int,
 			or ejected != disc_ejected:
 		print("[RetroSystem] Disk control: has=%s images=%d index=%d ejected=%s" %
 			[has_control, count, current_index, ejected])
+	# Started with the lid up on a core whose .info does not mention disc control:
+	# nobody has told it yet, and it takes a disc only into an open drive.
+	var newly_known := has_control and not supports_disk_control()
 	has_disk_control = has_control
 	disc_index = current_index
 	disc_ejected = ejected
+	if newly_known and open and not ejected:
+		sync_core()
 
 
 ## Perform a disc op — RetroSystem.DISK_OP_EJECT (open the core's tray) or
@@ -666,7 +680,8 @@ func sync_core() -> void:
 	var disc := seated_disc_path()
 	# A BIOS does not boot a disc swapped in under it (measured on pcsx_rearmed and
 	# mednafen_saturn), so a disc shut into a BIOS run starts the machine again.
-	if bios_run and not open and not disc.is_empty():
+	# The PSP's XMB does read its drive as it runs, on a core with disc control.
+	if bios_run and not open and not disc.is_empty() and not shell_reads_drive(disc):
 		print("[RetroSystem] Lid shut on %s over a BIOS run: restarting on it" % disc.get_file())
 		restart_on_disc.call_deferred()
 		return

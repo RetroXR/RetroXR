@@ -1882,6 +1882,11 @@ func _test_bios_boot_table() -> void:
 	_eq(BiosBoot.empty_media_for("ppsspp", "psp"), xmb if installed else "",
 		"xmb/and is then handed the shell")
 
+	_eq(BiosBoot.session_options("ppsspp", "psp"), {"ppsspp_start_in_xmb": "disabled"},
+		"xmb/a session starts the game, whatever the player picked")
+	_ok(not BiosBoot.pinned_keys_for_core("ppsspp").has("ppsspp_start_in_xmb"),
+		"xmb/and outside one it is the player's own option")
+
 	# The DS: three cores, three different ways to an empty menu (measured).
 	_ok(BiosBoot.boots_with_no_content("melondsds", "nds"),
 		"table/melonDS DS starts with no card at all")

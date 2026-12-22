@@ -319,6 +319,7 @@ const _ROWS := {
 		"save_media": "PSP/NAND/flash0/vsh/module/vshmain.prx",
 		"save_media_needs": ["PSP/NAND/flash0/vsh/etc/version.txt"],
 		"empty_media": "",
+		"session_options": {"ppsspp_start_in_xmb": "disabled"},
 		"why": "Boots the PSP's own XMB with no UMD in it",
 	},
 
@@ -768,6 +769,12 @@ static func empty_media_track(core_name: String, systemid: String) -> String:
 static func save_media_file(core_name: String, systemid: String) -> String:
 	var rel := str(entry(core_name, systemid).get("save_media", ""))
 	return "" if rel.is_empty() else SramPaths.core_save_dir(core_name).path_join(rel)
+
+
+## Core options a session pins while a game is loaded, over the player's own: what starts
+## something of the player's that is never sent (the PSP's "Start in the XMB").
+static func session_options(core_name: String, systemid: String) -> Dictionary:
+	return (entry(core_name, systemid).get("session_options", {}) as Dictionary).duplicate()
 
 
 ## Is a `save_media` row's file, and everything it needs, in `save_dir`? Against

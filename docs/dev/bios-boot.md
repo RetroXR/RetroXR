@@ -90,8 +90,8 @@ Three traps found on a REAL data root that a fresh probe root hides:
 ### The PSP's XMB (measured 2026-12-22)
 
 PPSSPP 2.0 (2026-12-09) and later runs Sony's own XMB: **any content whose file name is
-`vshmain.prx` boots it**, on every front end, with no option to set. The core has no firmware
-installer, so the NAND is made with PPSSPP's own app and its `PSP/NAND` folder copied to
+`vshmain.prx` boots it**, on every front end, with no option to set. The NAND comes from a
+game disc that carries an updater (below), or from PPSSPP's own app: its `PSP/NAND` folder copied to
 `<data root>/libretro/save/ppsspp/PSP/NAND`. Measured with firmware 2.81.
 
 The row is `save_media`: a file of the installed firmware, in the core's SAVE folder, handed over as
@@ -102,11 +102,33 @@ machine's `rom_path` once it has run, so everything that asks "is there a game" 
 (`net_boot_spec`): the NAND, its settings and the memory stick are the player's own.
 
 **Starting a game FROM the XMB needs RetroXR's PPSSPP branch** (`RetroXR/ppsspp`, `retroxr`,
-two commits on v2.0.2, only `libretro/libretro.cpp`). The XMB asks the front end to boot the game
+five commits on v2.0.2, all in `libretro/` but one in `Core/PSPLoaders.cpp`). The XMB asks the front end to boot the game
 (`PSP_RequestBoot`) and the libretro front end never looked, so it stayed on the PSP logo for good.
 With the branch the game boots, a game that exits goes back to the XMB, and a reset goes back to the
-XMB too. The games listed are the `.iso` / `.cso` files in `save/ppsspp/ISO/` and the folders in
-`PSP/GAME/`, NOT RetroXR's own `roms/psp`.
+XMB too. The games listed are the UMD in the drive, the `.iso` / `.cso` files in
+`save/ppsspp/ISO/` and the folders in `PSP/GAME/`, NOT RetroXR's own `roms/psp`.
+
+**The UMD drive is live in the XMB** on that branch, which has libretro's disc control: a UMD shut
+into a PSP in its XMB appears in the Game column, and opening the door takes it away, with no
+restart (`SystemTray.shell_reads_drive`). On a core without disc control, and for a UMD in a
+`.zip`, which only a power-on unpacks, the PSP is restarted on the disc as before. The running
+core's own answer decides, because the `.info` still says `disk_control = "false"`; it comes some
+frames after the start, so a door already open by then is told to the core when it does
+(`on_disk_control_ready`). In a GAME an opened door says nothing to the core: only another disc does.
+
+**Switched on with a UMD in, a PSP starts the game.** The branch's core option "Start in the XMB"
+(`ppsspp_start_in_xmb`, off, the player's own: nothing pins it) starts the XMB with the disc listed
+instead. With no firmware installed it starts the game and logs why. A session pins it off
+(`session_options`), the NAND being each player's own.
+
+**Firmware 2.81 auto-starts a UMD it finds at power-on whatever `umd_autoboot` says** (it read the
+value, 0, 24 times and started the disc all the same; holding R does not stop it). What stops it is
+being told that it comes back from a game: 0x400 bytes of vshmain args with the word at 0x40 set,
+which is what it passes itself. Blank args and the 0x20 byte form do not. The branch passes them when
+`umdAutoboot` is explicitly false. Only 2.81 was measured.
+
+**PPSSPP installs a game disc's own firmware by itself** (`bAutoUpgradeFirmware`): starting Ace
+Combat X on a root with no NAND left a complete 2.81 with its XMB. So most players get one by playing.
 
 | leg | result |
 |---|---|
@@ -115,9 +137,16 @@ XMB too. The games listed are the `.iso` / `.cso` files in `save/ppsspp/ISO/` an
 | branch, Vulkan, OpenGL and D3D11: a program that exits at once | back in the XMB |
 | branch, Vulkan: reset in the game | the XMB |
 | branch, Vulkan: a game started the ordinary way, and reset | as before |
+| branch, Vulkan and OpenGL: UMD in, out and in again in the XMB, then started | listed, gone, listed, boots |
+| branch, Vulkan: "Start in the XMB", the game started, then reset | XMB with the disc, game, XMB with the disc |
+| branch, Vulkan: a program that exits, with a UMD in the drive | back in the XMB, the disc not started |
+| branch, Vulkan and OpenGL: another disc put in during a game | the game plays on |
+| v2.0.2 as released, a UMD put in during the XMB (`--stock`) | restarted on the disc |
 
 `ds_boot_probe` drives it (`--rom=<…>/vshmain.prx --press=10:down,12:b,17:b`, Cross is `b`;
-`--reset=30`); `psp_xmb_room_probe` is the machine object, with `--expect-off` on a root with no NAND
+`--reset=30`, `--disc=12:<image>`, `--disc=18:eject`); `psp_xmb_room_probe` is the machine object
+(`--umd=<image>` for the drive), with `--expect-off` on a root with no NAND
 as its control. **Give a probe on this machine 300 s**: the mods take up to 45 s to mount before the
 probe's own clock starts, and a 110 s `timeout` cut runs short in a way that looked like the core
-hanging. OWED: a Quest, a headset, and savestates across the XMB and a game started from it.
+hanging. OWED: a Quest, a headset, a game that really asks for a second UMD, firmware other than
+2.81, a UMD Video, and savestates across the XMB and a game started from it.

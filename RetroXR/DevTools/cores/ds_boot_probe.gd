@@ -12,6 +12,7 @@
 ##     --opt=melonds_console_mode=dsi --at=5,15 --shot=C:/tmp/ds.png [--rom=<x.nds>]
 ##     [--gba=<x.gba>]   (melondsds only: the Slot-2 subsystem, --rom goes in slot 1)
 ##     [--press=8:a,9:touch=128:100]  [--reset=20,40]  (the front panel's, at those seconds)
+##     [--disc=12:<image>] [--disc=30:eject]  (a disc into the running core's drive, or out of it)
 ##     [--options]  (print every option key and value)
 ##
 ## No --rom starts with NO CONTENT, the NULL convention RetroSystem uses for a
@@ -32,6 +33,8 @@ var opts: Dictionary = {}
 var sample_at: Array[float] = [5.0, 15.0]
 var presses: Array = []
 var resets: Array[float] = []
+## [seconds, image path or "eject"], in the order given.
+var discs: Array = []
 ## [seconds, x, y] of every touch, in bottom-screen pixels (256x192).
 var touches: Array = []
 
@@ -64,6 +67,9 @@ func _ready() -> void:
 			for at: String in arg.trim_prefix("--reset=").split(",", false):
 				resets.append(float(at))
 			resets.sort()
+		elif arg.begins_with("--disc="):
+			var spec := arg.trim_prefix("--disc=")
+			discs.append([float(spec.get_slice(":", 0)), spec.substr(spec.find(":") + 1)])
 		elif arg.begins_with("--press="):
 			for piece: String in arg.trim_prefix("--press=").split(",", false):
 				var bits := piece.split(":")
@@ -136,6 +142,13 @@ func _run() -> void:
 		if not resets.is_empty() and now >= int(resets[0] * 1000.0):
 			print("[dsprobe] t=%5.1f RESET" % resets.pop_front())
 			_lib.RequestReset()
+		if not discs.is_empty() and now >= int(float(discs[0][0]) * 1000.0):
+			var disc: Array = discs.pop_front()
+			print("[dsprobe] t=%5.1f DISC %s" % [disc[0], str(disc[1]).get_file()])
+			_lib.SetDiskEjectState(true)
+			if str(disc[1]) != "eject":
+				_lib.ReplaceDiskImage(0, str(disc[1]))
+				_lib.SetDiskEjectState(false)
 		if next_sample < sorted.size() and now >= int(float(sorted[next_sample]) * 1000.0):
 			_sample(float(sorted[next_sample]))
 			next_sample += 1

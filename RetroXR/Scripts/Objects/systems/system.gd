@@ -2708,6 +2708,7 @@ func net_boot_spec(core: String) -> Dictionary:
 		game_boot["rom_label"] = rom_path.get_file().get_basename()
 		game_boot["systemid"] = systemid
 		var splash := BiosBoot.splash_options(core, systemid)
+		splash.merge(BiosBoot.session_options(core, systemid), true)
 		if not splash.is_empty():
 			game_boot["boot_options"] = splash
 		_stamp_arcade_boot(game_boot, core)

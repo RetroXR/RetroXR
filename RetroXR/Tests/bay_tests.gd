@@ -19,6 +19,7 @@
 ##   seat/    the heading a disc keeps from the hand that put it in the well
 ##   boot/    what a disc drive boots at power-on: the disc under a shut lid, else
 ##            nothing
+##   umd/     a UMD put into a PSP whose XMB is running, and taken out
 ##   other/   a deck with no push tray is untouched by any of it
 ##   pak/     the expansion port on an N64 controller, and what each pak asks the
 ##            running core to fit to that port
@@ -846,6 +847,63 @@ func _seat_disc(sys: Node3D, offer: Basis, by_hand: bool,
 	return got
 
 
+## A PSP in its XMB: a core with disc control is handed the UMD as it runs, any other is
+## restarted on it.
+func _test_umd_in_the_xmb() -> void:
+	var calls: Array = []
+	var iso := "/roms/psp/Selftest.iso"
+	for leg: Array in [["live", true, iso], ["stock", false, iso], ["zip", true, "/roms/psp/Selftest.zip"]]:
+		var path := str(leg[2])
+		# One console a leg: a restart's failed load is reported some frames later.
+		var psp := await _console("psp_primitive", "psp")
+		psp.core_name = "ppsspp"
+		var tray: SystemTray = psp.disc_tray()
+		tray.disk_call_sink = func(method: String, args: Array) -> void: calls.append([method] + args)
+		psp.rom_path = BiosBoot.save_media_file("ppsspp", "psp")
+		psp.is_powered_on = true
+		tray.bios_run = true
+		tray.has_disk_control = false
+		tray.disc_ejected = false
+		tray.set_open(true)
+		calls.clear()
+		# The answer comes after the door was opened, or after a start with it open.
+		if leg[1]:
+			tray.on_disk_control_ready(true, 1, 0, false)
+			_eq(calls, [["SetDiskEjectState", true], ["RequestDiskInfo"]],
+				"umd/%s: the door already open is told to the core once it can hear it" % leg[0])
+		calls.clear()
+		var disc: Node3D = DISC_SCENE.instantiate()
+		disc.systemid = "psp"
+		disc.rom_path = path
+		add_child(disc)
+		_spawned.append(disc)
+		await _wait(5)
+		tray.media_tray.restore(disc, 0.0)
+		await _wait(10)
+		_eq(tray.seated_disc_path(), path, "umd/%s: the UMD is seated" % leg[0])
+		tray.set_open(false)
+		tray.sync_core()
+		if leg[0] == "live":
+			await _wait(3)
+			_ok(psp.is_powered_on, "umd/live: the PSP keeps running")
+			_eq(calls[0] if calls.size() > 0 else [], ["ReplaceDiskImage", 0, iso], "umd/live: the core is handed the UMD")
+			_ok(calls.has(["SetDiskEjectState", false]), "umd/live: and its drive shut", str(calls))
+			calls.clear()
+			tray.set_open(true)
+			tray.sync_core()
+			_ok(calls.has(["SetDiskEjectState", true]) and psp.is_powered_on,
+				"umd/live: the door opened again takes it out", str(calls))
+		else:
+			_ok(not calls.any(func(c: Array) -> bool: return c[0] == "ReplaceDiskImage"),
+				"umd/%s: nothing is swapped in live" % leg[0], str(calls))
+			await _wait(3)
+			_ok(not psp.is_powered_on, "umd/%s: the PSP is restarted on it instead" % leg[0])
+		await _wait(20)
+		psp.is_powered_on = false
+		tray.disk_call_sink = Callable()
+		await _clear()
+
+
 ## The spin from `a` to `b` about the disc's own axis, in degrees.
 func _spin_between(a: Basis, b: Basis) -> float:
 	return rad_to_deg(RetroDisc.spin_of(a, b))
@@ -1010,6 +1068,8 @@ func _run() -> void:
 		await _group_lid()
 	if _want("seat"):
 		await _group_seat()
+	if _want("umd"):
+		await _test_umd_in_the_xmb()
 	if _want("boot"):
 		await _group_boot()
 	if _want("other"):
