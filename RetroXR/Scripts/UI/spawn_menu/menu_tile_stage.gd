@@ -138,6 +138,9 @@ func setup(host: XRToolsViewport2DIn3D, list: Control, baker: MenuThumbBaker) ->
 	baker.add_taker(_take)
 	# Not a room prop (PropLighting): the things here are lit by their own light.
 	set_meta(PropLighting.META_SKIP, true)
+	# Not dressed with the menu: these stand behind it and show flat while it is on top.
+	set_meta(MenuOnTop.SKIP, true)
+	add_to_group(MenuOnTop.GROUP)
 	# Placed from the menu layout, never moved by a
 	# physics tick: nothing here is eased between ticks. With it on, every part
 	# of every thing was the interpolation's to keep (SceneTreeFTI), and the
@@ -769,7 +772,15 @@ func _hidden_reason() -> String:
 		return "the camera is behind the panel"
 	if covered.is_valid() and bool(covered.call()):
 		return "covered"
+	# The menu is drawn over something nearer than itself; what stands behind its
+	# holes is not, so through them that something would be seen.
+	if MenuOnTop.is_engaged():
+		return "the menu is drawn over the room"
 	return ""
+
+
+func on_menu_on_top(_on: bool) -> void:
+	place()
 
 
 func _place() -> void:

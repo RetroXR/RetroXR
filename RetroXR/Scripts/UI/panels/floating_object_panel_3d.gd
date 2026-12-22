@@ -66,6 +66,7 @@ func _place_on_show() -> void:
 		return
 	_wear_menu_theme()
 	_place(0.0)
+	MenuOnTop.watch(_viewport_2d())
 
 
 ## The page wears the menu's theme, as the menu itself does (spawn_menu.gd): its

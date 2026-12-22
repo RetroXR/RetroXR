@@ -169,6 +169,8 @@ func _ready() -> void:
 	_viewport_node.visible = false
 	# Shown, the desktop pointer is the menu's: a real mouse bound to a machine lets go meanwhile.
 	_viewport_node.add_to_group(PhysicalMouse.MENU_GROUP)
+	# The seat sat on is round the player, not in front of the menu.
+	MenuOnTop.ignored = func() -> Node: return Seat.current
 	# (The layer-1 strip that used to live here is now XRToolsViewport2DIn3D's
 	# DEFAULT_LAYER, so every panel gets it and not just this one.)
 	var sm := get_node_or_null("/root/SceneManager")
@@ -903,7 +905,7 @@ func _raycast_scrollable_ui() -> Control:
 	var from := _camera.global_position
 	var to := from - _camera.global_transform.basis.z * 10.0
 	var q := PhysicsRayQueryParameters3D.create(from, to)
-	q.collision_mask = 1 << 20   # 21: pointable
+	q.collision_mask = MenuOnTop.pointer_mask(space, from, to, 1 << 20, true)   # 21: pointable
 	q.collide_with_areas = true
 	q.collide_with_bodies = true
 	var hit := space.intersect_ray(q)
@@ -1016,6 +1018,7 @@ func _show_menu() -> void:
 		# common/physics_interpolation enabled.
 		reset_physics_interpolation()
 	_viewport_node.visible = true
+	MenuOnTop.watch(_viewport_node)
 	# The menu Control itself is always visible; it's this 3D node that gets
 	# toggled. Tell the menu so it can flush notifications that happened while
 	# it was hidden and do its cheap library change-check.

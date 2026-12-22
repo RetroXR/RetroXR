@@ -236,6 +236,8 @@ func _process(delta):
 		_hand_was_busy = hand_busy
 		_update_pointer()
 
+	_aim_at_menu_on_top()
+
 	# Find the new pointer target
 	var new_target : Node3D
 	var new_at : Vector3
@@ -426,6 +428,20 @@ func _update_target_radius() -> void:
 # Pointer target_material update handler
 func _update_target_material() -> void:
 	$Target.set_surface_override_material(0, target_material)
+
+
+# LOCAL PATCH (RetroXR): a menu drawn over the room (MenuOnTop) is met first, whatever is
+# nearer. The RayCast's own mask is what changes, so the ray grab and its highlight, which
+# read the RayCast, agree with the laser.
+func _aim_at_menu_on_top() -> void:
+	var ray := $RayCast as RayCast3D
+	var mask := collision_mask
+	if ray.enabled and MenuOnTop.is_engaged():
+		mask = MenuOnTop.pointer_mask(get_world_3d().direct_space_state,
+			ray.global_position, ray.to_global(ray.target_position), collision_mask)
+	if ray.collision_mask != mask:
+		ray.collision_mask = mask
+		ray.force_raycast_update()
 
 
 # Pointer collision_mask update handler

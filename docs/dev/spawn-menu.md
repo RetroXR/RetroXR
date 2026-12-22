@@ -652,6 +652,36 @@ without it is worked out again in `_ready`. A tape piece wears `CompactCassette`
 own slot (`RetroSystem._takes_media_kind`), a unit row's `media_kinds` on its bay.
 Tests: `spawn_menu_tests form/`, `bay_tests floppy/`, `mod_tests media/` and `cartshell/`.
 
+## Menus drawn over the room (2026-12-22)
+
+An open spawn menu or object menu is never covered by the room: `MenuOnTop`
+(`Scripts/UI/widgets/menu_on_top.gd`), OPTIONS > General > "Keep Menus in Front"
+(`AppPrefs.menus_on_top`, default ON). A menu calls `MenuOnTop.watch(panel)` when it is shown
+(`FloatingObjectPanel3D` does it for every object panel) and nothing else.
+
+- **Only while something is in the way.** Ten times a second, and at once on opening, the volume
+  from the eye to the panel is asked for bodies (world, pickables, pointer bodies). Not counted:
+  menus, the player, the seat sat on, hidden things, what a HAND holds (a thing in a socket
+  counts). It lets go after 0.3 s clear. With nothing in the way nothing is altered.
+- **It is `z_clip_scale` (0.1), not `no_depth_test`**: only the depth-buffer value moves, so the
+  menu keeps its place in each eye, and its panel, cards, grip and bin still sort among
+  themselves. `depth_draw_mode` goes to ALWAYS with it, or nearer glass drawn later blends over.
+- **One state for every open menu**, or two of them sort wrongly with each other. Lasers and EMPTY
+  hands are scaled too; a hand holding something is not. A hand's shared material is copied,
+  never altered.
+- **Live 3D tiles go flat while it is on** (`_hidden_reason`): the obstacle would show through
+  their holes.
+- **The laser meets the menu first**: menu bodies gain physics layer 26 (`MenuOnTop`) meanwhile;
+  `function_pointer.gd` (LOCAL PATCH), `InteractionResolver` and the wheel ray ask it before the
+  room. A new pointer path must go through `MenuOnTop.pointer_mask` or `menu_hit`.
+- Limits: in stereo the eyes see the menu BEHIND what it is drawn over (pull it closer by its
+  grip); a thing with no collision does not set it off; an object menu left open behind a wall
+  shows through it; a held thing is drawn over while it is on.
+
+`menu_on_top_tests`; `DevTools/room/menu_on_top_probe` (windowed, Forward+ and
+`--rendering-method mobile`; each leg has the option off as its control). OWED: a headset (stereo
+comfort, real hands and controllers) and the cost on a Quest.
+
 ## Checks
 
 `menu_layout_tests`, `spawn_menu_tests` (`previews/`). Windowed probes: `DevTools/room/menu_look_probe`

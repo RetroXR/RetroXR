@@ -100,6 +100,13 @@ static func resolve_desktop(
 	if space_state == null:
 		return InteractionTarget.none()
 
+	# A menu drawn over the room is what the crosshair is on, whatever is nearer.
+	var menu := MenuOnTop.menu_hit(space_state, from, to)
+	if not menu.is_empty():
+		var on_menu := _classify(menu, from, grabber)
+		if on_menu.is_valid():
+			return on_menu
+
 	var exclude: Array[RID] = []
 	var found: InteractionTarget = null
 
@@ -181,7 +188,7 @@ static func resolve_desktop(
 ## spawn menu otherwise. Nor did it stop at a wall. A volume (an area that is no object's, a snap zone's reach) is seen
 ## through, as is a body marked POINTER_BY_AREA; a surface that is no object's (a wall) stops it.
 static func options_host(space_state: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3) -> Node3D:
-	if space_state == null:
+	if space_state == null or not MenuOnTop.menu_hit(space_state, from, to).is_empty():
 		return null
 	var exclude: Array[RID] = []
 	for _step in MAX_STEPS:

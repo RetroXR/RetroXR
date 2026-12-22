@@ -217,6 +217,8 @@ func _follow_host() -> void:
 func _arrive() -> void:
 	if is_inside_tree():
 		reset_physics_interpolation()
+	# The menu may be drawn over the room: its card with it.
+	MenuOnTop.refresh()
 
 
 ## Build the quad, its SubViewport, the arc mesh and the option scene now,

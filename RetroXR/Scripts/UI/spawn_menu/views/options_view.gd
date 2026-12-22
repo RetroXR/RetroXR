@@ -385,6 +385,13 @@ func _build_welcome_option(vbox: VBoxContainer) -> VRToggle:
 		on_toggled, Callable(), 68, "What to do and what not to; also from ABOUT, any time")
 	if not AppPrefs.show_welcome_changed.is_connected(_on_show_welcome_changed):
 		AppPrefs.show_welcome_changed.connect(_on_show_welcome_changed)
+	# An open menu drawn over what stands in front of it (default on). No signal:
+	# MenuOnTop reads AppPrefs at every look.
+	_toggle_row(vbox, "Keep Menus in Front", AppPrefs.menus_on_top, func(on: bool) -> void:
+		AppPrefs.menus_on_top = on
+		AppPrefs.save_prefs()
+		print("[Options] Keep Menus in Front = %s" % on),
+		Callable(), 68, "Objects and walls never cover an open menu")
 	return _welcome_toggle
 
 

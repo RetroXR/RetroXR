@@ -188,6 +188,9 @@ var arcade_motion: String = MOTION_AUTO
 ## Whether the spawn menu wraps onto a cylinder. Unlike the rest, this one is not
 ## an OPTIONS switch — it is the toggle on the menu's own lower-right corner.
 var menu_curved:      bool = true
+## Whether an open menu is drawn over whatever stands in front of it, and takes the
+## laser first (MenuOnTop). Read at every look, so a change takes at once.
+var menus_on_top:     bool = true
 ## Whether HeldHint pops its tooltip over a picked-up device.
 var show_hints:       bool = true
 ## HeldHint row id -> times the player has used that verb. A row stops appearing
@@ -818,6 +821,7 @@ func load_prefs() -> void:
 	var motion := JsonStore.get_string(data, "arcade_motion", arcade_motion)
 	arcade_motion = motion if motion in [MOTION_AUTO, MOTION_ON, MOTION_OFF] else MOTION_AUTO
 	menu_curved      = JsonStore.get_bool(data, "menu_curved",      menu_curved)
+	menus_on_top     = JsonStore.get_bool(data, "menus_on_top",     menus_on_top)
 	show_hints       = JsonStore.get_bool(data, "show_hints",       show_hints)
 	hint_uses        = JsonStore.get_dict(data, "hint_uses",        hint_uses)
 	show_welcome     = JsonStore.get_bool(data, "show_welcome",     show_welcome)
@@ -914,6 +918,7 @@ func _prefs_dict() -> Dictionary:
 		"arcade_pedal_mode": arcade_pedal_mode,
 		"arcade_motion": arcade_motion,
 		"menu_curved":      menu_curved,
+		"menus_on_top":     menus_on_top,
 		"show_hints":       show_hints,
 		"hint_uses":        hint_uses,
 		"show_welcome":     show_welcome,
