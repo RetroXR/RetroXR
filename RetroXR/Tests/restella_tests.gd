@@ -987,6 +987,10 @@ func _boot_receive_cases(svc: Node, st: FakeStation) -> void:
 	_ok(svc.tuned_on(console), "boot/the console the tuned Satellaview sits under is tuned")
 	_ok(not svc.tuned_on(other), "boot/another console is not, though the network is open")
 	await _wait_until(func() -> bool: return not svc._busy)
+	# Tuning may already have refreshed into that cache (a race with the worker: the index then is not due and the
+	# power-on would not ask for it). The boot gets an empty cache of its own, so the case does not depend on it.
+	var tuned_cache: String = svc.cache_dir
+	svc.cache_dir = _tmp_dir()
 	st.asked.clear()
 	var screen := RECEIVE_SCREEN.new(null, _solid_font())
 	var t0 := Time.get_ticks_msec()
@@ -1017,6 +1021,7 @@ func _boot_receive_cases(svc: Node, st: FakeStation) -> void:
 	st.down = false
 	_rm(svc.cache_dir)
 	_rm(fresh)
+	_rm(tuned_cache)
 	svc.cache_dir = kept_cache
 	svc.set_tuned(unit, false)
 	unit.free()
