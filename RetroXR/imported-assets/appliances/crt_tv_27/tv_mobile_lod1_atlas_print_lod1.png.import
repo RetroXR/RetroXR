@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://bswewsii75rng"
+path.bptc="res://.godot/imported/tv_mobile_lod1_atlas_print_lod1.png-fed50ee5e75e5b71165ac4e91338905c.bptc.stex"
+path.astc="res://.godot/imported/tv_mobile_lod1_atlas_print_lod1.png-fed50ee5e75e5b71165ac4e91338905c.astc.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/appliances/crt_tv_27/tv_mobile_lod1_atlas_print_lod1.png"
+dest_files=["res://.godot/imported/tv_mobile_lod1_atlas_print_lod1.png-fed50ee5e75e5b71165ac4e91338905c.bptc.stex", "res://.godot/imported/tv_mobile_lod1_atlas_print_lod1.png-fed50ee5e75e5b71165ac4e91338905c.astc.stex"]
+
+[params]
+
+compress/high_quality=true
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

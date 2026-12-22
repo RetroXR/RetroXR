@@ -27,12 +27,15 @@ const ITEMS := {
 	"cd": "res://Scenes/Objects/appliances/cd_player.tscn",
 	"avswitch": "res://Scenes/Objects/appliances/av_switch.tscn",
 	"tv": "res://Scenes/Objects/tv.tscn",
+	"tv27": "res://Scenes/Objects/tv.tscn",
 	"satellite": "res://Scenes/Objects/appliances/loudspeaker.tscn",
 	"subwoofer": "res://Scenes/Objects/appliances/subwoofer.tscn",
 	"stand100": "res://Scenes/Objects/appliances/speaker_stand_100.tscn",
 	"stand120": "res://Scenes/Objects/appliances/speaker_stand_120.tscn",
 	"pair": "res://Scenes/Objects/appliances/speaker_pair.tscn",
 }
+
+const TV_MODELS := {"tv": "retroxr_crt", "tv27": "retroxr_crt27"}
 
 var _grabber: Node3D
 var _only := ""
@@ -63,8 +66,8 @@ func _ready() -> void:
 
 func _item(item: String) -> void:
 	var root := (load(ITEMS[item]) as PackedScene).instantiate() as Node3D
-	if item == "tv":
-		root.set("tv_model", "retroxr_crt")
+	if TV_MODELS.has(item):
+		root.set("tv_model", TV_MODELS[item])
 	if root is RigidBody3D:
 		(root as RigidBody3D).freeze = true      # held still in the air: the poke takes frames, and it would fall
 	add_child(root)
@@ -84,8 +87,8 @@ func _item(item: String) -> void:
 	_knob_boxes(item, root)
 	await _poke(item, root, [])
 	match item:
-		"tv":
-			var shell := root.find_child("RetroXRCrt", true, false)
+		"tv", "tv27":
+			var shell := (root as RetroTV).shell()
 			_reach(item + "/door shut", root, ["AudioModeButton", "CRTButton", "AudioOutButton", "AspectButton"])
 			shell.call("set_door_open", true)
 			await _settle()

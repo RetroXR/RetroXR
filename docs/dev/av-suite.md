@@ -262,6 +262,16 @@ The TV remote's own `_key_gate` had both faults and has both fixes. `appliance_p
 fingertip 3 cm through every key, holds it there past the grace, and draws it out: each key must have fired ONCE.
 Judging from the sunk cap fails 11 of the set's keys, and taking away `gate_holds` fails 11.
 
+**The 27-inch set** (`tv:retroxr_crt27`, "27-inch TV" in the menu, 2026-12-22; RetroXR-models `generic/crt-tv-27`,
+665 x 580 x 500 mm) is the same cabinet made bigger for the corner TV stand: `RetroXRCrt27Shell` extends
+`RetroXRCrtShell` and names its own GLBs (`level_paths()`); every key, seat and the key door have the 14-inch set's
+node names. Two things differ. Its back tapers to clear the corner's walls, so its body is the model contract's six
+`solid` boxes (`body_boxes()`, `SOLID`), the door's pocket carved out of the front one. And it has ONE pair of speaker
+outputs and no VGA: `RetroTVShell.speaker_out_count` (6, here 2) switches the outs past it off in
+`TvPanel.disable_absent_inputs`, and AUDIO OUTPUT then offers TV SPEAKERS and STEREO only. `av_tests` "the 27-inch set"
+holds it to the contract; `tv_key_door_tests` and `appliance_pointer_tests` run on both sets;
+`tv_model_probe -- --model=retroxr_crt27` is the look.
+
 ### The key door: a push-push catch (2026-11-08)
 
 The RETRO XR set's door over the five keys in the bezel's bottom right works as the front

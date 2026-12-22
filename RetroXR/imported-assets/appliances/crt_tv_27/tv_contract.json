@@ -1,0 +1,539 @@
+{
+ "units": "meters, glTF frame (Godot): +Y up, the front faces +Z, x to the right seen from the front; the origin is the center of the body_size box",
+ "body_size": [
+  0.665,
+  0.58,
+  0.5
+ ],
+ "fps": 30,
+ "ports": {
+  "CompositePort": {
+   "mouth": [
+    0.066,
+    -0.138,
+    -0.237
+   ],
+   "basis": "Rx(180): local +Z out of the back"
+  },
+  "AudioLIn": {
+   "mouth": [
+    0.048,
+    -0.138,
+    -0.237
+   ],
+   "basis": "Rx(180): local +Z out of the back"
+  },
+  "AudioRIn": {
+   "mouth": [
+    0.03,
+    -0.138,
+    -0.237
+   ],
+   "basis": "Rx(180): local +Z out of the back"
+  },
+  "CompositePort2": {
+   "mouth": [
+    0.066,
+    -0.162,
+    -0.237
+   ],
+   "basis": "Rx(180): local +Z out of the back"
+  },
+  "AudioLIn2": {
+   "mouth": [
+    0.048,
+    -0.162,
+    -0.237
+   ],
+   "basis": "Rx(180): local +Z out of the back"
+  },
+  "AudioRIn2": {
+   "mouth": [
+    0.03,
+    -0.162,
+    -0.237
+   ],
+   "basis": "Rx(180): local +Z out of the back"
+  },
+  "CompositePort3": {
+   "mouth": [
+    0.066,
+    -0.186,
+    -0.237
+   ],
+   "basis": "Rx(180): local +Z out of the back"
+  },
+  "AudioLIn3": {
+   "mouth": [
+    0.048,
+    -0.186,
+    -0.237
+   ],
+   "basis": "Rx(180): local +Z out of the back"
+  },
+  "AudioRIn3": {
+   "mouth": [
+    0.03,
+    -0.186,
+    -0.237
+   ],
+   "basis": "Rx(180): local +Z out of the back"
+  },
+  "CompositePort4": {
+   "mouth": [
+    0.066,
+    -0.21,
+    -0.237
+   ],
+   "basis": "Rx(180): local +Z out of the back"
+  },
+  "AudioLIn4": {
+   "mouth": [
+    0.048,
+    -0.21,
+    -0.237
+   ],
+   "basis": "Rx(180): local +Z out of the back"
+  },
+  "AudioRIn4": {
+   "mouth": [
+    0.03,
+    -0.21,
+    -0.237
+   ],
+   "basis": "Rx(180): local +Z out of the back"
+  },
+  "SpeakerOutL": {
+   "mouth": [
+    -0.04,
+    -0.2,
+    -0.237
+   ],
+   "basis": "Rx(180): local +Z out of the back"
+  },
+  "SpeakerOutR": {
+   "mouth": [
+    -0.058,
+    -0.2,
+    -0.237
+   ],
+   "basis": "Rx(180): local +Z out of the back"
+  },
+  "RfPort": {
+   "mouth": [
+    -0.049,
+    -0.142,
+    -0.2405
+   ],
+   "basis": "Rx(180): local +Z out of the back"
+  }
+ },
+ "markers": {
+  "CompositePort": {
+   "position": [
+    0.066,
+    -0.138,
+    -0.237
+   ],
+   "faces": "back"
+  },
+  "AudioLIn": {
+   "position": [
+    0.048,
+    -0.138,
+    -0.237
+   ],
+   "faces": "back"
+  },
+  "AudioRIn": {
+   "position": [
+    0.03,
+    -0.138,
+    -0.237
+   ],
+   "faces": "back"
+  },
+  "CompositePort2": {
+   "position": [
+    0.066,
+    -0.162,
+    -0.237
+   ],
+   "faces": "back"
+  },
+  "AudioLIn2": {
+   "position": [
+    0.048,
+    -0.162,
+    -0.237
+   ],
+   "faces": "back"
+  },
+  "AudioRIn2": {
+   "position": [
+    0.03,
+    -0.162,
+    -0.237
+   ],
+   "faces": "back"
+  },
+  "CompositePort3": {
+   "position": [
+    0.066,
+    -0.186,
+    -0.237
+   ],
+   "faces": "back"
+  },
+  "AudioLIn3": {
+   "position": [
+    0.048,
+    -0.186,
+    -0.237
+   ],
+   "faces": "back"
+  },
+  "AudioRIn3": {
+   "position": [
+    0.03,
+    -0.186,
+    -0.237
+   ],
+   "faces": "back"
+  },
+  "CompositePort4": {
+   "position": [
+    0.066,
+    -0.21,
+    -0.237
+   ],
+   "faces": "back"
+  },
+  "AudioLIn4": {
+   "position": [
+    0.048,
+    -0.21,
+    -0.237
+   ],
+   "faces": "back"
+  },
+  "AudioRIn4": {
+   "position": [
+    0.03,
+    -0.21,
+    -0.237
+   ],
+   "faces": "back"
+  },
+  "SpeakerOutL": {
+   "position": [
+    -0.04,
+    -0.2,
+    -0.237
+   ],
+   "faces": "back"
+  },
+  "SpeakerOutR": {
+   "position": [
+    -0.058,
+    -0.2,
+    -0.237
+   ],
+   "faces": "back"
+  },
+  "RfPort": {
+   "position": [
+    -0.049,
+    -0.142,
+    -0.2405
+   ],
+   "faces": "back"
+  },
+  "PortSeat": {
+   "position": [
+    0.066,
+    -0.138,
+    -0.237
+   ],
+   "faces": "back"
+  },
+  "SpeakerOutSeat": {
+   "position": [
+    -0.04,
+    -0.2,
+    -0.237
+   ],
+   "faces": "back"
+  },
+  "AmbilightSeat": {
+   "position": [
+    0.0,
+    0.0415,
+    0.261
+   ],
+   "faces": "back"
+  },
+  "PowerCordExit": {
+   "position": [
+    -0.082,
+    -0.254,
+    -0.266
+   ],
+   "faces": "front"
+  },
+  "IrReceiver": {
+   "position": [
+    0.052,
+    -0.238,
+    0.25818
+   ],
+   "faces": "front"
+  }
+ },
+ "screen_seat": {
+  "position": [
+   0.0,
+   0.0415,
+   0.223
+  ],
+  "scale": [
+   1.54286,
+   1.62,
+   2.0
+  ]
+ },
+ "av_socket_step": [
+  -0.018,
+  0.0,
+  0.0
+ ],
+ "av_group_step": [
+  0.0,
+  0.024,
+  0.0
+ ],
+ "speaker_outs": 2,
+ "screen": {
+  "node": "Screen",
+  "opening_m": [
+   0.552,
+   0.414
+  ],
+  "picture_m": [
+   0.54,
+   0.405
+  ],
+  "center": [
+   0.0,
+   0.0415,
+   0.243
+  ],
+  "sag_m": 0.02
+ },
+ "keys": {
+  "ButtonTVToggle": {
+   "legend": "POWER",
+   "face": [
+    -0.164,
+    -0.238,
+    0.25931
+   ],
+   "behind_door": false
+  },
+  "ButtonSource": {
+   "legend": "SOURCE",
+   "face": [
+    -0.132,
+    -0.238,
+    0.26008
+   ],
+   "behind_door": false
+  },
+  "ButtonChannelDown": {
+   "legend": "CH -",
+   "face": [
+    -0.1,
+    -0.238,
+    0.26069
+   ],
+   "behind_door": false
+  },
+  "ButtonChannelUp": {
+   "legend": "CH +",
+   "face": [
+    -0.07,
+    -0.238,
+    0.2611
+   ],
+   "behind_door": false
+  },
+  "ButtonVolumeDown": {
+   "legend": "VOL -",
+   "face": [
+    -0.04,
+    -0.238,
+    0.26137
+   ],
+   "behind_door": false
+  },
+  "ButtonVolumeUp": {
+   "legend": "VOL +",
+   "face": [
+    -0.01,
+    -0.238,
+    0.26149
+   ],
+   "behind_door": false
+  },
+  "ButtonMute": {
+   "legend": "MUTE",
+   "face": [
+    0.02,
+    -0.238,
+    0.26147
+   ],
+   "behind_door": false
+  },
+  "ButtonAudioMode": {
+   "legend": "SPEAKER",
+   "face": [
+    0.097,
+    -0.24,
+    0.25223
+   ],
+   "behind_door": true
+  },
+  "ButtonAudioOut": {
+   "legend": "AUDIO OUT",
+   "face": [
+    0.119,
+    -0.24,
+    0.25185
+   ],
+   "behind_door": true
+  },
+  "ButtonCRT": {
+   "legend": "CRT",
+   "face": [
+    0.141,
+    -0.24,
+    0.25138
+   ],
+   "behind_door": true
+  },
+  "ButtonAspect": {
+   "legend": "ASPECT",
+   "face": [
+    0.163,
+    -0.24,
+    0.25084
+   ],
+   "behind_door": true
+  },
+  "ButtonStereo": {
+   "legend": "3D",
+   "face": [
+    0.185,
+    -0.24,
+    0.25021
+   ],
+   "behind_door": true
+  }
+ },
+ "key_door": {
+  "node": "KeyDoor",
+  "hinge": [
+   0.141,
+   -0.2575,
+   0.25738
+  ],
+  "axis": "+X",
+  "open_deg": 100.0,
+  "animations": [
+   "DoorOpen",
+   "DoorClose"
+  ],
+  "frames": 15
+ },
+ "solid": [
+  {
+   "position": [
+    -0.3325,
+    -0.29,
+    0.0838
+   ],
+   "size": [
+    0.665,
+    0.58,
+    0.1712
+   ]
+  },
+  {
+   "position": [
+    -0.306,
+    -0.29,
+    -0.01
+   ],
+   "size": [
+    0.612,
+    0.56,
+    0.0938
+   ]
+  },
+  {
+   "position": [
+    -0.27,
+    -0.29,
+    -0.09
+   ],
+   "size": [
+    0.54,
+    0.542,
+    0.08
+   ]
+  },
+  {
+   "position": [
+    -0.222,
+    -0.29,
+    -0.17
+   ],
+   "size": [
+    0.444,
+    0.472,
+    0.08
+   ]
+  },
+  {
+   "position": [
+    -0.174,
+    -0.29,
+    -0.21
+   ],
+   "size": [
+    0.348,
+    0.4,
+    0.04
+   ]
+  },
+  {
+   "position": [
+    -0.149,
+    -0.29,
+    -0.25
+   ],
+   "size": [
+    0.298,
+    0.356,
+    0.04
+   ]
+  }
+ ],
+ "solid_note": "what the engine collides with, as AABBs (position is the low corner): the tapered back in steps, every one inside the corner stand's top",
+ "triangles": {
+  "high": 105752,
+  "lod0": 14092,
+  "lod1": 8614,
+  "lod2": 6640
+ }
+}

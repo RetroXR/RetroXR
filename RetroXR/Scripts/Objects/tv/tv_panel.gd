@@ -422,16 +422,20 @@ func speaker_outs() -> Array[RcaPort]:
 	return _speaker_outs if has_speaker_outs() else ([] as Array[RcaPort])
 
 
-## Turn off the speaker outputs on a cabinet with no SpeakerOutSeat: no socket, and
-## nothing printed. (Inputs are built only where declared, so none is ever turned off.)
+## Turn off the speaker outputs a cabinet does not have: all six with no SpeakerOutSeat,
+## those past its speaker_out_count with one. No socket, and nothing printed. (Inputs are built only where declared, so none is ever turned off.)
 ##
 ## `enabled` as well as `visible`: hiding a snap zone stops it drawing and nothing
 ## else, so an invisible socket left enabled goes on catching plugs out of the air.
 func disable_absent_inputs() -> void:
-	if not has_speaker_outs():
-		for out: RcaPort in _speaker_outs:
-			out.visible = false
-			out.enabled = false
+	var have := 0
+	if has_speaker_outs():
+		have = _tv.shell().speaker_out_count if _tv.shell() != null else _speaker_outs.size()
+	for i in range(have, _speaker_outs.size()):
+		_speaker_outs[i].visible = false
+		_speaker_outs[i].enabled = false
+	if have > 0 and have < _speaker_outs.size():
+		print("[TV] %s: %d speaker outputs on this cabinet" % [_tv.name, have])
 
 
 ## The VIDEO socket of one input — the one that decides what is on the glass, and

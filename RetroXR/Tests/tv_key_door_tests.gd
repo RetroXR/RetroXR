@@ -33,20 +33,22 @@ func _ready() -> void:
 	for group: String in ["build", "pointer", "mouse", "poke", "keys", "save"]:
 		if not _only.is_empty() and not group.begins_with(_only):
 			continue
-		var tv := await _make_set()
-		if tv == null:
-			_ok(false, "%s/the RETRO XR set builds" % group)
-			continue
-		await call("_" + group, tv)
-		tv.queue_free()
-		await _ticks(2)
+		for model: String in ["retroxr_crt", "retroxr_crt27"]:
+			print("[tvdoor] %s on %s" % [group, model])
+			var tv := await _make_set(model)
+			if tv == null:
+				_ok(false, "%s/%s builds" % [group, model])
+				continue
+			await call("_" + group, tv)
+			tv.queue_free()
+			await _ticks(2)
 	XRServer.remove_tracker(_finger)
 	_finish()
 
 
-func _make_set() -> Node3D:
+func _make_set(model: String) -> Node3D:
 	var tv := (load("res://Scenes/Objects/tv.tscn") as PackedScene).instantiate() as Node3D
-	tv.set("tv_model", "retroxr_crt")
+	tv.set("tv_model", model)
 	if tv is RigidBody3D:
 		(tv as RigidBody3D).freeze = true
 	add_child(tv)
@@ -132,7 +134,7 @@ func _close_dir(door: TvKeyDoor) -> Vector2:
 
 func _mouse(tv: Node3D) -> void:
 	var door := _door(tv)
-	(tv.find_child("RetroXRCrt", true, false)).call("set_door_open", true)
+	((tv as RetroTV).shell()).call("set_door_open", true)
 	await _ticks(2)
 	_press(door, XRToolsPointerEvent.Type.PRESSED)
 	_ok(door.is_mouse_held(), "mouse/a press on the open door takes it with the mouse")
@@ -266,7 +268,7 @@ func _poke(tv: Node3D) -> void:
 
 func _keys(tv: Node3D) -> void:
 	var door := _door(tv)
-	var shell := tv.find_child("RetroXRCrt", true, false)
+	var shell := (tv as RetroTV).shell()
 	_eq(_keys_live(tv), [], "keys/shut: dead")
 	door.set_state_remote(30.0, false, false)
 	shell.call("_update_door_keys")
@@ -310,7 +312,7 @@ func _save(tv: Node3D) -> void:
 	_ok(not open.is_empty() and not bool(open.get("latched", true))
 		and is_equal_approx(float(open.get("value", -1)), TvKeyDoor.OPEN_DEG), "save/an open door is saved unlatched, open",
 		str(open))
-	var tv2 := await _make_set()
+	var tv2 := await _make_set((tv as RetroTV).tv_model)
 	ScenePersistence.new()._restore_articulated_controls(tv2, [open])
 	await _ticks(3)
 	var door2 := _door(tv2)

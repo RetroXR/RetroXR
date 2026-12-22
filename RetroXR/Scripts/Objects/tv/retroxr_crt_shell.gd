@@ -57,7 +57,7 @@ var _led_mat: StandardMaterial3D = null
 func _ready() -> void:
 	_model = ApplianceModel.new()
 	_model.name = "Model"
-	for path in LEVELS:
+	for path: String in level_paths():
 		_model.level_scenes.append(load(path) as PackedScene)
 	add_child(_model)
 	for mouth in MOUTHS:
@@ -76,6 +76,16 @@ func _ready() -> void:
 		(led as MeshInstance3D).material_override = _led_mat
 	super._ready()          # hide_meshes: the model's Screen
 	print("[TV] RETRO XR cabinet: %d levels, body %s" % [_model.levels.size(), body_size])
+
+
+## The model's three levels. A bigger set with the same node names (RetroXRCrt27Shell) names its own.
+func level_paths() -> Array:
+	return LEVELS
+
+
+## What the cabinet stands on and a ray meets, in `space`'s frame, the box behind the bezel first: one box, as drawn.
+func body_boxes(space: Node3D) -> Array[AABB]:
+	return [_model.bounds(space, ["KeyDoor"])]
 
 
 func on_buttons_built(buttons: Array) -> void:
@@ -128,8 +138,8 @@ func _fit_collision() -> void:
 			push_warning("[TV] RETRO XR cabinet: the set has no %s to fit" % path)
 			continue
 		var space := shape.get_parent() as Node3D
-		var body := _model.bounds(space, ["KeyDoor"])
-		var boxes: Array[AABB] = [body]
+		var boxes := body_boxes(space)
+		var body := boxes[0]
 		if not keys.is_empty():
 			var pocket := AABB()
 			for i in keys.size():
@@ -138,7 +148,7 @@ func _fit_collision() -> void:
 			# From the keys' backs out through the front of the cabinet: a pocket floor level with the faces ties
 			# with the key for the ray, and the shell won the tie.
 			pocket.size.z = body.end.z - pocket.position.z + 0.01
-			boxes = ApplianceModel.carve(body, pocket)
+			boxes = ApplianceModel.carve(body, pocket) + boxes.slice(1)
 		ApplianceModel.fit_collision(shape, boxes)
 		print("[TV] RETRO XR cabinet: %s is the cabinet, %s mm, in %d boxes" % [path, (body.size * 1000.0).snapped(Vector3.ONE * 0.1), boxes.size()])
 

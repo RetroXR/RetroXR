@@ -139,6 +139,7 @@ var input_layout_override: Array = []
 const _SHELL_SCENES := {
 	"crt_plain":   "res://Scenes/Objects/tv_models/crt_plain.tscn",
 	"retroxr_crt": "res://Scenes/Objects/tv_models/retroxr_crt.tscn",
+	"retroxr_crt27": "res://Scenes/Objects/tv_models/retroxr_crt27.tscn",      # its big brother, for the corner stand
 	# Commodore's Amiga monitors (2026-12-15), primitive stand-ins at the RetroXR-models
 	# items' sizes (CommodoreMonitorShell); a mod gives either its model in place
 	# (override_shipped_shell). Ids persisted (tv_model), final.

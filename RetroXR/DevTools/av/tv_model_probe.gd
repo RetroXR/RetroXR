@@ -1,5 +1,5 @@
 extends Node3D
-## The RETRO XR television in the game (tv.tscn wearing tv_model "retroxr_crt"): checks that every socket sits on
+## The RETRO XR television in the game (tv.tscn wearing tv_model "retroxr_crt", or `--model=retroxr_crt27`): checks that every socket sits on
 ## the model's mouth, the tube on ScreenSeat, the twelve keys on the model's, the door gating its five keys, the
 ## lamp following the power and a resized set carrying the model and sockets with it; then renders the set on
 ## (front, door open), its back with a lead in AV1 and two speaker leads, and the set resized larger.
@@ -25,6 +25,9 @@ var _vp: SubViewport
 var _cam: Camera3D
 var _out := "user://tv_model_probe"
 var _fails := 0
+var _model_id := "retroxr_crt"
+## The cameras were placed for the 14-inch set: how much bigger this one is.
+var _k := 1.0
 
 
 func _ready() -> void:
@@ -32,6 +35,8 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			_out = a.substr(6)
+		elif a.begins_with("--model="):
+			_model_id = a.substr(8)
 	DirAccess.make_dir_recursive_absolute(_out)
 	var env := WorldEnvironment.new()
 	env.environment = Environment.new()
@@ -55,11 +60,11 @@ func _ready() -> void:
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(6, 6)
 	floor.mesh = pm
-	floor.position.y = -0.165
+	floor.position.y = -0.165 if _model_id == "retroxr_crt" else -0.29
 	add_child(floor)
 
 	var tv := TV.instantiate() as RetroTV
-	tv.tv_model = "retroxr_crt"
+	tv.tv_model = _model_id
 	add_child(tv)
 	tv.freeze = true
 	_vp = SubViewport.new()
@@ -72,15 +77,19 @@ func _ready() -> void:
 	_vp.add_child(_cam)
 	await _frames(8)
 
-	var shell := tv.get_node_or_null("RetroXRCrt") as RetroXRCrtShell
+	var shell := tv.shell() as RetroXRCrtShell
 	_check(shell != null, "the set wears the RETRO XR cabinet")
 	if shell == null:
 		get_tree().quit(1)
 		return
+	_k = shell.body_size.y / 0.33
 	var model := shell.model()
 	_check(model.levels.size() == 3, "three levels")
 	for s in SOCKETS:
 		var port := tv.get_node_or_null(s) as Node3D
+		if _model_id != "retroxr_crt" and model.part(s + "Mouth") == null:
+			_check(port == null or not port.visible, "%s: no such jack, so no socket" % s)
+			continue
 		var mouth := model.part(s + "Mouth")
 		var ok := port != null and mouth != null \
 			and port.global_position.distance_to(mouth.global_position) < 0.001 \
@@ -104,10 +113,10 @@ func _ready() -> void:
 	var led := model.part("PowerLed") as MeshInstance3D
 	_check((led.material_override as StandardMaterial3D).emission_enabled, "power on: the lamp lit")
 
-	_cam.look_at_from_position(Vector3(0.42, 0.20, 0.82), Vector3(0.0, -0.01, 0.0))
+	_cam.look_at_from_position(Vector3(0.42, 0.20, 0.82) * _k, Vector3(0.0, -0.01, 0.0) * _k)
 	await _shot("tv_on_door_open")
 	shell.set_door_open(false)
-	_cam.look_at_from_position(Vector3(0.0, 0.0, 0.95), Vector3(0.0, 0.0, 0.0))
+	_cam.look_at_from_position(Vector3(0.0, 0.0, 0.95) * _k, Vector3(0.0, 0.0, 0.0) * _k)
 	await _shot("tv_front_on")
 
 	var av := COMPOSITE.instantiate() as Node3D
@@ -115,7 +124,7 @@ func _ready() -> void:
 	await _frames(4)
 	for k in 3:
 		(tv.get_node(["CompositePort", "AudioLIn", "AudioRIn"][k]) as RcaPort).pick_up_object(av.get_node("PlugB%d" % k))
-	for spec: Array in [["SpeakerOutL", Vector3(0.45, -0.1, -0.35)], ["SpeakerOutR", Vector3(-0.45, -0.1, -0.35)]]:
+	for spec: Array in [["SpeakerOutL", Vector3(0.45, -0.1, -0.35) * _k], ["SpeakerOutR", Vector3(-0.45, -0.1, -0.35) * _k]]:
 		var cab := SATELLITE.instantiate() as Node3D
 		cab.position = spec[1]
 		cab.rotation_degrees.y = 180
@@ -130,7 +139,7 @@ func _ready() -> void:
 		(cab.get_node("SpeakerIn") as RcaPort).pick_up_object(lead.get_node("PlugB0"))
 	await _frames(20)
 	_check((tv.get_node("CompositePort") as RcaPort).picked_up_object != null, "a lead seated in AV1")
-	_cam.look_at_from_position(Vector3(-0.55, 0.30, -0.95), Vector3(0.0, -0.05, -0.15))
+	_cam.look_at_from_position(Vector3(-0.55, 0.30, -0.95) * _k, Vector3(0.0, -0.05, -0.15) * _k)
 	await _shot("tv_rear_leads")
 
 	var before := (tv.get_node("CompositePort") as Node3D).global_position.distance_to(tv.global_position)
@@ -140,7 +149,7 @@ func _ready() -> void:
 	var mouth := model.part("CompositePortMouth")
 	_check(absf(after / before - 1.5) < 0.02 and (tv.get_node("CompositePort") as Node3D).global_position.distance_to(
 		mouth.global_position) < 0.0015, "resized 1.5x: model and sockets scale together", "%f -> %f" % [before, after])
-	_cam.look_at_from_position(Vector3(0.65, 0.30, 1.25), Vector3(0.0, 0.05, 0.0))
+	_cam.look_at_from_position(Vector3(0.65, 0.30, 1.25) * _k, Vector3(0.0, 0.05, 0.0) * _k)
 	await _shot("tv_resized_1_5x")
 	print("[tvprobe] ---- %d failed ----" % _fails)
 	get_tree().quit(1 if _fails > 0 else 0)

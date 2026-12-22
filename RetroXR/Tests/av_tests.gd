@@ -279,6 +279,7 @@ func _run() -> void:
 		["display/a source that stops is blue, not frozen", _d_stopped],
 		["display/a set switched off is dark", _d_off],
 		["display/power cycling preserves the cabinet tube fit", _d_power_fit],
+		["display/the 27-inch set: one pair of speaker outputs, no VGA, a back that clears a corner", _d_crt27],
 		["display/a set that is on lights the room, and again after a power cycle", _d_ambilight],
 		["display/an empty input is blue", _d_empty],
 		["display/a host on the input that sends no picture is blue", _d_no_video_cord],
@@ -2402,7 +2403,7 @@ func _r_minidin_jack_drawn_only_on_a_bare_face() -> void:
 
 
 func _d_power_fit() -> void:
-	for cabinet in ["", "crt_plain", "retroxr_crt"]:
+	for cabinet in ["", "crt_plain", "retroxr_crt", "retroxr_crt27"]:
 		var tv := TV_SCENE.instantiate() as RetroTV
 		tv.tv_model = cabinet
 		tv.freeze = true
@@ -2421,6 +2422,48 @@ func _d_power_fit() -> void:
 		await get_tree().create_timer(0.15).timeout
 		tv.set_power(false)
 		_ok(tv.screen_mesh().scale.is_equal_approx(fitted), "%s: interrupted startup restores the fitted tube" % cabinet)
+
+
+## The 27-inch set (RetroXRCrt27Shell) against its model's contract. Its back tapers for the corner stand, whose top
+## is 650 mm less the depth either side of the middle: a body box past that stands in the room's wall.
+func _d_crt27() -> void:
+	var tv := TV_SCENE.instantiate() as RetroTV
+	tv.tv_model = "retroxr_crt27"
+	tv.freeze = true
+	add_child(tv)
+	_spawned.append(tv)
+	await _wait(20)
+	var contract: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
+		"res://imported-assets/appliances/crt_tv_27/tv_contract.json"))
+	var live: Array[String] = []
+	for out: RcaPort in tv.panel().speaker_outs():
+		if out.enabled and out.visible:
+			live.append(String(out.name))
+	_check_eq(live, ["SpeakerOutL", "SpeakerOutR"] as Array[String], "only the front pair of speaker outputs is live")
+	_check_eq(tv.audio().audio_out_options(), [RetroTV.AudioOut.TV_SPEAKERS, RetroTV.AudioOut.STEREO] as Array[int],
+		"so AUDIO OUTPUT offers no SURROUND")
+	_ok(tv.vga_port() == null, "no VGA input")
+	for port_name: String in contract["ports"]:
+		var at: Array = contract["ports"][port_name]["mouth"]
+		var port := tv.get_node_or_null(port_name) as Node3D
+		_ok(port != null and port.position.distance_to(Vector3(at[0], at[1], at[2])) < 0.001, "%s on its jack" % port_name)
+	_check_eq(RetroXRCrt27Shell.SOLID.size(), (contract["solid"] as Array).size(), "a box per step of the back")
+	for i in RetroXRCrt27Shell.SOLID.size():
+		var c: Dictionary = contract["solid"][i]
+		var want := AABB(Vector3(c["position"][0], c["position"][1], c["position"][2]),
+			Vector3(c["size"][0], c["size"][1], c["size"][2]))
+		_ok(RetroXRCrt27Shell.SOLID[i].is_equal_approx(want), "collision box %d is the contract's" % i)
+	var boxes := 0
+	for node in tv.get_children():
+		var shape := node as CollisionShape3D
+		if shape == null or shape.disabled or not shape.shape is BoxShape3D:
+			continue
+		boxes += 1
+		var box := shape.transform * AABB(-(shape.shape as BoxShape3D).size * 0.5, (shape.shape as BoxShape3D).size)
+		var behind := 0.25 - box.position.z         # how far its back stands behind the set's front
+		if box.position.z < 0.0:
+			_ok(maxf(-box.position.x, box.end.x) <= 0.65 - behind + 0.0005, "%s clears the corner's walls" % shape.name)
+	_ok(boxes >= RetroXRCrt27Shell.SOLID.size(), "the body is every one of them (%d)" % boxes)
 
 
 func _d_monitor_default() -> void:

@@ -16,8 +16,8 @@
 ##                    are children of ScreenMesh and ride that scale for free.
 ##   PortSeat       — pose for CompositePort, the VIDEO socket of Composite 1. The
 ##                    other eleven step off it by av_socket_step / av_group_step.
-##   SpeakerOutSeat — pose for the FRONT L speaker output; the other five step off it
-##                    by av_socket_step. Absent turns the whole row off.
+##   SpeakerOutSeat — pose for the FRONT L speaker output; the others step off it by
+##                    av_socket_step (speaker_out_count of them). Absent turns the whole row off.
 ##   AmbilightSeat  — pose for the Ambilight SpotLight3D.
 ##   ButtonRow      — pose of the FIRST bezel button (volume-down). The rest step
 ##                    along the marker's local +X by `button_pitch`.
@@ -114,6 +114,10 @@ extends Node3D
 ## The computer monitor is the exception and turns it off — a coax tuner input on a
 ## VGA monitor is the same anachronism as the phono row.
 @export var has_aerial: bool = true
+
+## How many of the six speaker outputs a cabinet with a SpeakerOutSeat carries, from FRONT L on: 6, or 2 for a set
+## with one L/R pair of line outs (its AUDIO OUTPUT then has no SURROUND, TvAudio.audio_out_options).
+@export var speaker_out_count: int = 6
 
 ## Whether the AV IN legend gets its printed backing plate. OFF by default because a
 ## moulded CRT back is curved — both cabinets here taper 16 mm and 46 mm across the
