@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="164" viewBox="0 0 1024 164">
+<!-- The four fixed segments of a VMU's LCD, one to a 256-wide cell: file, game,
+     clock, flash. White is where a segment is. Drawn for this repo after photographs
+     of the glass and the line art in the unit's instruction manual. -->
+<rect width="1024" height="164" fill="#000000"/>
+<g fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round">
+<path d="M108 22 C99 14 101 3 108 3 C115 3 115 12 111 20" stroke-width="4.5"/><path d="M123 22 C114 14 116 3 123 3 C130 3 130 12 126 20" stroke-width="4.5"/><path d="M138 22 C129 14 131 3 138 3 C145 3 145 12 141 20" stroke-width="4.5"/><path d="M153 22 C144 14 146 3 153 3 C160 3 160 12 156 20" stroke-width="4.5"/><path d="M168 22 C159 14 161 3 168 3 C175 3 175 12 171 20" stroke-width="4.5"/><path d="M183 22 C174 14 176 3 183 3 C190 3 190 12 186 20" stroke-width="4.5"/>
+<path d="M102 21 H186 L150 92 H58 Z"/>
+<path d="M186 21 V140 H96 V94"/>
+<path d="M193 28 V146 H103" stroke-width="5"/>
+<path d="M163 84 H174 M112 106 H172 M112 121 H156" stroke-width="5"/>
+</g>
+<g fill="none" stroke="#ffffff" stroke-width="6" stroke-linejoin="round">
+<rect x="335" y="5" width="88" height="126" rx="8"/>
+<path d="M426 17 H429 Q437 17 437 25 V135 Q437 143 429 143 H357 Q349 143 349 135 V134"/>
+</g>
+<path fill="#ffffff" d="M379 34 C384 52 406 62 406 79 C406 95 388 98 382 87 C382 97 385 103 392 105 H366 C373 103 376 97 376 87 C370 98 352 95 352 79 C352 62 374 52 379 34 Z"/>
+<g fill="none" stroke="#ffffff" stroke-width="5">
+<circle cx="640" cy="74" r="67"/>
+<circle cx="640" cy="74" r="55"/>
+</g>
+<path fill="#ffffff" d="M636 74 L634 30 L640 25 L646 30 L644 70 L674 68 L680 74 L674 80 L640 80 Q636 79 636 74 Z"/>
+<polygon fill="#ffffff" points="896.0,6.0 907.7,31.5 927.5,21.0 927.9,42.6 956.9,39.5 939.6,61.9 959.0,73.0 939.6,84.1 956.9,106.5 927.9,103.4 927.5,125.0 907.7,114.5 896.0,140.0 884.3,114.5 864.5,125.0 864.1,103.4 835.1,106.5 852.4,84.1 833.0,73.0 852.4,61.9 835.1,39.5 864.1,42.6 864.5,21.0 884.3,31.5"/>
+<path fill="#000000" d="M887 39 H905 L901 83 H891 Z"/>
+<circle fill="#000000" cx="896" cy="98" r="8"/>
+</svg>

@@ -20,7 +20,7 @@ extends "res://Tests/test_suite.gd"
 
 ## How many cases this file contains, NOT counting the guard below — it is
 ## checked before it has recorded itself.
-const EXPECTED_CASES := 677
+const EXPECTED_CASES := 688
 
 var _only := ""
 
@@ -55,6 +55,7 @@ func _ready() -> void:
 	_test_vmu_roundtrip()
 	_test_vmu_icons()
 	_test_vmu_play()
+	_test_vmu_lcd()
 	_test_sega_cd()
 	_test_saturn()
 	_test_three_do()
@@ -585,6 +586,71 @@ func _test_n64_contract() -> void:
 
 
 # --- What every format must do ------------------------------------------------
+
+## The four icons under a VMU's dots: the core's LEDs lighting them, which frames
+## have them, and the setting that chooses. The BIOS that lights them for real is
+## vmu_lcd_probe's.
+func _test_vmu_lcd() -> void:
+	var card: VmuCard = load("res://Scenes/Objects/controllers/dreamcast/vmu_card.tscn").instantiate()
+	add_child(card)
+	card.freeze = true
+	var dots := ImageTexture.create_from_image(Image.create(48, 32, false, Image.FORMAT_RGB8))
+	var strip := ImageTexture.create_from_image(Image.create(48, 44, false, Image.FORMAT_RGB8))
+	card._icon_leds = true
+	card._on_core_led(1, true)
+	_eq(card._icons_lit, Vector4.ZERO, "vmu_lcd/a card that is off lights nothing")
+	_ok(not card._has_icon_leds(dots), "vmu_lcd/and has no icons to draw")
+	card._running = true
+	card._on_core_led(1, true)
+	card._on_core_led(3, true)
+	card._on_core_led(4, true)
+	card._on_core_led(-1, true)
+	_eq(card._icons_lit, Vector4(0, 1, 0, 1), "vmu_lcd/each LED lights its own icon")
+	card._on_core_led(1, false)
+	_eq(card._icons_lit, Vector4(0, 0, 0, 1), "vmu_lcd/and puts it out")
+	_ok(card._has_icon_leds(dots), "vmu_lcd/a frame of dots gets the icons")
+	_ok(not card._has_icon_leds(strip), "vmu_lcd/one with them drawn in does not get them twice")
+	card._show_lcd(dots)
+	_eq((card._lcd.get_surface_override_material(0) as ShaderMaterial).get_shader_parameter("icons_lit"),
+		Vector4(0, 0, 0, 1), "vmu_lcd/the glass is told which are lit")
+	card._icon_leds = false
+	_ok(not card._has_icon_leds(dots), "vmu_lcd/nor does a core not started on LEDs")
+	card._running = false
+	card.free()
+
+	# The setting: LEDs once, where the core has them, and the player's after that.
+	var root := "user://__vmu_lcd_selftest"
+	var core := VmuCard.STANDALONE_CORE
+	var key := VmuCard.ICON_OPTION
+	VmuCard._seed_icon_option(root, {"definitions": {key: FakeOption.new(["enabled", "disabled"])}})
+	_ok(not CoreOptionsStore.load_values(root, core).has(key), "vmu_lcd/a core without LEDs is left alone")
+	var peeked := {"definitions": {key: FakeOption.new(["drawn", "led", "disabled"])}}
+	VmuCard._seed_icon_option(root, peeked)
+	_eq(str(CoreOptionsStore.load_values(root, core).get(key)), "led", "vmu_lcd/one with them starts on LEDs")
+	CoreOptionsStore.set_value(root, core, key, "drawn")
+	VmuCard._seed_icon_option(root, peeked)
+	_eq(str(CoreOptionsStore.load_values(root, core).get(key)), "drawn", "vmu_lcd/and a choice of drawn stands")
+	for path: String in [CoreOptionsStore.opt_path(root, core), CoreOptionsStore.seeded_path(root),
+			CoreOptionsStore.opt_dir(root), root]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+## A core option as libretro-godot hands one over, down to what the seeding reads.
+class FakeOption:
+	var _values: Array = []
+	var _value := ""
+
+	func _init(values: Array = [], value := "") -> void:
+		_value = value
+		for v: String in values:
+			_values.append(FakeOption.new([], v))
+
+	func GetValues() -> Array:
+		return _values
+
+	func GetValue() -> String:
+		return _value
+
 
 ## Selecting a game to play off a VMU: the hand-to-button map, the card's own
 ## refusals, and the panel row that offers it. None of it needs the core —

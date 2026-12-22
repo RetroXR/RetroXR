@@ -60,6 +60,10 @@ var systemid: String = PLUG_SYSTEMID
 var minted := false
 
 const SCREEN_WINDOW_SHADER := preload("res://Shaders/screen_window.gdshader")
+## The whole LCD: the dots, and the four fixed icons under them (see _show_lcd).
+const LCD_SHADER := preload("res://Shaders/vmu_lcd.gdshader")
+const LCD_FLAT_SHADER := preload("res://Shaders/vmu_lcd_flat.gdshader")
+const LCD_ICONS := preload("res://Textures/Controllers/vmu/lcd_icons.svg")
 
 var _options_panel: MemoryCardPanel = null
 var _hint: HeldHint = null
@@ -83,6 +87,25 @@ var _pad: Node = null
 var _lcd: MeshInstance3D = null
 var _lcd_off_mat: Material = null
 var _lcd_mat: ShaderMaterial = null
+# The four icons under the dots -- file, game, clock, flash. vemulator reports each
+# as an LED, in that order, when its icon_row option is "led"; on "drawn" it draws
+# them into a taller frame instead, and that frame is shown as it comes.
+const ICON_OPTION := "icon_row"
+const ICON_OPTION_LED := "led"
+const DOT_ROWS := 32
+## The LCD's window in millimetres, icons included.
+const LCD_WINDOW := Vector2(37.0, 26.0)
+## Pixels per millimetre of the LCD's flat picture (_flat_lcd).
+const LCD_FLAT_SCALE := 24
+
+## Whether the running game's core was started with the icons as LEDs.
+var _icon_leds := false
+var _icons_lit := Vector4.ZERO
+var _glass_mat: ShaderMaterial = null
+var _flat_view: SubViewport = null
+var _flat_mat: ShaderMaterial = null
+## Drawn at least once. Until then its texture is whatever the memory last held.
+var _flat_drawn := false
 ## The voice a seated card's beep plays on, posed on the card each frame.
 var _beep_voice := -1
 ## Without Meta XR Audio: the player the beep plays on, on the card (DeviceSpeaker).
@@ -412,6 +435,7 @@ func _boot(image: PackedByteArray, title: String, net := {}) -> bool:
 	f.close()
 	var root := CoreDownloadManager.default_core_root()
 	CoreOptionsStore.merge_values(root, STANDALONE_CORE, FORCED_OPTIONS)
+	_seed_icon_option(root, CoreOptionsStore.peek(root, STANDALONE_CORE))
 	if not _ensure_lib():
 		return false
 	# A session's pins go through the store the core reads at load, as in
@@ -420,6 +444,10 @@ func _boot(image: PackedByteArray, title: String, net := {}) -> bool:
 	if not net.is_empty():
 		CoreOptionsStore.merge_values(root, STANDALONE_CORE, net.get("options", {}))
 		_lib.SetNetplayMode(true, int(net.get("mask", 1)), int(net.get("start_frame", 0)))
+	# Read once, as the core does: a change made while it runs waits for the next game.
+	_icon_leds = str(CoreOptionsStore.load_values(root, STANDALONE_CORE)
+		.get(ICON_OPTION, "")) == ICON_OPTION_LED
+	_icons_lit = Vector4.ZERO
 	_lib.StartContent(root, STANDALONE_CORE, ProjectSettings.globalize_path(scratch))
 	_running = true
 	_game_title = title
@@ -497,6 +525,7 @@ func _ensure_lib() -> bool:
 	_lib.name = "VmuLibretro"
 	add_child(_lib)
 	_lib.connect("options_ready", _on_options_ready)
+	_lib.connect("led_state", _on_core_led)
 	return true
 
 
@@ -650,6 +679,7 @@ func _power_off_local() -> void:
 	if _lib != null and _lib.has_method("StopContent"):
 		_lib.StopContent()
 	_carry_pending = FileAccess.file_exists(_play_note_path())
+	_icons_lit = Vector4.ZERO
 	_btn = 0
 	_game_title = ""
 	if _hint != null:
@@ -679,14 +709,79 @@ func fullscreen_panels() -> Array[Dictionary]:
 		"mesh": _lcd,
 		"texture_fn": func() -> Texture2D:
 			var now := _picture()
-			return now["tex"] as Texture2D if not now.is_empty() else null,
+			if now.is_empty():
+				return null
+			var tex := now["tex"] as Texture2D
+			return _flat_lcd(tex) if _has_icon_leds(tex) else tex,
 		"region": Rect2(0, 0, 1, 1),
-		"aspect_fn": func() -> float: return 48.0 / 32.0,
+		"aspect_fn": func() -> float:
+			var now := _picture()
+			return LCD_WINDOW.aspect() if not now.is_empty() and _has_icon_leds(now["tex"]) \
+				else 48.0 / 32.0,
 		"fit_fn": func() -> Vector2: return Vector2.ONE,
 		"flip_h": _slot >= 0,
 		"flip_v": _slot >= 0,
 	})
 	return out
+
+
+## One of the four icons went on or off: 0 file, 1 game, 2 clock, 3 flash.
+func _on_core_led(led: int, on: bool) -> void:
+	if _running and led >= 0 and led < 4:
+		_icons_lit[led] = 1.0 if on else 0.0
+
+
+## Whether `tex` is a frame of dots alone, with the icons ours to draw.
+func _has_icon_leds(tex: Texture2D) -> bool:
+	return _running and _icon_leds and tex != null and tex.get_height() == DOT_ROWS
+
+
+## Start the icons off as LEDs, once: after that the choice in the card's menu
+## stands. Only when the installed core has the setting, since one that does not
+## would write its own back over it.
+static func _seed_icon_option(root: String, peeked: Dictionary) -> void:
+	var defn: Object = (peeked.get("definitions", {}) as Dictionary).get(ICON_OPTION)
+	if defn == null:
+		return
+	for v: Object in defn.call("GetValues"):
+		if str(v.call("GetValue")) == ICON_OPTION_LED:
+			CoreOptionsStore.seed_values(root, STANDALONE_CORE, {ICON_OPTION: ICON_OPTION_LED})
+			return
+
+
+## The LCD with its icons as a flat picture, for the desktop's fullscreen view and
+## focus mode. Drawn only in the frames that ask for it; null until the first has been.
+func _flat_lcd(tex: Texture2D) -> Texture2D:
+	if _flat_view == null:
+		_flat_view = SubViewport.new()
+		_flat_view.name = "LcdFlat"
+		_flat_view.disable_3d = true
+		_flat_view.size = Vector2i(LCD_WINDOW * LCD_FLAT_SCALE)
+		var rect := ColorRect.new()
+		rect.size = _flat_view.size
+		_flat_mat = _lcd_material(LCD_FLAT_SHADER)
+		rect.material = _flat_mat
+		_flat_view.add_child(rect)
+		add_child(_flat_view)
+		_mark_flat_drawn()
+	_flat_mat.set_shader_parameter("source_tex", tex)
+	_flat_mat.set_shader_parameter("icons_lit", _icons_lit)
+	_flat_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	return _flat_view.get_texture() if _flat_drawn else null
+
+
+func _mark_flat_drawn() -> void:
+	# The frame it was made in may be past drawing already, so the one after that.
+	for i in 2:
+		await RenderingServer.frame_post_draw
+	_flat_drawn = true
+
+
+func _lcd_material(shader: Shader) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	mat.set_shader_parameter("icon_tex", LCD_ICONS)
+	return mat
 
 
 func _on_options_ready(_categories: Dictionary, definitions: Dictionary,
@@ -712,6 +807,7 @@ func core_options() -> Dictionary:
 	if peeked.is_empty():
 		out["note"] = CoreOptionsStore.peek_failure_reason(root, STANDALONE_CORE)
 		return out
+	_seed_icon_option(root, peeked)
 	out["definitions"] = peeked["definitions"]
 	out["values"] = CoreOptionsStore.effective_values(peeked,
 		CoreOptionsStore.load_values(root, STANDALONE_CORE))
@@ -790,6 +886,9 @@ func _process(_delta: float) -> void:
 		_show_off()
 		return
 	var tex: Texture2D = pic["tex"]
+	if _has_icon_leds(tex):
+		_show_lcd(tex)
+		return
 
 	if _lcd_mat == null:
 		_lcd_mat = ShaderMaterial.new()
@@ -813,6 +912,18 @@ func _process(_delta: float) -> void:
 
 	if _lcd.get_surface_override_material(0) != _lcd_mat:
 		_lcd.set_surface_override_material(0, _lcd_mat)
+
+
+## The dots with the four icons under them, each lit or a faint ghost.
+func _show_lcd(tex: Texture2D) -> void:
+	if _glass_mat == null:
+		_glass_mat = _lcd_material(LCD_SHADER)
+	if tex != _last_tex:
+		_last_tex = tex
+		_glass_mat.set_shader_parameter("source_tex", tex)
+	_glass_mat.set_shader_parameter("icons_lit", _icons_lit)
+	if _lcd.get_surface_override_material(0) != _glass_mat:
+		_lcd.set_surface_override_material(0, _glass_mat)
 
 
 ## Pose a seated card's beep on the card. Loudness is the distance law alone: a
