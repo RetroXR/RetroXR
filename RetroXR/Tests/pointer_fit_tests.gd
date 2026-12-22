@@ -688,6 +688,25 @@ func _laser_at(at: Vector3, way: Vector3) -> Node:
 	return hit.collider as Node if not hit.is_empty() else null
 
 
+## Down at it from each side, as somebody standing over a desk aims: a gooseneck lamp's own head hangs over the rocker
+## on its base, so straight down and level both meet the lamp first.
+const DOWN_AT_IT: Array[Vector3] = [Vector3(0, -0.7071, -0.7071), Vector3(0, -0.7071, 0.7071),
+	Vector3(-0.7071, -0.7071, 0), Vector3(0.7071, -0.7071, 0)]
+
+
+## Whether the laser meets this very box: at an angle a ray may cross another of the control's boxes (a lamp's shade)
+## first, which is no proof that this one shows.
+func _laser_meets(col: CollisionShape3D, way: Vector3) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(col.global_position - way * 0.6, col.global_position + way * 0.02,
+		XRToolsFunctionPointer.DEFAULT_MASK)
+	q.collide_with_areas = true
+	var hit: Dictionary = _grabber.get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty() or hit.collider != col.get_parent():
+		return false
+	var body := hit.collider as CollisionObject3D
+	return body.shape_owner_get_owner(body.shape_find_owner(hit.shape)) == col
+
+
 ## A hand's laser meets only its own layer: a pickable whose scene has no PointerArea must have a body on it, or it can be
 ## taken by a hand and the desktop's pointer and never by the laser (seventeen were so). And no such body hides a
 ## control of its own from the laser.
@@ -724,9 +743,11 @@ func _test_laser() -> void:
 				var met := false
 				for way: Vector3 in [Vector3.DOWN, Vector3.UP, Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
 					met = met or _laser_at(col.global_position, way) == n
+				for way in DOWN_AT_IT:
+					met = met or _laser_meets(col, way)
 				# The desktop's pointer too, down onto it or in from in front.
 				var desk := false
-				for way: Vector3 in [Vector3.DOWN, Vector3.FORWARD, Vector3.BACK, Vector3.LEFT, Vector3.RIGHT]:
+				for way: Vector3 in [Vector3.DOWN, Vector3.FORWARD, Vector3.BACK, Vector3.LEFT, Vector3.RIGHT] + DOWN_AT_IT:
 					desk = desk or InteractionResolver.resolve_desktop(_grabber.get_world_3d().direct_space_state,
 						col.global_position - way * 0.6, col.global_position + way * 0.02, _grabber).action_node == n
 				if not met or not desk:
