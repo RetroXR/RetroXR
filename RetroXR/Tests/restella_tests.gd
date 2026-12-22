@@ -34,7 +34,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 611
+const EXPECTED_CASES := 615
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -1636,11 +1636,16 @@ func _sjis_cases() -> void:
 		"Hello from the plaza! Today we\nhave a lot of programmes for\nyou, so stay tuned and enjoy\nthem all.",
 		"sjis/dialogue wraps Latin words at 32 bytes")
 	_eq(SJIS.dialogue(TOWN.WELCOME_JA, 99),
-		"reStella Viewへようこそ！みんな\nでサテラビューを復活させるオー\nプンソースプロジェクトだよ！", "sjis/dialogue wraps Japanese glyph by glyph")
+		"reStella Viewへようこそ！みんな\nでサテラビューを復活させるオープ\nンソースプロジェクトだよ！", "sjis/dialogue wraps Japanese glyph by glyph (no gap before a glyph, Go ef276ae)")
 	_eq(SJIS.dialogue("Supercalifragilisticexpialidocious-and-even-longer word", 254), "",
 		"sjis/a word wider than a line ends the text (as Go)")
 	_eq(SJIS.dialogue("one two three four five six seven eight nine ten", 20), "one two three four", "sjis/dialogue stops at the byte limit")
 	_eq(SJIS.dialogue("a\n\nb", 254), "a\n\nb", "sjis/paragraphs are kept")
+	_eq(SJIS.margin("one two three four five six seven eight nine", 254), " one two three four five six\n seven eight nine",
+		"sjis/margin indents every line by one space within the 32-cell line")
+	_eq(SJIS.margin("こんにちは", 254), "\u3000こんにちは", "sjis/margin indents Japanese text by a full-width space")
+	_eq(SJIS.margin("  \n ", 254), "", "sjis/margin leaves blank text empty")
+	_eq(SJIS.dialogue(" one two", 254), " one two", "sjis/dialogue keeps a paragraph's own indent")
 	var used := {}
 	var lcis: Array[int] = []
 	for i in 5:
@@ -2065,7 +2070,7 @@ func _six_buildings_cases() -> void:
 	for fo: Dictionary in rb["folders"]:
 		if int(fo["type"]) == 1:
 			msgs[int(fo["id"])] = str(fo["message"])
-	_eq(msgs, {40: ["ねこ一", "ねこ二"][floori(float(at) / 7200) % 2], 33: "こんにちは！"},
+	_eq(msgs, {40: "\u3000" + ["ねこ一", "ねこ二"][floori(float(at) / 7200) % 2], 33: "\u3000こんにちは！"},
 		"town/residents: the station's lines rotate, a resident with none says hello")
 
 

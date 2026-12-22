@@ -72,17 +72,54 @@ static func cut(text: String, limit: int) -> String:
 
 ## `text` wrapped for the BS-X dialogue box (Go `Dialogue`): words separated by spaces, a Japanese glyph (anything two
 ## bytes wide) a word of its own with no space before it, a new line when a line would pass LINE_WIDTH, paragraphs
-## kept, and the whole at most `limit` bytes. A Latin word wider than a line ends the text there, as in Go.
+## kept, and the whole at most `limit` bytes. A Latin word wider than a line ends the text there, as in Go. Leading
+## spaces of a paragraph (ASCII or full-width, e.g. a `margin` indent) are kept and count toward the line width.
 static func dialogue(text: String, limit: int) -> String:
-	var st := {"out": "", "line": ""}
+	return _wrap(text, limit, "", true)
+
+
+## The indent `margin` puts before every line (Go MarginIndent, ef276ae): a full-width space for text with Japanese
+## glyphs, else one ASCII space. The BIOS text boxes have no inner padding, so it detaches the text from the border.
+static func margin_indent(text: String) -> String:
+	for i in text.length():
+		if byte_len(text[i]) > 1:
+			return "\u3000"
+	return " "
+
+
+## `text` wrapped like `dialogue` with every line starting with margin_indent(text), all within `limit` bytes (Go
+## Margin). Blank text stays "".
+static func margin(text: String, limit: int) -> String:
+	if _fields(text).is_empty():
+		return ""
+	return _wrap(text, limit, margin_indent(text), false)
+
+
+## Go `wrap`: breaks at LINE_WIDTH cells; `indent` starts every line, or with `keep_leading` each paragraph's own
+## leading spaces are its indent.
+static func _wrap(text: String, limit: int, indent: String, keep_leading: bool) -> String:
+	var st := {"out": "", "line": "", "fresh": true, "indent": indent}
 	var paragraphs := text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
 	for p in paragraphs.size():
+		var paragraph := paragraphs[p]
 		if p > 0:
 			if byte_len(st["out"]) + 1 > limit:
 				break
 			st["out"] = str(st["out"]) + "\n"
-			st["line"] = ""
-		for word: String in _fields(paragraphs[p]):
+		if keep_leading:
+			var n := 0
+			while n < paragraph.length() and (paragraph[n] == " " or paragraph[n] == "\u3000"):
+				n += 1
+			st["indent"] = paragraph.substr(0, n)
+		var start := str(st["indent"])
+		if _fields(paragraph).is_empty():
+			start = ""
+		if byte_len(str(st["out"]) + start) > limit:
+			break
+		st["out"] = str(st["out"]) + start
+		st["line"] = start
+		st["fresh"] = true
+		for word: String in _fields(paragraph):
 			var token := ""
 			var space := true
 			for i in word.length():
@@ -104,20 +141,21 @@ static func dialogue(text: String, limit: int) -> String:
 	return st["out"]
 
 
-## Go's `add` closure: puts `token` on the current line (after a space when `space`) or on a new one.
+## Go's `add` closure: puts `token` on the current line (after a space when `space`) or on a new indented one.
 static func _add(st: Dictionary, token: String, space: bool, limit: int) -> bool:
 	var line := str(st["line"])
 	var sep := ""
-	if not line.is_empty():
-		if byte_len(line) + byte_len(token) + 1 > LINE_WIDTH:
-			sep = "\n"
+	if not bool(st["fresh"]):
+		if byte_len(line) + byte_len(token) + (1 if space else 0) > LINE_WIDTH:
+			sep = "\n" + str(st["indent"])
 		elif space:
 			sep = " "
 	var out := str(st["out"])
 	if byte_len(out + sep + token) > limit:
 		return false
 	st["out"] = out + sep + token
-	st["line"] = token if sep == "\n" else line + sep + token
+	st["line"] = str(st["indent"]) + token if sep.begins_with("\n") else line + sep + token
+	st["fresh"] = false
 	return true
 
 

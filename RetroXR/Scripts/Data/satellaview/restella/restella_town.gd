@@ -371,7 +371,23 @@ static func build(p: Dictionary) -> Dictionary:
 		folders.append({"name": str(RESIDENTS[id]), "message": ReStellaSjis.cut(festive_line(
 			resident_line(dialogue, id, language, shift), id, now, jp), 254), "type": 1, "id": id, "mugshot": 16,
 			"purpose": 0, "files": []})
+	apply_margin(b)
 	return b
+
+
+## Pre-wraps every text the town writes and indents each line (ReStellaSjis.margin, Go applyMargin, ef276ae), so it
+## does not touch the left border of the BIOS boxes. Item descriptions are one line in a 25-column box: indent only.
+static func apply_margin(b: Dictionary) -> void:
+	b["welcome_text"] = ReStellaSjis.margin(str(b.get("welcome_text", "")), 99)
+	for fo: Dictionary in b["folders"]:
+		fo["message"] = ReStellaSjis.margin(str(fo.get("message", "")), 254)
+		for f: Dictionary in fo.get("files", []):
+			f["desc"] = ReStellaSjis.margin(str(f.get("desc", "")), 254)
+		for it: Dictionary in fo.get("items", []):
+			var desc := str(it.get("desc", ""))
+			if not desc.is_empty():
+				var ind := ReStellaSjis.margin_indent(desc)
+				it["desc"] = ind + ReStellaSjis.cut(desc, 36 - ReStellaSjis.byte_len(ind))
 
 
 ## The text a building shows while nothing is on air in it (Go idleMessage, Python idle_message, 891cd7e): one of
