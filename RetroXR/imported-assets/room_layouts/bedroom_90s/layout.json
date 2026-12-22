@@ -1,0 +1,582 @@
+{
+	"blinds": [
+		{
+			"drop": 0.25,
+			"path": "Furniture/Blinds",
+			"tilt": 0.0
+		}
+	],
+	"doors": [
+		{
+			"deg": 0.0,
+			"latched": true,
+			"path": "Furniture/ClosetDoor"
+		}
+	],
+	"objects": [
+		{
+			"fit_mode": 0,
+			"id": 0,
+			"image_path": "res://imported-assets/room_layouts/bedroom_90s/90s_bedroom_rug.jpg",
+			"position": [
+				0.550000011920929,
+				0.00199999962933362,
+				0.300000011920929
+			],
+			"roll": 0.0,
+			"rotation": [
+				-90.0,
+				0.0,
+				0.0
+			],
+			"size_scale": 4.0,
+			"stuck": true,
+			"type": "poster"
+		},
+		{
+			"fit_mode": 0,
+			"id": 1,
+			"image_path": "res://imported-assets/room_layouts/bedroom_90s/90s_bedroom_castle.jpg",
+			"position": [
+				2.52299976348877,
+				1.79999995231628,
+				-1.72000002861023
+			],
+			"roll": 0.0,
+			"rotation": [
+				0.0,
+				-90.0,
+				0.0
+			],
+			"size_scale": 1.5,
+			"stuck": true,
+			"type": "poster"
+		},
+		{
+			"fit_mode": 0,
+			"id": 2,
+			"image_path": "res://imported-assets/room_layouts/bedroom_90s/90s_bedroom_starship.jpg",
+			"position": [
+				2.52299976348877,
+				1.79999995231628,
+				-1.02999997138977
+			],
+			"roll": 0.0,
+			"rotation": [
+				0.0,
+				-90.0,
+				0.0
+			],
+			"size_scale": 2.2,
+			"stuck": true,
+			"type": "poster"
+		},
+		{
+			"fit_mode": 0,
+			"id": 3,
+			"image_path": "res://imported-assets/room_layouts/bedroom_90s/90s_bedroom_racer.jpg",
+			"position": [
+				2.52299976348877,
+				1.79999995231628,
+				-0.340000003576279
+			],
+			"roll": 0.0,
+			"rotation": [
+				0.0,
+				-90.0,
+				0.0
+			],
+			"size_scale": 1.5,
+			"stuck": true,
+			"type": "poster"
+		},
+		{
+			"fit_mode": 0,
+			"id": 4,
+			"image_path": "res://imported-assets/room_layouts/bedroom_90s/90s_bedroom_waves.jpg",
+			"position": [
+				2.52299976348877,
+				1.79999995231628,
+				0.25
+			],
+			"roll": 0.0,
+			"rotation": [
+				0.0,
+				-90.0,
+				0.0
+			],
+			"size_scale": 1.5,
+			"stuck": true,
+			"type": "poster"
+		},
+		{
+			"fit_mode": 0,
+			"id": 5,
+			"image_path": "res://imported-assets/room_layouts/bedroom_90s/90s_bedroom_sun.jpg",
+			"position": [
+				-2.52299976348877,
+				2.08999991416931,
+				-0.800000011920929
+			],
+			"roll": 0.0,
+			"rotation": [
+				0.0,
+				90.0,
+				0.0
+			],
+			"size_scale": 1.6,
+			"stuck": true,
+			"type": "poster"
+		},
+		{
+			"id": 6,
+			"position": [
+				1.92500460147858,
+				-2.98023223876953e-07,
+				-1.02499973773956
+			],
+			"rotation": [
+				-1.22779720186372e-05,
+				-6.57596592645859e-06,
+				1.30243925013929e-05
+			],
+			"type": "bed_wooden"
+		},
+		{
+			"articulated": [
+				{
+					"kind": "slider",
+					"path": "DrawerHandle",
+					"value": 0.0
+				}
+			],
+			"id": 7,
+			"position": [
+				1.08022463321686,
+				-0.00215542316436768,
+				-1.8848090171814
+			],
+			"rotation": [
+				-0.00168839399702847,
+				0.00049988052342087,
+				0.179458573460579
+			],
+			"type": "nightstand"
+		},
+		{
+			"articulated": [
+				{
+					"kind": "slider",
+					"path": "DrawerHandle1",
+					"value": 0.0
+				},
+				{
+					"kind": "slider",
+					"path": "DrawerHandle2",
+					"value": 0.0
+				}
+			],
+			"id": 8,
+			"position": [
+				-0.900005102157593,
+				-0.00105702877044678,
+				-1.76003801822662
+			],
+			"rotation": [
+				0.0765811875462532,
+				-0.000586885551456362,
+				-0.0632859542965889
+			],
+			"type": "computer_desk_mission"
+		},
+		{
+			"id": 9,
+			"position": [
+				-0.949969112873077,
+				-5.78165054321289e-06,
+				-1.11999344825745
+			],
+			"rotation": [
+				0.0012531477259472,
+				168.002029418945,
+				-7.53379717934877e-05
+			],
+			"type": "chair_desk"
+		},
+		{
+			"articulated": [
+				{
+					"kind": "slider",
+					"path": "DrawerHandle1",
+					"value": 0.0
+				},
+				{
+					"kind": "slider",
+					"path": "DrawerHandle2",
+					"value": 0.0
+				},
+				{
+					"kind": "slider",
+					"path": "DrawerHandle3",
+					"value": 0.0
+				},
+				{
+					"kind": "slider",
+					"path": "DrawerHandle4",
+					"value": 0.0
+				},
+				{
+					"kind": "slider",
+					"path": "DrawerHandle5",
+					"value": 0.0
+				},
+				{
+					"kind": "slider",
+					"path": "DrawerHandle6",
+					"value": 0.0
+				}
+			],
+			"id": 10,
+			"position": [
+				-2.24502325057983,
+				-1.2516975402832e-06,
+				-0.799995839595795
+			],
+			"rotation": [
+				8.97578793228604e-05,
+				89.9999694824219,
+				3.86410192732001e-06
+			],
+			"type": "mission_chest"
+		},
+		{
+			"id": 11,
+			"position": [
+				0.619995057582855,
+				-1.22189521789551e-05,
+				1.93510067462921
+			],
+			"rotation": [
+				0.00289145461283624,
+				-179.999969482422,
+				-0.00065584375988692
+			],
+			"type": "bookshelf_oak"
+		},
+		{
+			"id": 12,
+			"position": [
+				2.18992590904236,
+				-2.70307064056396e-05,
+				1.78992831707001
+			],
+			"rotation": [
+				0.00257206964306533,
+				-135.000030517578,
+				-0.00300575699657202
+			],
+			"type": "tv_stand_corner"
+		},
+		{
+			"id": 13,
+			"position": [
+				0.800001084804535,
+				0.00299715995788574,
+				0.500000536441803
+			],
+			"rotation": [
+				-0.000335223041474819,
+				46.9999961853027,
+				-0.000436200469266623
+			],
+			"type": "bean_bag"
+		},
+		{
+			"articulated": [
+				{
+					"kind": "hinge",
+					"latched": true,
+					"path": "RetroXRCrt27/KeyDoorPivot/KeyDoorHinge",
+					"value": 0.0
+				}
+			],
+			"controls": {
+				"audio_mode": 0,
+				"audio_out": 0,
+				"channel_index": -1,
+				"enabled": true,
+				"muted": false,
+				"rf_channel": 3,
+				"source": 0,
+				"volume": 0.8,
+				"widescreen": false
+			},
+			"crt_enabled": true,
+			"crt_params": {
+				"crt_beam_max": 0.35,
+				"crt_beam_min": 0.18,
+				"crt_brightness": 1.0,
+				"crt_character": 0.35,
+				"crt_corner_radius": 0.04,
+				"crt_curvature": 0.0,
+				"crt_gamma": 1.09,
+				"crt_glass_reflection": 0.35,
+				"crt_glass_roughness": 0.12,
+				"crt_glass_wear": 0.35,
+				"crt_glow_radius": 6.0,
+				"crt_grain": 0.1,
+				"crt_halation": 0.08,
+				"crt_mask_mode": 1,
+				"crt_mask_pitch_mm": 2.0,
+				"crt_mask_strength": 0.55,
+				"crt_notch": 1.0,
+				"crt_persistence": 0.3,
+				"crt_phosphor": 0,
+				"crt_scanline_strength": 0.6,
+				"crt_smear": 0.5,
+				"crt_vignette": 0.18,
+				"crt_wiggle": 0.0
+			},
+			"id": 14,
+			"mains_cord": {
+				"device": null,
+				"hidden": true,
+				"port": "",
+				"position": [
+					2.45758152008057,
+					0.338688731193542,
+					2.00743341445923
+				],
+				"rotation": [
+					26.2867641448975,
+					132.367752075195,
+					29.0209121704102
+				]
+			},
+			"position": [
+				2.13655495643616,
+				0.839832186698914,
+				1.73664724826813
+			],
+			"rotation": [
+				0.0260200127959251,
+				-135.00422668457,
+				-0.00886975415050983
+			],
+			"scale_factor": 1.0,
+			"stereo_mode": 0,
+			"tv_model": "retroxr_crt27",
+			"type": "tv"
+		},
+		{
+			"articulated": [
+				{
+					"kind": "slider",
+					"path": "LampSwitch",
+					"value": 1.0
+				}
+			],
+			"id": 21,
+			"position": [
+				0.988459527492523,
+				0.597551465034485,
+				-1.9147264957428
+			],
+			"rotation": [
+				-0.00390202458947897,
+				0.00189215526916087,
+				0.176725849509239
+			],
+			"type": "lamp_ceramic"
+		},
+		{
+			"id": 22,
+			"position": [
+				1.20347118377686,
+				0.598226189613342,
+				-1.79476857185364
+			],
+			"rotation": [
+				0.0271415878087282,
+				-7.99867296218872,
+				0.176282659173012
+			],
+			"type": "clock_led_wood"
+		},
+		{
+			"articulated": [
+				{
+					"kind": "slider",
+					"path": "LampSwitch",
+					"value": 1.0
+				}
+			],
+			"id": 23,
+			"position": [
+				-1.32822442054749,
+				0.759542346000671,
+				-1.85828030109406
+			],
+			"rotation": [
+				0.040852066129446,
+				-24.998498916626,
+				-0.0908846035599709
+			],
+			"type": "lamp_swing_arm"
+		},
+		{
+			"id": 24,
+			"position": [
+				-0.498689919710159,
+				0.758655548095703,
+				-1.87861061096191
+			],
+			"rotation": [
+				0.0554750040173531,
+				-14.0005073547363,
+				-0.0796345546841621
+			],
+			"type": "boombox_red"
+		},
+		{
+			"id": 25,
+			"position": [
+				-0.758499503135681,
+				0.758965373039246,
+				-1.89852023124695
+			],
+			"rotation": [
+				0.0652956813573837,
+				-6.00045776367188,
+				-0.0713606104254723
+			],
+			"type": "clock_twin_bell"
+		},
+		{
+			"id": 26,
+			"position": [
+				-1.0386815071106,
+				0.759327292442322,
+				-1.92687106132507
+			],
+			"rotation": [
+				0.0967715308070183,
+				19.9987525939941,
+				-0.0297130029648542
+			],
+			"type": "plant_cactus"
+		},
+		{
+			"id": 27,
+			"position": [
+				-2.24504494667053,
+				1.25599682331085,
+				-0.829993188381195
+			],
+			"rotation": [
+				-0.00130901439115405,
+				90.0001068115234,
+				-8.50533906486817e-05
+			],
+			"type": "boombox_silver"
+		},
+		{
+			"articulated": [
+				{
+					"kind": "slider",
+					"path": "LampSwitch",
+					"value": 1.0
+				}
+			],
+			"id": 28,
+			"position": [
+				-2.24502301216125,
+				1.2559986114502,
+				-0.429988950490952
+			],
+			"rotation": [
+				-0.00383245502598584,
+				90.0000686645508,
+				-0.000629792280960828
+			],
+			"type": "lamp_oak"
+		},
+		{
+			"id": 29,
+			"position": [
+				-2.26505732536316,
+				1.25600254535675,
+				-1.19998741149902
+			],
+			"rotation": [
+				4.16331604355946e-05,
+				120.000053405762,
+				-0.00102888618130237
+			],
+			"type": "plant_snake"
+		},
+		{
+			"id": 30,
+			"position": [
+				0.49995493888855,
+				1.8299834728241,
+				1.9349604845047
+			],
+			"rotation": [
+				0.00201511126942933,
+				-171.999755859375,
+				-0.000205056247068569
+			],
+			"type": "plant_pothos"
+		},
+		{
+			"id": 31,
+			"position": [
+				0.519978165626526,
+				0.786584436893463,
+				1.93501424789429
+			],
+			"rotation": [
+				0.00321042095310986,
+				-176.000854492188,
+				-0.000268843490630388
+			],
+			"type": "boombox_cd"
+		},
+		{
+			"id": 32,
+			"position": [
+				0.819970667362213,
+				1.13138711452484,
+				1.9049881696701
+			],
+			"rotation": [
+				0.00261140009388328,
+				174.000274658203,
+				-0.00102966872509569
+			],
+			"type": "clock_led_black"
+		}
+	],
+	"switches": [
+		{
+			"on": true,
+			"path": "Furniture/SwitchPlate/Ceiling"
+		},
+		{
+			"on": true,
+			"path": "Furniture/SwitchPlate/Fan"
+		},
+		{
+			"on": true,
+			"path": "Furniture/SwitchPlate/Strings"
+		}
+	],
+	"time_of_day": [
+		{
+			"path": "TimeOfDay",
+			"time": 0.75
+		}
+	],
+	"version": 2
+}

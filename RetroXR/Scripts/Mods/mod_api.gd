@@ -14,7 +14,7 @@ extends RefCounted
 
 ## Contribution kinds, in the order the Mods page lists them.
 const KINDS := ["console", "platform", "room", "object", "tv_shell", "controller",
-	"media", "scraper", "hook", "menu_theme", "menu_page"]
+	"media", "scraper", "hook", "menu_theme", "menu_page", "room_layout"]
 
 var id: String = ""
 var manifest: ModManifest = null
@@ -435,6 +435,22 @@ func register_room(spec: Dictionary) -> bool:
 	if not err.is_empty():
 		return _fail("room %s: %s" % [room_id, err])
 	_note("room", str(spec.get("menu_title", room_id)))
+	return true
+
+
+## Add a furnished layout of a room: a saved room anybody can load from that room's
+## list on the SCENE tab, read-only beside Clean Room. Make its file with
+## Tools/make_room_layout.py.
+## Keys: id, room ("bedroom", "arcade", "chicago", "passthrough" or a mod's room that
+## keeps slots), name, path (the layout.json), thumbnail (16:9, optional).
+func register_room_layout(spec: Dictionary) -> bool:
+	var layout_id := str(spec.get("id", ""))
+	if not _namespaced(layout_id, "room layout id"):
+		return false
+	var err := RoomLayouts.register_mod_layout(layout_id, spec, id)
+	if not err.is_empty():
+		return _fail("room layout %s: %s" % [layout_id, err])
+	_note("room_layout", str(spec.get("name", layout_id)))
 	return true
 
 
@@ -1003,6 +1019,7 @@ func withdraw() -> void:
 	BiosBoot.drop_mod(id)
 	ForcedCoreOptions.drop_mod(id)
 	RoomCatalog.drop_mod(id)
+	RoomLayouts.drop_mod(id)
 	SpawnCatalog.drop_mod(id)
 	ScenePersistence.drop_mod_objects(id)
 	RetroTV.drop_mod_shells(id)
@@ -1032,7 +1049,7 @@ func summary() -> String:
 
 static func _plural(kind: String, n: int) -> String:
 	var word: String = {
-		"console": "console", "platform": "platform", "room": "room",
+		"console": "console", "platform": "platform", "room": "room", "room_layout": "room layout",
 		"object": "prop", "tv_shell": "TV cabinet", "controller": "peripheral",
 		"media": "media format", "scraper": "scraper mapping", "hook": "hook",
 		"menu_theme": "menu theme", "menu_page": "menu page",

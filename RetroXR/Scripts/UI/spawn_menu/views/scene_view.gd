@@ -448,6 +448,11 @@ func _make_state_card(slot: Dictionary, active_slot_id: String) -> Control:
 		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		name_row.add_child(dot)
 
+	if slot.get("layout", false):
+		var note := MenuStyle.label("Ready-made. Your changes go in a save of your own.", 14, MenuStyle.COLOR_DESC)
+		note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(note)
+
 	# Action row (hidden until hover)
 	var action_row := MenuStyle.hbox(8)
 	action_row.visible = false

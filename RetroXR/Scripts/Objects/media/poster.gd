@@ -175,7 +175,19 @@ func get_sheet_size() -> Vector2:
 ## to be done by hand here: a size cap, mipmaps, and an alpha-edge fix.
 func _load_image() -> void:
 	_texture = null
-	if not image_path.is_empty():
+	if image_path.begins_with("res://") and ResourceLoader.exists(image_path):
+		# A picture the game or a mod ships (a ready-made layout's): imported, so it
+		# is GPU-compressed and mipmapped already and nothing below is needed.
+		_texture = load(image_path) as Texture2D
+		if _texture == null:
+			push_warning("[Poster] '%s' is no picture" % image_path)
+		else:
+			_aspect = float(_texture.get_width()) / maxf(1.0, float(_texture.get_height()))
+			_flat_mesh.set_surface_override_material(0, _build_material(_texture,
+				Image.ALPHA_BIT if _texture.has_alpha() else Image.ALPHA_NONE))
+			if _outline != null:
+				(_outline.material_override as ShaderMaterial).set_shader_parameter("poster_tex", _texture)
+	elif not image_path.is_empty():
 		var img := Image.load_from_file(image_path)
 		if img == null:
 			push_warning("[Poster] cannot read image '%s'" % image_path)

@@ -2659,7 +2659,7 @@ func _on_slot_load_progress(done: int, total: int, room_id: String) -> void:
 ## the current scene's contents are not what that slot describes. The view drops
 ## the Save buttons in that case, so this is the backstop rather than the rule.
 func _on_slot_save(slot_id: String, room_id: String) -> void:
-	if slot_id == "clean" or not _in_room(room_id):
+	if ScenePersistence.is_readonly_slot(slot_id) or not _in_room(room_id):
 		return
 	var persistence := ScenePersistence.new(room_id)
 	persistence.save_slot(get_tree().current_scene, slot_id)
@@ -2667,7 +2667,7 @@ func _on_slot_save(slot_id: String, room_id: String) -> void:
 
 
 func _on_slot_delete(slot_id: String, room_id: String) -> void:
-	if slot_id == "clean":
+	if ScenePersistence.is_readonly_slot(slot_id):
 		return
 	var persistence := ScenePersistence.new(room_id)
 	persistence.delete_slot(slot_id)

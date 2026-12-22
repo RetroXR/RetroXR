@@ -184,6 +184,8 @@ static func picture_exists(path: String) -> bool:
 static func for_slot(room_id: String, slot_id: String) -> Texture2D:
 	if slot_id == "clean":
 		return load_texture(RoomCatalog.thumbnail_of(room_id))
+	if RoomLayouts.is_layout_slot(slot_id):
+		return load_texture(RoomLayouts.thumbnail_of_slot(slot_id))
 	return load_texture(ScenePersistence.new(room_id).thumbnail_path(slot_id))
 
 
@@ -193,7 +195,7 @@ static func for_room(room_id: String, active_slot: String) -> Texture2D:
 	if RoomCatalog.has_slots(room_id):
 		var persistence := ScenePersistence.new(room_id)
 		if active_slot != "clean":
-			var own := load_texture(persistence.thumbnail_path(active_slot))
+			var own := for_slot(room_id, active_slot)
 			if own != null:
 				return own
 		var newest := ""

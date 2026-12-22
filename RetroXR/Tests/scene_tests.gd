@@ -212,6 +212,8 @@ func _ready() -> void:
 		_test_vlc()
 	if _want_group("manifest"):
 		_test_manifest()
+	if _want_group("layouts"):
+		await _test_layouts()
 	if _want_group("registry"):
 		_test_save_registry()
 	if _want_group("scenes"):
@@ -1684,6 +1686,128 @@ func _test_manifest() -> void:
 		"manifest/delete removed the file")
 
 
+# ── Ready-made layouts (RoomLayouts) ──────────────────────────────────────────
+
+const LAYOUT_OWNER := "t.layouts"
+const LAYOUT := "t.layouts:den"
+## What a shipped layout may not hold: a console and what goes with one. Most console models are mods, and a new
+## player has none.
+const NOT_IN_A_LAYOUT := ["system", "retro_controller", "cartridge", "disc", "port_cover"]
+
+
+func _test_layouts() -> void:
+	# Every shipped layout works for a player who has nothing but the game.
+	for layout_id: String in RoomLayouts.shipped_ids():
+		var row := RoomLayouts.row(layout_id)
+		var tag := "layouts/%s " % layout_id
+		_ok(RoomCatalog.has_slots(str(row["room"])), tag + "is for a room that keeps slots")
+		_ok(ResourceLoader.exists(str(row["thumbnail"])), tag + "ships its card's picture")
+		_ok(SceneThumbnail.for_slot(str(row["room"]), RoomLayouts.slot_of(layout_id)) != null, tag + "has a card picture")
+		var doc := JsonStore.read_dict(str(row["path"]))
+		_eq(int(doc.get("version", 0)), ScenePersistence.VERSION, tag + "is this build's slot version")
+		var objects: Array = doc.get("objects", [])
+		_ok(objects.size() > 0, tag + "has something in it")
+		var barred: Array = []
+		for o: Dictionary in objects:
+			if str(o["type"]) in NOT_IN_A_LAYOUT or not ScenePersistence._is_known_type(str(o["type"])):
+				barred.append(o["type"])
+		_eq(barred, [], tag + "holds no console and no unknown type")
+		var bad: Array = []
+		_stray_strings(doc, bad)
+		_eq(bad, [], tag + "names nothing of a mod's or a player's, and every file it names is here")
+
+		var sp := ScenePersistence.new(str(row["room"]))
+		_ok(await sp.load_slot_async(self, RoomLayouts.slot_of(layout_id)), tag + "loads")
+		_eq(get_tree().get_nodes_in_group("spawned").size(), objects.size(), tag + "puts every object in the room")
+		var blank := 0
+		for n: Node in get_tree().get_nodes_in_group("spawned"):
+			if n is Poster and (n as Poster)._texture == null:
+				blank += 1
+		_eq(blank, 0, tag + "every poster shows its picture")
+		sp.clear_scene(self)
+		for i in range(20):
+			await get_tree().physics_frame
+
+	# The list: Clean Room, the room's layouts, the player's own; and only that room's.
+	var bedroom := ScenePersistence.new("bedroom").get_slots()
+	_eq(str(bedroom[1]["id"]), "layout:bedroom_90s", "layouts/listed right after Clean Room")
+	_ok(bool(bedroom[1].get("readonly", false)), "layouts/listed as readonly")
+	_ok(RoomLayouts.slots_for("arcade").is_empty(), "layouts/a room lists only its own")
+
+	# Nothing writes, renames or deletes one.
+	var slot := "layout:bedroom_90s"
+	var guarded := ScenePersistence.new("bedroom")
+	_ok(not guarded.save_slot(self, slot), "layouts/cannot be saved over")
+	_ok(not guarded.autosave_slot(self, slot), "layouts/cannot be autosaved over")
+	_ok(not guarded.rename_slot(slot, "Nope"), "layouts/cannot be renamed")
+	_ok(not guarded.delete_slot(slot), "layouts/cannot be deleted")
+	_ok(not await guarded.load_slot_async(self, "layout:t.gone:den"), "layouts/one whose mod is gone does not load")
+
+	# A mod's.
+	var shipped := str(RoomLayouts.row("bedroom_90s")["path"])
+	_ok(not RoomLayouts.register_mod_layout("bedroom_90s", {"room": "bedroom", "path": shipped}, LAYOUT_OWNER).is_empty(),
+		"layouts/a shipped id is refused to a mod")
+	_ok(not RoomLayouts.register_mod_layout(LAYOUT, {"room": HALL, "path": shipped}, LAYOUT_OWNER).is_empty(),
+		"layouts/a room without slots is refused")
+	_ok(not RoomLayouts.register_mod_layout(LAYOUT, {"room": "arcade", "path": "res://nope.json"}, LAYOUT_OWNER).is_empty(),
+		"layouts/a missing file is refused")
+	_eq(RoomLayouts.register_mod_layout(LAYOUT, {"room": "arcade", "name": "Den", "path": shipped}, LAYOUT_OWNER), "",
+		"layouts/a mod's registers")
+	_eq(str(ScenePersistence.new("arcade").get_slots()[1]["name"]), "Den", "layouts/and is in its room's list")
+
+	# An autosave standing on one goes to a slot of the player's own.
+	SceneManager.active_slots["arcade"] = RoomLayouts.slot_of(LAYOUT)
+	SceneManager._autosave_now("arcade")
+	ScenePersistence.flush_pending_writes()
+	var own := SceneManager.active_slot("arcade")
+	_ok(not ScenePersistence.is_readonly_slot(own), "layouts/an autosave moves the player to a slot of their own (%s)" % own)
+	if not ScenePersistence.is_readonly_slot(own):
+		ScenePersistence.new("arcade").delete_slot(own)
+	RoomLayouts.drop_mod(LAYOUT_OWNER)
+	_ok(RoomLayouts.slots_for("arcade").is_empty(), "layouts/a mod's leaves with it")
+
+	# The first launch, and only the first.
+	var dir := "user://__layouts_selftest"
+	_ok(SCENE_MANAGER.is_unplayed(dir + "/prefs.json", dir), "layouts/no prefs and no rooms is a first launch")
+	DirAccess.make_dir_recursive_absolute(dir + "/bedroom")
+	_ok(SCENE_MANAGER.is_unplayed(dir + "/prefs.json", dir), "layouts/an empty room folder still is")
+	FileAccess.open(dir + "/bedroom/manifest.json", FileAccess.WRITE).store_string("{}")
+	_ok(not SCENE_MANAGER.is_unplayed(dir + "/prefs.json", dir), "layouts/a room somebody saved in is not")
+	DirAccess.remove_absolute(dir + "/bedroom/manifest.json")
+	FileAccess.open(dir + "/prefs.json", FileAccess.WRITE).store_string("not json")
+	_ok(not SCENE_MANAGER.is_unplayed(dir + "/prefs.json", dir), "layouts/nor is a prefs file, even a broken one")
+	_remove_dir(ProjectSettings.globalize_path(dir + "/bedroom"))
+	_remove_dir(ProjectSettings.globalize_path(dir))
+
+	var sm: Node = SCENE_MANAGER.new()
+	sm.current_scene_id = "arcade"
+	sm.furnish_first_launch()
+	_eq(sm.active_slot("bedroom"), "clean", "layouts/a played install keeps its rooms")
+	sm._first_launch = true
+	sm.furnish_first_launch()
+	_eq(sm.active_slot("bedroom"), slot, "layouts/a first launch stands on the furnished bedroom")
+	_eq(str((JsonStore.read_dict(SceneManager.PREFS_FILE).get("slots", {}) as Dictionary).get("bedroom", "")), slot,
+		"layouts/and that is written down at once")
+	sm.free()
+
+
+## Strings in a layout that only one machine could answer.
+func _stray_strings(value: Variant, bad: Array) -> void:
+	if value is Dictionary:
+		for v: Variant in (value as Dictionary).values():
+			_stray_strings(v, bad)
+	elif value is Array:
+		for v: Variant in value:
+			_stray_strings(v, bad)
+	elif value is String:
+		var s := value as String
+		if s.begins_with("res://"):
+			if s.begins_with("res://mods/") or not ResourceLoader.exists(s):
+				bad.append(s)
+		elif s.begins_with("user://") or s.is_absolute_path() or s.contains(":"):
+			bad.append(s)
+
+
 # ── The SCENE tab's pictures (SceneThumbnail) ─────────────────────────────────
 
 const _THUMB_OWNER := "test.thumbs"
@@ -1918,6 +2042,7 @@ func _snapshot() -> void:
 func _restore() -> void:
 	ScenePersistence.flush_pending_writes()
 	RoomCatalog.drop_mod(HALL_OWNER)
+	RoomLayouts.drop_mod(LAYOUT_OWNER)
 	SceneManager.active_slots = _saved_slots
 	SceneManager.current_scene_id = _saved_scene_id
 	SceneManager.last_room_id = _saved_last_room

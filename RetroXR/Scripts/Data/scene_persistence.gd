@@ -984,11 +984,18 @@ func _init(room: String = DEFAULT_ROOM) -> void:
 
 # ── Multi-slot public API ──────────────────────────────────────────────────────
 
-## Returns ordered slot list. "clean" is always first and is never stored in the
-## manifest — it is prepended here.
+## A slot nothing may write, rename or delete: Clean Room, and a ready-made layout.
+static func is_readonly_slot(slot_id: String) -> bool:
+	return slot_id == "clean" or RoomLayouts.is_layout_slot(slot_id)
+
+
+## Returns ordered slot list. "clean" is always first, then the room's ready-made
+## layouts (RoomLayouts); neither is ever stored in the manifest — they are
+## prepended here.
 func get_slots() -> Array[Dictionary]:
 	var m := _load_manifest()
 	var result: Array[Dictionary] = [{"id": "clean", "name": "Clean Room", "readonly": true}]
+	result.append_array(RoomLayouts.slots_for(room_id))
 	for s: Variant in m.get("slots", []):
 		result.append(s as Dictionary)
 	return result
@@ -996,7 +1003,7 @@ func get_slots() -> Array[Dictionary]:
 
 ## Save current scene state to the named slot. Returns false on I/O error.
 func save_slot(root: Node, slot_id: String) -> bool:
-	if slot_id == "clean":
+	if is_readonly_slot(slot_id):
 		return false
 	DirAccess.make_dir_recursive_absolute(slot_dir())
 	return _write_scene_to_file(root, _slot_file(slot_id))
@@ -1013,7 +1020,7 @@ func save_slot(root: Node, slot_id: String) -> bool:
 ## payload is dropped rather than written: the point of the interval is to catch
 ## changes, not to keep rewriting a room nobody touched.
 func autosave_slot(root: Node, slot_id: String) -> bool:
-	if slot_id == "clean":
+	if is_readonly_slot(slot_id):
 		return false
 	var path := _slot_file(slot_id)
 	var text := _encode(_snapshot(root))
@@ -1072,7 +1079,10 @@ func load_slot_async(root: Node, slot_id: String) -> bool:
 	if slot_id == "clean":
 		clear_scene(root)
 		return true
-	var path := _slot_file(slot_id)
+	if RoomLayouts.is_layout_slot(slot_id) and RoomLayouts.path_of_slot(slot_id).is_empty():
+		push_warning("[ScenePersistence] '%s' is not a layout this install has (its mod is gone or off)" % slot_id)
+		return false
+	var path := RoomLayouts.path_of_slot(slot_id) if RoomLayouts.is_layout_slot(slot_id) else _slot_file(slot_id)
 	if not FileAccess.file_exists(path):
 		push_warning("[ScenePersistence] slot file not found '%s'" % path)
 		return false
@@ -1132,7 +1142,7 @@ func discard_carry() -> void:
 
 ## Remove a slot from the manifest and delete its file.
 func delete_slot(slot_id: String) -> bool:
-	if slot_id == "clean":
+	if is_readonly_slot(slot_id):
 		return false
 	var m := _load_manifest()
 	var new_slots: Array = []
@@ -1155,7 +1165,7 @@ func delete_slot(slot_id: String) -> bool:
 
 ## Rename a slot in the manifest.
 func rename_slot(slot_id: String, new_name: String) -> bool:
-	if slot_id == "clean":
+	if is_readonly_slot(slot_id):
 		return false
 	var m := _load_manifest()
 	var slots: Array = m.get("slots", [])

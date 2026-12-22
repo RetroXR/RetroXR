@@ -42,6 +42,7 @@ func _ready() -> void:
 	SystemIdMigration.run_once(SaveSync)
 	# Before the room, so before any core: a copy a crash left is nobody's now.
 	StorageCaches.sweep_core_copies_at_launch()
+	SceneManager.furnish_first_launch()
 	var room_id: String = SceneManager.current_scene_id
 	var room := _instantiate(room_id)
 	if room == null and room_id != SceneManager.default_room():

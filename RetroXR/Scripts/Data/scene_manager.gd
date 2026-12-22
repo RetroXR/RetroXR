@@ -109,6 +109,8 @@ var _carry_room_id: String = ""
 ## between the rooms, and leave the player standing where they were.
 var _reload_prepare: Callable = Callable()
 var _reload_keep_player := false
+## No prefs file and no saved room: nobody has played this install.
+var _first_launch := false
 
 
 func _ready() -> void:
@@ -148,6 +150,38 @@ func start_boot() -> void:
 	_warm_models.call_deferred()
 
 
+## True for an install with nothing of a player's in it: the prefs file is written by
+## the first launch itself (furnish_first_launch), by a save and by a room change,
+## and a room somebody saved in has a manifest. A prefs file that is there and does
+## not parse is a player's, not a first launch.
+static func is_unplayed(prefs_file: String, rooms_dir: String) -> bool:
+	if FileAccess.file_exists(prefs_file):
+		return false
+	for room: String in DirAccess.get_directories_at(rooms_dir) if DirAccess.dir_exists_absolute(rooms_dir) else PackedStringArray():
+		if FileAccess.file_exists(rooms_dir.path_join(room).path_join("manifest.json")):
+			return false
+	return true
+
+
+## The first launch opens in a furnished room, not in bare walls: each room with a
+## ready-made layout of its own (RoomLayouts.FIRST_LAUNCH) stands on it. Called by
+## BootScene alone, so a suite or a probe that runs a room directly, always "never
+## played" in its scratch home, still gets the room it asked for. An install that
+## was played before layouts existed keeps its rooms as they are.
+func furnish_first_launch() -> void:
+	if not _first_launch:
+		return
+	_first_launch = false
+	for room: String in RoomLayouts.FIRST_LAUNCH:
+		active_slots[room] = RoomLayouts.slot_of(RoomLayouts.FIRST_LAUNCH[room])
+	print("[SceneManager] first launch: rooms stand on %s" % active_slots)
+	# Written now: the room a boot enters saves nothing by itself.
+	save_prefs()
+	# start_boot saw a clean room and claimed no curtain for its restore.
+	if active_slot(current_scene_id) != "clean" and has_node("/root/LoadingOverlay"):
+		LoadingOverlay.begin(&"boot_restore", "STARTING UP", 2.0)
+
+
 ## Periodic autosave of the room being played. The gates are the same ones
 ## _begin_transition uses, for the same reasons — in particular a room whose own
 ## restore has not finished must never be written back, or it saves as the empty
@@ -169,14 +203,14 @@ func _process(delta: float) -> void:
 	_autosave_now(room)
 
 
-## Clean Room is readonly, so an autosave with no slot of its own has nowhere to
+## Clean Room (and a ready-made layout) is readonly, so an autosave with no slot of its own has nowhere to
 ## go. Rather than doing nothing forever behind an enabled switch, give it one:
 ## Clean Room is left untouched and the new slot appears in the slot grid like
 ## any other, so the player can see what has been happening and rename it.
 func _autosave_now(room: String) -> void:
 	var persistence := ScenePersistence.new(room)
 	var slot := active_slot(room)
-	if slot == "clean":
+	if ScenePersistence.is_readonly_slot(slot):
 		slot = persistence.create_new_slot(get_tree().current_scene, "Autosave")
 		set_active_slot(slot, room)
 		SceneThumbnail.capture(persistence.thumbnail_path(slot), false)
@@ -202,6 +236,7 @@ func _notification(what: int) -> void:
 
 func load_prefs() -> void:
 	var data := JsonStore.read_dict(PREFS_FILE, "SceneManager")
+	_first_launch = is_unplayed(PREFS_FILE, ScenePersistence.ROOMS_DIR)
 	if data.is_empty():
 		return
 	# last_slot_id is the single-room form this file used to take, and it was
@@ -528,7 +563,7 @@ func _begin_transition(scene_id: String, net_client: bool = false) -> void:
 	_last_load_failed = false
 	_content_ready_scene_id = ""
 
-	# Auto-save the room being left, into its own slot (skip if clean — it's
+	# Auto-save the room being left, into its own slot (skip if clean or a layout —
 	# readonly; skip on clients — the shared world is the host's, not ours to save).
 	#
 	# Only a room whose own restore FINISHED may be written back. A queued
@@ -537,7 +572,8 @@ func _begin_transition(scene_id: String, net_client: bool = false) -> void:
 	# rebuilt it. Saving there put a 24-object arcade back as 1 object — the player
 	# double-tapping a room card is all it takes. The manual Save button has been
 	# gated on the same question (is_room_ready) since it was added.
-	if room_has_slots(leaving) and auto_save_on_switch and active_slot(leaving) != "clean" \
+	if room_has_slots(leaving) and auto_save_on_switch \
+			and not ScenePersistence.is_readonly_slot(active_slot(leaving)) \
 			and not net_client and leaving_restored and get_tree().current_scene != null:
 		var persistence := ScenePersistence.new(leaving)
 		persistence.save_slot(get_tree().current_scene, active_slot(leaving))

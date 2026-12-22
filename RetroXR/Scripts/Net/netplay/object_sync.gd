@@ -1700,6 +1700,10 @@ func _resolve_file_fields(node: Node, entry: Dictionary) -> void:
 		return
 	if not path.is_empty() and FileAccess.file_exists(path):
 		return   # host's path happens to exist here (same machine / shared lib)
+	# A picture the game ships (a ready-made layout's poster): every peer has it, and
+	# in an exported build it is no FILE, only a resource.
+	if kind == "poster" and path.begins_with("res://") and ResourceLoader.exists(path, "Texture2D"):
+		return
 	var md5 := str(entry.get("file_md5", ""))
 	var size := int(entry.get("file_size", 0))
 	if md5.is_empty():

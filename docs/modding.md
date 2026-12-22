@@ -953,6 +953,29 @@ A **room**'s own `.tscn` must set its `XRInit.scene_id` to the same namespaced i
 contents you authored, or a save slot will restore spawned objects into a room
 that already has its own.
 
+A **room layout** is a room already furnished: it stands in that room's list on the
+SCENE tab under Clean Room, read-only, and whoever loads it gets a save of their own
+the first time the game saves. Furnish the room in the game, save it, then make the
+file from your save and register it:
+
+```bash
+python Tools/make_room_layout.py bedroom "My Den" RetroXR/mods/xenu.mod/den --keep-mod-objects
+```
+
+```gdscript
+api.register_room_layout({"id": "xenu.mod:den", "room": "bedroom", "name": "The Den",
+    "path": "res://mods/xenu.mod/den/layout.json",
+    "thumbnail": "res://mods/xenu.mod/den/card.png"})
+```
+
+`room` is `arcade`, `bedroom`, `chicago`, `passthrough` or a mod's room that keeps
+slots (register that room first). The tool leaves out what other players would not
+have: files from your library always, consoles unless `--keep-systems`, and things
+that come from a mod unless `--keep-mod-objects` (list those mods in your
+`dependencies`; without one, its things are simply missing from the room). Posters'
+pictures are copied beside the layout. An older RetroXR has no
+`register_room_layout`: call it behind `api.has_method(&"register_room_layout")`.
+
 `thumbnail` is optional: a 16:9 picture for the room's card (640 x 360 is the
 size a saved slot's own picture is drawn at). Once the player saves a slot in the
 room, that slot's picture is shown instead. Without one, the card uses the pack's
