@@ -86,3 +86,38 @@ Three traps found on a REAL data root that a fresh probe root hides:
   `firmware.bin` boots without it). The row's `retire_files` renames it to
   `.retroxr-retired` before the boot. melonDS DS also REWRITES `firmware.bin` on
   shutdown, so a crashed run leaves the merged state behind — restore the dump.
+
+### The PSP's XMB (measured 2026-12-22)
+
+PPSSPP 2.0 (2026-12-09) and later runs Sony's own XMB: **any content whose file name is
+`vshmain.prx` boots it**, on every front end, with no option to set. The core has no firmware
+installer, so the NAND is made with PPSSPP's own app and its `PSP/NAND` folder copied to
+`<data root>/libretro/save/ppsspp/PSP/NAND`. Measured with firmware 2.81.
+
+The row is `save_media`: a file of the installed firmware, in the core's SAVE folder, handed over as
+the content of an empty machine. `save_media_needs` (`vsh/etc/version.txt`) tells an install from a
+NAND that holds only fonts. With it missing the PSP says "no game", as before. The shell is the
+machine's `rom_path` once it has run, so everything that asks "is there a game" goes through
+`BiosBoot.is_empty_media` (`boot_disc_path` for a machine with no loader). A session is refused it
+(`net_boot_spec`): the NAND, its settings and the memory stick are the player's own.
+
+**Starting a game FROM the XMB needs RetroXR's PPSSPP branch** (`RetroXR/ppsspp`, `libretro-xmb`,
+two commits on v2.0.2, only `libretro/libretro.cpp`). The XMB asks the front end to boot the game
+(`PSP_RequestBoot`) and the libretro front end never looked, so it stayed on the PSP logo for good.
+With the branch the game boots, a game that exits goes back to the XMB, and a reset goes back to the
+XMB too. The games listed are the `.iso` / `.cso` files in `save/ppsspp/ISO/` and the folders in
+`PSP/GAME/`, NOT RetroXR's own `roms/psp`.
+
+| leg | result |
+|---|---|
+| v2.0.2 as released, a game started from the XMB | PSP logo, still there 26 s later |
+| branch, Vulkan and OpenGL: Ace Combat X | boots to its opening |
+| branch, Vulkan, OpenGL and D3D11: a program that exits at once | back in the XMB |
+| branch, Vulkan: reset in the game | the XMB |
+| branch, Vulkan: a game started the ordinary way, and reset | as before |
+
+`ds_boot_probe` drives it (`--rom=<…>/vshmain.prx --press=10:down,12:b,17:b`, Cross is `b`;
+`--reset=30`); `psp_xmb_room_probe` is the machine object, with `--expect-off` on a root with no NAND
+as its control. **Give a probe on this machine 300 s**: the mods take up to 45 s to mount before the
+probe's own clock starts, and a 110 s `timeout` cut runs short in a way that looked like the core
+hanging. OWED: a Quest, a headset, and savestates across the XMB and a game started from it.

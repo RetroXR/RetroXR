@@ -351,7 +351,9 @@ func seated_disc_path() -> String:
 func boot_disc_path() -> String:
 	var rom_path := _host.rom_path
 	if loader == MediaDimensions.LOADER_NONE:
-		return rom_path
+		# The last run's blank image or shell (a PSP's XMB) is not a game: asked
+		# again each time, so firmware removed since is noticed.
+		return "" if BiosBoot.is_empty_media(rom_path) else rom_path
 	if loader == MediaDimensions.LOADER_TRAY and open:
 		return ""
 	var seated := seated_disc_path()

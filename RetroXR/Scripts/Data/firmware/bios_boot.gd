@@ -301,6 +301,27 @@ const _ROWS := {
 		"why": "Boots the Wii U Menu with no disc in the slot",
 	},
 
+	# ── Sony ─────────────────────────────────────────────────────────────────
+	# The PSP's XMB, on PPSSPP 2.0 (2026-12-09) and later. `save_media`: the shell
+	# is a file of the firmware installed in the core's own NAND, under
+	# save/ppsspp/, and it is handed over as the CONTENT. The file NAME is the
+	# switch: the core boots the XMB for any content called vshmain.prx. The core
+	# has no installer, so the NAND comes from PPSSPP's own app.
+	#
+	# `save_media_needs`: a NAND holding only fonts has no version.txt, and neither
+	# has an install that stopped early.
+	#
+	# MEASURED 2026-12-22 (bios_boot_probe, core v2.0-33, firmware 2.81): the
+	# opening, then the interactive Game column at 60 fps. STARTING a game from it
+	# needs RetroXR's PPSSPP branch: the stock core stays on the PSP logo
+	# (bios-boot.md, "The PSP's XMB").
+	"ppsspp/psp": {
+		"save_media": "PSP/NAND/flash0/vsh/module/vshmain.prx",
+		"save_media_needs": ["PSP/NAND/flash0/vsh/etc/version.txt"],
+		"empty_media": "",
+		"why": "Boots the PSP's own XMB with no UMD in it",
+	},
+
 	# ── Microsoft ────────────────────────────────────────────────────────────
 	# Switched on with an empty tray an Xbox boots its DASHBOARD, and the
 	# dashboard is software on the HARD DISK rather than anything in the BIOS --
@@ -553,6 +574,8 @@ static func boot_rom_present(core_name: String, systemid: String) -> bool:
 		return WiiSystemMenu.is_installed()
 	if bool(row.get("wiiu_menu", false)):
 		return WiiUSystemMenu.is_installed()
+	if row.has("save_media"):
+		return save_media_present_at(SramPaths.core_save_dir(core_name), row)
 	var wanted: Array = row.get("boot_rom", [])
 	if wanted.is_empty():
 		return false
@@ -583,7 +606,8 @@ static func empty_media_extension(core_name: String, systemid: String) -> String
 ## has to keep saying "no game inserted", because an empty disc would only get
 ## it to a black screen.
 static func can_boot_empty(core_name: String, systemid: String) -> bool:
-	var has_empty := not empty_media_extension(core_name, systemid).is_empty()
+	var has_empty := not empty_media_extension(core_name, systemid).is_empty() \
+		or not save_media_file(core_name, systemid).is_empty()
 	if not has_empty and not boots_with_no_content(core_name, systemid):
 		return false
 	return boot_rom_present(core_name, systemid)
@@ -738,9 +762,32 @@ static func empty_media_track(core_name: String, systemid: String) -> String:
 	return str(entry(core_name, systemid).get("empty_media_track", ""))
 
 
+## The file in the core's save folder that an empty machine boots (`save_media`,
+## the PSP's XMB), or "" for a machine with no such row. Not whether it is there:
+## that is boot_rom_present.
+static func save_media_file(core_name: String, systemid: String) -> String:
+	var rel := str(entry(core_name, systemid).get("save_media", ""))
+	return "" if rel.is_empty() else SramPaths.core_save_dir(core_name).path_join(rel)
+
+
+## Is a `save_media` row's file, and everything it needs, in `save_dir`? Against
+## any folder, so a suite can build one.
+static func save_media_present_at(save_dir: String, row: Dictionary) -> bool:
+	var files: Array = [row.get("save_media", "")]
+	files.append_array(row.get("save_media_needs", []))
+	for rel: Variant in files:
+		var f := FileAccess.open(save_dir.path_join(str(rel)), FileAccess.READ)
+		if f == null or f.get_length() == 0:
+			return false
+	return true
+
+
 ## This machine's empty image, created if it is not already there; "" when the
 ## machine has none or it could not be written.
 static func empty_media_for(core_name: String, systemid: String) -> String:
+	var installed := save_media_file(core_name, systemid)
+	if not installed.is_empty():
+		return installed if boot_rom_present(core_name, systemid) else ""
 	return empty_media_path(empty_media_extension(core_name, systemid),
 		empty_media_track(core_name, systemid))
 
@@ -753,10 +800,16 @@ static func empty_media_file(extension: String, track := "") -> String:
 	return _empty_media_dir().path_join(stem + "." + extension)
 
 
-## Is `path` one of the empty images rather than a game?
+## Is `path` one of the empty images (or an installed shell, `save_media`) rather
+## than a game?
 static func is_empty_media(path: String) -> bool:
-	return not path.is_empty() \
-		and path.simplify_path().get_base_dir() == _empty_media_dir().simplify_path() \
+	if path.is_empty():
+		return false
+	for key: String in _ROWS:
+		var shell := save_media_file(key.get_slice("/", 0), key.get_slice("/", 1))
+		if not shell.is_empty() and path.simplify_path() == shell.simplify_path():
+			return true
+	return path.simplify_path().get_base_dir() == _empty_media_dir().simplify_path() \
 		and path.get_file().begins_with("no_disc")
 
 

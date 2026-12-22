@@ -2098,6 +2098,10 @@ func power_on() -> void:
 	var blank := ""
 	if slot_empty:
 		blank = BiosBoot.empty_media_for(resolved_core, systemid)
+	elif rom_path.is_empty():
+		var shell := BiosBoot.save_media_file(resolved_core, systemid)
+		if not shell.is_empty():
+			print("[RetroSystem] nothing inserted and no system firmware installed (%s)" % shell)
 
 	var missing := BiosBoot.missing_required(resolved_core, systemid)
 	# And what the game needs that the core's .info calls optional: a Sega CD disc
@@ -2676,6 +2680,12 @@ func net_boot_spec(core: String) -> Dictionary:
 		return {}
 	# An EyeToy films its own player's room the same way (EyeToy.sockets_on).
 	if EyeToy.sockets_on(self).has(true):
+		return {}
+	# A PSP's XMB runs off that player's own NAND, settings and memory stick, which
+	# are never sent.
+	if (rom_path.is_empty() or BiosBoot.is_empty_media(rom_path)) \
+			and not BiosBoot.save_media_file(core, systemid).is_empty():
+		print("[RetroSystem] netplay: %s boots its own shell with nothing in it, which a session cannot share" % systemid)
 		return {}
 	var empty_extension := BiosBoot.empty_media_extension(core, systemid)
 	var generated_empty := BiosBoot.empty_media_file(empty_extension,

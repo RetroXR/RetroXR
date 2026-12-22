@@ -11,7 +11,8 @@
 ##     res://DevTools/cores/ds_boot_probe.tscn -- --root=C:/tmp/dsroot --core=melondsds \
 ##     --opt=melonds_console_mode=dsi --at=5,15 --shot=C:/tmp/ds.png [--rom=<x.nds>]
 ##     [--gba=<x.gba>]   (melondsds only: the Slot-2 subsystem, --rom goes in slot 1)
-##     [--press=8:a,9:touch=128:100]  [--options]  (print every option key and value)
+##     [--press=8:a,9:touch=128:100]  [--reset=20,40]  (the front panel's, at those seconds)
+##     [--options]  (print every option key and value)
 ##
 ## No --rom starts with NO CONTENT, the NULL convention RetroSystem uses for a
 ## `no_content` BiosBoot row.
@@ -30,6 +31,7 @@ var print_options := false
 var opts: Dictionary = {}
 var sample_at: Array[float] = [5.0, 15.0]
 var presses: Array = []
+var resets: Array[float] = []
 ## [seconds, x, y] of every touch, in bottom-screen pixels (256x192).
 var touches: Array = []
 
@@ -58,6 +60,10 @@ func _ready() -> void:
 			sample_at.clear()
 			for piece: String in arg.trim_prefix("--at=").split(",", false):
 				sample_at.append(float(piece))
+		elif arg.begins_with("--reset="):
+			for at: String in arg.trim_prefix("--reset=").split(",", false):
+				resets.append(float(at))
+			resets.sort()
 		elif arg.begins_with("--press="):
 			for piece: String in arg.trim_prefix("--press=").split(",", false):
 				var bits := piece.split(":")
@@ -127,6 +133,9 @@ func _run() -> void:
 				_lib.SetPointerState(0, px, py, true)
 		if not touching and not touches.is_empty():
 			_lib.SetPointerState(0, 0, 0, false)
+		if not resets.is_empty() and now >= int(resets[0] * 1000.0):
+			print("[dsprobe] t=%5.1f RESET" % resets.pop_front())
+			_lib.RequestReset()
 		if next_sample < sorted.size() and now >= int(float(sorted[next_sample]) * 1000.0):
 			_sample(float(sorted[next_sample]))
 			next_sample += 1

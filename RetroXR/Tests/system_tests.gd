@@ -1763,7 +1763,8 @@ func _test_bios_boot_table() -> void:
 		# The Wii's is the System Menu in its NAND, the Wii U's its Wii U Menu in
 		# mlc01: no .info declares either. VICE carries the Commodore ROMs inside.
 		_ok(not (row.get("boot_rom", []) as Array).is_empty() or bool(row.get("wii_menu", false))
-			or bool(row.get("wiiu_menu", false)) or bool(row.get("rom_in_core", false)),
+			or bool(row.get("wiiu_menu", false)) or bool(row.get("rom_in_core", false))
+			or row.has("save_media"),
 			"table/%s declares a boot rom" % key)
 		for opt_key: String in (row.get("splash", {}) as Dictionary):
 			_ok(not opt_key.strip_edges().is_empty(), "table/%s option %s is named" % [key, opt_key])
@@ -1851,6 +1852,35 @@ func _test_bios_boot_table() -> void:
 		"", "table/a GameCube does not")
 	_eq(BiosBoot.empty_media_extension("fceumm", "nes"),
 		"", "table/nor does a machine with no row")
+
+	# The PSP: its XMB is a file of the firmware in the core's own NAND.
+	var psp := BiosBoot.entry("ppsspp", "psp")
+	var xmb := BiosBoot.save_media_file("ppsspp", "psp")
+	_eq(xmb, SramPaths.core_save_dir("ppsspp").path_join("PSP/NAND/flash0/vsh/module/vshmain.prx"),
+		"xmb/the shell is looked for in the core's NAND")
+	_eq(BiosBoot.save_media_file("pcsx_rearmed", "psx"), "", "xmb/and only a PSP has one")
+	_ok(BiosBoot.is_empty_media(xmb), "xmb/the shell is not a game")
+	_ok(not BiosBoot.is_empty_media("/roms/psp/vshmain.prx"), "xmb/a file of that name elsewhere is")
+	_ok(not BiosBoot.boots_with_no_content("ppsspp", "psp"), "xmb/it is handed over as content")
+	var nand := OS.get_user_data_dir().path_join("selftest_psp_nand")
+	_ok(not BiosBoot.save_media_present_at(nand, psp), "xmb/no firmware, no XMB")
+	for rel: String in [str(psp["save_media"]), str((psp["save_media_needs"] as Array)[0])]:
+		_ok(not BiosBoot.save_media_present_at(nand, psp), "xmb/nor with part of it")
+		DirAccess.make_dir_recursive_absolute(nand.path_join(rel).get_base_dir())
+		var f := FileAccess.open(nand.path_join(rel), FileAccess.WRITE)
+		f.store_string("x")
+		f.close()
+	_ok(BiosBoot.save_media_present_at(nand, psp), "xmb/the shell and its version are enough")
+	for rel: String in [str(psp["save_media"]), str((psp["save_media_needs"] as Array)[0])]:
+		DirAccess.remove_absolute(nand.path_join(rel))
+		var dir := nand.path_join(rel).get_base_dir()
+		while dir.length() >= nand.length() and DirAccess.remove_absolute(dir) == OK:
+			dir = dir.get_base_dir()
+	var installed := BiosBoot.boot_rom_present("ppsspp", "psp")
+	_eq(BiosBoot.can_boot_empty("ppsspp", "psp"), installed,
+		"xmb/a PSP switches on empty exactly when its firmware is installed")
+	_eq(BiosBoot.empty_media_for("ppsspp", "psp"), xmb if installed else "",
+		"xmb/and is then handed the shell")
 
 	# The DS: three cores, three different ways to an empty menu (measured).
 	_ok(BiosBoot.boots_with_no_content("melondsds", "nds"),
