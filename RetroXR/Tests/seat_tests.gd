@@ -968,7 +968,7 @@ func _group_contract() -> void:
 		_ok(seat.type_id == id and places.size() == want, "contract: %s names itself and has %d places (%d)" % [id, want, places.size()])
 		var model := seat.get_node_or_null("Model") as ApplianceModel
 		_ok(model != null and model.levels.size() == 3, "contract: %s is drawn at three levels" % id)
-		var floor_ids := ["floor_cushion_square", "floor_cushion_round", "zabuton", "flip_chair", "floor_pillow", "floor_rocker"]
+		var floor_ids := ["floor_cushion_square", "floor_cushion_round", "zabuton", "flip_chair", "floor_pillow", "floor_rocker", "bean_bag"]
 		_ok(seat.is_floor_seat() == (id in floor_ids), "contract: %s %s a floor seat (seat top %s)" % [id,
 			"is" if id in floor_ids else "is not", str(seat.contract().get("seat_top"))])
 		var boxes := 0

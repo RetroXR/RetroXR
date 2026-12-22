@@ -2277,6 +2277,16 @@
 		"res://imported-assets/batteries/battery_d.glb",
 		"res://imported-assets/batteries/battery_d_label_d.png"
 	],
+	"token:bean_bag": [
+		"res://Scenes/Objects/furniture/bean_bag.tscn",
+		"res://imported-assets/furniture/seating/bean_bag_mobile.glb",
+		"res://imported-assets/furniture/seating/bean_bag_mobile_burgundy_cord_1024.jpg",
+		"res://imported-assets/furniture/seating/bean_bag_mobile_cord_normal_1024.jpg",
+		"res://imported-assets/furniture/seating/bean_bag_mobile_lod1.glb",
+		"res://imported-assets/furniture/seating/bean_bag_mobile_lod1_burgundy_cord_512.jpg",
+		"res://imported-assets/furniture/seating/bean_bag_mobile_lod2.glb",
+		"res://imported-assets/furniture/seating/bean_bag_mobile_lod2_burgundy_cord_256.jpg"
+	],
 	"token:bed_brass": [
 		"res://Scenes/Objects/furniture/bed_brass.tscn",
 		"res://imported-assets/furniture/beds/bed_brass_mobile.glb",

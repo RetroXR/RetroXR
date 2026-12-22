@@ -3,7 +3,7 @@
 `Seat` (`Scripts/Objects/room/seat.gd`, extends `XRToolsPickable` like `Table`) is somewhere the player sits. **The seats in the room are the RETRO XR furniture (2026-11-12),
 built from their models' contracts by `ContractSeat`** (`Scripts/Objects/room/contract_seat.gd`): three sofas (`sofa_midcentury`, `sofa_overstuffed`, `sofa_futon`), two stools
 (`stool_mission`, `stool_midcentury`), `chair_desk`, `chair_papasan`, `pouf`, five beds (`bed_captain`, `bed_brass`, `bed_waterbed` queens; `bed_wooden`, `bed_racecar` twins),
-and six FLOOR seats (2026-11-14: `floor_cushion_square`, `floor_cushion_round`, `zabuton`, `flip_chair`, `floor_pillow`, `floor_rocker`), modelled in RetroXR-models
+and seven FLOOR seats (2026-11-14, the bean bag 2026-12-22: `floor_cushion_square`, `floor_cushion_round`, `zabuton`, `flip_chair`, `floor_pillow`, `floor_rocker`, `bean_bag`), modelled in RetroXR-models
 `generic/seating` and `generic/beds` (`imported-assets/furniture/{seating,beds}/`, sizes estimated). Spawn menu > Objects. `ScenePersistence.SEAT_FURNITURE_IDS` lists them. The six primitive seats
 (racing seat, stool, chair, floor cushion, sofa, bed) were taken out the same day; the chair and sofa are TEST FIXTURES (`Tests/fixtures/seat_{chair,sofa}.tscn`, baked by
 `DevTools/gen/gen_seats.gd`), and a room saved with any of the six loads without it (`unknown object type`).
@@ -35,6 +35,9 @@ and six FLOOR seats (2026-11-14: `floor_cushion_square`, `floor_cushion_round`, 
   take and out on the let-go (`dismiss`; the seat drops its reference at once). `Seat._facing_arrow_frame()` says where: a BED overrides it to run from the lying place's
   pillow toward the foot (+Z), since the first place, sitting on the edge, faces sideways and says nothing about which end goes to the wall. `seat_tests arrow/`;
   `DevTools/room/seat_arrow_probe` (windowed).
+- **The bean bag** (`bean_bag`) is one cloth mesh from a simulation kept in RetroXR-models (`generic/seating/tools/sculpt_bean_bag.py`), 4700 / 2800 / 1650 triangles; its folds' dark is
+  the mesh's VERTEX COLOR, multiplied into the texture. Its collision is 60 posts on a grid, floor to cloth, so a thing dropped in the hollow lies in it. It does not give under a sitter.
+  A changed texture: replace the extracted `.jpg`s too, the GLB's import keeps the ones already there.
 - **A FLOOR seat** (`ContractSeat.is_floor_seat()`: its contract's `seat_top` under 0.3 m, `FLOOR_SEAT_TOP`) is sat on as the floor is: the eyes a floor-sitter's, 0.86-1.04 m over
   the floor and about 0.78 m over its top (0.76 in the reclined rocker), where a chair's are 1.2 m or more. `seat_tests contract/` holds each piece to the range its OWN contract
   puts it in (mutation-tested both ways: no floor seats, every seat a floor seat), never one range wide enough for both. The round and curved ones (round cushion, floor pillow,

@@ -499,7 +499,7 @@ const COMPUTER_DESK_MISSION_SCENE := "res://Scenes/Objects/furniture/computer_de
 # The RETRO XR seats and beds (ContractSeat, built from their contracts): RetroXR-models generic/seating, generic/beds.
 const SEAT_FURNITURE_IDS := ["sofa_midcentury", "sofa_overstuffed", "sofa_futon", "stool_mission", "stool_midcentury",
 	"chair_desk", "chair_papasan", "pouf", "bed_captain", "bed_brass", "bed_waterbed", "bed_wooden", "bed_racecar",
-	"floor_cushion_square", "floor_cushion_round", "zabuton", "flip_chair", "floor_pillow", "floor_rocker"]
+	"floor_cushion_square", "floor_cushion_round", "zabuton", "flip_chair", "floor_pillow", "floor_rocker", "bean_bag"]
 const SOFA_MIDCENTURY_SCENE  := "res://Scenes/Objects/furniture/sofa_midcentury.tscn"
 const SOFA_OVERSTUFFED_SCENE := "res://Scenes/Objects/furniture/sofa_overstuffed.tscn"
 const SOFA_FUTON_SCENE       := "res://Scenes/Objects/furniture/sofa_futon.tscn"
@@ -514,6 +514,7 @@ const ZABUTON_SCENE          := "res://Scenes/Objects/furniture/zabuton.tscn"
 const FLIP_CHAIR_SCENE       := "res://Scenes/Objects/furniture/flip_chair.tscn"
 const FLOOR_PILLOW_SCENE     := "res://Scenes/Objects/furniture/floor_pillow.tscn"
 const FLOOR_ROCKER_SCENE     := "res://Scenes/Objects/furniture/floor_rocker.tscn"
+const BEAN_BAG_SCENE         := "res://Scenes/Objects/furniture/bean_bag.tscn"
 const BED_CAPTAIN_SCENE      := "res://Scenes/Objects/furniture/bed_captain.tscn"
 const BED_BRASS_SCENE        := "res://Scenes/Objects/furniture/bed_brass.tscn"
 const BED_WATERBED_SCENE     := "res://Scenes/Objects/furniture/bed_waterbed.tscn"
@@ -840,6 +841,7 @@ const PLAIN_SCENES := {
 	"flip_chair": FLIP_CHAIR_SCENE,
 	"floor_pillow": FLOOR_PILLOW_SCENE,
 	"floor_rocker": FLOOR_ROCKER_SCENE,
+	"bean_bag": BEAN_BAG_SCENE,
 	"bed_captain": BED_CAPTAIN_SCENE,
 	"bed_brass": BED_BRASS_SCENE,
 	"bed_waterbed": BED_WATERBED_SCENE,

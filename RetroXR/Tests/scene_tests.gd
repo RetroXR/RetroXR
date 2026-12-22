@@ -1799,7 +1799,7 @@ const _BUILT_TYPES := ["light_gun", "ray_gun", "xenu.robotgamer:robot",
 	"computer_desk_laminate", "computer_desk_corner", "computer_desk_mission",
 	"sofa_midcentury", "sofa_overstuffed", "sofa_futon", "stool_mission", "stool_midcentury", "chair_desk",
 	"chair_papasan", "pouf", "bed_captain", "bed_brass", "bed_waterbed", "bed_wooden", "bed_racecar",
-	"floor_cushion_square", "floor_cushion_round", "zabuton", "flip_chair", "floor_pillow", "floor_rocker",
+	"floor_cushion_square", "floor_cushion_round", "zabuton", "flip_chair", "floor_pillow", "floor_rocker", "bean_bag",
 	"lamp_ceramic", "lamp_oak", "lamp_touch", "lamp_swing_arm", "lamp_gooseneck", "lamp_halogen",
 	"boombox_silver", "boombox_cd", "boombox_red", "plant_pothos", "plant_snake", "plant_cactus",
 	"clock_led_black", "clock_led_wood", "clock_twin_bell"]

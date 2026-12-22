@@ -1501,6 +1501,7 @@ const FURNITURE := [
 	["Flip Chair",         "flip_chair"],
 	["Floor Pillow",       "floor_pillow"],
 	["Floor Rocker",       "floor_rocker"],
+	["Bean Bag",           "bean_bag"],
 	["Captain's Bed (Queen)", "bed_captain"],
 	["Brass Bed (Queen)",     "bed_brass"],
 	["Waterbed (Queen)",      "bed_waterbed"],
