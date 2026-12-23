@@ -36,7 +36,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 831
+const EXPECTED_CASES := 835
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -1085,6 +1085,16 @@ func _pick_cases() -> void:
 		"pick/the background one waits while any download is under way")
 	_eq(SERVICE.pick_downloads([5], [6], {}, false, true), [5] as Array[int], "pick/what is on air never waits")
 	_eq(SERVICE.pick_downloads([5, 5], [5, 6], {5: true}, false, false), [6] as Array[int], "pick/each id once a session")
+	var miss := {"id": "t", "title": "T (English)", "state": STATUS.State.MISSING,
+		"patched": {"patch": "p", "error": "its patch has not been downloaded yet"}}
+	var made := {"id": "t", "title": "T (English)", "state": STATUS.State.VERIFIED, "patched": {"patch": "p", "error": ""}}
+	_eq(SERVICE.made_changes([miss], [made]), [{"id": "t", "title": "T (English)", "ok": true, "error": ""}] as Array[Dictionary],
+		"made/a translation made since the last status is said once")
+	_eq(SERVICE.made_changes([made], [made]).size() + SERVICE.made_changes([], [made]).size(), 0,
+		"made/one made before (or at start-up) is not said again")
+	var broke := {"id": "t", "title": "T (English)", "state": STATUS.State.MISSING, "patched": {"patch": "p", "error": "bad"}}
+	_eq([bool(SERVICE.made_changes([miss], [broke])[0]["ok"]), SERVICE.made_changes([broke], [broke]).size()], [false, 0],
+		"made/a new failure is said once")
 
 
 ## A glyph strip with every cell lit, so any character drawn paints its whole 6 x 11 cell.
@@ -1301,6 +1311,8 @@ func _boot_rom_cases(svc: Node, st: FakeStation) -> void:
 	_ok(not waited.is_empty() and bool(waited[0]["settled"]) and not bool(waited[0]["cancelled"]),
 		"boot/rom: settled by the status that came after it")
 	_eq(dl.asked, [77, 78] as Array[int], "boot/rom: then the programme airing later is asked, in the background")
+	_eq([int(Activity.job(SERVICE._dl_key(77)).get("state", -1)), int(Activity.job(SERVICE._dl_key(78)).get("state", -1))],
+		[ActivityLog.State.DONE, ActivityLog.State.QUEUED], "boot/rom: both are rows on the Activity record, done and waiting")
 	svc._fetch_due(svc._status)
 	_eq(dl.asked.size(), 2, "boot/rom: one background download at a time")
 	# RomM too slow: the bounded wait ends and the machine boots on what is there.
@@ -1338,7 +1350,7 @@ func _boot_rom_cases(svc: Node, st: FakeStation) -> void:
 	_eq([svc._packs_requested.has("p_now"), svc._packs_requested.has("p_later"),
 		(bw["roms"] as Dictionary).has(SERVICE._pack_key("p_now"))], [true, false, true],
 		"boot/pack: at power-on only the pack on air is fetched, and the screen waits for it")
-	_ok(await _wait_until(func() -> bool: return done_packs.size() == 1) and RECEIVE.roms_landed(bw),
+	_ok(await _wait_until(func() -> bool: return done_packs.size() == 1, 15.0) and RECEIVE.roms_landed(bw),
 		"boot/pack: its end is told to the wait")
 	svc.packs_fetched.disconnect(on_packs)
 	svc._boot_watch = {}

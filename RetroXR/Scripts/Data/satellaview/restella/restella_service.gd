@@ -809,7 +809,9 @@ func _job_done(r: Dictionary, p: Dictionary) -> void:
 			ReStellaReceive.note_finished(_boot_watch)
 	var status: Dictionary = r.get("status", {})
 	if not status.is_empty():
+		var before: Array = _status.get("results", [])
 		_status = status
+		_say_made(before, status.get("results", []))
 		status_changed.emit()
 		_fetch_due(status)
 		_fetch_packs(status.get("due_packs", []), status.get("packs_now", []))
@@ -1051,6 +1053,42 @@ func _refresh_live() -> void:
 
 static func _pack_key(id: String) -> String:
 	return "restella:pack:%s" % id
+
+
+## The translations a status made or failed to make since the one before it (pure): [{id, title, ok, error}], for
+## programmes whose `patched` result is new (made now: VERIFIED where it was not; failed: an error it did not have).
+## A translation already made in an earlier session is VERIFIED in both, so nothing is said at start-up.
+static func made_changes(before: Array, after: Array) -> Array[Dictionary]:
+	var old := {}
+	for r: Variant in before:
+		if r is Dictionary:
+			old[str((r as Dictionary).get("id", ""))] = r
+	var out: Array[Dictionary] = []
+	for r: Variant in after:
+		if not r is Dictionary or not (r as Dictionary).get("patched") is Dictionary:
+			continue
+		var rd: Dictionary = r
+		var was: Dictionary = old.get(str(rd.get("id", "")), {})
+		var err := str((rd["patched"] as Dictionary).get("error", ""))
+		var was_err := str((was.get("patched", {}) as Dictionary).get("error", "")) if was.get("patched") is Dictionary else ""
+		if err.is_empty() and int(rd.get("state", -1)) == ReStellaStatus.State.VERIFIED \
+				and int(was.get("state", -1)) != ReStellaStatus.State.VERIFIED and not was.is_empty():
+			out.append({"id": str(rd["id"]), "title": str(rd.get("title", "")), "ok": true, "error": ""})
+		elif not err.is_empty() and err != was_err and not was.is_empty():
+			out.append({"id": str(rd["id"]), "title": str(rd.get("title", "")), "ok": false, "error": err})
+	return out
+
+
+## Each translation made (or not) from a ROM that came down, as a row on the Activity record.
+func _say_made(before: Array, after: Array) -> void:
+	for c: Dictionary in made_changes(before, after):
+		var key := "restella:made:%s" % str(c["id"])
+		Activity.begin(key, "patch", str(c["title"]), {"group": "restella", "detail": "Making the English version"})
+		if bool(c["ok"]):
+			Activity.done(key, "English version ready for reStella View")
+		else:
+			print("[ReStella] translation %s not made: %s" % [str(c["id"]), str(c["error"])])
+			Activity.fail(key, "The English version could not be made this time")
 
 
 ## The SPAWN tab writes these rows too (RommSpawnSync.dl_key); one key, so a download is one row whoever reports it.
