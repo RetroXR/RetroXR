@@ -257,6 +257,110 @@ static func prepare_programmes(ids: PackedStringArray, catalog: Dictionary, loca
 	return out
 
 
+## The ledger of the standalone copies placed in the console's ROM folder ({path: result sha256}): only a file listed
+## here is ever removed, so a file of the player's own is never touched.
+const PLACED_FILE := "placed.json"
+
+
+## Where a standalone translation is placed for the library: `<game dir>/<the manifest's ROM name>`, loose in the
+## snes ROM folder (RomLibrary lists only its top level for the Super Famicom; ReStellaRefresh.named_files looks there).
+static func placed_path(game_dir: String, rom_name: String) -> String:
+	return game_dir.path_join(ReStellaPack.safe_name(rom_name))
+
+
+static func _load_placed(made_dir: String) -> Dictionary:
+	var path := made_dir.path_join(PLACED_FILE)
+	if not FileAccess.file_exists(path):
+		return {}
+	var v: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	return v if v is Dictionary else {}
+
+
+static func _save_placed(made_dir: String, placed: Dictionary) -> void:
+	DirAccess.make_dir_recursive_absolute(made_dir)
+	AtomicFile.write_text(made_dir.path_join(PLACED_FILE), JSON.stringify(placed), "")
+
+
+## Makes the standalone translations reachable like the player's other Super Famicom games (Go launches its cache
+## copy itself; RetroXR plays what the library lists): for each programme of `ids` that runs by itself (`load_mode`
+## rom / rom_patched) and whose ROM was made here (in `made_dir`, see prepare_programmes), a copy is placed at
+## placed_path in the first of `game_dirs`. Idempotent: a copy already there is kept; a file of another hash at that
+## path is the player's and is never overwritten (the made copy is then left where it is). Each copy is recorded in the
+## ledger, and `local` (updated in place) then points at the placed copy, so it is the one played and its MSU-1
+## companions are looked for beside it. Then withdraw. Returns {programme id: placed path} for the copies in place.
+static func place_standalone(ids: PackedStringArray, catalog: Dictionary, local: Dictionary, made_dir: String,
+		game_dirs: PackedStringArray) -> Dictionary:
+	var out := {}
+	var placed := _load_placed(made_dir)
+	var before := placed.duplicate()
+	var by_hash: Dictionary = local.get("by_hash", {})
+	var root := made_dir.simplify_path().trim_suffix("/") + "/"
+	if not game_dirs.is_empty() and not game_dirs[0].is_empty():
+		for id: String in ids:
+			var m: Dictionary = catalog.get(id, {})
+			if not ["rom", "rom_patched"].has(str(m.get("load_mode", ""))) or not m.get("patches", []) is Array:
+				continue
+			for f: Variant in m.get("files", []):
+				if not f is Dictionary or str((f as Dictionary).get("role", "")) != "rom":
+					continue
+				var sha := str((f as Dictionary).get("sha256", "")).to_lower()
+				var hit: Variant = by_hash.get(sha)
+				if not hit is Dictionary:
+					continue
+				var src := str((hit as Dictionary).get("path", ""))
+				var dest := placed_path(game_dirs[0], str((f as Dictionary).get("name", "")))
+				if src.simplify_path() == dest.simplify_path():
+					out[id] = dest
+					continue
+				if not src.simplify_path().begins_with(root) or not str((hit as Dictionary).get("member", "")).is_empty():
+					continue
+				if FileAccess.file_exists(dest):
+					if ReStellaBiosPatch.sha256(FileAccess.get_file_as_bytes(dest)) != sha:
+						placed.erase(dest)
+						continue
+				else:
+					var bytes := FileAccess.get_file_as_bytes(src)
+					if ReStellaBiosPatch.sha256(bytes) != sha:
+						continue
+					DirAccess.make_dir_recursive_absolute(dest.get_base_dir())
+					if not AtomicFile.write_bytes(dest, bytes):
+						continue
+					placed[dest] = sha
+				var moved: Dictionary = (hit as Dictionary).duplicate()
+				moved["path"] = dest
+				by_hash[sha] = moved
+				out[id] = dest
+	withdraw_placed(catalog, placed)
+	if placed != before:
+		_save_placed(made_dir, placed)
+	return out
+
+
+## Removes the placed copies (ledger `placed`, updated in place) whose translation the station no longer publishes
+## (no manifest of `catalog` has a patch with that result): only when the file still hashes to what was placed, so a
+## file the player put there afterwards stays. An empty catalog (never synced)
+## withdraws nothing. Returns the paths removed.
+static func withdraw_placed(catalog: Dictionary, placed: Dictionary) -> PackedStringArray:
+	var out := PackedStringArray()
+	if catalog.is_empty():
+		return out
+	var published := {}
+	for m: Variant in catalog.values():
+		if m is Dictionary and (m as Dictionary).get("patches", []) is Array:
+			for pt: Variant in (m as Dictionary).get("patches", []):
+				if pt is Dictionary:
+					published[str((pt as Dictionary).get("result_sha256", "")).to_lower()] = true
+	for path: String in placed.keys():
+		var sha := str(placed[path])
+		if published.has(sha):
+			continue
+		if FileAccess.file_exists(path) and ReStellaBiosPatch.sha256(FileAccess.get_file_as_bytes(path)) == sha:
+			DirAccess.remove_absolute(path)
+			out.append(path)
+		placed.erase(path)
+	return out
+
+
 ## One translation made (prepare_programmes): "" when made_path now holds the verified result, else why not.
 static func _make(pt: Dictionary, fd: Dictionary, hit: Dictionary, patch_dir: String, made_dir: String,
 		fetch: Callable) -> String:

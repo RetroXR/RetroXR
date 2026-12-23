@@ -205,8 +205,12 @@ BPS applier and the header checksum fix are `ReStellaBiosPatch.apply_bps` / `fix
   scanned like a ROM folder (refresh and town staging), so the status, the town export and later sessions find it by
   hash. The card says "made from your Japanese original with the <id> patch" per title and counts them; a title whose
   patch has not arrived says it can be made. Verified in a scratch run on the player's 16 real originals: every result
-  hash equals its manifest's. A standalone (`load_mode: rom`) translation made this way is kept there; RetroXR does not
-  copy it into the snes ROM folder (not ported: the Go client launches it from its own UI).
+  hash equals its manifest's. A standalone (`load_mode: rom`/`rom_patched`) translation made this way is then copied
+  loose into the snes ROM folder as `<snes dir>/<manifest ROM name>` (RomLibrary lists only that folder's top level
+  for the Super Famicom; its MSU-1 music is looked for beside it; `ReStellaFanPatch.place_standalone`). Idempotent; a file of another
+  hash at that path is the player's and is never overwritten. Each copy is listed in
+  `user://restella/translated/placed.json`; when no manifest of the synced catalog publishes that result any more the
+  copy is removed, only if it still hashes to what was placed.
 
 ## The broadcast (BS-X town)
 

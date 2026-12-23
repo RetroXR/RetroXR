@@ -35,7 +35,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 765
+const EXPECTED_CASES := 771
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -2330,7 +2330,60 @@ func _patched_cases() -> void:
 	var l4: Dictionary = LOCAL.scan(PackedStringArray([dir.path_join("roms")]))
 	var ipsd: Dictionary = FP.prepare_programmes(ids, {"tr_t": mi}, l4, dir.path_join("p4"), dir.path_join("m4"), _fake_fetch({raw: ips}, [0]))
 	_eq(str(ipsd["tr_t"]["error"]), "", "patched/an IPS patch is applied the same way")
+	_placed_cases(dir, m, tr_rom, md)
 	_rm(dir)
+
+
+## Standalone translations (load_mode rom) are placed in the snes ROM folder for the library, idempotently, never over
+## a file of the player's, and withdrawn only when the station drops the patch and the file is still our copy.
+func _placed_cases(dir: String, m0: Dictionary, tr_rom: PackedByteArray, md: String) -> void:
+	const FP := preload("res://Scripts/Data/satellaview/restella/restella_fan_patch.gd")
+	var m := m0.duplicate(true)
+	m["load_mode"] = "rom"
+	var catalog := {"tr_t": m}
+	var ids := PackedStringArray(["tr_t"])
+	var gd := dir.path_join("snes")
+	var name := str(m["files"][0]["name"])
+	var dest: String = FP.placed_path(gd, name)
+	var local: Dictionary = LOCAL.scan(PackedStringArray([md]))
+	var sha := str(m["files"][0]["sha256"])
+	_eq([FP.place_standalone(ids, catalog, local, md, PackedStringArray([gd])), FileAccess.get_file_as_bytes(dest) == tr_rom,
+		str(local["by_hash"][sha]["path"])], [{"tr_t": dest}, true, dest],
+		"placed/a standalone translation is copied loose into the snes ROM folder and played from there")
+	var mtime := FileAccess.get_modified_time(dest)
+	var again: Dictionary = LOCAL.scan(PackedStringArray([md]))
+	_eq([FP.place_standalone(ids, catalog, again, md, PackedStringArray([gd])), FileAccess.get_modified_time(dest)],
+		[{"tr_t": dest}, mtime], "placed/placing again keeps the copy already there")
+	var bsx := m.duplicate(true)
+	bsx["load_mode"] = "bsx_rom"
+	var lb: Dictionary = LOCAL.scan(PackedStringArray([md]))
+	_eq(FP.place_standalone(ids, {"tr_t": bsx}, lb, md, PackedStringArray([dir.path_join("snes_b")])), {},
+		"placed/a BS-X programme is not placed in the snes folder (the town sends it)")
+	# The player's own file at that path: never overwritten, the made copy stays the one played.
+	var gd2 := dir.path_join("snes2")
+	var dest2: String = FP.placed_path(gd2, name)
+	DirAccess.make_dir_recursive_absolute(gd2)
+	var mine := "mine".to_ascii_buffer()
+	AtomicFile.write_bytes(dest2, mine)
+	var l2: Dictionary = LOCAL.scan(PackedStringArray([md]))
+	_eq([FP.place_standalone(ids, catalog, l2, md, PackedStringArray([gd2])), FileAccess.get_file_as_bytes(dest2) == mine,
+		str(l2["by_hash"][sha]["path"]).begins_with(md)], [{}, true, true],
+		"placed/a file of the player's at that path is never overwritten")
+	# Withdrawn: the station's catalog no longer publishes the patch -> our copy goes, the player's file stays.
+	var other := m.duplicate(true)
+	other["patches"] = []
+	var l3: Dictionary = LOCAL.scan(PackedStringArray([md]))
+	FP.place_standalone(PackedStringArray(), {"tr_t": other}, l3, md, PackedStringArray([gd]))
+	_eq([FileAccess.file_exists(dest), FileAccess.file_exists(dest2)],
+		[false, true], "placed/a withdrawn translation's copy is removed, the player's file stays")
+	# A copy the player replaced afterwards (another hash) is not removed when withdrawn.
+	var l4: Dictionary = LOCAL.scan(PackedStringArray([md]))
+	FP.place_standalone(ids, catalog, l4, md, PackedStringArray([gd]))
+	AtomicFile.write_bytes(dest, mine)
+	FP.place_standalone(PackedStringArray(), {"tr_t": other}, l4, md, PackedStringArray([gd]))
+	FP.place_standalone(PackedStringArray(), {}, l4, md, PackedStringArray([gd]))
+	_eq([FileAccess.get_file_as_bytes(dest) == mine, FP._load_placed(md)], [true, {}],
+		"placed/a placed file the player replaced is kept when withdrawn, and forgotten")
 
 
 ## Idle lines (Go 891cd7e, 6688661): an empty building shows its slot's `idle` line, rotating every 2 hours, saying
