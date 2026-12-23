@@ -1,0 +1,219 @@
+From 46bdcc6a2827afb8ce4d118a0718f9319c90060a Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Wed, 23 Dec 2026 02:41:18 -0500
+Subject: [PATCH] WorkerThreadPool: the pump thread runs the queued task it
+ waits for
+
+The rendering server's thread stopped taking queued tasks while it waits, so
+one it waited for needed another worker. On a Quest 3 (4 workers) all three
+others were inside loads waiting for each other and for the main thread, itself
+waiting for the rendering server: a canvas pipeline's compile stayed queued and
+the game hung on the loading screen.
+
+It now takes that one task, from either queue, and still no other. A task run
+inside the wait leaves the thread a pump thread.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ core/object/worker_thread_pool.cpp            | 35 ++++++-
+ core/object/worker_thread_pool.h              |  1 +
+ .../core/threads/test_worker_thread_pool.cpp  | 98 +++++++++++++++++++
+ 3 files changed, 131 insertions(+), 3 deletions(-)
+
+diff --git a/core/object/worker_thread_pool.cpp b/core/object/worker_thread_pool.cpp
+index 7879c9a31e..fb4f7861e3 100644
+--- a/core/object/worker_thread_pool.cpp
++++ b/core/object/worker_thread_pool.cpp
+@@ -59,6 +59,7 @@ void WorkerThreadPool::_process_task(Task *p_task) {
+ 	int pool_thread_index = thread_ids[Thread::get_caller_id()];
+ 	ThreadData &curr_thread = threads[pool_thread_index];
+ 	Task *prev_task = nullptr; // In case this is recursively called.
++	bool prev_has_pump_task = false;
+ 
+ 	bool safe_for_nodes_backup = is_current_thread_safe_for_nodes();
+ 	CallQueue *call_queue_backup = MessageQueue::get_singleton() != MessageQueue::get_main_singleton() ? MessageQueue::get_singleton() : nullptr;
+@@ -78,7 +79,9 @@ void WorkerThreadPool::_process_task(Task *p_task) {
+ 		p_task->pool_thread_index = pool_thread_index;
+ 		prev_task = curr_thread.current_task;
+ 		curr_thread.current_task = p_task;
+-		curr_thread.has_pump_task = p_task->is_pump_task;
++		// RetroXR: a task run from inside the pump task's wait leaves the thread a pump thread, during it and after.
++		prev_has_pump_task = curr_thread.has_pump_task;
++		curr_thread.has_pump_task = p_task->is_pump_task || (prev_task && prev_has_pump_task);
+ 		if (p_task->pending_notify_yield_over) {
+ 			curr_thread.yield_is_over = true;
+ 		}
+@@ -165,6 +168,7 @@ void WorkerThreadPool::_process_task(Task *p_task) {
+ #ifdef THREADS_ENABLED
+ 	{
+ 		curr_thread.current_task = prev_task;
++		curr_thread.has_pump_task = prev_task && prev_has_pump_task;
+ 		if (low_priority) {
+ 			low_priority_threads_used--;
+ 
+@@ -358,6 +362,24 @@ bool WorkerThreadPool::_try_promote_low_priority_task() {
+ 	}
+ }
+ 
++// RetroXR: takes this very task out of whichever queue holds it, for the caller to process. False if a thread has it.
++bool WorkerThreadPool::_take_queued_task(Task *p_task) {
++	if (!p_task->task_elem.in_list()) {
++		return false;
++	}
++	if (p_task->low_priority) {
++		for (const Task &task : low_priority_task_queue) {
++			if (&task == p_task) {
++				low_priority_task_queue.remove(&p_task->task_elem);
++				low_priority_threads_used++; // As if promoted; _process_task() gives it back.
++				return true;
++			}
++		}
++	}
++	task_queue.remove(&p_task->task_elem);
++	return true;
++}
++
+ WorkerThreadPool::TaskID WorkerThreadPool::add_native_task(void (*p_func)(void *), void *p_userdata, bool p_high_priority, const String &p_description) {
+ 	return _add_task(Callable(), p_func, p_userdata, nullptr, p_high_priority, p_description);
+ }
+@@ -560,9 +582,16 @@ void WorkerThreadPool::_wait_collaboratively(ThreadData *p_caller_pool_thread, T
+ 			// compiles that no worker was free to run: the room's restore hung for good, every thread asleep (a Quest
+ 			// 3, 2026-11-13, with lldb; 1 launch in ~8-11). It is a dedicated render thread; the other workers run
+ 			// the loads and, waiting collaboratively, the compiles.
+-			if (p_caller_pool_thread->pool->task_queue.first() && !p_caller_pool_thread->has_pump_task) {
++			// The one task it does run is the one it waits for, if that is still queued: the other workers can all be
++			// inside loads that wait for each other and for the main thread, itself waiting for this one (a Quest 3 on
++			// v0.19.1, 2026-12-22: a canvas pipeline's compile that nobody was left to run).
++			if (p_caller_pool_thread->has_pump_task) {
++				if (p_task != ThreadData::YIELDING && !p_task->is_pump_task && _take_queued_task(p_task)) {
++					task_to_process = p_task;
++				}
++			} else if (p_caller_pool_thread->pool->task_queue.first()) {
+ 				task_to_process = task_queue.first()->self();
+-				if ((p_task == ThreadData::YIELDING || p_caller_pool_thread->has_pump_task == true) && task_to_process->is_pump_task) {
++				if (p_task == ThreadData::YIELDING && task_to_process->is_pump_task) {
+ 					task_to_process = nullptr;
+ 					_notify_threads(p_caller_pool_thread, 1, 0);
+ 				} else {
+diff --git a/core/object/worker_thread_pool.h b/core/object/worker_thread_pool.h
+index 008d3b481f..11b7182e1b 100644
+--- a/core/object/worker_thread_pool.h
++++ b/core/object/worker_thread_pool.h
+@@ -182,6 +182,7 @@ private:
+ 	void _notify_threads(const ThreadData *p_current_thread_data, uint32_t p_process_count, uint32_t p_promote_count);
+ 
+ 	bool _try_promote_low_priority_task();
++	bool _take_queued_task(Task *p_task);
+ 
+ 	static WorkerThreadPool *singleton;
+ 
+diff --git a/tests/core/threads/test_worker_thread_pool.cpp b/tests/core/threads/test_worker_thread_pool.cpp
+index 60aaa9e87c..2a987a0b29 100644
+--- a/tests/core/threads/test_worker_thread_pool.cpp
++++ b/tests/core/threads/test_worker_thread_pool.cpp
+@@ -173,4 +173,102 @@ TEST_CASE("[WorkerThreadPool] Run a yielding daemon as the only hope for other t
+ 	CHECK_MESSAGE(all_needed_yield, "All legit tasks should have needed the daemon yielding to run.");
+ }
+ 
++// RetroXR: the rendering server's thread (thread_model separate) runs as a pump task and must not take whatever is
++// queued while it waits, but the one task it waits for may be queued with no other thread free to run it.
++struct PumpWait {
++	WorkerThreadPool *pool = nullptr;
++	Thread::ID pump_thread = Thread::UNASSIGNED_ID;
++	SafeNumeric<int> busy;
++	SafeNumeric<int> awaited_runs;
++	SafeNumeric<int> bystanders_on_pump;
++	SafeFlag pump_started;
++	SafeFlag pump_go;
++	SafeFlag pump_done;
++	SafeFlag release;
++	LocalVector<WorkerThreadPool::TaskID> bystanders;
++};
++static PumpWait *pump_wait = nullptr;
++
++static void static_pump_busy(void *p_arg) {
++	pump_wait->busy.increment();
++	while (!pump_wait->release.is_set()) {
++		OS::get_singleton()->delay_usec(100);
++	}
++}
++
++static void static_pump_bystander(void *p_arg) {
++	if (Thread::get_caller_id() == pump_wait->pump_thread && !pump_wait->pump_done.is_set()) { // Its thread is any other once it ends.
++		pump_wait->bystanders_on_pump.increment();
++	}
++}
++
++static void static_pump_awaited_inner(void *p_arg) {
++	pump_wait->awaited_runs.increment();
++}
++
++static void static_pump_awaited(void *p_arg) {
++	// A task run from inside the pump's wait may itself wait.
++	WorkerThreadPool::TaskID inner = pump_wait->pool->add_native_task(static_pump_awaited_inner, nullptr, true);
++	pump_wait->pool->wait_for_task_completion(inner);
++	pump_wait->awaited_runs.increment();
++}
++
++static void static_pump() {
++	pump_wait->pump_thread = Thread::get_caller_id();
++	pump_wait->pump_started.set();
++	while (!pump_wait->pump_go.is_set()) {
++		OS::get_singleton()->delay_usec(100);
++	}
++	// More than once: the first wait must leave the thread a pump thread. Both queues: only one low priority task at a
++	// time gets out of the low priority one, and the bystander is it.
++	for (int i = 0; i < 4; i++) {
++		const bool high_priority = i % 2 == 0;
++		pump_wait->bystanders.push_back(pump_wait->pool->add_native_task(static_pump_bystander, nullptr, high_priority));
++		WorkerThreadPool::TaskID awaited = pump_wait->pool->add_native_task(static_pump_awaited, nullptr, high_priority);
++		pump_wait->pool->wait_for_task_completion(awaited);
++	}
++	pump_wait->pump_done.set();
++}
++
++TEST_CASE("[WorkerThreadPool] A pump task waits for a queued task with every other thread blocked") {
++	PumpWait state;
++	WorkerThreadPool pool(false);
++	pool.init(3);
++	state.pool = &pool;
++	pump_wait = &state;
++
++	WorkerThreadPool::TaskID pump = pool.add_task(callable_mp_static(static_pump), true, "Pump", true);
++	while (!state.pump_started.is_set()) {
++		OS::get_singleton()->delay_usec(100);
++	}
++	WorkerThreadPool::TaskID blockers[2];
++	for (WorkerThreadPool::TaskID &blocker : blockers) {
++		blocker = pool.add_native_task(static_pump_busy, nullptr, true);
++	}
++	while (state.busy.get() < 2) {
++		OS::get_singleton()->delay_usec(100);
++	}
++	state.pump_go.set();
++
++	for (int i = 0; i < 5000 && !state.pump_done.is_set(); i++) {
++		OS::get_singleton()->delay_usec(1000);
++	}
++	const bool done_while_blocked = state.pump_done.is_set();
++
++	// Let everything end whatever happened, so that a failure is not a hang.
++	state.release.set();
++	pool.wait_for_task_completion(pump);
++	for (WorkerThreadPool::TaskID blocker : blockers) {
++		pool.wait_for_task_completion(blocker);
++	}
++	for (WorkerThreadPool::TaskID bystander : state.bystanders) {
++		pool.wait_for_task_completion(bystander);
++	}
++
++	CHECK_MESSAGE(done_while_blocked, "The pump thread should have run the tasks it waited for itself.");
++	CHECK(state.awaited_runs.get() == 8);
++	CHECK_MESSAGE(state.bystanders_on_pump.get() == 0, "The pump thread should not have taken a task it did not wait for.");
++	pump_wait = nullptr;
++}
++
+ } // namespace TestWorkerThreadPool
+-- 
+2.55.0.windows.3
+

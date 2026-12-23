@@ -1,0 +1,70 @@
+From c601d0bcc2176cdf81d540082c87a83a65480d24 Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Wed, 23 Dec 2026 09:36:48 -0500
+Subject: [PATCH] Jolt: step on the calling thread while the worker pool is
+ backed up
+
+A physics job is queued in WorkerThreadPool and stays alive until a worker has
+run it, also when the stepping thread has already done its work from the
+barrier. With every worker busy (compiling shaders and pipelines, on a Quest
+whose caches are empty) the finished jobs pile up, a step at a time, to
+cMaxPhysicsJobs, and CreateJob then spins until a worker comes free: up to
+2.8 s of frozen picture as an object was spawned.
+
+Count the jobs that wait for a worker. From an eighth of the limit on, leave
+new ones to the barrier, where the stepping thread runs them itself.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ modules/jolt_physics/spaces/jolt_job_system.cpp | 13 +++++++++++++
+ modules/jolt_physics/spaces/jolt_job_system.h   |  3 +++
+ 2 files changed, 16 insertions(+)
+
+diff --git a/modules/jolt_physics/spaces/jolt_job_system.cpp b/modules/jolt_physics/spaces/jolt_job_system.cpp
+index bd81fb9b7e..ff311e826d 100644
+--- a/modules/jolt_physics/spaces/jolt_job_system.cpp
++++ b/modules/jolt_physics/spaces/jolt_job_system.cpp
+@@ -41,6 +41,8 @@
+ void JoltJobSystem::Job::_execute(void *p_user_data) {
+ 	Job *job = static_cast<Job *>(p_user_data);
+ 
++	tasks_waiting.fetch_sub(1, std::memory_order_relaxed);
++
+ #ifdef DEBUG_ENABLED
+ 	const uint64_t time_start = Time::get_singleton()->get_ticks_usec();
+ #endif
+@@ -97,6 +99,17 @@ JoltJobSystem::Job *JoltJobSystem::Job::pop_completed() {
+ }
+ 
+ void JoltJobSystem::Job::queue() {
++	// Every job of a step belongs to its barrier, and the thread waiting on that barrier runs whichever of them no
++	// worker has begun. A task in the pool still holds its job after that, until a worker gets to it: with every worker
++	// inside a long task (shaders being compiled) the finished jobs of step after step piled up until there were none
++	// left to make, and the main thread slept in CreateJob until the compiles were over (up to 2.8 seconds at a time on
++	// a Quest 3). So once this many are waiting, the workers have no time to spare and the job is left to the barrier.
++	constexpr int MAX_TASKS_WAITING = JPH::cMaxPhysicsJobs / 8;
++	if (tasks_waiting.load(std::memory_order_relaxed) >= MAX_TASKS_WAITING) {
++		return;
++	}
++
++	tasks_waiting.fetch_add(1, std::memory_order_relaxed);
+ 	AddRef();
+ 
+ 	// Ideally we would use Jolt's actual job name here, but I'd rather not incur the overhead of a memory allocation or
+diff --git a/modules/jolt_physics/spaces/jolt_job_system.h b/modules/jolt_physics/spaces/jolt_job_system.h
+index 372d161547..ab07a92ef4 100644
+--- a/modules/jolt_physics/spaces/jolt_job_system.h
++++ b/modules/jolt_physics/spaces/jolt_job_system.h
+@@ -48,6 +48,9 @@ class JoltJobSystem final : public JPH::JobSystemWithBarrier {
+ 		const char *name = nullptr;
+ #endif
+ 
++		// Tasks handed to the worker pool that no worker has begun yet.
++		inline static std::atomic<int> tasks_waiting = 0;
++
+ 		int64_t task_id = -1;
+ 
+ 		std::atomic<Job *> completed_next = nullptr;
+-- 
+2.55.0.windows.3
+

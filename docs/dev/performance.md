@@ -2307,7 +2307,7 @@ open, so the dropdowns of a menu share ONE panel now (`DropdownPanel.shared_on`,
 **Time these on a quiet PC.** Another Godot running (a suite, an export, another session's probe) put 100-1450 ms
 frames in runs that had none, and they were hunted as RetroXR's for an evening. `tasklist | grep -i godot` first.
 
-**Freezes with the shader caches empty: two causes in the ENGINE, both fixed on `retroxr-4.8`, NOT shipped (2026-12-23).** The first
+**Freezes with the shader caches empty: two causes in the ENGINE, both fixed (2026-12-23).** The first
 time a headset draws a thing it compiles its shaders, and an engine move empties that cache on every headset, because the
 cache's key carries the engine's hash. The compiles run on the worker pool; the freezes were other threads waiting for it.
 
@@ -2318,8 +2318,7 @@ cache's key carries the engine's hash. The compiles run on the worker pool; the 
 - *The render thread* waits for the one pipeline a draw needs while that compile is still queued behind the others. Engine
   commit `46bdcc6a28` (the loading-screen deadlock's fix: the pump thread runs the queued task it waits for) shortens it.
 
-Both are pushed; `Tools/engine/ENGINE_COMMIT` still names `dff6d14032`, so no build has them until the engine moves. Only a
-debug template with the two has run, on a Quest 3; not a release one, nor the engine's own tests with the Jolt fix.
+`Tools/engine/ENGINE_COMMIT` names `c601d0bcc2` since 2026-12-23, so every build after that has both.
 
 Quest 3, caches emptied before each run, worst frame in ms: shipped engine (one run) / the Jolt fix (two) / both (one):
 N64 spawned 1518 / 208, 219 / 222; PS2 spawned 1069 / 86, 92 / 85; SNES spawned 2770 / 1118, 3059 / 135; the menu opening

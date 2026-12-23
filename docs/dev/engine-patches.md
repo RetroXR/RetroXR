@@ -5,8 +5,8 @@ Moved verbatim out of `CLAUDE.md` on 2026-09-18; `CLAUDE.md` keeps the summary a
 ### Godot 4.8 (2026-12-04): the engine every build ships now
 
 The project moved to 4.8 on 2026-12-04. The engine is upstream 4.8-stable (`6b1d9928da`, merged 2026-12-11; RC 3,
-`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 31 commits in `docs/patches/godot-4.8/series`, on
-branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`dff6d14032`, the 31st patch on the 4.8-stable merge `a76bd8e473`). Everything
+`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 33 commits in `docs/patches/godot-4.8/series`, on
+branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`c601d0bcc2`, the 33rd patch on the 4.8-stable merge `a76bd8e473`). Everything
 below about the 4.7.2 patches still describes what each one does; how the 4.8 set differs:
 
 - **Carried over unchanged** (12): the discardable scene buffers and their subsampled twins, every clear
@@ -64,6 +64,15 @@ below about the 4.7.2 patches still describes what each one does; how the 4.8 se
   `_debug_report_callback`, so grep a log for `VUID-`. `extension-image-view-usage` (the 30th) is the other error the
   layer reported, and not the cause: a view of an OpenXR image in another format was given a usage of zero, because
   the engine records none for an image it did not make.
+  And `pump-runs-awaited-task` (2026-12-23, the 32nd): a player's Quest 3 stayed on the loading screen for good. The
+  render thread is the worker pool's pump task and took no queued task while it waited, so the canvas pipeline's compile
+  it waited for needed another worker. The other three were inside loads waiting for each other and for the main thread,
+  itself waiting for the render thread. It now runs the one task it waits for, and still no other. The hang was read from
+  the player's log and never seen here; the engine test `[WorkerThreadPool]` reproduces it and fails without the patch.
+  And `jolt-jobs-waiting` (2026-12-23, the 33rd): a physics step froze up to 2.8 s while every worker compiled shaders,
+  its finished jobs piling up to `cMaxPhysicsJobs`. From an eighth of that on, new jobs are left to the stepping thread
+  (`performance.md`, "Freezes with the shader caches empty"). Both on a Quest 3 with the caches emptied: a full bedroom
+  loaded at MSAA off, 2x and 4x (debug template) and once with the release template, then once more with warm caches.
   And `dependency-release-unhook` (2026-12-16, the 28th): a RELEASE build aborted on quit with a visual node
   leaked past the scene tree (`double free or corruption (!prev)`, the Linux AppImage with a full room; very likely
   the Windows teardown deaths `SceneManager.restart_app` describes). `RenderingServerDefault::_finish` deletes the

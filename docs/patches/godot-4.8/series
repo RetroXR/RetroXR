@@ -29,3 +29,5 @@ godot-4.8-dependency-release-unhook.patch
 godot-4.8-resource-loader-leftover-run.patch
 godot-4.8-extension-image-view-usage.patch
 godot-4.8-direct-msaa-format.patch
+godot-4.8-pump-runs-awaited-task.patch
+godot-4.8-jolt-jobs-waiting.patch
