@@ -10,8 +10,8 @@
 ##     hashing of the player's files, the RomM match and the EPUB. The main thread gathers paths and applies results.
 ##   - **Said on the Activity record.** A refresh is a job there (`restella:sync`); RomM downloads it asks for are on
 ##     the same rows the SPAWN tab writes (`romm:dl:<id>`).
-##   - **On demand.** RomM downloads start only after the player presses Download all on the panel, and then only
-##     for what airs within ReStellaRomm.HORIZON, through the existing RommDownloader.
+##   - **On demand.** With a RomM server configured, what airs within ReStellaRomm.HORIZON is downloaded through the
+##     existing RommDownloader, unless the player turned it Off on the card (a saved choice is kept either way).
 ##
 ## Owned by the Library autoload (`Library.restella()`), so a room change does not cancel a refresh. It reaches
 ## Library and its RomM services by path and duck typing rather than by class, so this file compiles and is tested
@@ -70,7 +70,8 @@ var _want := {}
 var _busy := false
 var _abort_box: Array = [false]
 var _timer: Timer = null
-var _armed := false
+## RomM on-demand downloads: on unless the player saved Off (ARMED_DEFAULT when nothing is saved).
+var _armed := ARMED_DEFAULT
 ## Which schedule to follow: "auto" (Japan if the player's language or the BS-X BIOS in use is Japanese, else World),
 ## "world" or "jp" -- the last two are the manual override. See ReStellaBios.variant_for.
 var _setting := "auto"
@@ -106,7 +107,7 @@ const LIVE_CHECK_SECONDS := 60.0
 
 func _ready() -> void:
 	var saved := _load_settings()
-	_armed = bool(saved.get("romm_armed", false))
+	_armed = armed_from(saved)
 	var wanted := str(saved.get("schedule", "auto"))
 	_setting = wanted if ReStellaBios.SETTINGS.has(wanted) else "auto"
 	var climate := str(saved.get("climate", ReStellaTown.CLIMATE_AUTO))
@@ -269,9 +270,9 @@ func options_choices() -> Array:
 	if _romm_configured():
 		var n := int(_status.get("romm_count", 0))
 		out.append({"caption": "RomM: %d of this schedule's ROMs are on your server" % n,
-			"items": ["Don't download", "Download all"], "selected": 1 if _armed else 0,
-			"note": "Files will be downloaded on demand: each one from your RomM server shortly before it airs, "
-				+ "one at a time, never all at once."})
+			"items": ["Off", "On demand"], "selected": 1 if _armed else 0,
+			"note": "On demand: each programme is downloaded from your RomM server shortly before it airs, one at "
+				+ "a time, never the whole schedule; what is on air is fetched when the BS-X is switched on."})
 	return out
 
 
@@ -360,6 +361,15 @@ func set_romm_armed(on: bool) -> void:
 
 func is_romm_armed() -> bool:
 	return _armed
+
+
+## On-demand downloads are on when nothing was ever saved (a configured RomM is there to be used).
+const ARMED_DEFAULT := true
+
+
+## The on-demand setting from the saved settings: the player's explicit choice, else ARMED_DEFAULT.
+static func armed_from(saved: Dictionary) -> bool:
+	return bool(saved.get("romm_armed", ARMED_DEFAULT))
 
 
 ## The RomM id of the BS-X cartridge, the entry the BS-X's battery and minted packs are saved under (0 = none).

@@ -36,7 +36,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 780
+const EXPECTED_CASES := 785
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -968,8 +968,20 @@ func _service_cases() -> void:
 	svc.options_choose(3, 0)
 	svc.romm_configured_override = true
 	var row: Array = svc.options_choices()
-	_ok(row.size() == 5 and (row[4]["items"] as Array).has("Download all"), "service/with RomM: one Download all button")
-	_ok(str(row[4]["note"]).contains("downloaded on demand"), "service/and its text says the files are downloaded on demand")
+	_ok(row.size() == 5 and row[4]["items"] == ["Off", "On demand"], "service/with RomM: an Off / On demand row")
+	_ok(str(row[4]["note"]).contains("shortly before it airs"), "service/and its text says the files are downloaded on demand")
+	_ok(SERVICE.armed_from({}), "service/RomM: nothing saved means on demand")
+	_ok(not SERVICE.armed_from({"romm_armed": false}), "service/RomM: the player's saved Off is kept")
+	_ok(SERVICE.armed_from({"romm_armed": true}), "service/RomM: and a saved On too")
+	var fresh_s := SERVICE.new()
+	fresh_s.settings_path_override = root.path_join("none.json")
+	fresh_s.autostart_timer = false
+	add_child(fresh_s)
+	_ok(fresh_s.is_romm_armed(), "service/RomM: a new player with no settings file downloads on demand")
+	fresh_s.romm_configured_override = true
+	fresh_s.options_choose(4, 0)
+	_ok(not fresh_s.is_romm_armed() and not SERVICE.armed_from(fresh_s._load_settings()), "service/RomM: Off is saved")
+	fresh_s.queue_free()
 	# An MSU-1 pack due from RomM: fetched on the worker through the injected RomM, said on the Activity record, once.
 	var rom := _rom(61)
 	var msu := _rom(62, 64)

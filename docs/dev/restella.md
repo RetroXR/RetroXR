@@ -81,10 +81,10 @@ Nothing here talks to RomM to match. `RommCatalog` already keeps each synced pla
 `sha1_hash` / `crc_hash`; `ReStellaRomm` reads `satellaview`'s and `snes`'s and matches by SHA-1, else CRC32 + size.
 A programme RomM holds counts as present (Verified, on your RomM server), so it is not in the boot warning.
 
-The RomM row (only with a server configured): "RomM: N of this schedule's ROMs are on your server", **Don't
-download / Download all**, and the note "Files will be downloaded on demand: each one from your RomM server shortly
-before it airs, one at a time, never all at once." Download all arms on-demand fetching (saved in
-`user://restella/settings.json`); from then on every status computes `ReStellaRomm.due_downloads`: the RomM-only files
+The RomM row (only with a server configured): "RomM: N of this schedule's ROMs are on your server", **Off / On
+demand**, with a note saying each programme is downloaded shortly before it airs, one at a time. On demand is the
+default (`ReStellaService.ARMED_DEFAULT`: no `romm_armed` in `user://restella/settings.json` means on; a saved choice is
+kept, `armed_from`). While on, every status computes `ReStellaRomm.due_downloads`: the RomM-only files
 of what is on air now or starts within 2 h, each asked of the EXISTING `RommDownloader` once a session, with the
 SPAWN tab's Activity rows (`romm:dl:<id>`). A downloaded file is local the next status. Nothing is fetched from
 anywhere but the player's own RomM server, and never the whole catalogue at once.
@@ -148,7 +148,7 @@ and only files beside the schedule's pack ROMs are read, never the console's lib
 in `companions` (never handed to the core), and the card says "N file(s) are not the published ones and are left
 out"; a companion the station publishes no hash for stays Unverified and asks for no pass.
 
-MSU-1 packs come from the player's own RomM (`ReStellaPack`, Go's `romm.FetchPack`). With Download all armed, a
+MSU-1 packs come from the player's own RomM (`ReStellaPack`, Go's `romm.FetchPack`). With on-demand downloads on, a
 programme on air or starting within `ReStellaRomm.HORIZON` whose music is missing beside its ROM (or whose ROM is on
 RomM only) and whose ROM the RomM index holds is due as a pack (`ReStellaRomm.due_packs`; its ROM is then dropped from
 the plain `due` list). The service fetches each once a session on the worker: `/api/roms/<id>` for the entry's file

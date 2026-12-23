@@ -84,7 +84,7 @@ static func row_by_id(idx: Dictionary, rom_id: int) -> Dictionary:
 
 ## The RomM ids to download NOW: files only RomM has (state VERIFIED, origin ROMM) of the programmes on air at `now`
 ## or starting within `horizon`, in air order, each once. Nothing at all unless `armed` (the player pressed the
-## panel's Download all): on demand means a programme is fetched shortly before it airs, never the whole catalogue.
+## panel's On demand, the default): on demand means a programme is fetched shortly before it airs, never the whole catalogue.
 static func due_downloads(results: Array[Dictionary], entries: Array[Dictionary], now: int, horizon: int,
 		armed: bool) -> Array[int]:
 	var out: Array[int] = []
@@ -138,7 +138,7 @@ static func due_packs(results: Array[Dictionary], entries: Array[Dictionary], no
 	return out
 
 
-## How many of the schedule's programmes RomM can supply (for the panel's Download all row).
+## How many of the schedule's programmes RomM can supply (for the panel's RomM row).
 static func romm_count(results: Array[Dictionary]) -> int:
 	var n := 0
 	for r: Dictionary in results:
