@@ -1820,19 +1820,22 @@ VMA's `allocationBytes` (live allocations, `get_total_memory_used`), while the O
 256 MiB blocks VMA keeps, and the space freed stays inside them. Not looked at in a headset (a near
 texture's sharpness after it streams up is unverified).
 
-**What streaming's feedback costs** (engine patch `streaming-feedback-turns`, Quest 3, 2026-12-23): the shader's storage
-buffer write per fragment, not the texture loading. Furnished bedroom, eye 1.4x, MSAA 2x, foveation 3, levels held,
-welcome page put away, autosave off; two launches each, the view held still and then turned 70 degrees to and fro:
+**What streaming's feedback costs** (Quest 3, 2026-12-23): ~1 ms of GPU a frame, and it is the shader's storage buffer
+write per fragment, not the texture loading. Furnished bedroom, eye 1.4x, MSAA 2x, foveation 3, levels held, welcome
+page put away, autosave off, the view held still and then turned 70 degrees to and fro:
 
-| | streaming, every material writing | materials taking turns (8) | streaming off |
+| | streaming on (shipped) | materials taking turns (not shipped) | streaming off |
 |---|---:|---:|---:|
 | GPU, still / turning | 7.0 / 5.8 ms | 6.2 / 4.9 ms | 6.1 / 4.8 ms |
-| late frames (VrApi `Stale`), still / turning | 1 / 1 in 69 s | 1 / 5 in 92 s | 4 / 1 in 92 s |
 | Godot video memory | ~620 MB | ~615 MB | 883 MB |
+| late frames (VrApi `Stale`) turning, all runs | 3 in 207 s | 13 in 230 s | 1 in 92 s |
 
-No frame of any took over 17.4 ms. Two of these are OWED: with the welcome page's clip playing, an earlier run had 1.5
-late frames a second taking turns against 1.1 (not re-measured since), and nobody has looked at how soon a texture
-sharpens as it is approached. The measured library also carried a tone curve change that is not in the engine.
+**Taking turns was tried and taken back out** (engine commit `1ff9cf4aac`, reverted on `retroxr-4.8`; `ENGINE_COMMIT`
+never shipped it): a material in view wrote its feedback in one window of eight. It saved ~0.8 ms and added a late
+frame about every 17 s of turning, where the shipped engine has one about every 70 s; why is not known. The first launch
+of that engine had 10 more in 46 s (not in the table), most likely its shader caches being made again. No frame of any
+took over 19.4 ms. What would remove the write altogether is working the level out on the CPU, from an object's
+distance and its mesh's UV density, as Unity does.
 
 **VMA block size** (engine `retroxr-4.7.2` + `preferredLargeHeapBlockSize = 64 MiB`, the one-line
 `_initialize_allocator` change; normal build as the control), two boots each:
