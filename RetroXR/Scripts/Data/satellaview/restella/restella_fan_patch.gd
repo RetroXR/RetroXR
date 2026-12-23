@@ -206,3 +206,78 @@ static func prepare_bios(shells: Dictionary, patch_dir: String, made_dir: String
 		var r := translate_bios(bios, patch_dir, made_dir, table)
 		out[sha] = str(r["error"]) if str(r["error"]).is_empty() or why.is_empty() else why
 	return out
+
+
+## Where the translation `result_sha256` made from the player's original is kept, under the manifest's ROM name.
+static func made_path(made_dir: String, result_sha256: String, rom_name: String) -> String:
+	return made_dir.path_join(result_sha256.to_lower()).path_join(ReStellaPack.safe_name(rom_name.get_file()))
+
+
+## Translations made from the player's own dumps (Go resolve.patchSource / materializePatched, a028537): for each
+## programme of `ids` whose manifest carries `patches` and whose ROM (`result_sha256`) is not among the player's files
+## (`local`, ReStellaLocal.scan, updated in place) while the Japanese original (`applies_to_sha256`) is, the patch is
+## fetched when `fetch` is valid (a tuned refresh; the manifest's `url`, read raw), applied to a copy of the original,
+## and the result kept in made_path only when it hashes to the published ROM hash; it is then added to `local`, so the
+## status, the town and a later scan (the folder is one of the ROM folders) find it like any ROM. A result already
+## made is recognised by its folder. The original is never written. Returns {programme id: {"patch": id, "error": ""
+## | why it was not made}} for every programme that has, or could have, a translation made.
+static func prepare_programmes(ids: PackedStringArray, catalog: Dictionary, local: Dictionary, patch_dir: String,
+		made_dir: String, fetch: Callable) -> Dictionary:
+	var out := {}
+	var by_hash: Dictionary = local.get("by_hash", {})
+	var root := made_dir.simplify_path().trim_suffix("/") + "/"
+	for id: String in ids:
+		var m: Dictionary = catalog.get(id, {})
+		var patches: Variant = m.get("patches", [])
+		if not patches is Array or (patches as Array).is_empty():
+			continue
+		for f: Variant in m.get("files", []):
+			if not f is Dictionary or ReStellaStatus.is_companion(f as Dictionary):
+				continue
+			var fd: Dictionary = f
+			var sha := str(fd.get("sha256", "")).to_lower()
+			for pv: Variant in patches:
+				if not pv is Dictionary or str((pv as Dictionary).get("result_sha256", "")).to_lower() != sha:
+					continue
+				var pt: Dictionary = pv
+				if by_hash.has(sha):
+					if str((by_hash[sha] as Dictionary).get("path", "")).simplify_path().begins_with(root):
+						out[id] = {"patch": str(pt.get("id", "")), "error": ""}
+					break
+				var src_sha := str(pt.get("applies_to_sha256", "")).to_lower()
+				var format := str(pt.get("format", ""))
+				if not by_hash.has(src_sha) or not ["bps", "ips"].has(format):
+					continue
+				var why := _make(pt, fd, by_hash[src_sha], patch_dir, made_dir, fetch)
+				out[id] = {"patch": str(pt.get("id", "")), "error": why}
+				if why.is_empty():
+					by_hash[sha] = {"path": made_path(made_dir, sha, str(fd.get("name", ""))), "member": "",
+						"sha1": str(fd.get("sha1", ""))}
+					break
+	return out
+
+
+## One translation made (prepare_programmes): "" when made_path now holds the verified result, else why not.
+static func _make(pt: Dictionary, fd: Dictionary, hit: Dictionary, patch_dir: String, made_dir: String,
+		fetch: Callable) -> String:
+	var sha := str(fd.get("sha256", "")).to_lower()
+	var psha := str(pt.get("sha256", "")).to_lower()
+	var format := str(pt.get("format", ""))
+	if fetch.is_valid() and not str(pt.get("url", "")).is_empty():
+		fetch_patch(patch_dir, psha, format, PackedStringArray([raw_url(str(pt["url"]))]), fetch)
+	var patch := cached(patch_dir, psha)
+	if patch.is_empty():
+		return "its patch has not been downloaded yet (it is fetched while a Satellaview is tuned in)"
+	var data := ReStellaLocal.normalize(ReStellaTown.hit_bytes(hit))
+	if ReStellaBiosPatch.sha256(data) != str(pt.get("applies_to_sha256", "")).to_lower():
+		return "the original ROM changed since it was scanned"
+	var r := ReStellaBiosPatch.apply_ips(data, patch) if format == "ips" else ReStellaBiosPatch.apply_bps(data, patch)
+	if not str(r["error"]).is_empty():
+		return str(r["error"])
+	if ReStellaBiosPatch.sha256(r["data"]) != sha:
+		return "the translated ROM has an unexpected hash"
+	var path := made_path(made_dir, sha, str(fd.get("name", "")))
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	if not AtomicFile.write_bytes(path, r["data"]):
+		return "cannot write %s" % path
+	return ""

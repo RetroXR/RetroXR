@@ -285,8 +285,11 @@ static func panel_rows(bios: Dictionary, results: Array[Dictionary], info: Dicti
 		return rows
 
 	var s := summary(results)
-	rows.append(["ROMs for this schedule", "%d: %d verified, %d found but not verified, %d missing" % [
-		s["total"], s["verified"], s["found"], s["missing"]]])
+	var made := results.filter(func(r: Dictionary) -> bool:
+		return not (r.get("patched", {}) as Dictionary).is_empty() and str(r["patched"].get("error", "")).is_empty()).size()
+	rows.append(["ROMs for this schedule", "%d: %d verified, %d found but not verified, %d missing%s" % [
+		s["total"], s["verified"], s["found"], s["missing"],
+		", %d of them made from your Japanese originals with translation patches" % made if made > 0 else ""]])
 	var sorted: Array[Dictionary] = results.duplicate()
 	sorted.sort_custom(func(x: Dictionary, y: Dictionary) -> bool:
 		if int(x["state"]) != int(y["state"]):
@@ -307,6 +310,9 @@ static func panel_rows(bios: Dictionary, results: Array[Dictionary], info: Dicti
 					bits.append(("rev " if k == "revision" else "") + str(r[k]))
 			if not bits.is_empty():
 				text += " (%s)" % ", ".join(bits)
+			var pending: Dictionary = r.get("patched", {})
+			if not str(pending.get("error", "")).is_empty():
+				text += "; can be made from your Japanese original: %s" % str(pending["error"])
 		rows.append([str(r["title"]), text])
 	if sorted.size() > PANEL_LISTED:
 		var rest := summary(sorted.slice(PANEL_LISTED))
@@ -354,6 +360,10 @@ static func rows_for_setting(rows: Array, loaded_setting: String, setting: Strin
 ## renamed. "" when there is nothing to say.
 static func pack_note(r: Dictionary) -> String:
 	var bits := PackedStringArray()
+	# Go a028537: a translation made here from the player's Japanese original says so.
+	var patched: Dictionary = r.get("patched", {})
+	if not patched.is_empty() and str(patched.get("error", "")).is_empty():
+		bits.append("made from your Japanese original with the %s patch" % str(patched.get("patch", "")))
 	# Go f8189a0: a ready programme says whether the BS-X town receives it or it only plays standalone.
 	if str(r.get("load_mode", "")) == "rom":
 		bits.append("standalone only: plays as a Super Famicom cartridge, not offered to the BS-X")

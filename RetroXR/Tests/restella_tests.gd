@@ -35,7 +35,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 755
+const EXPECTED_CASES := 765
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -71,6 +71,7 @@ func _ready() -> void:
 	_bios_patch_cases()
 	_bps_cases()
 	_fan_bios_cases()
+	_patched_cases()
 	_plaza_line_cases()
 	_end_clock_cases()
 	_shop_cases()
@@ -2241,6 +2242,95 @@ func _fan_bios_cases() -> void:
 	_ok(str(carts[1]["missing"]).contains("Not needed for English") and str(carts[2]["missing"]).contains("Not needed for English")
 		and not str(plain[1]["missing"]).contains("Not needed"),
 		"fan bios/a missing English shell says a translatable Japanese one is enough")
+
+
+## Translations made from the player's own Japanese dump (Go a028537 patched_test): found through the original when
+## the translated ROM is absent, the patch fetched (raw from the manifest's GitHub link) and applied to a copy, kept
+## only at the published hash, cached and found again by a later scan; a wrong result or a missing patch leaves the
+## programme missing; the status names the titles made from a patch.
+func _patched_cases() -> void:
+	const BP := preload("res://Scripts/Data/satellaview/restella/restella_bios_patch.gd")
+	const FP := preload("res://Scripts/Data/satellaview/restella/restella_fan_patch.gd")
+	var dir := _tmp_dir()
+	var orig := PackedByteArray()
+	orig.resize(4096)
+	orig.fill(0x4A)
+	var tr_rom := PackedByteArray()
+	tr_rom.resize(4096)
+	tr_rom.fill(0x45)
+	# The original lives inside a ZIP, as in the player's collection.
+	DirAccess.make_dir_recursive_absolute(dir.path_join("roms"))
+	var zp := ZIPPacker.new()
+	zp.open(dir.path_join("roms/orig.zip"))
+	zp.start_file("orig.bs")
+	zp.write_file(orig)
+	zp.close_file()
+	zp.close()
+	var zip_before := FileAccess.get_file_as_bytes(dir.path_join("roms/orig.zip"))
+	var whole := _bps_enc((tr_rom.size() - 1) << 2 | 1) + tr_rom
+	var bps := _bps_wrap(orig, tr_rom, whole)
+	var url := "https://github.com/XargonWan/reStella-View/blob/main/station/translation-patches/x/T%20(derived).bps"
+	var raw := "https://raw.githubusercontent.com/XargonWan/reStella-View/main/station/translation-patches/x/T%20(derived).bps"
+	var m := _manifest("tr_t", "T (Japan) (En) [T-En].bs", tr_rom)
+	m["patches"] = [{"id": "t_patch", "format": "bps", "sha256": BP.sha256(bps), "url": url,
+		"applies_to_sha256": BP.sha256(orig), "result_sha256": BP.sha256(tr_rom)}]
+	var catalog := {"tr_t": m}
+	var ids := PackedStringArray(["tr_t"])
+	var pd := dir.path_join("patches")
+	var md := dir.path_join("made")
+	var local: Dictionary = LOCAL.scan(PackedStringArray([dir.path_join("roms"), md]))
+	_eq(int(STATUS.check_rom(m, local)["state"]), STATUS.State.MISSING, "patched/the translated ROM itself is not there")
+	var hits := [0]
+	var made: Dictionary = FP.prepare_programmes(ids, catalog, local, pd, md, _fake_fetch({raw: bps}, hits))
+	var path: String = FP.made_path(md, BP.sha256(tr_rom), str(m["files"][0]["name"]))
+	_eq([made, FileAccess.get_file_as_bytes(path) == tr_rom, hits[0]], [{"tr_t": {"patch": "t_patch", "error": ""}}, true, 1],
+		"patched/the patch is fetched raw and the translation made from the original, by hash")
+	var r: Dictionary = STATUS.check_rom(m, local)
+	_eq([int(r["state"]), str(r["files"][0]["path"]), FileAccess.get_file_as_bytes(dir.path_join("roms/orig.zip")) == zip_before],
+		[STATUS.State.VERIFIED, path, true],
+		"patched/the programme is verified from the made copy; the player's ZIP is untouched")
+	_eq(TOWN.programme_data(m, local, ""), tr_rom, "patched/the town sends the translated ROM")
+	# A later scan finds the made copy by itself: nothing fetched or patched again, still named as made.
+	var later: Dictionary = LOCAL.scan(PackedStringArray([dir.path_join("roms"), md]))
+	hits[0] = 0
+	_eq([FP.prepare_programmes(ids, catalog, later, pd, md, _fake_fetch({}, hits)), hits[0]],
+		[{"tr_t": {"patch": "t_patch", "error": ""}}, 0], "patched/a translation made earlier is found by the scan, not made again")
+	r["patched"] = made["tr_t"]
+	_ok(STATUS.pack_note(r).contains("made from your Japanese original with the t_patch patch")
+		and str(STATUS.panel_rows({}, [r], {"tuned": true, "has_schedule": true})[2][1]).contains("1 of them made from your Japanese originals"),
+		"patched/the card names the title made from a patch")
+	# A patch whose result is not the published ROM: refused, nothing kept, still missing (Go TestAPatchWhoseResult...).
+	var wrong := PackedByteArray()
+	wrong.resize(4096)
+	wrong.fill(0x57)
+	var bad_bps := _bps_wrap(orig, wrong, _bps_enc((wrong.size() - 1) << 2 | 1) + wrong)
+	var mb := m.duplicate(true)
+	mb["patches"][0]["sha256"] = BP.sha256(bad_bps)
+	var md2 := dir.path_join("made2")
+	var l2: Dictionary = LOCAL.scan(PackedStringArray([dir.path_join("roms")]))
+	var bad: Dictionary = FP.prepare_programmes(ids, {"tr_t": mb}, l2, dir.path_join("p2"), md2, _fake_fetch({raw: bad_bps}, [0]))
+	_ok(str(bad["tr_t"]["error"]) == "the translated ROM has an unexpected hash" and not DirAccess.dir_exists_absolute(md2.path_join(BP.sha256(tr_rom)))
+		and int(STATUS.check_rom(mb, l2)["state"]) == STATUS.State.MISSING, "patched/a wrong result is refused and never kept")
+	# No patch (offline, never fetched): missing, and the card says it can be made.
+	var l3: Dictionary = LOCAL.scan(PackedStringArray([dir.path_join("roms")]))
+	var off: Dictionary = FP.prepare_programmes(ids, catalog, l3, dir.path_join("p3"), dir.path_join("m3"), Callable())
+	var r3: Dictionary = STATUS.check_rom(m, l3)
+	r3["patched"] = off["tr_t"]
+	_ok(int(r3["state"]) == STATUS.State.MISSING and str(STATUS.panel_rows({}, [r3], {"tuned": true, "has_schedule": true})[3][1]).contains("can be made from your Japanese original"),
+		"patched/without its patch the programme stays missing and the card says it can be made")
+	# No original: nothing to make, nothing fetched.
+	hits[0] = 0
+	_eq([FP.prepare_programmes(ids, catalog, {"by_hash": {}, "by_stem": {}}, pd, md, _fake_fetch({raw: bps}, hits)), hits[0]], [{}, 0],
+		"patched/without the original nothing is fetched")
+	# IPS patches too (several station patches are IPS).
+	var ips := "PATCH".to_ascii_buffer() + PackedByteArray([0, 0, 0, 0, 0, 0x10, 0x00, 0x45]) + "EOF".to_ascii_buffer()
+	var mi := m.duplicate(true)
+	mi["patches"][0]["format"] = "ips"
+	mi["patches"][0]["sha256"] = BP.sha256(ips)
+	var l4: Dictionary = LOCAL.scan(PackedStringArray([dir.path_join("roms")]))
+	var ipsd: Dictionary = FP.prepare_programmes(ids, {"tr_t": mi}, l4, dir.path_join("p4"), dir.path_join("m4"), _fake_fetch({raw: ips}, [0]))
+	_eq(str(ipsd["tr_t"]["error"]), "", "patched/an IPS patch is applied the same way")
+	_rm(dir)
 
 
 ## Idle lines (Go 891cd7e, 6688661): an empty building shows its slot's `idle` line, rotating every 2 hours, saying

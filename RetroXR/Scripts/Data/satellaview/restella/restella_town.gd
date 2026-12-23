@@ -873,7 +873,10 @@ static func _prepare(p: Dictionary) -> Dictionary:
 	var memo_path := str(p.get("memo_path", ""))
 	if not memo_path.is_empty() and FileAccess.file_exists(memo_path):
 		memo = JSON.parse_string(FileAccess.get_file_as_string(memo_path))
-	var local := ReStellaLocal.scan(PackedStringArray(p.get("rom_dirs", PackedStringArray())),
+	# The translations the worker made from the player's own dumps (ReStellaFanPatch) count as their ROMs.
+	var made_dir := str(p.get("made_dir", ""))
+	var local := ReStellaLocal.scan(PackedStringArray(p.get("rom_dirs", PackedStringArray()))
+		+ PackedStringArray([made_dir if not made_dir.is_empty() else ReStellaFanPatch.default_made_dir()]),
 		memo if memo is Dictionary else {})
 	var lang := str(p.get("lang", "en"))
 	var b := build({"station": bun["station"], "catalog": bun["catalog"], "entries": resolved["entries"],

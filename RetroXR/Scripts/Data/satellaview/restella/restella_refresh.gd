@@ -121,9 +121,14 @@ static func _status(p: Dictionary, b: Dictionary, entries: Array[Dictionary], in
 		var m: Variant = JSON.parse_string(FileAccess.get_file_as_string(memo_path))
 		memo = m if m is Dictionary else {}
 	var rom_dirs := PackedStringArray(p.get("rom_dirs", PackedStringArray()))
-	var local := ReStellaLocal.scan(rom_dirs, memo, named_files(b["catalog"], ids, PackedStringArray(p.get("game_dirs", PackedStringArray()))))
+	var patch_dir := str(p.get("patch_dir", ReStellaFanPatch.default_patch_dir()))
+	var made_dir := str(p.get("made_dir", ReStellaFanPatch.default_made_dir()))
+	# The translations made from the player's own dumps are scanned like a ROM folder of theirs.
+	var local := ReStellaLocal.scan(rom_dirs + PackedStringArray([made_dir]), memo,
+		named_files(b["catalog"], ids, PackedStringArray(p.get("game_dirs", PackedStringArray()))))
 	if not memo_path.is_empty():
 		AtomicFile.write_text(memo_path, JSON.stringify(memo), "")
+	var made := ReStellaFanPatch.prepare_programmes(ids, b["catalog"], local, patch_dir, made_dir, net)
 
 	var rows: Array = []
 	for pair: Variant in p.get("romm_files", []):
@@ -140,6 +145,9 @@ static func _status(p: Dictionary, b: Dictionary, entries: Array[Dictionary], in
 			DirAccess.make_dir_recursive_absolute(cmemo_path.get_base_dir())
 			AtomicFile.write_text(cmemo_path, JSON.stringify(cmemo), "")
 		results = ReStellaStatus.check_schedule(ids, b["catalog"], local, romm_map, cmemo)
+	for r: Dictionary in results:
+		if made.has(str(r["id"])):
+			r["patched"] = made[str(r["id"])]
 
 	# Every BS-X shell the player has, in the core's system folder and the satellaview folder: one cartridge per kind.
 	var shell_dirs := PackedStringArray()
@@ -157,8 +165,6 @@ static func _status(p: Dictionary, b: Dictionary, entries: Array[Dictionary], in
 			cart_default = str(f["kind"])
 	# The English BIOS (Go biospatch.Translate): for every Japanese dump a fan translation is known for, the patch is
 	# fetched (tuned) and the translation built and cached here, so a power-on only reads it. Not when it is off.
-	var patch_dir := str(p.get("patch_dir", ReStellaFanPatch.default_patch_dir()))
-	var made_dir := str(p.get("made_dir", ReStellaFanPatch.default_made_dir()))
 	var sources := {}
 	if str(p.get("bios_translation", ReStellaBios.TRANSLATION_AUTO)) != "off":
 		for f: Dictionary in found:
