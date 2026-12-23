@@ -2334,3 +2334,24 @@ written and compiles it again. The probe quits by itself at the end; do not `for
 `EngineDebugger.profiler_enable(&"scripts", true)` and `false` round the code, and the `false` prints every function's
 self time, total and calls, added up. Native time counts as the calling function's own. Hold the model's files first
 (`SpawnAssets.acquire`), or a probe that frees each copy measures the file being read again.
+
+## The autosave's room picture (Quest 3, 2026-12-23)
+
+Every periodic autosave that found a change also drew the slot's card picture (`SceneThumbnail`): the whole room again,
+in a mono 4x MSAA viewport, then `get_image()`. A mono view needs a second set of pipelines for every material in the
+room, so the first picture after each launch was the worst: ~1.1 s from start to finish with a frame of 70-86 ms in it.
+Later ones waited ~5 ms on the main thread for the pixels. Now the autosave writes the slot and draws nothing; the
+SCENE tab takes the picture when its cards come up and the slot is newer than it (`SpawnMenuController.stale_room_picture`),
+read back through `AsyncTextureRead`. Furnished bedroom, eye 1.4x, MSAA 2x, levels held, three launches, 24 saves each way:
+
+| | before | after |
+|---|---:|---:|
+| late frames a save (VrApi `Stale`) | 3.2 | 1.2 |
+| worst frame, first save of a launch | 82, 86 ms | 14.8, 15.7 ms |
+| frames over 20.8 ms, all saves | 8 | 0 |
+
+- The first picture of a launch still costs that 68-86 ms frame; it falls on the SCENE tab opening now.
+- **What is left** is ~7.5 ms of main thread a save: the snapshot ~5, the JSON ~1.8, the digest 0.2. The PNG's
+  180 ms on a worker costs no frames.
+- `Stale` is counted by the second and the first try of any probe phase carried ~4 of its own: compare with a
+  phase that does nothing.

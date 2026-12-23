@@ -32,6 +32,8 @@ signal scene_slot_delete_requested(slot_id: String, room_id: String)
 signal scene_slot_create_requested(room_id: String)
 ## Emitted when the user confirms a rename via the inline LineEdit.
 signal scene_slot_rename_requested(slot_id: String, new_name: String, room_id: String)
+## The SCENE tab's cards are up (SpawnMenuSceneView.pictures_shown).
+signal scene_pictures_shown
 
 ## Emitted when the user saves controller bindings (global or per-system).
 signal controller_bindings_changed
@@ -539,6 +541,7 @@ func _build_ui() -> void:
 	_scene_view.slot_rename_requested.connect(
 		func(id: String, n: String, room: String) -> void:
 			scene_slot_rename_requested.emit(id, n, room))
+	_scene_view.pictures_shown.connect(func() -> void: scene_pictures_shown.emit())
 	_scene_view.scroll_changed.connect(func(s: ScrollContainer) -> void:
 		if _scene_view.visible:
 			_active_scroll = s)
@@ -839,6 +842,9 @@ func _refresh_controls_platforms() -> void:
 ## Driven by the controller's _show_menu/_hide_menu — this Control is always
 ## visible, it is the Viewport2Din3D node in the world that gets toggled.
 func on_menu_shown() -> void:
+	# Opened on the SCENE tab it was shut on: its pictures are as old as that.
+	if _scene_view != null and _scene_view.visible:
+		scene_pictures_shown.emit()
 	_sound("open")
 	if _mods_view:
 		_mods_view.on_menu_shown()
@@ -1038,6 +1044,12 @@ func on_pad_rebind_complete(target: String, binding: String) -> void:
 func rebuild_states_grid() -> void:
 	if _scene_view:
 		_scene_view.rebuild_states_grid()
+
+
+## A slot's picture was taken: shown on whichever cards are up.
+func refresh_scene_pictures() -> void:
+	if _scene_view:
+		_scene_view.refresh_pictures()
 
 
 ## Called by SpawnMenuController each frame while trigger is held.

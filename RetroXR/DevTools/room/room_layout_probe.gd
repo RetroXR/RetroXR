@@ -59,6 +59,6 @@ func _run() -> void:
 	for n: Node in tree.root.find_children("*", "Node3D", true, false):
 		if n is HeldHint:
 			(n as Node3D).visible = false
-	var ok := await SceneThumbnail.capture(str(_args.get("out", "user://layout.png")), true)
+	var ok := await SceneThumbnail.capture(str(_args.get("out", "user://layout.png")))
 	print("[layout_probe] picture: %s" % ok)
 	tree.quit(0 if ok else 1)

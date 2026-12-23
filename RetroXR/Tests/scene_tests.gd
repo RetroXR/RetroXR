@@ -1919,15 +1919,81 @@ func _test_thumbnail() -> void:
 
 	# Headless draws nothing, so it must write nothing and leave no viewport.
 	var before := get_child_count()
-	var took: bool = await SceneThumbnail.capture(sp.thumbnail_path("cccc"), true)
+	var took: bool = await SceneThumbnail.capture(sp.thumbnail_path("cccc"))
 	_ok(not took and not FileAccess.file_exists(sp.thumbnail_path("cccc")),
 		"thumbnail/headless writes no picture")
 	_eq(get_child_count(), before, "thumbnail/headless leaves no viewport behind")
+
+	# The menu's screen is left out of the picture by its layer, never hidden:
+	# hidden, the player saw the menu blink.
+	var screen := Node3D.new()
+	screen.add_to_group(SceneThumbnail.HIDDEN_GROUP)
+	var glass := MeshInstance3D.new()
+	glass.layers = 5
+	screen.add_child(glass)
+	add_child(screen)
+	var aside := SceneThumbnail._set_aside(get_tree())
+	_ok(glass.layers == SceneThumbnail.HIDDEN_LAYER and glass.is_visible_in_tree(),
+		"thumbnail/the menu is moved to its own layer, not hidden")
+	SceneThumbnail._put_back(aside)
+	_eq(glass.layers, 5, "thumbnail/and back onto the layers it had")
+	aside = SceneThumbnail._set_aside(get_tree())
+	screen.free()
+	SceneThumbnail._put_back(aside)
+	_ok(true, "thumbnail/a menu freed mid-picture is not put back")
+
+	# The periodic autosave writes the slot and draws nothing; the SCENE tab asks
+	# for the picture the slot is then owed.
+	var was_room: String = SceneManager.current_scene_id
+	var was_ready: String = SceneManager._content_ready_scene_id
+	SceneManager.current_scene_id = _THUMB_ROOM
+	SceneManager._content_ready_scene_id = _THUMB_ROOM
+	SceneManager.active_slots[_THUMB_ROOM] = "auto"
+	var asked := SceneThumbnail.asked
+	SceneManager._autosave_now(_THUMB_ROOM)
+	ScenePersistence.flush_pending_writes()
+	_ok(FileAccess.file_exists(sp.slot_dir() + "/auto.json"), "thumbnail/the autosave writes the slot")
+	_eq(SceneThumbnail.asked, asked, "thumbnail/the autosave draws no picture")
+	var ctl: Node = load("res://Scripts/UI/spawn_menu/spawn_menu_controller.gd").new()
+	# Never in the tree: there is no rig here for it to find.
+	_eq(_owed(ctl), sp.thumbnail_path("auto"), "thumbnail/a saved slot is owed its picture")
+	_thumb_png(sp.thumbnail_path("auto"), Color.RED)
+	_eq(_owed(ctl), "", "thumbnail/one as new as the slot is not")
+	DirAccess.remove_absolute(sp.thumbnail_path("auto"))
+	SceneManager.active_slots[_THUMB_ROOM] = "clean"
+	_eq(_owed(ctl), "", "thumbnail/Clean Room is owed none")
+	SceneManager.active_slots[_THUMB_ROOM] = "auto"
+	SceneManager._content_ready_scene_id = ""
+	_eq(_owed(ctl), "", "thumbnail/nor a room still arriving")
+	ctl.free()
+	SceneManager.active_slots.erase(_THUMB_ROOM)
+	SceneManager.current_scene_id = was_room
+	SceneManager._content_ready_scene_id = was_ready
+
+	var view := SpawnMenuSceneView.create()
+	add_child(view)
+	var shown := [0]
+	view.pictures_shown.connect(func() -> void: shown[0] += 1)
+	view.show_rooms()
+	view.show_states(_THUMB_ROOM)
+	_eq(shown[0], 2, "thumbnail/both pages of cards say they are up")
+	var grid := view._states_vbox.get_child(0)
+	view._rename_slot_id = "aaaa"
+	view.refresh_pictures()
+	_ok(not grid.is_queued_for_deletion(), "thumbnail/a new picture leaves a name being typed alone")
+	view._rename_slot_id = ""
+	view.refresh_pictures()
+	_ok(grid.is_queued_for_deletion(), "thumbnail/and is shown on the cards otherwise")
+	view.queue_free()
 
 	for file in DirAccess.get_files_at(sp.slot_dir()):
 		DirAccess.remove_absolute(sp.slot_dir() + "/" + file)
 	DirAccess.remove_absolute(sp.slot_dir())
 	RoomCatalog.drop_mod(_THUMB_OWNER)
+
+
+func _owed(ctl: Node) -> String:
+	return ctl.call("stale_room_picture")
 
 
 # ── The save side's type table (ScenePersistence._save_kind_rows) ─────────────

@@ -18,6 +18,8 @@ signal slot_save_requested(slot_id: String, room_id: String)
 signal slot_delete_requested(slot_id: String, room_id: String)
 signal slot_create_requested(room_id: String)
 signal slot_rename_requested(slot_id: String, new_name: String, room_id: String)
+## The cards are up: the picture of the room being stood in may be out of date.
+signal pictures_shown
 ## Which of the two panels' scrolls the thumbstick should now drive. The menu
 ## owns _active_scroll, and this view switches panels on its own.
 signal scroll_changed(scroll: ScrollContainer)
@@ -199,6 +201,7 @@ func show_rooms() -> void:
 	if _states_panel:
 		_states_panel.visible = false
 	scroll_changed.emit(active_scroll())
+	pictures_shown.emit()
 
 
 ## The Objects page, for tests and probes.
@@ -285,6 +288,15 @@ func show_states(room_id: String = "bedroom") -> void:
 		_states_panel.visible = true
 	scroll_changed.emit(_states_scroll)
 	rebuild_states_grid()
+	pictures_shown.emit()
+
+
+## A picture was taken while the cards were up: shown on them. A name being typed
+## is left alone, and has the picture once it is entered.
+func refresh_pictures() -> void:
+	_sync_room_pictures()
+	if _states_panel != null and _states_panel.visible and _rename_slot_id.is_empty():
+		rebuild_states_grid()
 
 
 func _room_title(room_id: String) -> String:

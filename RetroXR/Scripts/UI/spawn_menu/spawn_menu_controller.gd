@@ -309,6 +309,7 @@ func _wire_menu(spawn_menu: SpawnMenu2D) -> void:
 	spawn_menu.scene_slot_delete_requested.connect(_on_slot_delete)
 	spawn_menu.scene_slot_create_requested.connect(_on_slot_create)
 	spawn_menu.scene_slot_rename_requested.connect(_on_slot_rename)
+	spawn_menu.scene_pictures_shown.connect(_refresh_room_picture)
 	spawn_menu.mods_apply_requested.connect(_on_mods_apply_requested)
 	spawn_menu.welcome_requested.connect(_on_welcome_requested)
 	spawn_menu.theme_apply_requested.connect(_on_theme_apply_requested)
@@ -2712,14 +2713,39 @@ func _on_slot_create(room_id: String) -> void:
 	_take_slot_picture(persistence.thumbnail_path(new_id))
 
 
-## The slot's picture, taken a frame after the save with the menu hidden for it
-## (the blink is the shutter), then the grid repainted to show it.
+## The slot's picture, taken a frame after the save with the menu left out of it,
+## then the cards repainted to show it.
 func _take_slot_picture(path: String) -> void:
-	if not await SceneThumbnail.capture(path, true):
+	if not await SceneThumbnail.capture(path):
 		return
 	var spawn_menu := _get_menu()
 	if spawn_menu:
-		spawn_menu.rebuild_states_grid()
+		spawn_menu.refresh_scene_pictures()
+
+
+## The SCENE tab's cards came up: the active slot's picture is taken again when
+## the autosave has written the slot since. Here and not at the autosave, which
+## would draw the room a second time in the middle of play (SceneThumbnail).
+func _refresh_room_picture() -> void:
+	var path := stale_room_picture()
+	if not path.is_empty():
+		_take_slot_picture(path)
+
+
+## The picture file of the slot this room is standing on, when it is owed one:
+## empty for a readonly slot, a room still arriving, or a client in a host's.
+func stale_room_picture() -> String:
+	var sm := (Engine.get_main_loop() as SceneTree).root.get_node_or_null("SceneManager")
+	if sm == null or sm.is_net_client():
+		return ""
+	var room: String = sm.current_scene_id
+	if not sm.room_has_slots(room) or not sm.is_scene_content_ready(room):
+		return ""
+	var slot: String = sm.active_slot(room)
+	if ScenePersistence.is_readonly_slot(slot):
+		return ""
+	var path := ScenePersistence.new(room).thumbnail_path(slot)
+	return path if SceneThumbnail.is_stale(path) else ""
 
 
 ## Whether the player is standing in the room a slot belongs to.

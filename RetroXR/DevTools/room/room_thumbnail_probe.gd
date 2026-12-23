@@ -52,7 +52,7 @@ func _ready() -> void:
 		eye.look_at(look, Vector3.UP)
 	print("[thumb] eye at %s looking %s" % [eye.global_position, -eye.global_transform.basis.z])
 	var path := ProjectSettings.globalize_path(out) if out.begins_with("res://") else out
-	var ok: bool = await SceneThumbnail.capture(path, true)
+	var ok: bool = await SceneThumbnail.capture(path)
 	print("[thumb] %s -> %s: %s" % [room_id, path, "OK" if ok else "FAILED"])
 	get_tree().quit(0 if ok else 1)
 

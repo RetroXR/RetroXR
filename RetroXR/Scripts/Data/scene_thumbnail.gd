@@ -1,8 +1,13 @@
 ## SceneThumbnail — the picture on a SCENE tab card.
 ##
-## A save slot's picture is the room as the player saw it when it was saved: one
-## frame drawn from their eyes into a viewport of its own, written beside the
-## slot's file as <slot id>.png. A room card shows its active slot's picture, else
+## A save slot's picture is the room as the player sees it when the picture is
+## wanted: one frame drawn from their eyes into a viewport of its own, written
+## beside the slot's file as <slot id>.png. It is wanted when a slot is saved by
+## hand, and when the SCENE tab's cards come up with the active slot saved since
+## its last picture (SpawnMenuController._refresh_room_picture). NEVER on the
+## periodic autosave: a mono view of the whole room is a second set of pipelines
+## for every material in it, and a Quest dropped 5 or 6 frames in the middle of
+## play for the first one after each launch (2026-12-23, performance.md). A room card shows its active slot's picture, else
 ## the newest any of its slots has, else the room's stock image (RoomCatalog's
 ## `thumbnail`: a mod's register_room may give one, else its pack's
 ## thumbnail.png), else its colour.
@@ -10,9 +15,8 @@
 ## The viewport is GbCameraEye's arrangement: it shares the room's world, its
 ## Camera3D goes UNDER it (anywhere else it would become the player's camera) and
 ## it draws ONCE, never UPDATE_ALWAYS. Nodes in HIDDEN_GROUP (the spawn menu's
-## screen) are hidden for that frame, which the player sees as the menu blinking
-## once as a shutter does; a capture that must not blink (the periodic autosave)
-## is skipped instead while one of them is showing.
+## screen) are moved to a render layer this camera does not draw until it has, so
+## the player's own view of them never changes.
 class_name SceneThumbnail
 extends RefCounted
 
@@ -21,17 +25,34 @@ const SIZE := Vector2i(640, 360)
 ## Narrower than a headset's: the edges of a VR view are mostly the player's hands.
 const FOV_DEGREES := 65.0
 const HIDDEN_GROUP := "snapshot_hidden"
+## The render layer the HIDDEN_GROUP is on while a picture is taken. Every eye
+## draws it (a camera's mask is all twenty unless told otherwise); this one's not.
+const HIDDEN_LAYER := 1 << 16
+## Frames to wait for the pixels before giving the picture up.
+const READ_FRAMES := 120
 
 ## path -> [modified time, Texture2D]. A card is rebuilt every time the grid is,
 ## and decoding the same PNG again each time is waste.
 static var _cache: Dictionary = {}
 static var _busy := false
+## Pictures asked for so far, whether or not one could be drawn (scene_tests).
+static var asked := 0
+
+
+## Who the pixels are handed to: AsyncTextureRead calls an object's method.
+class Pixels extends RefCounted:
+	var image: Image = null
+	var arrived := false
+
+	func take(data: PackedByteArray, width: int, height: int, format: int) -> void:
+		image = AsyncTextureRead.image_from(data, width, height, format)
+		arrived = true
 
 
 ## Draw the room from the player's eyes and write it to `path`. A coroutine:
-## await it for the answer, true once the PNG is on disk. `hide_ui` says whether
-## the menu may blink for it; without it a capture with the menu up is skipped.
-static func capture(path: String, hide_ui: bool) -> bool:
+## await it for the answer, true once the PNG is on disk.
+static func capture(path: String) -> bool:
+	asked += 1
 	if DisplayServer.get_name() == "headless":
 		# The dummy renderer hands back a correctly sized BLANK image, which would
 		# be written as a black picture and shown as one.
@@ -48,17 +69,8 @@ static func capture(path: String, hide_ui: bool) -> bool:
 			% [room != null, eye != null, path])
 		return false
 
-	var hidden: Array[Node3D] = []
-	for node: Node in tree.get_nodes_in_group(HIDDEN_GROUP):
-		var n3 := node as Node3D
-		if n3 == null or not n3.is_visible_in_tree():
-			continue
-		if not hide_ui:
-			print("[SceneThumbnail] %s is showing, skipped %s" % [n3.name, path])
-			return false
-		hidden.append(n3)
-
 	_busy = true
+	var hidden := _set_aside(tree)
 	var vp := SubViewport.new()
 	vp.name = "SceneThumbnail"
 	vp.size = SIZE
@@ -72,7 +84,7 @@ static func capture(path: String, hide_ui: bool) -> bool:
 	cam.fov = FOV_DEGREES
 	cam.near = 0.05
 	cam.far = maxf(eye.far, 50.0)
-	cam.cull_mask = eye.cull_mask
+	cam.cull_mask = eye.cull_mask & ~HIDDEN_LAYER
 	cam.environment = eye.environment
 	cam.attributes = eye.attributes
 	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -82,10 +94,8 @@ static func capture(path: String, hide_ui: bool) -> bool:
 	cam.current = true
 	cam.global_transform = _level(eye.global_transform)
 
-	for n3 in hidden:
-		n3.visible = false
 	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
-	var img: Image = null
+	var drawn := false
 	# With threaded rendering, a previous frame's post_draw can arrive after we
 	# arm this viewport. Only the render server knows when its one draw was
 	# consumed. Reading sooner can copy old GPU memory into an otherwise valid PNG.
@@ -94,13 +104,23 @@ static func capture(path: String, hide_ui: bool) -> bool:
 		if not is_instance_valid(vp) or not vp.is_inside_tree():
 			break
 		if RenderingServer.viewport_get_update_mode(vp.get_viewport_rid()) == RenderingServer.VIEWPORT_UPDATE_DISABLED:
-			img = vp.get_texture().get_image()
+			drawn = true
 			break
+	_put_back(hidden)
+	# Not get_image(): that stops the main thread until the GPU is done with the
+	# frame (5 ms on a Quest). The viewport stays until its pixels are here.
+	var pixels := Pixels.new()
+	if drawn:
+		AsyncTextureRead.request(vp.get_texture(), pixels, &"take")
+		for frame in READ_FRAMES:
+			if pixels.arrived:
+				break
+			await tree.process_frame
+		if not pixels.arrived:
+			push_warning("[SceneThumbnail] no pixels after %d frames for %s" % [READ_FRAMES, path])
+	var img := pixels.image
 	if is_instance_valid(vp):
 		vp.queue_free()
-	for n3 in hidden:
-		if is_instance_valid(n3):
-			n3.visible = true
 	if img == null or img.is_empty():
 		_busy = false
 		print("[SceneThumbnail] nothing was drawn (the room left mid-capture?), skipped %s" % path)
@@ -124,9 +144,31 @@ static func capture(path: String, hide_ui: bool) -> bool:
 		print("[SceneThumbnail] write failed (%s): %s" % [error_string(result[0]), path])
 		DirAccess.remove_absolute(tmp)
 		return false
-	print("[SceneThumbnail] wrote %s (%dx%d, hid %d)" % [path, img.get_width(), img.get_height(),
+	print("[SceneThumbnail] wrote %s (%dx%d, left out %d)" % [path, img.get_width(), img.get_height(),
 		hidden.size()])
 	return true
+
+
+## Everything drawn under a shown HIDDEN_GROUP node, onto HIDDEN_LAYER alone.
+## Returns what each was on, for _put_back().
+static func _set_aside(tree: SceneTree) -> Dictionary[VisualInstance3D, int]:
+	var was: Dictionary[VisualInstance3D, int] = {}
+	for node: Node in tree.get_nodes_in_group(HIDDEN_GROUP):
+		var n3 := node as Node3D
+		if n3 == null or not n3.is_visible_in_tree():
+			continue
+		for part: Node in [n3] + n3.find_children("*", "VisualInstance3D", true, false):
+			var drawn := part as VisualInstance3D
+			if drawn != null and not was.has(drawn):
+				was[drawn] = drawn.layers
+				drawn.layers = HIDDEN_LAYER
+	return was
+
+
+static func _put_back(was: Dictionary[VisualInstance3D, int]) -> void:
+	for part: Variant in was:
+		if is_instance_valid(part):
+			(part as VisualInstance3D).layers = was[part]
 
 
 ## Whether a slot's picture is missing or older than the slot's own file beside

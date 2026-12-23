@@ -27,10 +27,21 @@ func _ready() -> void:
 	await get_tree().process_frame
 	var sp := ScenePersistence.new("bedroom")
 	var id := sp.create_new_slot(room, "State 1")
-	var refused: bool = await SceneThumbnail.capture(sp.thumbnail_path(id), false)
-	print("[cards] capture without hiding refused: %s" % (not refused))
-	var ok: bool = await SceneThumbnail.capture(sp.thumbnail_path(id), true)
-	print("[cards] capture with the menu up: %s, menu visible after: %s" % [ok, menu.visible if menu else false])
+	# What the player sees while the picture is taken: the menu must be in every
+	# frame of it (the screen's middle, which only the menu covers).
+	var seen := PackedStringArray()
+	var state := {"on": true}
+	var watch := func() -> void:
+		while state["on"]:
+			await RenderingServer.frame_post_draw
+			var frame := get_viewport().get_texture().get_image()
+			seen.append(frame.get_pixelv(frame.get_size() / 2).to_html(false))
+	watch.call()
+	for i in 3:
+		await get_tree().process_frame
+	var ok: bool = await SceneThumbnail.capture(sp.thumbnail_path(id))
+	state["on"] = false
+	print("[cards] capture with the menu up: %s; the player's middle pixel, frame by frame: %s" % [ok, ", ".join(seen)])
 	SceneManager.set_active_slot(id, "bedroom")
 	if menu != null:
 		menu.visible = false
