@@ -1569,7 +1569,12 @@ model of RetroXR-models (desktop counts, `mods/probes/drawcount_probe -- --no-mo
   only while its material draws both sides (the GBA's left side grip).
 - **Photograph a new distance after its textures have streamed in** (90 frames), or a sharp label reads as smeared.
 
-What this is worth on a Quest is not measured yet.
+**The TV on a Quest 3** (the headset's bedroom save, eye x1.75, governor off, `debug.oculus.gpuLevel 4`, builds in the
+order after, before, before, after, 11 windows of 400 frames each): the room 11.64 -> 11.50 ms of GPU, 283 -> 263 draws,
+the two sets of readings not overlapping. The whole TV costs ~0.4 ms now. In the same room the consoles together (a
+GameCube, four GBAs, a DS, a Pico) cost ~1.7 ms and everything placed ~5.7 ms. Not measured there yet: the three mods.
+**Hold the GPU level for a small difference**: left alone the clock wandered 456-640 MHz between steps, and "no consoles"
+read 9.97 in one build and 10.7 in the other. Wait ~6 s after `guardian_pause 1` too, or Horizon refuses the launch.
 
 ## Correction: the welcome page was up in every probe run of 2026-12-09
 
