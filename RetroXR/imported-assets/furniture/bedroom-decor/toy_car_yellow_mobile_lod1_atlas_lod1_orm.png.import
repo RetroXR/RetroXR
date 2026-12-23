@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://fpsd6yynxdqb"
+path.s3tc="res://.godot/imported/toy_car_yellow_mobile_lod1_atlas_lod1_orm.png-a0e16a6b28dabfa7ac60d45dca872985.s3tc.stex"
+path.etc2="res://.godot/imported/toy_car_yellow_mobile_lod1_atlas_lod1_orm.png-a0e16a6b28dabfa7ac60d45dca872985.etc2.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/furniture/bedroom-decor/toy_car_yellow_mobile_lod1_atlas_lod1_orm.png"
+dest_files=["res://.godot/imported/toy_car_yellow_mobile_lod1_atlas_lod1_orm.png-a0e16a6b28dabfa7ac60d45dca872985.s3tc.stex", "res://.godot/imported/toy_car_yellow_mobile_lod1_atlas_lod1_orm.png-a0e16a6b28dabfa7ac60d45dca872985.etc2.stex"]
+
+[params]
+
+compress/high_quality=false
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

@@ -1183,7 +1183,7 @@ func _mission() -> void:
 ## the bed's SIDE (+X), each moves its own body and drawing, clear of the mattress at full travel, gets a lid while
 ## the bed is held, and saves. The bed is turned, so a drawer that slid along the bed's Z instead shows.
 func _beds() -> void:
-	for v: Array in [["bed_captain", 3], ["bed_waterbed", 2]]:
+	for v: Array in [["bed_captain", 3], ["bed_captain_navy", 3], ["bed_waterbed", 2]]:
 		var piece := ScenePersistence.load_scene(ScenePersistence.PLAIN_SCENES[v[0]]).instantiate() as ContractSeat
 		piece.transform = Transform3D(Basis(Vector3.UP, 0.6), Vector3(4.0, 0.0, -3.0))
 		add_child(piece)
@@ -1283,7 +1283,7 @@ func _beds() -> void:
 ## and a door are worked by a HAND; their state saves and restores; a box set on a top and on a shelf rests there.
 func _living() -> void:
 	var at := Vector3(0.0, 0.0, -3.0)
-	for id: String in ScenePersistence.LIVING_ROOM_IDS:
+	for id: String in ScenePersistence.LIVING_ROOM_IDS + ScenePersistence.DECOR_FURNITURE_IDS:
 		var piece := ScenePersistence.load_scene(ScenePersistence.PLAIN_SCENES[id]).instantiate() as DrawerFurniture
 		piece.position = at
 		piece.rotation_degrees = Vector3(0, 30, 0)
@@ -1298,8 +1298,8 @@ func _living() -> void:
 			"living/%s builds %d drawers/sliders and %d hinged doors (%d, %d)" % [id, want_d.size(), want_h.size(),
 			ds.size(), hs.size()])
 		var saved_type := str(ScenePersistence.new()._serialize_kind(piece, 1, {}).get("type", ""))
-		var offered := SpawnCatalog.FURNITURE.any(func(r: Array) -> bool: return r[1] == id)
-		_ok(saved_type == id and offered, "living/%s spawns from the Furniture tab and saves as itself ('%s')" % [id, saved_type])
+		var offered := (SpawnCatalog.FURNITURE + SpawnCatalog.OBJECTS).any(func(r: Array) -> bool: return r[1] == id)
+		_ok(saved_type == id and offered, "living/%s spawns from its tab and saves as itself ('%s')" % [id, saved_type])
 		# Every drawer and slider, one at a time: out by its travel along its own axis, the drawing with it, then home.
 		for i in ds.size():
 			var d := ds[i]
@@ -1536,7 +1536,7 @@ func _table_carry() -> void:
 
 
 func _living_carry() -> void:
-	for id: String in ScenePersistence.LIVING_ROOM_IDS:
+	for id: String in ScenePersistence.LIVING_ROOM_IDS + ScenePersistence.DECOR_FURNITURE_IDS:
 		var piece := ScenePersistence.instantiate(id) as DrawerFurniture
 		# On the floor (it is 10 m square round the origin): off it, the piece and all in it fell the whole time.
 		piece.position = Vector3(0.0, 0.0, -3.5)

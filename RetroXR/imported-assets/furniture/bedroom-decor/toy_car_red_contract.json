@@ -1,0 +1,82 @@
+{
+ "units": "meters, glTF frame (Godot): +Y up, the front faces +Z, x to the right seen from the front; the ORIGIN is on the floor in the middle of the base",
+ "size": [
+  0.2142,
+  0.05959,
+  0.104
+ ],
+ "centre": [
+  -0.0001,
+  0.02979,
+  -0.0
+ ],
+ "levels": [
+  "toy_car_red_mobile",
+  "toy_car_red_mobile_lod1",
+  "toy_car_red_mobile_lod2"
+ ],
+ "master": "toy_car_red_high",
+ "tolerance": 0.00189,
+ "markers": [],
+ "own_nodes": [],
+ "triangles": {
+  "high": 3752,
+  "lod0": 2478,
+  "lod1": 1048,
+  "lod2": 668
+ },
+ "collision": [
+  {
+   "name": "Body",
+   "centre": [
+    -0.0001,
+    0.02304,
+    0.0
+   ],
+   "size": [
+    0.2142,
+    0.04608,
+    0.104
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    0.01473,
+    0.0485,
+    0.00078
+   ],
+   "size": [
+    0.07921,
+    0.00485,
+    0.07608
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    0.0925,
+    0.04929,
+    0.0
+   ],
+   "size": [
+    0.017,
+    0.00643,
+    0.088
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    0.01238,
+    0.05456,
+    0.00043
+   ],
+   "size": [
+    0.05805,
+    0.00728,
+    0.0685
+   ]
+  }
+ ]
+}

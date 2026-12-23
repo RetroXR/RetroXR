@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://dgfr370qdxk26"
+path.bptc="res://.godot/imported/space_planet.jpg-351b9dd977ea58da94fe4d91e962f2a3.bptc.stex"
+path.astc="res://.godot/imported/space_planet.jpg-351b9dd977ea58da94fe4d91e962f2a3.astc.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/room_layouts/chicago_den/space_planet.jpg"
+dest_files=["res://.godot/imported/space_planet.jpg-351b9dd977ea58da94fe4d91e962f2a3.bptc.stex", "res://.godot/imported/space_planet.jpg-351b9dd977ea58da94fe4d91e962f2a3.astc.stex"]
+
+[params]
+
+compress/high_quality=true
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

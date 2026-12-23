@@ -1,0 +1,118 @@
+{
+ "units": "meters, glTF frame (Godot): +Y up, the front faces +Z, x to the right seen from the front; the ORIGIN is in the middle of the back, against the wall",
+ "size": [
+  0.804,
+  0.55,
+  0.022
+ ],
+ "centre": [
+  0.0,
+  0.0,
+  0.011
+ ],
+ "levels": [
+  "frame_wide_mobile",
+  "frame_wide_mobile_lod1",
+  "frame_wide_mobile_lod2"
+ ],
+ "master": "frame_wide_high",
+ "tolerance": 0.0005,
+ "markers": [
+  {
+   "node": "Picture",
+   "position": [
+    0.0,
+    0.0,
+    0.006
+   ],
+   "z_axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "note": "the middle of the picture, on the backing board"
+  }
+ ],
+ "own_nodes": [],
+ "triangles": {
+  "high": 92,
+  "lod0": 92,
+  "lod1": 60,
+  "lod2": 36
+ },
+ "wall": true,
+ "picture": {
+  "size": [
+   0.762,
+   0.508
+  ],
+  "out": 0.006
+ },
+ "collision": [
+  {
+   "name": "Board",
+   "centre": [
+    0.0,
+    0.0,
+    0.003
+   ],
+   "size": [
+    0.804,
+    0.55,
+    0.006
+   ]
+  },
+  {
+   "name": "Rail",
+   "centre": [
+    0.0,
+    -0.265,
+    0.014
+   ],
+   "size": [
+    0.804,
+    0.02,
+    0.016
+   ]
+  },
+  {
+   "name": "Rail",
+   "centre": [
+    0.0,
+    0.265,
+    0.014
+   ],
+   "size": [
+    0.804,
+    0.02,
+    0.016
+   ]
+  },
+  {
+   "name": "Rail",
+   "centre": [
+    -0.392,
+    0.0,
+    0.014
+   ],
+   "size": [
+    0.02,
+    0.51,
+    0.016
+   ]
+  },
+  {
+   "name": "Rail",
+   "centre": [
+    0.392,
+    0.0,
+    0.014
+   ],
+   "size": [
+    0.02,
+    0.51,
+    0.016
+   ]
+  }
+ ]
+}

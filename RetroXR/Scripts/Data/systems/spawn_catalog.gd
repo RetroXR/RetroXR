@@ -1507,6 +1507,7 @@ const FURNITURE := [
 	["Floor Rocker",       "floor_rocker"],
 	["Bean Bag",           "bean_bag"],
 	["Captain's Bed (Queen)", "bed_captain"],
+	["Navy Captain's Bed (Queen)", "bed_captain_navy"],
 	["Brass Bed (Queen)",     "bed_brass"],
 	["Waterbed (Queen)",      "bed_waterbed"],
 	["Wooden Bed (Twin)",     "bed_wooden"],
@@ -1616,6 +1617,18 @@ const OBJECTS := [
 	["Clock Radio", "clock_led_black"],
 	["Woodgrain Clock Radio", "clock_led_wood"],
 	["Twin-Bell Alarm Clock", "clock_twin_bell"],
+	["Globe Lamp", "lamp_globe"],
+	# These three hang on what they are let go against; a Poster let go against a frame fits itself into it.
+	["String Lights", "string_lights"],
+	["Small Picture Frame", "frame_small"],
+	["Wide Picture Frame", "frame_wide"],
+	["Tin Robot", "robot_tin"],
+	["Red Toy Car", "toy_car_red"],
+	["Yellow Toy Car", "toy_car_yellow"],
+	["Kettle", "kettle"],
+	# Its door opens; its glass plate and its top hold things.
+	["Microwave", "microwave"],
+	["Storage Basket", "basket"],
 ]
 
 ## Standalone spawnable props, shown on their own rather than under a console

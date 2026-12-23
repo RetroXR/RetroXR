@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://bws6rugkmla3o"
+path.s3tc="res://.godot/imported/bed_captain_navy_mobile_lod1_bedding_captain_navy_512.jpg-647989c357e9b36c1faa78402033ccaf.s3tc.stex"
+path.etc2="res://.godot/imported/bed_captain_navy_mobile_lod1_bedding_captain_navy_512.jpg-647989c357e9b36c1faa78402033ccaf.etc2.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/furniture/beds/bed_captain_navy_mobile_lod1_bedding_captain_navy_512.jpg"
+dest_files=["res://.godot/imported/bed_captain_navy_mobile_lod1_bedding_captain_navy_512.jpg-647989c357e9b36c1faa78402033ccaf.s3tc.stex", "res://.godot/imported/bed_captain_navy_mobile_lod1_bedding_captain_navy_512.jpg-647989c357e9b36c1faa78402033ccaf.etc2.stex"]
+
+[params]
+
+compress/high_quality=false
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

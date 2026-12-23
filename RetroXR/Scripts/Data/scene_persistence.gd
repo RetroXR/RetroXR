@@ -455,7 +455,10 @@ const MISSION_CHEST_SCENE    := "res://Scenes/Objects/furniture/mission_chest.ts
 ## The bedroom's lamps, boomboxes, plants and clocks (BedroomDecor), one scene each.
 const BEDROOM_DECOR_IDS := ["lamp_ceramic", "lamp_oak", "lamp_touch", "lamp_swing_arm", "lamp_gooseneck", "lamp_halogen",
 	"boombox_silver", "boombox_cd", "boombox_red", "plant_pothos", "plant_snake", "plant_cactus",
-	"clock_led_black", "clock_led_wood", "clock_twin_bell"]
+	"clock_led_black", "clock_led_wood", "clock_twin_bell",
+	"string_lights", "frame_small", "frame_wide", "lamp_globe", "kettle", "robot_tin", "toy_car_red", "toy_car_yellow"]
+## The same shelf's two that open or hold things (DrawerFurniture).
+const DECOR_FURNITURE_IDS := ["microwave", "basket"]
 const LAMP_CERAMIC_SCENE := "res://Scenes/Objects/decor/lamp_ceramic.tscn"
 const LAMP_OAK_SCENE := "res://Scenes/Objects/decor/lamp_oak.tscn"
 const LAMP_TOUCH_SCENE := "res://Scenes/Objects/decor/lamp_touch.tscn"
@@ -471,6 +474,16 @@ const PLANT_CACTUS_SCENE := "res://Scenes/Objects/decor/plant_cactus.tscn"
 const CLOCK_LED_BLACK_SCENE := "res://Scenes/Objects/decor/clock_led_black.tscn"
 const CLOCK_LED_WOOD_SCENE := "res://Scenes/Objects/decor/clock_led_wood.tscn"
 const CLOCK_TWIN_BELL_SCENE := "res://Scenes/Objects/decor/clock_twin_bell.tscn"
+const STRING_LIGHTS_SCENE := "res://Scenes/Objects/decor/string_lights.tscn"
+const FRAME_SMALL_SCENE := "res://Scenes/Objects/decor/frame_small.tscn"
+const FRAME_WIDE_SCENE := "res://Scenes/Objects/decor/frame_wide.tscn"
+const LAMP_GLOBE_SCENE := "res://Scenes/Objects/decor/lamp_globe.tscn"
+const KETTLE_SCENE := "res://Scenes/Objects/decor/kettle.tscn"
+const ROBOT_TIN_SCENE := "res://Scenes/Objects/decor/robot_tin.tscn"
+const TOY_CAR_RED_SCENE := "res://Scenes/Objects/decor/toy_car_red.tscn"
+const TOY_CAR_YELLOW_SCENE := "res://Scenes/Objects/decor/toy_car_yellow.tscn"
+const MICROWAVE_SCENE := "res://Scenes/Objects/furniture/microwave.tscn"
+const BASKET_SCENE := "res://Scenes/Objects/furniture/basket.tscn"
 # The RETRO XR living-room set (DrawerFurniture, RetroXR-models generic/living-room): TV stands, bookcases, coffee
 # tables. Every drawer and sliding door is a VRDrawer, every hinged door a VRDoor's DoorHinge: articulated controls.
 const LIVING_ROOM_IDS := ["tv_stand_mission", "tv_stand_wall_unit", "tv_stand_credenza", "tv_stand_bench",
@@ -499,7 +512,7 @@ const COMPUTER_DESK_MISSION_SCENE := "res://Scenes/Objects/furniture/computer_de
 # The RETRO XR seats and beds (ContractSeat, built from their contracts): RetroXR-models generic/seating, generic/beds.
 const SEAT_FURNITURE_IDS := ["sofa_midcentury", "sofa_overstuffed", "sofa_futon", "stool_mission", "stool_midcentury",
 	"chair_desk", "chair_papasan", "pouf", "bed_captain", "bed_brass", "bed_waterbed", "bed_wooden", "bed_racecar",
-	"floor_cushion_square", "floor_cushion_round", "zabuton", "flip_chair", "floor_pillow", "floor_rocker", "bean_bag"]
+	"bed_captain_navy", "floor_cushion_square", "floor_cushion_round", "zabuton", "flip_chair", "floor_pillow", "floor_rocker", "bean_bag"]
 const SOFA_MIDCENTURY_SCENE  := "res://Scenes/Objects/furniture/sofa_midcentury.tscn"
 const SOFA_OVERSTUFFED_SCENE := "res://Scenes/Objects/furniture/sofa_overstuffed.tscn"
 const SOFA_FUTON_SCENE       := "res://Scenes/Objects/furniture/sofa_futon.tscn"
@@ -516,6 +529,7 @@ const FLOOR_PILLOW_SCENE     := "res://Scenes/Objects/furniture/floor_pillow.tsc
 const FLOOR_ROCKER_SCENE     := "res://Scenes/Objects/furniture/floor_rocker.tscn"
 const BEAN_BAG_SCENE         := "res://Scenes/Objects/furniture/bean_bag.tscn"
 const BED_CAPTAIN_SCENE      := "res://Scenes/Objects/furniture/bed_captain.tscn"
+const BED_CAPTAIN_NAVY_SCENE := "res://Scenes/Objects/furniture/bed_captain_navy.tscn"
 const BED_BRASS_SCENE        := "res://Scenes/Objects/furniture/bed_brass.tscn"
 const BED_WATERBED_SCENE     := "res://Scenes/Objects/furniture/bed_waterbed.tscn"
 const BED_WOODEN_SCENE       := "res://Scenes/Objects/furniture/bed_wooden.tscn"
@@ -814,6 +828,16 @@ const PLAIN_SCENES := {
 	"clock_led_black": CLOCK_LED_BLACK_SCENE,
 	"clock_led_wood": CLOCK_LED_WOOD_SCENE,
 	"clock_twin_bell": CLOCK_TWIN_BELL_SCENE,
+	"string_lights": STRING_LIGHTS_SCENE,
+	"frame_small": FRAME_SMALL_SCENE,
+	"frame_wide": FRAME_WIDE_SCENE,
+	"lamp_globe": LAMP_GLOBE_SCENE,
+	"kettle": KETTLE_SCENE,
+	"robot_tin": ROBOT_TIN_SCENE,
+	"toy_car_red": TOY_CAR_RED_SCENE,
+	"toy_car_yellow": TOY_CAR_YELLOW_SCENE,
+	"microwave": MICROWAVE_SCENE,
+	"basket": BASKET_SCENE,
 	"bookshelf_mission": BOOKSHELF_MISSION_SCENE,
 	"bookshelf_midcentury": BOOKSHELF_MIDCENTURY_SCENE,
 	"bookshelf_cube": BOOKSHELF_CUBE_SCENE,
@@ -843,6 +867,7 @@ const PLAIN_SCENES := {
 	"floor_rocker": FLOOR_ROCKER_SCENE,
 	"bean_bag": BEAN_BAG_SCENE,
 	"bed_captain": BED_CAPTAIN_SCENE,
+	"bed_captain_navy": BED_CAPTAIN_NAVY_SCENE,
 	"bed_brass": BED_BRASS_SCENE,
 	"bed_waterbed": BED_WATERBED_SCENE,
 	"bed_wooden": BED_WOODEN_SCENE,
@@ -3953,7 +3978,11 @@ func _seat_entry(seat: Seat, id: int, n3d: Node3D, _node_to_id: Dictionary) -> D
 
 
 func _bedroom_decor_entry(piece: BedroomDecor, id: int, n3d: Node3D, _node_to_id: Dictionary) -> Dictionary:
-	return _base(id, piece.type_id, n3d)
+	var entry := _base(id, piece.type_id, n3d)
+	# Only on a piece that is hanging, so every other one saves as it did.
+	if piece.is_stuck():
+		entry["stuck"] = true
+	return entry
 
 
 func _drawer_furniture_entry(piece: DrawerFurniture, id: int, n3d: Node3D, _node_to_id: Dictionary) -> Dictionary:
@@ -5016,6 +5045,10 @@ func _deserialize_kind(data: Dictionary) -> Node3D:
 		var printer := obj as GbPrinter
 		if printer != null:
 			printer.paper_roll = str(data.get("paper", ""))
+		# A frame or a string of lights that was hanging hangs again (WallHanger).
+		var decor := obj as BedroomDecor
+		if decor != null:
+			decor.stuck_from_save = bool(data.get("stuck", false))
 		# Which jack a Virtual Boy tap has, before its _ready builds it.
 		var unit := obj as VbPowerUnit
 		if unit != null:

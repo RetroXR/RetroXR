@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://dluld1s46m0jc"
+path.s3tc="res://.godot/imported/robot_tin_mobile_lod2_robotpanel_2.png-81c410b744ced581d47f38356f49a82f.s3tc.stex"
+path.etc2="res://.godot/imported/robot_tin_mobile_lod2_robotpanel_2.png-81c410b744ced581d47f38356f49a82f.etc2.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/furniture/bedroom-decor/robot_tin_mobile_lod2_robotpanel_2.png"
+dest_files=["res://.godot/imported/robot_tin_mobile_lod2_robotpanel_2.png-81c410b744ced581d47f38356f49a82f.s3tc.stex", "res://.godot/imported/robot_tin_mobile_lod2_robotpanel_2.png-81c410b744ced581d47f38356f49a82f.etc2.stex"]
+
+[params]
+
+compress/high_quality=false
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

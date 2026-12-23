@@ -1,4 +1,4 @@
-# RETRO XR beds (captain's, white-and-brass and waterbed queens; wooden and race-car twins)
+# RETRO XR beds (captain's in two beddings, white-and-brass and waterbed queens; wooden and race-car twins)
 
 Our own models, built in RetroXR-models `generic/beds` (`python build_all.py`, Blender 5.3) from the concept sheets
 the owner chose; the mattresses are standard US sizes, the frames estimated (that folder's MEASUREMENTS.md). Copy the

@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://dc8qih7jefa0r"
+path.s3tc="res://.godot/imported/microwave_mobile_atlas_lod0.png-1afb90ed2fdeb1b449f4baaa49065aa1.s3tc.stex"
+path.etc2="res://.godot/imported/microwave_mobile_atlas_lod0.png-1afb90ed2fdeb1b449f4baaa49065aa1.etc2.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/furniture/bedroom-decor/microwave_mobile_atlas_lod0.png"
+dest_files=["res://.godot/imported/microwave_mobile_atlas_lod0.png-1afb90ed2fdeb1b449f4baaa49065aa1.s3tc.stex", "res://.godot/imported/microwave_mobile_atlas_lod0.png-1afb90ed2fdeb1b449f4baaa49065aa1.etc2.stex"]
+
+[params]
+
+compress/high_quality=false
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

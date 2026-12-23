@@ -1,0 +1,121 @@
+{
+ "units": "meters, glTF frame (Godot): +Y up, the front faces +Z, x to the right seen from the front; the ORIGIN is on the floor in the middle of the base",
+ "size": [
+  0.16596,
+  0.259,
+  0.102
+ ],
+ "centre": [
+  0.0,
+  0.1295,
+  -0.009
+ ],
+ "levels": [
+  "robot_tin_mobile",
+  "robot_tin_mobile_lod1",
+  "robot_tin_mobile_lod2"
+ ],
+ "master": "robot_tin_high",
+ "tolerance": 0.00123,
+ "markers": [],
+ "own_nodes": [],
+ "triangles": {
+  "high": 3438,
+  "lod0": 1910,
+  "lod1": 1362,
+  "lod2": 742
+ },
+ "collision": [
+  {
+   "name": "Body",
+   "centre": [
+    0.0,
+    0.01079,
+    0.006
+   ],
+   "size": [
+    0.092,
+    0.02158,
+    0.072
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    0.0,
+    0.04317,
+    0.0
+   ],
+   "size": [
+    0.087,
+    0.04317,
+    0.042
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    0.0,
+    0.09062,
+    0.0002
+   ],
+   "size": [
+    0.16599,
+    0.05619,
+    0.0644
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    0.0,
+    0.1241,
+    -0.0138
+   ],
+   "size": [
+    0.158,
+    0.01079,
+    0.0924
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    0.0,
+    0.15108,
+    0.0002
+   ],
+   "size": [
+    0.158,
+    0.04317,
+    0.0644
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    0.0,
+    0.20504,
+    0.00175
+   ],
+   "size": [
+    0.086,
+    0.06475,
+    0.0575
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    0.0,
+    0.24821,
+    0.0
+   ],
+   "size": [
+    0.05986,
+    0.02158,
+    0.01
+   ]
+  }
+ ]
+}

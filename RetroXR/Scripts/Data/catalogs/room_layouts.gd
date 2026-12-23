@@ -22,6 +22,12 @@ const _LAYOUTS: Dictionary = {
 		"path": "res://imported-assets/room_layouts/bedroom_90s/layout.json",
 		"thumbnail": "res://Textures/Rooms/bedroom_90s.png",
 	},
+	"chicago_den": {
+		"room": "chicago",
+		"name": "Furnished Apartment",
+		"path": "res://imported-assets/room_layouts/chicago_den/layout.json",
+		"thumbnail": "res://Textures/Rooms/chicago_den.png",
+	},
 }
 
 ## room id -> the layout it stands on in an install that has never been played (SceneManager.furnish_first_launch).

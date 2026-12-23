@@ -1,17 +1,21 @@
 ## BedroomDecor — a small thing that stands on a nightstand, a desk or a shelf: the RETRO XR lamps, boomboxes, plants and
-## clocks (RetroXR-models generic/bedroom-decor, imported-assets/furniture/bedroom-decor/). Fifteen scenes on this one
+## clocks (RetroXR-models generic/bedroom-decor, imported-assets/furniture/bedroom-decor/). One scene each on this one
 ## script; what a piece does is what its model's contract says it has:
 ##
 ##   light + switch   a LAMP. LampSwitch holds its state (saved and synced as a VRSlider); the parts that glow
 ##                    (`light.glow`) go dark with it. On a desktop GPU it also lights the room, an omni light in a shade
 ##                    or a spot out of a head. On a headset it only GLOWS: every light in reach is paid for by every
-##                    pixel of what it reaches there (screen_cast_light.gd), so none is made.
+##                    pixel of what it reaches there (screen_cast_light.gd), so none is made. `light.kind`
+##                    "glow" (the string lights) lights the room nowhere.
 ##   display          an LED CLOCK: the real time, drawn over the model's stand-in 7:42.
 ##   hands            a wind-up CLOCK: the hands turned to the real time.
+##   wall             hangs on what it is let go against (WallHanger): the string lights, the picture frames. Its origin
+##                    is the middle of its BACK.
+##   picture          a FRAME: a Poster let go against it fits itself into it (picture_pose, picture_size).
 ##   none of those    a prop. The boomboxes play nothing.
 ##
 ## Collision is the contract's boxes, fitted to the drawn parts by the models repo (tools/collision.py). The frame is
-## glTF meters, the origin the middle of the base on the floor, the front +Z.
+## glTF meters, the origin the middle of the base on the floor (or of a wall piece's back), the front +Z.
 class_name BedroomDecor
 extends XRToolsPickable
 
@@ -29,6 +33,9 @@ const GLOW_BESIDE_LIGHT := 2.2
 ## The render layer of a lamp's shadow stand-ins (_stand_in_shadow): no camera draws it, and a lamp's own light casts
 ## nothing of it.
 const SHADOW_LAYER := 1 << 14
+## How much larger than a frame's opening its picture is: its edge goes under the rails. Cut to the opening, a line of
+## the pale backing board showed all round it.
+const UNDER_RAILS := 0.006
 ## A halogen's LOW.
 const LOW := 0.4
 ## What the wind-up clock's alarm is set to.
@@ -41,10 +48,13 @@ const ALARM_HOUR := 7.0
 
 ## What a clock asks for the time: {hour, minute, second}. A test sets its own.
 var time_source: Callable = Time.get_time_dict_from_system
+## Set from a save before _ready: it was hanging, and hangs again.
+var stuck_from_save := false
 
 @onready var _model: ApplianceModel = get_node_or_null("Model") as ApplianceModel
 
 var _contract: Dictionary = {}
+var _hanger: WallHanger = null
 var _switch: LampSwitch = null
 var _light: Light3D = null
 var _full_energy := 0.0
@@ -80,6 +90,10 @@ func _ready() -> void:
 	# through and through, and a lamp under its big light shade goes over at a touch.
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3(0.0, float((_contract["size"] as Array)[1]) * 0.2, 0.0)
+	if bool(_contract.get("wall", false)):
+		var whole := _box({"centre": _contract["centre"], "size": _contract["size"]})
+		center_of_mass = whole.get_center()
+		_hanger = WallHanger.attach(self, whole, stuck_from_save)
 	for i in range(1, _model.levels.size()):
 		for m in _model.levels[i].find_children("*", "MeshInstance3D", true, false):
 			m.add_to_group("outline_exclude")
@@ -90,6 +104,8 @@ func _ready() -> void:
 	elif _contract.has("display") or _contract.has("hands"):
 		_build_clock()
 		does = "a clock"
+	if _hanger != null:
+		does += ", hangs on a wall"
 	print("[%s] %s (%s): %d boxes, %s" % [TAG, name, type_id, boxes.size(), does])
 
 
@@ -106,6 +122,30 @@ func room_light() -> Light3D:
 	return _light
 
 
+## Whether it hangs on something now.
+func is_stuck() -> bool:
+	return _hanger != null and _hanger.stick.is_stuck()
+
+
+## What it hangs on, or null.
+func stick_host() -> Node3D:
+	return _hanger.stick.target if is_stuck() else null
+
+
+## How big a picture a frame takes, width first; zero for anything else.
+func picture_size() -> Vector2:
+	var row: Dictionary = _contract.get("picture", {})
+	if row.is_empty():
+		return Vector2.ZERO
+	return Vector2(row["size"][0], row["size"][1]) + Vector2.ONE * UNDER_RAILS
+
+
+## Where a picture lies in a frame, in the room: its middle, facing out.
+func picture_pose() -> Transform3D:
+	var out := float((_contract.get("picture", {}) as Dictionary).get("out", 0.0))
+	return global_transform * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, out))
+
+
 ## The time an LED clock shows now ("" on anything else).
 func shown_time() -> String:
 	return _shown
@@ -118,7 +158,7 @@ func _build_lamp() -> void:
 	for part_name: String in light.get("glow", []):
 		for node in _model.parts(part_name):
 			_own_glow(node as MeshInstance3D)
-	if lights_the_room():
+	if lights_the_room() and str(light.get("kind", "")) != "glow":
 		_build_light(light)
 	_build_switch(_contract.get("switch", {}))
 

@@ -1,0 +1,120 @@
+{
+ "units": "meters, glTF frame (Godot): +Y up, the front faces +Z, x to the right seen from the front; the ORIGIN is in the middle of the back, against the wall",
+ "size": [
+  3.024,
+  0.2345,
+  0.029
+ ],
+ "centre": [
+  -0.007,
+  -0.11075,
+  0.0145
+ ],
+ "levels": [
+  "string_lights_mobile",
+  "string_lights_mobile_lod1",
+  "string_lights_mobile_lod2"
+ ],
+ "master": "string_lights_high",
+ "tolerance": 0.00117,
+ "markers": [],
+ "own_nodes": [
+  "Shade",
+  "Switch"
+ ],
+ "triangles": {
+  "high": 6392,
+  "lod0": 4264,
+  "lod1": 1872,
+  "lod2": 1420
+ },
+ "wall": true,
+ "switch": {
+  "kind": "rocker",
+  "axis": [
+   1,
+   0,
+   0
+  ],
+  "tilt_deg": 8
+ },
+ "light": {
+  "kind": "glow",
+  "watts": 0,
+  "color": [
+   1.0,
+   0.76,
+   0.47
+  ],
+  "glow": [
+   "Shade"
+  ]
+ },
+ "collision": [
+  {
+   "name": "Shade",
+   "centre": [
+    -1.125,
+    -0.0735,
+    0.015
+   ],
+   "size": [
+    0.742,
+    0.155,
+    0.03
+   ]
+  },
+  {
+   "name": "Shade",
+   "centre": [
+    -0.375,
+    -0.0735,
+    0.015
+   ],
+   "size": [
+    0.742,
+    0.155,
+    0.03
+   ]
+  },
+  {
+   "name": "Shade",
+   "centre": [
+    0.375,
+    -0.0735,
+    0.015
+   ],
+   "size": [
+    0.742,
+    0.155,
+    0.03
+   ]
+  },
+  {
+   "name": "Shade",
+   "centre": [
+    1.125,
+    -0.0735,
+    0.015
+   ],
+   "size": [
+    0.742,
+    0.155,
+    0.03
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    -1.5,
+    -0.189,
+    0.011
+   ],
+   "size": [
+    0.038,
+    0.078,
+    0.022
+   ]
+  }
+ ]
+}

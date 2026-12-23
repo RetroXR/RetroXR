@@ -1,0 +1,33 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/decor/bedroom_decor.gd" id="1_decor"]
+[ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="2_pickhigh"]
+[ext_resource type="Script" path="res://Scripts/Objects/appliance_model.gd" id="3_model"]
+[ext_resource type="PackedScene" path="res://imported-assets/furniture/bedroom-decor/toy_car_red_mobile.glb" id="4_lod0"]
+[ext_resource type="PackedScene" path="res://imported-assets/furniture/bedroom-decor/toy_car_red_mobile_lod1.glb" id="5_lod1"]
+[ext_resource type="PackedScene" path="res://imported-assets/furniture/bedroom-decor/toy_car_red_mobile_lod2.glb" id="6_lod2"]
+
+[sub_resource type="PhysicsMaterial" id="PhysMat_decor"]
+bounce = 0.1
+friction = 0.5
+
+; A red toy car, a prop. RetroXR-models generic/bedroom-decor;
+; sizes estimated. Origin the middle of the base on the floor, the front towards +Z. BedroomDecor builds the collision, and
+; what the piece does, from the contract.
+[node name="ToyCarRed" type="RigidBody3D"]
+collision_layer = 4
+collision_mask = 196613
+physics_material_override = SubResource("PhysMat_decor")
+continuous_cd = true
+mass = 0.35
+freeze_mode = 1
+script = ExtResource("1_decor")
+contract_path = "res://imported-assets/furniture/bedroom-decor/toy_car_red_contract.json"
+type_id = "toy_car_red"
+
+[node name="Model" type="Node3D" parent="."]
+script = ExtResource("3_model")
+level_scenes = Array[PackedScene]([ExtResource("4_lod0"), ExtResource("5_lod1"), ExtResource("6_lod2")])
+
+[node name="PickableHighlight" type="Node3D" parent="."]
+script = ExtResource("2_pickhigh")

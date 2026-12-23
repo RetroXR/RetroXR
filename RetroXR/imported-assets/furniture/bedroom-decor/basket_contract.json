@@ -1,0 +1,117 @@
+{
+ "units": "meters, glTF frame (Godot): +Y up, the front faces +Z, x to the right seen from the front; the ORIGIN is on the floor in the middle of the base",
+ "size": [
+  0.311,
+  0.243,
+  0.311
+ ],
+ "centre": [
+  0.0,
+  0.1215,
+  -0.0
+ ],
+ "levels": [
+  "basket_mobile",
+  "basket_mobile_lod1",
+  "basket_mobile_lod2"
+ ],
+ "master": "basket_high",
+ "tolerance": 0.00057,
+ "markers": [],
+ "own_nodes": [],
+ "triangles": {
+  "high": 1652,
+  "lod0": 1364,
+  "lod1": 764,
+  "lod2": 572
+ },
+ "furniture": true,
+ "case_front_z": 0.152,
+ "drawers": [],
+ "doors": [],
+ "surfaces": [
+  {
+   "name": "Inside",
+   "centre": [
+    0.0,
+    0.003,
+    -0.0
+   ],
+   "size": [
+    0.252,
+    0.01,
+    0.252
+   ],
+   "top_y": 0.008
+  }
+ ],
+ "collision": {
+  "case": [
+   {
+    "name": "Floor",
+    "centre": [
+     0.0,
+     0.004,
+     -0.0
+    ],
+    "size": [
+     0.264,
+     0.008,
+     0.264
+    ]
+   },
+   {
+    "name": "Front",
+    "centre": [
+     0.0,
+     0.1255,
+     0.142
+    ],
+    "size": [
+     0.304,
+     0.235,
+     0.02
+    ]
+   },
+   {
+    "name": "Back",
+    "centre": [
+     0.0,
+     0.1255,
+     -0.142
+    ],
+    "size": [
+     0.304,
+     0.235,
+     0.02
+    ]
+   },
+   {
+    "name": "SideL",
+    "centre": [
+     -0.142,
+     0.1255,
+     -0.0
+    ],
+    "size": [
+     0.02,
+     0.235,
+     0.264
+    ]
+   },
+   {
+    "name": "SideR",
+    "centre": [
+     0.142,
+     0.1255,
+     -0.0
+    ],
+    "size": [
+     0.02,
+     0.235,
+     0.264
+    ]
+   }
+  ]
+ }
+}

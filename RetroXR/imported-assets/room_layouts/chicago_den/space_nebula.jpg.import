@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://do13l5rbvpw4s"
+path.bptc="res://.godot/imported/space_nebula.jpg-e758f88b2fc44fa1ea720aa0f41d9fb4.bptc.stex"
+path.astc="res://.godot/imported/space_nebula.jpg-e758f88b2fc44fa1ea720aa0f41d9fb4.astc.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/room_layouts/chicago_den/space_nebula.jpg"
+dest_files=["res://.godot/imported/space_nebula.jpg-e758f88b2fc44fa1ea720aa0f41d9fb4.bptc.stex", "res://.godot/imported/space_nebula.jpg-e758f88b2fc44fa1ea720aa0f41d9fb4.astc.stex"]
+
+[params]
+
+compress/high_quality=true
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

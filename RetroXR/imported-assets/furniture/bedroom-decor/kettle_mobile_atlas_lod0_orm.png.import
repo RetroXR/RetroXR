@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://dlt1s7s6noh4j"
+path.s3tc="res://.godot/imported/kettle_mobile_atlas_lod0_orm.png-a32a736dbcd9ded3977e5e36814eafaa.s3tc.stex"
+path.etc2="res://.godot/imported/kettle_mobile_atlas_lod0_orm.png-a32a736dbcd9ded3977e5e36814eafaa.etc2.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/furniture/bedroom-decor/kettle_mobile_atlas_lod0_orm.png"
+dest_files=["res://.godot/imported/kettle_mobile_atlas_lod0_orm.png-a32a736dbcd9ded3977e5e36814eafaa.s3tc.stex", "res://.godot/imported/kettle_mobile_atlas_lod0_orm.png-a32a736dbcd9ded3977e5e36814eafaa.etc2.stex"]
+
+[params]
+
+compress/high_quality=false
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

@@ -107,8 +107,9 @@ func _ready() -> void:
 	# Keep the exported angle in step when a landing adopts one, so the menu reads
 	# right and the save records what is actually on the wall.
 	_stick.roll_inherited.connect(func(deg: float) -> void: roll_degrees = deg)
-	_stick.stuck_changed.connect(func(_t: Node3D) -> void:
+	_stick.stuck_changed.connect(func(t: Node3D) -> void:
 		_end_preview()
+		_sit_in_frame(t)
 		apply_fit())
 	_find_vr_nodes.call_deferred()
 	if GbPrintoutFlop.is_printout(self):
@@ -156,6 +157,32 @@ func _repark_after_restore() -> void:
 	if _stick == null:
 		return
 	_stick.try_stick()
+
+
+## Stuck to a picture frame (BedroomDecor.picture_size), it is the picture in it: in the middle of the opening, as big as
+## fits, and upright whichever way round the frame hangs. A print keeps the size of its paper.
+func _sit_in_frame(host: Node3D) -> void:
+	if host == null or printout or not host.has_method("picture_size"):
+		return
+	var opening: Vector2 = host.call("picture_size")
+	if opening == Vector2.ZERO:
+		return
+	var pose: Transform3D = host.call("picture_pose")
+	var turns := 0
+	for i in range(1, 4):
+		var up := pose.basis.rotated(pose.basis.z.normalized(), PI * 0.5 * i).y
+		if up.y > pose.basis.rotated(pose.basis.z.normalized(), PI * 0.5 * turns).y.y + 0.01:
+			turns = i
+	if turns % 2 == 1:
+		opening = Vector2(opening.y, opening.x)
+	pose.basis = pose.basis.rotated(pose.basis.z.normalized(), PI * 0.5 * turns)
+	var sheet := get_sheet_size() / size_scale
+	size_scale = minf(opening.x / sheet.x, opening.y / sheet.y)
+	global_transform = pose.translated_local(Vector3(0.0, 0.0, SurfaceStick.SKIN))
+	_stick.anchor_position = host.to_local(global_position)
+	_stick.anchor_normal = host.global_basis.inverse() * pose.basis.z
+	roll_degrees = rad_to_deg(_stick.held_roll(pose.basis.z.normalized()))
+	print("[Poster] %s: fitted into %s at %.2fx, %d quarter turns" % [name, host.name, size_scale, turns])
 
 
 ## Metres, as currently sized. Width first.

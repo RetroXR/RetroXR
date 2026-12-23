@@ -1,0 +1,201 @@
+{
+ "units": "meters, glTF frame (Godot): +Y up, the front faces +Z, x to the right seen from the front; the ORIGIN is on the floor in the middle of the base",
+ "size": [
+  0.4404,
+  0.26,
+  0.353
+ ],
+ "centre": [
+  0.0002,
+  0.13,
+  0.0115
+ ],
+ "levels": [
+  "microwave_mobile",
+  "microwave_mobile_lod1",
+  "microwave_mobile_lod2"
+ ],
+ "master": "microwave_high",
+ "tolerance": 0.0009,
+ "markers": [
+  {
+   "node": "CordExit",
+   "position": [
+    0.15,
+    0.04,
+    -0.165
+   ],
+   "z_axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "note": "the mains cord leaves here, along local -Z (out of the back)"
+  }
+ ],
+ "own_nodes": [
+  "Door1"
+ ],
+ "triangles": {
+  "high": 1838,
+  "lod0": 1182,
+  "lod1": 646,
+  "lod2": 350
+ },
+ "furniture": true,
+ "case_front_z": 0.143,
+ "drawers": [],
+ "doors": [
+  {
+   "node": "Door1",
+   "kind": "hinged_door",
+   "side": "left",
+   "glass": false,
+   "inset": false,
+   "open_deg": 105.0,
+   "hinge": {
+    "point": [
+     -0.22,
+     0.011,
+     0.143
+    ],
+    "axis": [
+     0.0,
+     -1.0,
+     0.0
+    ]
+   },
+   "box": {
+    "centre": [
+     -0.055,
+     0.1355,
+     0.1543
+    ],
+    "size": [
+     0.33,
+     0.249,
+     0.0214
+    ]
+   },
+   "pulls": [
+    [
+     0.09,
+     0.135,
+     0.188
+    ]
+   ]
+  }
+ ],
+ "surfaces": [
+  {
+   "name": "Turntable",
+   "centre": [
+    -0.056,
+    0.036,
+    0.0095
+   ],
+   "size": [
+    0.176,
+    0.01,
+    0.176
+   ],
+   "top_y": 0.041
+  },
+  {
+   "name": "Top",
+   "centre": [
+    0.0,
+    0.255,
+    -0.011
+   ],
+   "size": [
+    0.44,
+    0.01,
+    0.308
+   ],
+   "top_y": 0.26
+  }
+ ],
+ "collision": {
+  "case": [
+   {
+    "name": "Floor",
+    "centre": [
+     0.0,
+     0.0205,
+     -0.011
+    ],
+    "size": [
+     0.44,
+     0.041,
+     0.308
+    ]
+   },
+   {
+    "name": "Top",
+    "centre": [
+     0.0,
+     0.248,
+     -0.011
+    ],
+    "size": [
+     0.44,
+     0.024,
+     0.308
+    ]
+   },
+   {
+    "name": "SideL",
+    "centre": [
+     -0.208,
+     0.1385,
+     -0.011
+    ],
+    "size": [
+     0.024,
+     0.195,
+     0.308
+    ]
+   },
+   {
+    "name": "Works",
+    "centre": [
+     0.152,
+     0.1385,
+     -0.011
+    ],
+    "size": [
+     0.136,
+     0.195,
+     0.308
+    ]
+   },
+   {
+    "name": "Back",
+    "centre": [
+     -0.056,
+     0.1385,
+     -0.1425
+    ],
+    "size": [
+     0.28,
+     0.195,
+     0.045
+    ]
+   },
+   {
+    "name": "Panel",
+    "centre": [
+     0.166,
+     0.1355,
+     0.154
+    ],
+    "size": [
+     0.108,
+     0.249,
+     0.022
+    ]
+   }
+  ]
+ }
+}

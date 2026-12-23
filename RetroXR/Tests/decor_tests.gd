@@ -30,6 +30,7 @@ func _ready() -> void:
 	await _finger()
 	_poses()
 	_clocks()
+	await _walls()
 	_finish()
 
 
@@ -62,8 +63,10 @@ func _pieces() -> void:
 	add_child(ground)
 	var all: Array[BedroomDecor] = []
 	for id: String in ScenePersistence.BEDROOM_DECOR_IDS:
-		var piece := _spawn(id, Vector3(all.size() - 7.0, 0.02, -10))
-		all.append(piece)
+		var piece := _spawn(id, Vector3(all.size() * 1.0 - 11.0, 0.02, -10))
+		# A piece with a back lies down when it is let go of over a floor: it is hung in _walls.
+		if piece.get_node_or_null("WallHanger") == null:
+			all.append(piece)
 		_ok(piece.type_id == id, "piece/%s is saved as itself" % id, piece.type_id)
 		var solid := AABB()
 		var n := 0
@@ -92,6 +95,9 @@ func _pieces() -> void:
 		var off := maxf((solid.position - drawn.position).abs()[(solid.position - drawn.position).abs().max_axis_index()],
 			(solid.end - drawn.end).abs()[(solid.end - drawn.end).abs().max_axis_index()])
 		_ok(off < 0.03, "piece/%s is as big as it is drawn" % id, "off by %.0f mm" % (off * 1000.0))
+		if piece.get_node_or_null("WallHanger") != null:
+			piece.free()
+			continue
 		piece.freeze = false
 		piece.sleeping = false
 	for i in 150:
@@ -148,7 +154,8 @@ func _lamps() -> void:
 		var hit := _aim(shade + Vector3(0, 0.05, 1), shade)
 		_ok(hit.action_node == sw, "lamp/%s: a pointer on the shade is on the switch" % id, str(hit.action_node))
 		var base := Vector3(0, 0.012, 0)
-		hit = _aim(base + Vector3(0, 0.0, 1), base)
+		# The globe's button is in the front of its base, which is small: from the side.
+		hit = _aim(base + (Vector3.RIGHT if id == "lamp_globe" else Vector3.BACK), base)
 		_ok(hit.action_node == lamp, "lamp/%s: a pointer on the base picks it up" % id, str(hit.action_node))
 		# Its own switch, seen from in front and above, as someone sitting by it does.
 		if id in ["lamp_gooseneck", "lamp_halogen", "lamp_touch"]:
@@ -223,6 +230,109 @@ func _poses() -> void:
 	_ok((rock.basis * Vector3.RIGHT).y < -0.2, "pose/a rocker's other end is down when off", str(rock.basis.x))
 	_ok(BedroomDecor.switch_pose({"kind": "rocker", "axis": [0, 0, 1], "tilt_deg": 9}, 1).is_equal_approx(
 		Transform3D.IDENTITY), "pose/and as modeled when on")
+
+
+## What hangs: on a wall it is let go against, level, by its back, and again from a save; the string glows and lights
+## nothing; a poster let go against a frame is the picture in it.
+func _walls() -> void:
+	var wall := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var slab := BoxShape3D.new()
+	slab.size = Vector3(12, 6, 0.2)
+	shape.shape = slab
+	wall.add_child(shape)
+	wall.position = Vector3(20, 0, -0.1)
+	add_child(wall)
+	for id: String in ["string_lights", "frame_small", "frame_wide"]:
+		var piece := _spawn(id, Vector3(20, 1, 0.12))
+		piece.rotation = Vector3(0.1, 0.12, 0.15)      # as a hand holds it, not square
+		await _ticks(3)
+		piece.freeze = false
+		await _ticks(3)
+		_ok(piece.is_stuck() and piece.freeze and piece.get_parent() == wall, "wall/%s hangs where it is let go" % id)
+		_ok(piece.global_basis.is_equal_approx(Basis.IDENTITY) and absf(piece.global_position.z - 0.002) < 0.0005,
+			"wall/%s is level, its back on the wall" % id, str(piece.global_transform))
+		var entry: Dictionary = ScenePersistence.new()._serialize_kind(piece, 1, {})
+		_ok(bool(entry.get("stuck", false)), "wall/%s is saved hanging" % id, str(entry))
+		var beside := _spawn(id, Vector3(20, 1, 0.8))
+		await _ticks(3)
+		_ok(not beside.is_stuck() and not ScenePersistence.new()._serialize_kind(beside, 1, {}).has("stuck"),
+			"wall/%s, one that is held is not" % id)
+		beside.free()
+		# Off a beam, held near enough a quarter turn: a quarter turn exactly.
+		(piece.get_node("SurfaceStick") as SurfaceStick).peel()
+		piece.global_transform = Transform3D(Basis(Vector3.BACK, 1.45), Vector3(20, 1, 1.5))
+		piece.freeze = true
+		(piece.get_node("SurfaceStick") as SurfaceStick).aim_direction = Vector3.FORWARD
+		await _ticks(3)
+		piece.freeze = false
+		await _ticks(3)
+		_ok(piece.is_stuck() and piece.global_basis.y.dot(Vector3.LEFT) > 0.9999, "wall/%s: a beam hangs it a quarter turn round" % id,
+			str(piece.global_basis.y))
+		var again := (load(DIR + id + ".tscn") as PackedScene).instantiate() as BedroomDecor
+		again.stuck_from_save = true
+		again.transform = piece.global_transform
+		piece.free()
+		add_child(again)
+		await _ticks(4)
+		_ok(again.is_stuck() and again.global_basis.y.dot(Vector3.LEFT) > 0.9999, "wall/%s comes back hanging as it was" % id,
+			str(again.global_basis.y))
+		if id == "string_lights":
+			_ok(again.room_light() == null and _glow_of(again) > 0.0, "wall/the string glows, and lights no room")
+			again.lamp_switch().press("a test")
+			_ok(_glow_of(again) == 0.0, "wall/its switch puts it out")
+		again.free()
+	await _pictures()
+	wall.free()
+
+
+func _pictures() -> void:
+	for turn: float in [0.0, PI * 0.5]:
+		var frame := _spawn("frame_wide", Vector3(20, 1, 0.002))
+		frame.stuck_from_save = true
+		frame.basis = Basis(Vector3.BACK, turn)
+		await _ticks(2)
+		var poster := (load(ScenePersistence.POSTER_SCENE) as PackedScene).instantiate() as Poster
+		poster.image_path = "res://imported-assets/room_layouts/bedroom_90s/90s_bedroom_sun.jpg"
+		poster.position = Vector3(20.1, 1.06, 0.1)
+		add_child(poster)
+		poster.freeze = true
+		await _ticks(3)
+		poster.freeze = false
+		await _ticks(3)
+		var tag := "picture/%s frame: a poster" % ("a level" if turn == 0.0 else "an upended")
+		var sheet := poster.get_sheet_size()
+		var opening := frame.picture_size() if turn == 0.0 else Vector2(frame.picture_size().y, frame.picture_size().x)
+		_ok(poster.stick_target() == frame, tag + " is in it", str(poster.stick_target()))
+		_ok(poster.global_position.distance_to(frame.picture_pose() * Vector3(0, 0, 0.002)) < 0.0005, tag + " is in its middle",
+			str(poster.global_position))
+		_ok(sheet.x <= opening.x + 0.0005 and sheet.y <= opening.y + 0.0005
+			and (absf(sheet.x - opening.x) < 0.001 or absf(sheet.y - opening.y) < 0.001), tag + " fills it and no more",
+			"%s in %s" % [sheet, opening])
+		var drawn := ApplianceModel.node_bounds((frame.get_node("Model") as ApplianceModel).levels[0], frame).size
+		var inside := Vector2(drawn.x, drawn.y) - Vector2(0.04, 0.04)      # two 20 mm rails
+		if turn != 0.0:
+			inside = Vector2(inside.y, inside.x)
+		_ok(sheet.x > inside.x or sheet.y > inside.y, tag + " goes under the rails the way it fills",
+			"%s in %s" % [sheet, inside])
+		_ok(poster.global_basis.y.y > 0.999, tag + " is upright", str(poster.global_basis.y))
+		# Taken up and hung again with the picture in it, the frame meets the wall and not its own picture.
+		(frame.get_node("SurfaceStick") as SurfaceStick).peel(true)
+		frame.freeze = true
+		frame.global_transform = Transform3D(Basis(Vector3.BACK, turn), Vector3(21, 1.2, 0.2))
+		await _ticks(3)
+		frame.freeze = false
+		await _ticks(3)
+		_ok(frame.is_stuck() and frame.stick_host() is StaticBody3D and poster.stick_target() == frame
+			and absf(poster.global_position.z - 0.010) < 0.0005, tag + " goes with it to another place on the wall",
+			"%s, poster at %s" % [frame.stick_host(), poster.global_position])
+		frame.free()
+
+
+func _ticks(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
+	await get_tree().process_frame
 
 
 func _clocks() -> void:

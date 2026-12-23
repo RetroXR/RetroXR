@@ -75,7 +75,7 @@ func _root_props(path: String) -> Dictionary:
 
 
 func _scene_values() -> void:
-	var scenes := Array(LOOSE_SCENES)
+	var scenes := LOOSE_SCENES.duplicate()
 	for file in DirAccess.get_files_at(DECOR_DIR):
 		if file.ends_with(".tscn"):
 			scenes.append(DECOR_DIR + file)

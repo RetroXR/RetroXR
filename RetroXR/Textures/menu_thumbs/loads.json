@@ -2240,6 +2240,18 @@
 		"res://Scenes/Objects/cables/connector_material.tres",
 		"res://Shaders/connector.gdshader"
 	],
+	"token:basket": [
+		"res://Scenes/Objects/furniture/basket.tscn",
+		"res://imported-assets/furniture/bedroom-decor/basket_mobile.glb",
+		"res://imported-assets/furniture/bedroom-decor/basket_mobile_weave_0.png",
+		"res://imported-assets/furniture/bedroom-decor/basket_mobile_braid_0.png",
+		"res://imported-assets/furniture/bedroom-decor/basket_mobile_lod1.glb",
+		"res://imported-assets/furniture/bedroom-decor/basket_mobile_lod1_weave_1.png",
+		"res://imported-assets/furniture/bedroom-decor/basket_mobile_lod1_braid_1.png",
+		"res://imported-assets/furniture/bedroom-decor/basket_mobile_lod2.glb",
+		"res://imported-assets/furniture/bedroom-decor/basket_mobile_lod2_weave_2.png",
+		"res://imported-assets/furniture/bedroom-decor/basket_mobile_lod2_braid_2.png"
+	],
 	"token:battery_9v": [
 		"res://Scenes/Objects/batteries/battery_9v.tscn",
 		"res://imported-assets/batteries/battery_9v.glb",
@@ -2308,6 +2320,19 @@
 		"res://imported-assets/furniture/beds/bed_captain_mobile_lod2.glb",
 		"res://imported-assets/furniture/beds/bed_captain_mobile_lod2_bedding_captain_256.jpg",
 		"res://imported-assets/furniture/beds/bed_captain_mobile_lod2_oak_256.jpg"
+	],
+	"token:bed_captain_navy": [
+		"res://Scenes/Objects/furniture/bed_captain_navy.tscn",
+		"res://imported-assets/furniture/beds/bed_captain_navy_mobile.glb",
+		"res://imported-assets/furniture/beds/bed_captain_navy_mobile_bedding_captain_navy_1024.jpg",
+		"res://imported-assets/furniture/beds/bed_captain_navy_mobile_oak_1024.jpg",
+		"res://imported-assets/furniture/beds/bed_captain_navy_mobile_wood_normal_1024.jpg",
+		"res://imported-assets/furniture/beds/bed_captain_navy_mobile_lod1.glb",
+		"res://imported-assets/furniture/beds/bed_captain_navy_mobile_lod1_bedding_captain_navy_512.jpg",
+		"res://imported-assets/furniture/beds/bed_captain_navy_mobile_lod1_oak_512.jpg",
+		"res://imported-assets/furniture/beds/bed_captain_navy_mobile_lod2.glb",
+		"res://imported-assets/furniture/beds/bed_captain_navy_mobile_lod2_bedding_captain_navy_256.jpg",
+		"res://imported-assets/furniture/beds/bed_captain_navy_mobile_lod2_oak_256.jpg"
 	],
 	"token:bed_racecar": [
 		"res://Scenes/Objects/furniture/bed_racecar.tscn",
@@ -3334,6 +3359,30 @@
 		"res://imported-assets/furniture/seating/floor_rocker_mobile_lod2_vinyl_black_256.jpg",
 		"res://imported-assets/furniture/seating/floor_rocker_mobile_lod2_vinyl_red_256.jpg"
 	],
+	"token:frame_small": [
+		"res://Scenes/Objects/decor/frame_small.tscn",
+		"res://imported-assets/furniture/bedroom-decor/frame_small_mobile.glb",
+		"res://imported-assets/furniture/bedroom-decor/frame_small_mobile_atlas_lod0.png",
+		"res://imported-assets/furniture/bedroom-decor/frame_small_mobile_atlas_lod0_orm.png",
+		"res://imported-assets/furniture/bedroom-decor/frame_small_mobile_lod1.glb",
+		"res://imported-assets/furniture/bedroom-decor/frame_small_mobile_lod1_atlas_lod1.png",
+		"res://imported-assets/furniture/bedroom-decor/frame_small_mobile_lod1_atlas_lod1_orm.png",
+		"res://imported-assets/furniture/bedroom-decor/frame_small_mobile_lod2.glb",
+		"res://imported-assets/furniture/bedroom-decor/frame_small_mobile_lod2_atlas_lod2.png",
+		"res://imported-assets/furniture/bedroom-decor/frame_small_mobile_lod2_atlas_lod2_orm.png"
+	],
+	"token:frame_wide": [
+		"res://Scenes/Objects/decor/frame_wide.tscn",
+		"res://imported-assets/furniture/bedroom-decor/frame_wide_mobile.glb",
+		"res://imported-assets/furniture/bedroom-decor/frame_wide_mobile_atlas_lod0.png",
+		"res://imported-assets/furniture/bedroom-decor/frame_wide_mobile_atlas_lod0_orm.png",
+		"res://imported-assets/furniture/bedroom-decor/frame_wide_mobile_lod1.glb",
+		"res://imported-assets/furniture/bedroom-decor/frame_wide_mobile_lod1_atlas_lod1.png",
+		"res://imported-assets/furniture/bedroom-decor/frame_wide_mobile_lod1_atlas_lod1_orm.png",
+		"res://imported-assets/furniture/bedroom-decor/frame_wide_mobile_lod2.glb",
+		"res://imported-assets/furniture/bedroom-decor/frame_wide_mobile_lod2_atlas_lod2.png",
+		"res://imported-assets/furniture/bedroom-decor/frame_wide_mobile_lod2_atlas_lod2_orm.png"
+	],
 	"token:gamecube_memory_card": [
 		"res://Scenes/Objects/media/gc_memory_card.tscn"
 	],
@@ -3518,6 +3567,18 @@
 		"res://Scenes/Objects/peripherals/jvs_jamma_converter.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
 	],
+	"token:kettle": [
+		"res://Scenes/Objects/decor/kettle.tscn",
+		"res://imported-assets/furniture/bedroom-decor/kettle_mobile.glb",
+		"res://imported-assets/furniture/bedroom-decor/kettle_mobile_atlas_lod0.png",
+		"res://imported-assets/furniture/bedroom-decor/kettle_mobile_atlas_lod0_orm.png",
+		"res://imported-assets/furniture/bedroom-decor/kettle_mobile_lod1.glb",
+		"res://imported-assets/furniture/bedroom-decor/kettle_mobile_lod1_atlas_lod1.png",
+		"res://imported-assets/furniture/bedroom-decor/kettle_mobile_lod1_atlas_lod1_orm.png",
+		"res://imported-assets/furniture/bedroom-decor/kettle_mobile_lod2.glb",
+		"res://imported-assets/furniture/bedroom-decor/kettle_mobile_lod2_atlas_lod2.png",
+		"res://imported-assets/furniture/bedroom-decor/kettle_mobile_lod2_atlas_lod2_orm.png"
+	],
 	"token:keyboard_receiver": [
 		"res://Scenes/Objects/controllers/keyboard_receiver.tscn"
 	],
@@ -3538,6 +3599,27 @@
 		"res://imported-assets/furniture/bedroom-decor/lamp_ceramic_mobile_lod2_atlas_lod2_orm.png",
 		"res://imported-assets/furniture/bedroom-decor/lamp_ceramic_mobile_lod2_pleat_2.png",
 		"res://imported-assets/furniture/bedroom-decor/lamp_ceramic_mobile_lod2_pleat_glow_2.png"
+	],
+	"token:lamp_globe": [
+		"res://Scenes/Objects/decor/lamp_globe.tscn",
+		"res://imported-assets/furniture/bedroom-decor/lamp_globe_mobile.glb",
+		"res://imported-assets/furniture/bedroom-decor/lamp_globe_mobile_atlas_lod0.png",
+		"res://imported-assets/furniture/bedroom-decor/lamp_globe_mobile_atlas_lod0_orm.png",
+		"res://imported-assets/furniture/bedroom-decor/lamp_globe_mobile_oak_0.png",
+		"res://imported-assets/furniture/bedroom-decor/lamp_globe_mobile_alabaster_0.png",
+		"res://imported-assets/furniture/bedroom-decor/lamp_globe_mobile_alabaster_glow_0.png",
+		"res://imported-assets/furniture/bedroom-decor/lamp_globe_mobile_lod1.glb",
+		"res://imported-assets/furniture/bedroom-decor/lamp_globe_mobile_lod1_atlas_lod1.png",
+		"res://imported-assets/furniture/bedroom-decor/lamp_globe_mobile_lod1_atlas_lod1_orm.png",
+		"res://imported-assets/furniture/bedroom-decor/lamp_globe_mobile_lod1_oak_1.png",
+		"res://imported-assets/furniture/bedroom-decor/lamp_globe_mobile_lod1_alabaster_1.png",
+		"res://imported-assets/furniture/bedroom-decor/lamp_globe_mobile_lod1_alabaster_glow_1.png",
+		"res://imported-assets/furniture/bedroom-decor/lamp_globe_mobile_lod2.glb",
+		"res://imported-assets/furniture/bedroom-decor/lamp_globe_mobile_lod2_atlas_lod2.png",
+		"res://imported-assets/furniture/bedroom-decor/lamp_globe_mobile_lod2_atlas_lod2_orm.png",
+		"res://imported-assets/furniture/bedroom-decor/lamp_globe_mobile_lod2_oak_2.png",
+		"res://imported-assets/furniture/bedroom-decor/lamp_globe_mobile_lod2_alabaster_2.png",
+		"res://imported-assets/furniture/bedroom-decor/lamp_globe_mobile_lod2_alabaster_glow_2.png"
 	],
 	"token:lamp_gooseneck": [
 		"res://Scenes/Objects/decor/lamp_gooseneck.tscn",
@@ -3950,6 +4032,21 @@
 	],
 	"token:menacer_receiver": [
 		"res://Scenes/Objects/peripherals/menacer_receiver.tscn"
+	],
+	"token:microwave": [
+		"res://Scenes/Objects/furniture/microwave.tscn",
+		"res://imported-assets/furniture/bedroom-decor/microwave_mobile.glb",
+		"res://imported-assets/furniture/bedroom-decor/microwave_mobile_atlas_lod0.png",
+		"res://imported-assets/furniture/bedroom-decor/microwave_mobile_atlas_lod0_orm.png",
+		"res://imported-assets/furniture/bedroom-decor/microwave_mobile_mwpanel_0.png",
+		"res://imported-assets/furniture/bedroom-decor/microwave_mobile_lod1.glb",
+		"res://imported-assets/furniture/bedroom-decor/microwave_mobile_lod1_atlas_lod1.png",
+		"res://imported-assets/furniture/bedroom-decor/microwave_mobile_lod1_atlas_lod1_orm.png",
+		"res://imported-assets/furniture/bedroom-decor/microwave_mobile_lod1_mwpanel_1.png",
+		"res://imported-assets/furniture/bedroom-decor/microwave_mobile_lod2.glb",
+		"res://imported-assets/furniture/bedroom-decor/microwave_mobile_lod2_atlas_lod2.png",
+		"res://imported-assets/furniture/bedroom-decor/microwave_mobile_lod2_atlas_lod2_orm.png",
+		"res://imported-assets/furniture/bedroom-decor/microwave_mobile_lod2_mwpanel_2.png"
 	],
 	"token:mini_displayport_cable": [
 		"res://Scenes/Objects/cables/mini_displayport_cable.tscn",
@@ -7890,6 +7987,21 @@
 		"res://imported-assets/room/robot_gamer/robot_gamer_head_strap.png",
 		"res://imported-assets/room/robot_gamer/robot_gamer_eye_screen.png"
 	],
+	"token:robot_tin": [
+		"res://Scenes/Objects/decor/robot_tin.tscn",
+		"res://imported-assets/furniture/bedroom-decor/robot_tin_mobile.glb",
+		"res://imported-assets/furniture/bedroom-decor/robot_tin_mobile_atlas_lod0.png",
+		"res://imported-assets/furniture/bedroom-decor/robot_tin_mobile_atlas_lod0_orm.png",
+		"res://imported-assets/furniture/bedroom-decor/robot_tin_mobile_robotpanel_0.png",
+		"res://imported-assets/furniture/bedroom-decor/robot_tin_mobile_lod1.glb",
+		"res://imported-assets/furniture/bedroom-decor/robot_tin_mobile_lod1_atlas_lod1.png",
+		"res://imported-assets/furniture/bedroom-decor/robot_tin_mobile_lod1_atlas_lod1_orm.png",
+		"res://imported-assets/furniture/bedroom-decor/robot_tin_mobile_lod1_robotpanel_1.png",
+		"res://imported-assets/furniture/bedroom-decor/robot_tin_mobile_lod2.glb",
+		"res://imported-assets/furniture/bedroom-decor/robot_tin_mobile_lod2_atlas_lod2.png",
+		"res://imported-assets/furniture/bedroom-decor/robot_tin_mobile_lod2_atlas_lod2_orm.png",
+		"res://imported-assets/furniture/bedroom-decor/robot_tin_mobile_lod2_robotpanel_2.png"
+	],
 	"token:rumble_pak": [
 		"res://Scenes/Objects/controllers/n64/rumble_pak.tscn",
 		"res://Scenes/Objects/controllers/n64/n64_pak_plastic.tres",
@@ -8181,6 +8293,18 @@
 		"res://imported-assets/furniture/seating/stool_mission_mobile_lod2.glb",
 		"res://imported-assets/furniture/seating/stool_mission_mobile_lod2_oak_256.jpg"
 	],
+	"token:string_lights": [
+		"res://Scenes/Objects/decor/string_lights.tscn",
+		"res://imported-assets/furniture/bedroom-decor/string_lights_mobile.glb",
+		"res://imported-assets/furniture/bedroom-decor/string_lights_mobile_atlas_lod0.png",
+		"res://imported-assets/furniture/bedroom-decor/string_lights_mobile_atlas_lod0_orm.png",
+		"res://imported-assets/furniture/bedroom-decor/string_lights_mobile_lod1.glb",
+		"res://imported-assets/furniture/bedroom-decor/string_lights_mobile_lod1_atlas_lod1.png",
+		"res://imported-assets/furniture/bedroom-decor/string_lights_mobile_lod1_atlas_lod1_orm.png",
+		"res://imported-assets/furniture/bedroom-decor/string_lights_mobile_lod2.glb",
+		"res://imported-assets/furniture/bedroom-decor/string_lights_mobile_lod2_atlas_lod2.png",
+		"res://imported-assets/furniture/bedroom-decor/string_lights_mobile_lod2_atlas_lod2_orm.png"
+	],
 	"token:subwoofer": [
 		"res://Scenes/Objects/appliances/subwoofer.tscn",
 		"res://imported-assets/appliances/subwoofer/subwoofer_mobile.glb",
@@ -8266,6 +8390,30 @@
 		"res://imported-assets/connectors/toslink_plug/toslink_plug_grain_normal.png",
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
 		"res://Shaders/cable.gdshader"
+	],
+	"token:toy_car_red": [
+		"res://Scenes/Objects/decor/toy_car_red.tscn",
+		"res://imported-assets/furniture/bedroom-decor/toy_car_red_mobile.glb",
+		"res://imported-assets/furniture/bedroom-decor/toy_car_red_mobile_atlas_lod0.png",
+		"res://imported-assets/furniture/bedroom-decor/toy_car_red_mobile_atlas_lod0_orm.png",
+		"res://imported-assets/furniture/bedroom-decor/toy_car_red_mobile_lod1.glb",
+		"res://imported-assets/furniture/bedroom-decor/toy_car_red_mobile_lod1_atlas_lod1.png",
+		"res://imported-assets/furniture/bedroom-decor/toy_car_red_mobile_lod1_atlas_lod1_orm.png",
+		"res://imported-assets/furniture/bedroom-decor/toy_car_red_mobile_lod2.glb",
+		"res://imported-assets/furniture/bedroom-decor/toy_car_red_mobile_lod2_atlas_lod2.png",
+		"res://imported-assets/furniture/bedroom-decor/toy_car_red_mobile_lod2_atlas_lod2_orm.png"
+	],
+	"token:toy_car_yellow": [
+		"res://Scenes/Objects/decor/toy_car_yellow.tscn",
+		"res://imported-assets/furniture/bedroom-decor/toy_car_yellow_mobile.glb",
+		"res://imported-assets/furniture/bedroom-decor/toy_car_yellow_mobile_atlas_lod0.png",
+		"res://imported-assets/furniture/bedroom-decor/toy_car_yellow_mobile_atlas_lod0_orm.png",
+		"res://imported-assets/furniture/bedroom-decor/toy_car_yellow_mobile_lod1.glb",
+		"res://imported-assets/furniture/bedroom-decor/toy_car_yellow_mobile_lod1_atlas_lod1.png",
+		"res://imported-assets/furniture/bedroom-decor/toy_car_yellow_mobile_lod1_atlas_lod1_orm.png",
+		"res://imported-assets/furniture/bedroom-decor/toy_car_yellow_mobile_lod2.glb",
+		"res://imported-assets/furniture/bedroom-decor/toy_car_yellow_mobile_lod2_atlas_lod2.png",
+		"res://imported-assets/furniture/bedroom-decor/toy_car_yellow_mobile_lod2_atlas_lod2_orm.png"
 	],
 	"token:transfer_pak": [
 		"res://Scenes/Objects/controllers/n64/transfer_pak.tscn",

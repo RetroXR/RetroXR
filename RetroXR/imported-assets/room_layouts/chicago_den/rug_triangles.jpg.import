@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://dvm21cfaa1858"
+path.bptc="res://.godot/imported/rug_triangles.jpg-79ff05109e8d5fbc5606a8e30bb014fe.bptc.stex"
+path.astc="res://.godot/imported/rug_triangles.jpg-79ff05109e8d5fbc5606a8e30bb014fe.astc.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/room_layouts/chicago_den/rug_triangles.jpg"
+dest_files=["res://.godot/imported/rug_triangles.jpg-79ff05109e8d5fbc5606a8e30bb014fe.bptc.stex", "res://.godot/imported/rug_triangles.jpg-79ff05109e8d5fbc5606a8e30bb014fe.astc.stex"]
+
+[params]
+
+compress/high_quality=true
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

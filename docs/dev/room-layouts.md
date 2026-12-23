@@ -37,4 +37,8 @@ then a row in `RoomLayouts._LAYOUTS` (the probe needs the row; give it any pictu
 out and why. The pictures' `.import` files want the streamed importer (tools.md); the card goes in `Textures/Rooms/`.
 A mod registers its own with `ModApi.register_room_layout` (docs/modding.md).
 
+Shipped: `bedroom_90s` (the first launch's) and `chicago_den`, the Chicago High-Rise as a game den with its bedroom. Its
+rugs and pictures were painted by Codex. Its rugs come first in the file, since the furniture stands on them; spots for an
+arcade cabinet (left of the wall unit, by the entry), consoles and a computer are left empty.
+
 OWED: a headset, a Quest first launch, an exported build, a session with a layout standing.

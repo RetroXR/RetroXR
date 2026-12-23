@@ -67,6 +67,9 @@ var aim_reach := AIM_REACH
 ## up to world-up, which is right for a first placement and wrong as the only
 ## option — a poster hung on a slant is a deliberate look.
 var roll := 0.0
+## Above zero, a landing's angle off the beam is the nearest multiple of this (radians): a frame hangs level or a
+## quarter turn round, not at the slant the beam held it.
+var roll_step := 0.0
 ## Whether letting go sticks it at all. Off, a release just drops the body as the
 ## loose object it is. Only the RELEASE asks: a restore still re-parks a sheet that
 ## was saved stuck, and switching this off leaves one already on a wall where it is
@@ -163,7 +166,11 @@ func _cast(space: PhysicsDirectSpaceState3D, from: Vector3, dir: Vector3,
 		reach: float) -> Dictionary:
 	var q := PhysicsRayQueryParameters3D.create(from, from + dir.normalized() * reach)
 	q.collision_mask = SURFACE_MASK
-	q.exclude = [_body.get_rid()]
+	# Itself, and whatever rides it: a poster in a frame lies 6 mm in front of the frame's back, and is no wall to it.
+	var own: Array[RID] = [_body.get_rid()]
+	for rider in _body.find_children("*", "CollisionObject3D", true, false):
+		own.append((rider as CollisionObject3D).get_rid())
+	q.exclude = own
 	return space.intersect_ray(q)
 
 
@@ -267,7 +274,17 @@ func landing_roll(n: Vector3) -> float:
 	if aim_direction.length_squared() <= 0.0001:
 		return roll
 	var held := held_roll(n)
-	return roll if is_nan(held) else held
+	return roll if is_nan(held) else snappedf(held, roll_step)
+
+
+## Take the angle the body stands at now as its roll: one put back by a save hangs as it was saved.
+func keep_held_roll() -> void:
+	var hit := predict()
+	if hit.is_empty():
+		return
+	var held := held_roll((hit["normal"] as Vector3).normalized())
+	if not is_nan(held):
+		roll = snappedf(held, roll_step)
 
 
 ## The sheet's current in-plane angle on a surface of normal `n`, or NAN when it
