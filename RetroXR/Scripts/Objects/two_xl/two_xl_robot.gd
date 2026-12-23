@@ -57,6 +57,8 @@ var _door_latch: VRSpringLatchedHinge = null
 var _was_shut := true
 
 var _slot: MediaSlot = null
+## The body's script: TwoXlTigerModel (the stand-in) unless a mod hands another to wear_body().
+var _body: Variant = TwoXlTigerModel
 var _parts: Dictionary = {}
 var _hinge: Node3D = null
 var _core: TwoXlCore = null
@@ -101,15 +103,43 @@ func _build_body() -> void:
 	var model := Node3D.new()
 	model.name = "Model"
 	add_child(model)
-	_parts = TwoXlTigerModel.build(model)
+	_parts = _body.build(model)
 	_hinge = _parts["door_hinge"]
 	var keys: Dictionary = _parts["keys"]
 	# The keys are the robot's own children (the base looks them up by name).
-	for key_name: String in TwoXlTigerModel.DECK_KEYS:
+	for key_name: String in _body.DECK_KEYS:
 		_make_button(key_name, keys[key_name], Vector3.DOWN, self)
 	for i in 4:
 		_answer_buttons.append(_make_button("Answer%d" % (i + 1), keys["Answer%d" % (i + 1)], Vector3.FORWARD, self))
 	_build_door_latch()
+
+
+## A mod's body for this robot, worn in place of the stand-in. The mod dresses the robot
+## (ModApi.dress(&"TwoXlRobot", <model_id>, cb)) and calls this from its hook, which runs as the robot enters the tree,
+## before _ready. `body` is a script with TwoXlTigerModel's static contract: build(model) returning the same parts,
+## collision_boxes(), phones_seat(), dc_seat(), wheel_at(), backpack_seat(), label_plate(model, lang) and the constants
+## the robot reads (DECK_KEYS, DOOR_OPEN_DEG, SEAT_IN_DOOR, SEAT_BASIS, WHEEL_R, WHEEL_OUT, WHEEL_THICK, CREAM, DC_PLUG).
+## The stand-in body and its keys are dropped and rebuilt on the new one. Once the robot is ready it is too late, and
+## nothing happens; without a mod the stand-in stays.
+func wear_body(body: Script) -> void:
+	if is_node_ready() or body == null or body == _body:
+		return
+	var old := get_node_or_null("Model")
+	if old != null:
+		remove_child(old)
+		old.free()
+	var keys: Array = (_body.DECK_KEYS as Dictionary).keys()
+	for i in 4:
+		keys.append("Answer%d" % (i + 1))
+	for key_name: String in keys:
+		var b := get_node_or_null(key_name)
+		if b != null:
+			remove_child(b)
+			b.free()
+	_answer_buttons.clear()
+	_body = body
+	_build_body()
+	print("[2-XL] %s wears a mod's body (%s)" % [name, body.resource_path])
 
 
 ## The door's spring lid: a VRSpringLatchedHinge driving the door's hinge node about its X (+ swings the top out and
@@ -121,7 +151,7 @@ func _build_door_latch() -> void:
 	latch.name = "DoorLatch"
 	latch.target = _hinge
 	latch.min_deg = 0.0
-	latch.max_deg = TwoXlTigerModel.DOOR_OPEN_DEG
+	latch.max_deg = _body.DOOR_OPEN_DEG
 	latch.start_closed = true
 	latch.push_push = true
 	latch.grip_engages = true
@@ -132,7 +162,7 @@ func _build_door_latch() -> void:
 	var col := CollisionShape3D.new()
 	col.name = "CollisionShape3D"
 	var box := BoxShape3D.new()
-	var size := (face.mesh as BoxMesh).size
+	var size := face.get_aabb().size
 	box.size = Vector3(size.x, size.y, size.z + 0.01)
 	col.shape = box
 	latch.add_child(col)
@@ -155,7 +185,7 @@ func _make_button(button_name: String, cap: MeshInstance3D, travel: Vector3, hol
 	var col := CollisionShape3D.new()
 	col.name = "CollisionShape3D"
 	var shape := BoxShape3D.new()
-	shape.size = (cap.mesh as BoxMesh).size
+	shape.size = cap.get_aabb().size
 	col.shape = shape
 	b.add_child(col)
 	var parent := cap.get_parent()
@@ -194,11 +224,11 @@ func _ready() -> void:
 		_emitter.speaker_separation = 0.01
 	var jack := get_node_or_null("PhonesOut") as Node3D
 	if jack:
-		jack.transform = TwoXlTigerModel.phones_seat()
+		jack.transform = _body.phones_seat()
 	_dress_wheel()
 	_fit_boxes()
 	_set_lamps(0.0, 0.0)
-	TwoXlTigerModel.label_plate(get_node("Model"), language)
+	_body.label_plate(get_node("Model"), language)
 	_build_backpack()
 	var nl := get_node_or_null("NameLabel") as Label3D
 	if nl:
@@ -220,7 +250,7 @@ func _fill_bay() -> void:
 ## The body's and the pointer's boxes, one per block of the body (TwoXlTigerModel.collision_boxes): the keys stand
 ## out of them, so a hand and the pointer reach them.
 func _fit_boxes() -> void:
-	var boxes := TwoXlTigerModel.collision_boxes()
+	var boxes: Array[AABB] = body_boxes()
 	for holder: Node in [self, get_node_or_null("PointerArea")]:
 		if holder == null:
 			continue
@@ -241,7 +271,9 @@ func _fit_boxes() -> void:
 
 ## The boxes of the body the pointer meets, in the robot's frame.
 func body_boxes() -> Array[AABB]:
-	return TwoXlTigerModel.collision_boxes()
+	var boxes: Array[AABB] = []
+	boxes.assign(_body.collision_boxes())
+	return boxes
 
 
 ## VOLUME: the thumbwheel in a slot in its right side, a VRKnob setting the output level (a music tape's and the
@@ -250,15 +282,16 @@ func _dress_wheel() -> void:
 	var knob := get_node_or_null("LevelKnob") as VRKnob
 	if knob == null:
 		return
-	knob.position = TwoXlTigerModel.wheel_at()
+	knob.position = _body.wheel_at()
 	knob.basis = Basis.IDENTITY
 	var col := knob.get_node_or_null("CollisionShape3D") as CollisionShape3D
 	if col:
 		var box := BoxShape3D.new()
-		box.size = Vector3(TwoXlTigerModel.WHEEL_OUT + 0.004, TwoXlTigerModel.WHEEL_R * 1.6,
-			TwoXlTigerModel.WHEEL_THICK + 0.004)
+		var wheel_out: float = _body.WHEEL_OUT
+		var wheel_r: float = _body.WHEEL_R
+		box.size = Vector3(wheel_out + 0.004, wheel_r * 1.6, float(_body.WHEEL_THICK) + 0.004)
 		col.shape = box
-		col.position = Vector3(TwoXlTigerModel.WHEEL_R - (TwoXlTigerModel.WHEEL_OUT + 0.004) * 0.5 + 0.002, 0, 0)
+		col.position = Vector3(wheel_r - (wheel_out + 0.004) * 0.5 + 0.002, 0, 0)
 	(knob.get_node("KnobPivot") as Node3D).add_child(_parts["wheel"])
 	knob.value_changed.connect(_on_level)
 	_on_level(knob.value)
@@ -278,7 +311,7 @@ func _build_backpack() -> void:
 	zone.add_to_group(ScenePersistence.MOD_ZONE_GROUP)
 	zone.grab_distance = 0.07
 	zone.snap_require = CompactCassette.GROUP
-	zone.transform = TwoXlTigerModel.backpack_seat()
+	zone.transform = _body.backpack_seat()
 	add_child(zone)
 	zone.has_picked_up.connect(func(what: Node3D) -> void:
 		if what is PhysicsBody3D:
@@ -299,15 +332,15 @@ func _build_supply() -> PowerInput:
 	var body := _parts.get("base_body") as MeshInstance3D
 	if body != null:
 		var box := body.transform * body.get_aabb()
-		var seats := BatteryBay.build(get_node("Model"), box, BATTERY_BAY, BATTERY_COVER, TwoXlTigerModel.CREAM, body)
+		var seats := BatteryBay.build(get_node("Model"), box, BATTERY_BAY, BATTERY_COVER, _body.CREAM, body)
 		print("[2-XL] %s: battery bay built, %d %s seats" % [name, seats, BATTERY_BAY["size"]])
 	var supply := PowerInput.on(self)
 	supply.label = "2-XL (%s)" % name
 	var dc := (load("res://Scenes/Objects/cables/barrel_dc_port.tscn") as PackedScene).instantiate() as DcPort
 	dc.name = ExpansionPower.INLET_NAME
-	dc.connector = TwoXlTigerModel.DC_PLUG
+	dc.connector = _body.DC_PLUG
 	add_child(dc)
-	dc.transform = TwoXlTigerModel.dc_seat()
+	dc.transform = _body.dc_seat()
 	supply.add_inlet(dc)
 	return supply
 
@@ -315,7 +348,7 @@ func _build_supply() -> PowerInput:
 ## The door bay: a MediaSlot whose zone rides on the door (so does the tape lying in it), driven by the door.
 func _setup_loader() -> void:
 	_media_slot.reparent(_hinge, false)
-	_media_slot.transform = Transform3D(Basis(), TwoXlTigerModel.SEAT_IN_DOOR)
+	_media_slot.transform = Transform3D(Basis(), _body.SEAT_IN_DOOR)
 	_media_slot.snap_require = CompactCassette.GROUP
 	_media_slot.snap_filter = _accepts
 	_slot = MediaSlot.new()
@@ -323,7 +356,7 @@ func _setup_loader() -> void:
 	_slot.host = self
 	_slot.slot = _media_slot
 	_slot.insert_depth = 0.0
-	_slot.media_local_basis = TwoXlTigerModel.SEAT_BASIS
+	_slot.media_local_basis = _body.SEAT_BASIS
 	_slot.ride_driver = _ride_media
 	add_child(_slot)
 	_slot.inserted.connect(_media_loaded)
@@ -742,7 +775,7 @@ func _on_door_swung(_deg: float) -> void:
 ## A tape goes in only onto the open, empty door, swung out past half way.
 func _sync_zone() -> void:
 	if _media_slot and _slot:
-		_media_slot.enabled = door == Door.OPEN and door_angle > TwoXlTigerModel.DOOR_OPEN_DEG * 0.5 \
+		_media_slot.enabled = door == Door.OPEN and door_angle > float(_body.DOOR_OPEN_DEG) * 0.5 \
 			and not _slot.has_media()
 
 
@@ -766,7 +799,7 @@ func _process(delta: float) -> void:
 	super._process(delta)
 	_check_door()
 	if door == Door.OPEN and not _media_slot.enabled and not _slot.has_media() \
-			and door_angle > TwoXlTigerModel.DOOR_OPEN_DEG * 0.5:
+			and door_angle > float(_body.DOOR_OPEN_DEG) * 0.5:
 		_sync_zone()
 	_drive_reels(delta)
 	_sync_deck_keys()
