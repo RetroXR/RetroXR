@@ -1475,7 +1475,7 @@ func toggle_options_ui(camera: Node3D) -> void:
 	# is a MEDIUM, not a game. Saves, states and achievements are all meaningless
 	# for it; what it holds is programmes across eight blocks of flash. Send it to
 	# the panel that can say so.
-	if BsxPack.is_pack_path(rom_path):
+	if BsxPack.is_pack_path(rom_path) or (systemid == SatellaviewMedia.SYSTEMID and SatellaviewMedia.is_pack(rom_path)):
 		var pack_panel := ensure_pack_panel()
 		if pack_panel == null:
 			return

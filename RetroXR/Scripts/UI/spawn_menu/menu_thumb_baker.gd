@@ -2908,9 +2908,13 @@ func _build(job: Dictionary) -> Node3D:
 	# the BS-X cartridge: neither is a plain cartridge with a label, which is
 	# what each was pictured as while a press gave the real thing.
 	var adapter := ExpansionCatalog.adapter_for_rom(rom_path)
-	if adapter.is_empty() and systemid == "satellaview" \
-			and rom_path.get_extension().to_lower() in ["sfc", "smc"]:
-		adapter = "bsx_cart"
+	if adapter.is_empty() and systemid == SatellaviewMedia.SYSTEMID:
+		# The shell is the BS-X cartridge; a standalone BS game is pictured as the Super Famicom cartridge it spawns as.
+		var sv_kind := SatellaviewMedia.kind_of(rom_path)
+		if sv_kind == SatellaviewMedia.SHELL:
+			adapter = "bsx_cart"
+		elif sv_kind == SatellaviewMedia.STANDALONE:
+			systemid = SatellaviewMedia.GAME_SYSTEMID
 	if not adapter.is_empty():
 		var unit := (load(EXPANSION_SCENE) as PackedScene).instantiate() as RetroExpansion
 		unit.expansion_id = adapter

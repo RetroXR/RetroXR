@@ -3137,8 +3137,8 @@ func _bind_rom_row(row: Control, index: int) -> void:
 	# A Satellaview memory pack is a MEDIUM, not a game, and half this cluster is
 	# about games. Worked out before the buttons rather than beside each one,
 	# because more than one of them asks.
-	var is_pack: bool = systemid == "satellaview" and not local_path.is_empty() \
-			and BsxPack.is_pack_path(local_path)
+	var is_pack: bool = systemid == SatellaviewMedia.SYSTEMID and not local_path.is_empty() \
+			and SatellaviewMedia.is_pack(local_path)
 
 	var meta := _romm_row_meta(systemid, local_path)
 	var game: Dictionary = meta["game"]

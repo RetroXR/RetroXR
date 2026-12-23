@@ -338,8 +338,8 @@ func _facts(index: int) -> Dictionary:
 	var local_disc := ""
 	if ArcadeDiscs.applies(systemid) and not local_path.is_empty():
 		local_disc = ArcadeDiscs.disc_for(local_path)
-	var is_pack: bool = systemid == "satellaview" and not local_path.is_empty() \
-		and BsxPack.is_pack_path(local_path)
+	var is_pack: bool = systemid == SatellaviewMedia.SYSTEMID and not local_path.is_empty() \
+		and SatellaviewMedia.is_pack(local_path)
 	var meta := _view._romm_row_meta(systemid, local_path)
 	var label := str(model["label"])
 	var current_dl := _view.romm_downloader.current_rom_id()

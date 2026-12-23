@@ -1981,8 +1981,8 @@ func _on_spawn_cartridge_requested(rom_path: String, game_label: String, systemi
 	# cart gave a slab with nowhere to put a pack, so the one object the whole
 	# Satellaview stack is built around could not be assembled from the library.
 	#
-	# Keyed on the extension, the same rule MediaDimensions.cart_size uses: under
-	# this systemid a .bs is a pack and a .sfc is the shell.
+	# Told by SatellaviewMedia (BIOS hash / BS-X header), the rule MediaDimensions.cart_size sizes by: under this
+	# systemid a pack is a pack, the BS-X shell is the shell, and anything else is a standalone Super Famicom game.
 	# A Super Game Boy is the same shape of problem and gets the same answer, but
 	# it cannot be keyed on the extension: its dump is an ordinary Super Famicom
 	# .sfc filed in the snes folder among hundreds of games, so what separates it
@@ -2007,7 +2007,12 @@ func _on_spawn_cartridge_requested(rom_path: String, game_label: String, systemi
 				market_shell if not market_shell.is_empty() else "as it comes"])
 			_place_spawned(unit, "expansion:%s" % adapter)
 			return
-	if systemid == "satellaview" and rom_path.get_extension().to_lower() in ["sfc", "smc"]:
+	# Told from the content (SatellaviewMedia): the satellaview folder mirrors RomM's platform, which also holds
+	# standalone BS games (translations, MSU-1 packs) that are plain Super Famicom cartridges booted by the snes core.
+	var sv_kind := SatellaviewMedia.kind_of(rom_path) if systemid == SatellaviewMedia.SYSTEMID else ""
+	if sv_kind == SatellaviewMedia.STANDALONE:
+		systemid = SatellaviewMedia.GAME_SYSTEMID
+	if sv_kind == SatellaviewMedia.SHELL:
 		var bsx := EXPANSION_SCENE.instantiate() as RetroExpansion
 		bsx.expansion_id = "bsx_cart"
 		bsx.rom_path = rom_path
