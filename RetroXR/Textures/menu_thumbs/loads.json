@@ -7682,6 +7682,24 @@
 		"res://imported-assets/furniture/bedroom-decor/plant_pothos_mobile_lod2_soil_2.png",
 		"res://imported-assets/furniture/bedroom-decor/plant_pothos_mobile_lod2_pothos_2.png"
 	],
+	"token:plant_rubber": [
+		"res://Scenes/Objects/decor/plant_rubber.tscn",
+		"res://imported-assets/furniture/bedroom-decor/plant_rubber_mobile.glb",
+		"res://imported-assets/furniture/bedroom-decor/plant_rubber_mobile_atlas_lod0.png",
+		"res://imported-assets/furniture/bedroom-decor/plant_rubber_mobile_atlas_lod0_orm.png",
+		"res://imported-assets/furniture/bedroom-decor/plant_rubber_mobile_soil_0.png",
+		"res://imported-assets/furniture/bedroom-decor/plant_rubber_mobile_rubber_0.png",
+		"res://imported-assets/furniture/bedroom-decor/plant_rubber_mobile_lod1.glb",
+		"res://imported-assets/furniture/bedroom-decor/plant_rubber_mobile_lod1_atlas_lod1.png",
+		"res://imported-assets/furniture/bedroom-decor/plant_rubber_mobile_lod1_atlas_lod1_orm.png",
+		"res://imported-assets/furniture/bedroom-decor/plant_rubber_mobile_lod1_soil_1.png",
+		"res://imported-assets/furniture/bedroom-decor/plant_rubber_mobile_lod1_rubber_1.png",
+		"res://imported-assets/furniture/bedroom-decor/plant_rubber_mobile_lod2.glb",
+		"res://imported-assets/furniture/bedroom-decor/plant_rubber_mobile_lod2_atlas_lod2.png",
+		"res://imported-assets/furniture/bedroom-decor/plant_rubber_mobile_lod2_atlas_lod2_orm.png",
+		"res://imported-assets/furniture/bedroom-decor/plant_rubber_mobile_lod2_soil_2.png",
+		"res://imported-assets/furniture/bedroom-decor/plant_rubber_mobile_lod2_rubber_2.png"
+	],
 	"token:plant_snake": [
 		"res://Scenes/Objects/decor/plant_snake.tscn",
 		"res://imported-assets/furniture/bedroom-decor/plant_snake_mobile.glb",

@@ -101,8 +101,15 @@ The wall switches, the outlets, the hinged doors and whatever the player brings 
 one faint directional and the environment's ambient, per light state (`room_data.json` `lights`, `ambient`); on a
 headset `RuntimePropVolume` builds the props' volume from the same. **The data's colors are LINEAR and the set turns
 them into sRGB `Color`s** (`_color`): handed over raw, the warm lamps were orange and the night blue, and a white
-switch plate read as a dull tan. The levels are set against the baked wall behind the switch plate: the plate reads
-about twice the wall with the lamps on (172 against 90 of 255) and stays findable in the dark (45 against 22).
+switch plate read as a dull tan. The levels are set against the baked walls: with the lamps on, a white door reads as
+the baked fridge beside it does. **Re-bake the lamps and these go stale**: when the walls got their pools and dark
+corners (2026-12-23) the doors and a white shelf glowed cream at the old levels, on the Quest's path alone.
+
+**The lamps are aimed, for contrast** (RetroXR-models `params.py` `CAN_AIMS`, `BED_CAN_AIMS`; `room_state.py` `aim_cans`):
+the end cans lean 35 degrees at the side walls and draw a scallop on each, the back middle one leans at the kitchen, the
+rest point down, and an area light inside the glass (`NIGHT_COLOR`) is the night's blue. It is all in the bake, so it
+costs a headset nothing. Six cans straight down lit walls, floor and ceiling to one flat orange; a narrower cone alone
+hardly changed that.
 
 **On a headset that light is a volume, and the room says how far it reaches.** `RuntimePropVolume` spans the lights
 and what was spawned; this room's two lamps span 3 m of its 7, so the doors and the switch plate on its walls were
@@ -142,12 +149,12 @@ through them.
 else is lit; `force_dynamic` = `on`/`off` forces it for a probe, a test or the models repo's demo). It is the
 Starlight Arcade's arrangement (`starlight-arcade.md`, its `baked_surface_shadowed`):
 
-- **The lamps are real lights where the bake's hang** (`DESKTOP_RIG`: the six cans and the bedroom's three, 59 degrees, and the
+- **The lamps are real lights where the bake's hang** (`DESKTOP_RIG`: the six cans and the bedroom's three, aimed as the bake's, and the
   balcony's two downlights, 75; from RetroXR-models `params.py` `CANS`/`BED_CANS`/`BALC_LIGHTS` and `build_room.py` `build_lights`, written into
   the script by hand because the models checkout had no `build/` to run `make_scenes.py` from). They cast as the
   game's Shadows setting allows (`no_shadow_mobile`), follow the two gangs, and replace the data's two omnis, which
   stay the Quest's. The faint night light through the glass (the data's `always` directional) is kept shadowless.
-  The props' ambient is the data's times `DESKTOP_AMBIENT` (0.5), or the lamps' shadows on a prop washed out.
+  The props' ambient is the data's times `DESKTOP_AMBIENT` (0.85), or the lamps' shadows on a prop washed out.
 - **The shell's light stays the bake's**, on `baked_surface_shadowed` / `baked_snow_shadowed`
   (`shadowed.gdshaderinc`): every lamp has a shadowless NEGATIVE twin that reaches only the shell's layer
   (`SHADOW_LAYER`, 1 << 17), so lamp and twin cancel on the shell except where something the player brought blocks

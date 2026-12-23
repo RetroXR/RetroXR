@@ -70,23 +70,23 @@ const BED_LIGHT_SPECULAR := 0.43
 ## pos, way it shines, half angle, range, energy, color (linear), group. Energies set against the Quest's lights on
 ## a prop in the middle of the room and the switch plate (docs/dev/chicago-high-rise.md, "Lit on a desktop").
 const DESKTOP_RIG := [
-	[Vector3(-2.3, 2.72, 1.3), Vector3.DOWN, 59.0, 6.0, 1.3, [1.0, 0.76, 0.5], "room"],
-	[Vector3(0.0, 2.72, 1.3), Vector3.DOWN, 59.0, 6.0, 1.3, [1.0, 0.76, 0.5], "room"],
-	[Vector3(2.3, 2.72, 1.3), Vector3.DOWN, 59.0, 6.0, 1.3, [1.0, 0.76, 0.5], "room"],
-	[Vector3(-2.3, 2.72, -1.3), Vector3.DOWN, 59.0, 6.0, 1.3, [1.0, 0.76, 0.5], "room"],
-	[Vector3(0.0, 2.72, -1.3), Vector3.DOWN, 59.0, 6.0, 1.3, [1.0, 0.76, 0.5], "room"],
-	[Vector3(2.3, 2.72, -1.3), Vector3.DOWN, 59.0, 6.0, 1.3, [1.0, 0.76, 0.5], "room"],
+	[Vector3(-2.3, 2.72, 1.3), Vector3(-0.5736, -0.8192, 0.0), 46.0, 6.0, 2.99, [1.0, 0.8, 0.58], "room"],
+	[Vector3(0.0, 2.72, 1.3), Vector3.DOWN, 55.0, 6.0, 1.69, [1.0, 0.8, 0.58], "room"],
+	[Vector3(2.3, 2.72, 1.3), Vector3(0.5736, -0.8192, 0.0), 46.0, 6.0, 2.99, [1.0, 0.8, 0.58], "room"],
+	[Vector3(-2.3, 2.72, -1.3), Vector3(-0.5736, -0.8192, 0.0), 46.0, 6.0, 2.99, [1.0, 0.8, 0.58], "room"],
+	[Vector3(0.0, 2.72, -1.3), Vector3(0.0, -0.8829, -0.4695), 55.0, 6.0, 2.08, [1.0, 0.8, 0.58], "room"],
+	[Vector3(2.3, 2.72, -1.3), Vector3(0.5736, -0.8192, 0.0), 46.0, 6.0, 2.99, [1.0, 0.8, 0.58], "room"],
 	[Vector3(0.4, 2.85, 3.85), Vector3.DOWN, 75.0, 4.5, 1.4, [1.0, 0.86, 0.66], "balcony"],
 	[Vector3(5.65, 2.85, 3.85), Vector3.DOWN, 75.0, 4.5, 1.4, [1.0, 0.86, 0.66], "balcony"],
-	[Vector3(4.75, 2.72, 1.3), Vector3.DOWN, 59.0, 6.0, 1.15, [1.0, 0.76, 0.5], "bed"],
-	[Vector3(6.55, 2.72, 1.3), Vector3.DOWN, 59.0, 6.0, 1.15, [1.0, 0.76, 0.5], "bed"],
-	[Vector3(5.65, 2.72, -0.5), Vector3.DOWN, 59.0, 6.0, 1.15, [1.0, 0.76, 0.5], "bed"],
+	[Vector3(4.75, 2.72, 1.3), Vector3(-0.5736, -0.8192, 0.0), 46.0, 6.0, 1.84, [1.0, 0.8, 0.58], "bed"],
+	[Vector3(6.55, 2.72, 1.3), Vector3(0.5736, -0.8192, 0.0), 46.0, 6.0, 2.64, [1.0, 0.8, 0.58], "bed"],
+	[Vector3(5.65, 2.72, -0.5), Vector3.DOWN, 55.0, 6.0, 1.49, [1.0, 0.8, 0.58], "bed"],
 ]
 ## Godot's spot cone falloff for the rig, and shadowed.gdshaderinc's copy of it.
 const RIG_CONE_ATTENUATION := 1.0
 ## How much darker the props' ambient is on a desktop, where the lamps cast: at the Quest's level a prop's own
 ## shadows were washed out.
-const DESKTOP_AMBIENT := 0.5
+const DESKTOP_AMBIENT := 0.85
 ## How much of the baked light a fully blocked lamp takes from the shell (the rest is bounce): the floor's and the
 ## walls', and the balcony's snow, which its lamp lights nearly all directly.
 const SHADOW_STRENGTH := {"surface": 0.85, "snow": 0.9}

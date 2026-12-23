@@ -454,7 +454,7 @@ const MISSION_NIGHTSTAND_SCENE := "res://Scenes/Objects/furniture/mission_nights
 const MISSION_CHEST_SCENE    := "res://Scenes/Objects/furniture/mission_chest.tscn"
 ## The bedroom's lamps, boomboxes, plants and clocks (BedroomDecor), one scene each.
 const BEDROOM_DECOR_IDS := ["lamp_ceramic", "lamp_oak", "lamp_touch", "lamp_swing_arm", "lamp_gooseneck", "lamp_halogen",
-	"boombox_silver", "boombox_cd", "boombox_red", "plant_pothos", "plant_snake", "plant_cactus",
+	"boombox_silver", "boombox_cd", "boombox_red", "plant_pothos", "plant_snake", "plant_cactus", "plant_rubber",
 	"clock_led_black", "clock_led_wood", "clock_twin_bell",
 	"string_lights", "frame_small", "frame_wide", "lamp_globe", "kettle", "robot_tin", "toy_car_red", "toy_car_yellow"]
 ## The same shelf's two that open or hold things (DrawerFurniture).
@@ -471,6 +471,7 @@ const BOOMBOX_RED_SCENE := "res://Scenes/Objects/decor/boombox_red.tscn"
 const PLANT_POTHOS_SCENE := "res://Scenes/Objects/decor/plant_pothos.tscn"
 const PLANT_SNAKE_SCENE := "res://Scenes/Objects/decor/plant_snake.tscn"
 const PLANT_CACTUS_SCENE := "res://Scenes/Objects/decor/plant_cactus.tscn"
+const PLANT_RUBBER_SCENE := "res://Scenes/Objects/decor/plant_rubber.tscn"
 const CLOCK_LED_BLACK_SCENE := "res://Scenes/Objects/decor/clock_led_black.tscn"
 const CLOCK_LED_WOOD_SCENE := "res://Scenes/Objects/decor/clock_led_wood.tscn"
 const CLOCK_TWIN_BELL_SCENE := "res://Scenes/Objects/decor/clock_twin_bell.tscn"
@@ -825,6 +826,7 @@ const PLAIN_SCENES := {
 	"plant_pothos": PLANT_POTHOS_SCENE,
 	"plant_snake": PLANT_SNAKE_SCENE,
 	"plant_cactus": PLANT_CACTUS_SCENE,
+	"plant_rubber": PLANT_RUBBER_SCENE,
 	"clock_led_black": CLOCK_LED_BLACK_SCENE,
 	"clock_led_wood": CLOCK_LED_WOOD_SCENE,
 	"clock_twin_bell": CLOCK_TWIN_BELL_SCENE,

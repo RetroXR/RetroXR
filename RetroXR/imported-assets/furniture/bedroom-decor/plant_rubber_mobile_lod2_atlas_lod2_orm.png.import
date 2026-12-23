@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://dg68w2j26uuuc"
+path.s3tc="res://.godot/imported/plant_rubber_mobile_lod2_atlas_lod2_orm.png-5a58895364340cc2d028454189e1bca3.s3tc.stex"
+path.etc2="res://.godot/imported/plant_rubber_mobile_lod2_atlas_lod2_orm.png-5a58895364340cc2d028454189e1bca3.etc2.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/furniture/bedroom-decor/plant_rubber_mobile_lod2_atlas_lod2_orm.png"
+dest_files=["res://.godot/imported/plant_rubber_mobile_lod2_atlas_lod2_orm.png-5a58895364340cc2d028454189e1bca3.s3tc.stex", "res://.godot/imported/plant_rubber_mobile_lod2_atlas_lod2_orm.png-5a58895364340cc2d028454189e1bca3.etc2.stex"]
+
+[params]
+
+compress/high_quality=false
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

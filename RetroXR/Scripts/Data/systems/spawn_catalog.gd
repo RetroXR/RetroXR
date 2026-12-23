@@ -1614,6 +1614,7 @@ const OBJECTS := [
 	["Pothos", "plant_pothos"],
 	["Snake Plant", "plant_snake"],
 	["Cactus", "plant_cactus"],
+	["Rubber Plant", "plant_rubber"],
 	["Clock Radio", "clock_led_black"],
 	["Woodgrain Clock Radio", "clock_led_wood"],
 	["Twin-Bell Alarm Clock", "clock_twin_bell"],

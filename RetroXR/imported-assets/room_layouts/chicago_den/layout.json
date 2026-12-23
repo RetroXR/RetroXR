@@ -496,6 +496,122 @@
 		},
 		{
 			"id": 31,
+			"type": "frame_wide",
+			"position": [
+				-3.598,
+				1.66,
+				-1.72
+			],
+			"rotation": [
+				0,
+				90,
+				0
+			],
+			"stuck": true
+		},
+		{
+			"id": 32,
+			"type": "poster",
+			"position": [
+				-3.59,
+				1.66,
+				-1.72
+			],
+			"rotation": [
+				0,
+				90,
+				0
+			],
+			"image_path": "res://imported-assets/room_layouts/chicago_den/city_night.jpg",
+			"size_scale": 1.536,
+			"fit_mode": 0,
+			"roll": 0.0,
+			"stuck": true
+		},
+		{
+			"id": 33,
+			"type": "frame_small",
+			"position": [
+				3.598,
+				1.68,
+				-1.46
+			],
+			"rotation": [
+				0,
+				-90,
+				0
+			],
+			"stuck": true
+		},
+		{
+			"id": 34,
+			"type": "poster",
+			"position": [
+				3.59,
+				1.68,
+				-1.46
+			],
+			"rotation": [
+				0,
+				-90,
+				0
+			],
+			"image_path": "res://imported-assets/room_layouts/chicago_den/wave_grid.jpg",
+			"size_scale": 0.8248,
+			"fit_mode": 0,
+			"roll": 0.0,
+			"stuck": true
+		},
+		{
+			"id": 35,
+			"type": "frame_small",
+			"position": [
+				3.598,
+				1.68,
+				-1.97
+			],
+			"rotation": [
+				0,
+				-90,
+				0
+			],
+			"stuck": true
+		},
+		{
+			"id": 36,
+			"type": "poster",
+			"position": [
+				3.59,
+				1.68,
+				-1.97
+			],
+			"rotation": [
+				0,
+				-90,
+				0
+			],
+			"image_path": "res://imported-assets/room_layouts/chicago_den/moon_pines.jpg",
+			"size_scale": 0.8248,
+			"fit_mode": 0,
+			"roll": 0.0,
+			"stuck": true
+		},
+		{
+			"id": 37,
+			"type": "plant_rubber",
+			"position": [
+				3.17,
+				0.004,
+				-2.6
+			],
+			"rotation": [
+				0,
+				-35,
+				0
+			]
+		},
+		{
+			"id": 38,
 			"type": "microwave",
 			"position": [
 				0.361,
@@ -509,7 +625,7 @@
 			]
 		},
 		{
-			"id": 32,
+			"id": 39,
 			"type": "kettle",
 			"position": [
 				-1.44,
@@ -523,7 +639,7 @@
 			]
 		},
 		{
-			"id": 33,
+			"id": 40,
 			"type": "bed_captain_navy",
 			"position": [
 				6.335,
@@ -537,7 +653,7 @@
 			]
 		},
 		{
-			"id": 34,
+			"id": 41,
 			"type": "nightstand",
 			"position": [
 				7.33,
@@ -551,7 +667,7 @@
 			]
 		},
 		{
-			"id": 35,
+			"id": 42,
 			"type": "mission_chest",
 			"position": [
 				4.005,
@@ -565,7 +681,7 @@
 			]
 		},
 		{
-			"id": 36,
+			"id": 43,
 			"type": "lamp_touch",
 			"position": [
 				7.37,
@@ -579,7 +695,7 @@
 			]
 		},
 		{
-			"id": 37,
+			"id": 44,
 			"type": "clock_led_black",
 			"position": [
 				7.25,
@@ -593,7 +709,7 @@
 			]
 		},
 		{
-			"id": 38,
+			"id": 45,
 			"type": "tv",
 			"position": [
 				4.005,
@@ -637,7 +753,7 @@
 			}
 		},
 		{
-			"id": 39,
+			"id": 46,
 			"type": "chair_papasan",
 			"position": [
 				4.72,
@@ -651,7 +767,7 @@
 			]
 		},
 		{
-			"id": 40,
+			"id": 47,
 			"type": "frame_wide",
 			"position": [
 				7.548,
@@ -666,7 +782,7 @@
 			"stuck": true
 		},
 		{
-			"id": 41,
+			"id": 48,
 			"type": "poster",
 			"position": [
 				7.54,

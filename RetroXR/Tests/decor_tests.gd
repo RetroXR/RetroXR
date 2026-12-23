@@ -79,7 +79,7 @@ func _pieces() -> void:
 			solid = box if n == 0 else solid.merge(box)
 			n += 1
 		var pointer := piece.get_node("PointerArea") as Node
-		var leaves := 1 if id in ["plant_pothos", "plant_snake"] else 0
+		var leaves := 1 if id in ["plant_pothos", "plant_snake", "plant_rubber"] else 0
 		_ok(n > 0 and pointer.get_child_count() == n + leaves,
 			"piece/%s has a body, and the laser meets it (and a plant's leaves)" % id, "%d boxes" % n)
 		if leaves > 0:

@@ -1,4 +1,4 @@
-# RETRO XR bedroom decor (seven lamps, three boomboxes, three plants, three clocks, string lights, two frames, a microwave, a kettle, a basket, three toys)
+# RETRO XR bedroom decor (seven lamps, three boomboxes, four plants, three clocks, string lights, two frames, a microwave, a kettle, a basket, three toys)
 
 Our own models, built in RetroXR-models `generic/bedroom-decor` (`python build_all.py`, Blender 5.3) from the concept
 sheets the owner chose; invented pieces, sizes estimated (that folder's MEASUREMENTS.md). Copy the `*_mobile.glb`,

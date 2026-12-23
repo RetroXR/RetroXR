@@ -1,0 +1,57 @@
+{
+ "units": "meters, glTF frame (Godot): +Y up, the front faces +Z, x to the right seen from the front; the ORIGIN is on the floor in the middle of the base",
+ "size": [
+  0.70671,
+  1.43941,
+  0.62125
+ ],
+ "centre": [
+  0.00907,
+  0.71971,
+  0.02257
+ ],
+ "levels": [
+  "plant_rubber_mobile",
+  "plant_rubber_mobile_lod1",
+  "plant_rubber_mobile_lod2"
+ ],
+ "master": "plant_rubber_high",
+ "tolerance": 0.0005,
+ "markers": [],
+ "own_nodes": [],
+ "triangles": {
+  "high": 3602,
+  "lod0": 3056,
+  "lod1": 1502,
+  "lod2": 1150
+ },
+ "collision": [
+  {
+   "name": "Leaves",
+   "soft": true,
+   "centre": [
+    0.00907,
+    0.8504,
+    0.02257
+   ],
+   "size": [
+    0.70671,
+    1.17803,
+    0.62125
+   ]
+  },
+  {
+   "name": "Body",
+   "centre": [
+    0.0,
+    0.152,
+    0.0
+   ],
+   "size": [
+    0.336,
+    0.304,
+    0.336
+   ]
+  }
+ ]
+}

@@ -1,6 +1,6 @@
 # Bedroom decor: lamps, boomboxes, plants, clocks
 
-Twenty-three pieces on ONE script, `BedroomDecor` (`Scripts/Objects/decor/bedroom_decor.gd`), one scene each in
+Twenty-four pieces on ONE script, `BedroomDecor` (`Scripts/Objects/decor/bedroom_decor.gd`), one scene each in
 `Scenes/Objects/decor/<id>.tscn`, from RetroXR-models `generic/bedroom-decor`. What a piece does is what its contract
 says it has: `light` + `switch` a lamp, `display` an LED clock, `hands` a wind-up one, `wall` a thing that hangs, `picture` a frame, none of them a prop. The ids are
 `ScenePersistence.BEDROOM_DECOR_IDS` (persisted: never rename one); the spawn cards are on the Objects tab.
@@ -19,6 +19,11 @@ says it has: `light` + `switch` a lamp, `display` an LED clock, `hands` a wind-u
   for it as SHADOWS_ONLY on render layer `1 << 14`, left out of its own light's `shadow_caster_mask`, so the ceiling light
   still throws the lamp's shadow.
 - They take no part in the power simulation: no cord is modeled, and a lamp works with the option on.
+
+## The rubber plant
+
+`plant_rubber` stands on the floor (1.44 m, 14 kg); its leaves are met by a pointer only, as the snake plant's
+are, so a hand goes in among them and the pot alone stands on things.
 
 ## What hangs: the string lights and the picture frames
 
