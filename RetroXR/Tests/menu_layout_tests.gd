@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 352
+const EXPECTED_CASES := 357
 
 var _stage: Control = null
 
@@ -1036,6 +1036,28 @@ func _group_stage() -> void:
 	gone.free()
 	_eq(tile_stage._live_tiles(), [kept] as Array[Control], "stage/a freed tile is forgotten, not looped over")
 	_eq(tile_stage._tiles.size(), 1, "stage/and is off the list")
+	# The menu shut: its panel hidden in the room, the list still "visible" in the
+	# panel's SubViewport. The stage must not work a frame until it is opened, nor
+	# be started by what still arrives (a thing built, a tile no longer pointed at).
+	var shut_panel := Node3D.new()
+	_stage.add_child(shut_panel)
+	shut_panel.visible = false
+	var shut := MenuTileStage.new()
+	shut_panel.add_child(shut)
+	_ok(not shut.is_processing(), "stage/made in a shut menu, it does nothing a frame")
+	shut._hover_key = "k|false"
+	shut.clear_hover()
+	_ok(not shut.is_processing(), "stage/and nothing that arrives starts it")
+	shut_panel.visible = true
+	_ok(shut.is_processing() and shut._poll >= 0.25, "stage/the menu opened, it runs and places at once")
+	shut._hover_key = "k|false"
+	shut._lifts["k|false"] = 0.7
+	shut._grows["k|false"] = 0.4
+	shut_panel.visible = false
+	_ok(not shut.is_processing(), "stage/shut again, it stops")
+	_ok(shut._hover_key.is_empty() and shut._lifts.is_empty() and shut._grows.is_empty(),
+		"stage/and what was lifted or growing is at rest for the next opening")
+	shut_panel.queue_free()
 	# More tiles on the page than the stage keeps things (a panel pulled out to
 	# eight by six): a thing a tile stands for is never the one let go, or its
 	# tile asks for it again and the top rows flicker for ever.

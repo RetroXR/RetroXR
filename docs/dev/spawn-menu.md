@@ -202,6 +202,13 @@ a menu theme or page, no hook, nothing dressed; `ModManager.fingerprint` and
   under the menu, seen from above (Quest, 2026-11-29), so a tile cut there shows its picture.
   `game_menu_probe --system=snes --live --scroll=330 [--curved]` photographs a cut row straight
   on, from below and from above. The panel must be drawn with its picture's alpha. Off, a tile shows its flat 2D art.
+- **A shut menu's stages do nothing a frame** (2026-12-23). Closing the menu hides the panel in the ROOM; the list
+  stays `is_visible_in_tree()` in the panel's own SubViewport, so the stage goes by its OWN visibility (it is the
+  panel's child): `_process` is on only while it can be seen, and `_wake()`, never `set_process(true)`, starts it.
+  Before, six stages placed every tile four times a second in a room nobody had opened the menu in, in the slowest
+  frames of every Perfetto capture. Quest 3, full bedroom, the welcome page up: 1.28 -> 0.91 late frames a second;
+  opening the menu unchanged (worst frame 195 -> 194 ms, median of 37 openings). Things still to be built are
+  still asked for while it is shut (`_retry_soon`).
 - **No tooltip is on a tile** (2026-12-14): a `HeldHint` (and anything under a top_level node) is
   left out of a copy and a thing's box (`MenuThumbBaker._drawn_under`), hidden and stopped on a
   built thing (`MenuTileStage._strip`, `MenuThumbBaker.hide_hints` before a picture). A captive pad

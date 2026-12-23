@@ -437,7 +437,7 @@ func turn_to(tile: Control, token: String, dir: int) -> void:
 	if _hover_key == old_key:
 		_hover_key = key
 		_lifts[key] = float(_lifts.get(old_key, 0.0))
-	set_process(true)
+	_wake()
 	place.call_deferred()
 
 
@@ -556,7 +556,7 @@ func _give_up(key: String) -> Dictionary:
 		_hover_key = ""
 	_regrow[key] = Time.get_ticks_msec()
 	print("[TileStage] %s left its box for the room; the next one grows in" % key)
-	set_process(true)
+	_wake()
 	place.call_deferred()
 	return {"thing": thing, "at": at}
 
@@ -569,7 +569,7 @@ func clear_hover() -> void:
 		return
 	print("[TileStage] %s: %s no longer pointed at" % [name, _hover_key])
 	_hover_key = ""
-	set_process(true)
+	_wake()
 
 
 func hover(tile: Control, on: bool) -> void:
@@ -578,7 +578,7 @@ func hover(tile: Control, on: bool) -> void:
 		_hover_key = key
 	elif _hover_key == key:
 		_hover_key = ""
-	set_process(true)
+	_wake()
 
 
 ## The tiles that still exist, the freed ones forgotten first.
@@ -629,8 +629,10 @@ func _take(job: Dictionary, thing: Node3D) -> bool:
 	cost = MenuFrameCosts.begin()
 	if _regrow.has(key):
 		_regrow.erase(key)
-		_grows[key] = 0.0
-		set_process(true)
+		# Grown out of sight, it stands whole when the menu opens.
+		if is_visible_in_tree():
+			_grows[key] = 0.0
+			_wake()
 	_things[key] = {"thing": thing, "kind": str(job.get("kind", "cartridge")),
 		"box": thing.get_meta(MenuThumbBaker.META_COPY_BOX) as AABB if readied else MenuThumbBaker.visual_box(thing)}
 	MenuFrameCosts.end("take box", cost)
@@ -1246,6 +1248,54 @@ static func _make_cubby_mesh(sky_deep := Color(0, 0, 0, 0), ground_deep := Color
 ## settles back through half a turn at most, never unwinds every turn it made.
 func _turn_of(key: String) -> float:
 	return wrapf(float(_spins.get(key, 0.0)), -PI, PI)
+
+
+## Closing the menu hides the panel in the ROOM; its list stays "visible" in the
+## panel's own SubViewport, so nothing the list says can tell. The stage is the
+## panel's child and is told. Shut, it does nothing a frame: six stages polling
+## every tile four times a second were in the slowest frames of a room nobody had
+## opened the menu in (Quest, 2026-12-23). What is still to be built is still
+## asked for meanwhile (_retry_soon), so a menu opens on things already standing.
+func _ready() -> void:
+	set_process(is_visible_in_tree())
+
+
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_VISIBILITY_CHANGED or not is_inside_tree():
+		return
+	var shown := is_visible_in_tree()
+	if shown == is_processing():
+		return
+	set_process(shown)
+	if shown:
+		# Whatever changed meanwhile is stood on the first frame, not at the next poll.
+		_poll = 0.25
+	else:
+		_settle()
+
+
+## Run a frame's step, if there is anyone to see it.
+func _wake() -> void:
+	if is_visible_in_tree():
+		set_process(true)
+
+
+## Going out of sight in the middle of something: every thing back at rest in its
+## box, or the menu opened again on one still hanging out of its tile.
+func _settle() -> void:
+	var moved := not _hover_key.is_empty() or not _grows.is_empty()
+	for key: String in _lifts:
+		moved = moved or not is_zero_approx(float(_lifts[key]))
+	_hover_key = ""
+	_lifts.clear()
+	_spins.clear()
+	_grows.clear()
+	if is_instance_valid(_cameo):
+		_cameo.queue_free()
+	if _cameo_owner == self:
+		_cameo_over()
+	if moved:
+		place()
 
 
 func _process(delta: float) -> void:
