@@ -36,7 +36,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 828
+const EXPECTED_CASES := 831
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -1325,6 +1325,24 @@ func _boot_rom_cases(svc: Node, st: FakeStation) -> void:
 	svc.cancel_boot_wait()
 	_ok(await _wait_until(func() -> bool: return not waited.is_empty()) and bool(waited[0]["cancelled"]),
 		"boot/rom: power pressed again while it comes: the wait is called off")
+	# An MSU-1 pack on air at power-on: fetched while the screen waits for it; one airing later waits for the boot.
+	var bw := RECEIVE.new_state()
+	svc._boot_watch = bw
+	var done_packs: Array = []
+	var on_packs := func(r: Array) -> void: done_packs.append_array(r)
+	svc.packs_fetched.connect(on_packs)
+	var pman := {"id": "p_now", "title": "Now", "files": [
+		{"role": "rom", "name": "Game.smc", "sha256": _sha(_rom(61)), "source": "user_provided"}]}
+	svc._fetch_packs([{"id": "p_now", "rom_id": 31, "manifest": pman}, {"id": "p_later", "rom_id": 31, "manifest": pman}],
+		["p_now"])
+	_eq([svc._packs_requested.has("p_now"), svc._packs_requested.has("p_later"),
+		(bw["roms"] as Dictionary).has(SERVICE._pack_key("p_now"))], [true, false, true],
+		"boot/pack: at power-on only the pack on air is fetched, and the screen waits for it")
+	_ok(await _wait_until(func() -> bool: return done_packs.size() == 1) and RECEIVE.roms_landed(bw),
+		"boot/pack: its end is told to the wait")
+	svc.packs_fetched.disconnect(on_packs)
+	svc._boot_watch = {}
+	await _wait_until(func() -> bool: return not svc._busy)
 	svc._requested.clear()
 	svc._inflight.clear()
 	svc.downloader_override = null
@@ -2626,6 +2644,19 @@ func _migrate_cases(dir: String, catalog: Dictionary, ids: PackedStringArray, md
 	AtomicFile.write_bytes(old, mine)
 	_eq([FP.migrate_placed(placed, sv), FileAccess.get_file_as_bytes(old) == mine, placed],
 		[PackedStringArray(), true, {}], "placed/a replaced old copy is not ours any more: left alone and forgotten")
+	# The station republished the translation (a newer patch, another result, the same ROM name; Go d5c98c1): our
+	# old copy is replaced by the new translation in the same pass.
+	var tr2 := tr_rom.duplicate()
+	tr2[0] = tr2[0] ^ 0xFF
+	var sha2 := _sha(tr2)
+	_write(FP.made_path(md, sha2, name), tr2)
+	var newer: Dictionary = (catalog["tr_t"] as Dictionary).duplicate(true)
+	newer["files"][0]["sha256"] = sha2
+	newer["patches"][0]["result_sha256"] = sha2
+	var l5: Dictionary = LOCAL.scan(PackedStringArray([md]))
+	_eq([FP.place_standalone(ids, {"tr_t": newer}, l5, md, PackedStringArray([sv])), FileAccess.get_file_as_bytes(dest) == tr2,
+		FP._load_placed(md)], [{"tr_t": dest}, true, {dest: sha2}],
+		"placed/a newer station patch: our old copy is replaced by the new translation at once")
 
 
 ## SatellaviewMedia: what a file of the satellaview folder is, from its content (fixtures built here: a stand-in shell

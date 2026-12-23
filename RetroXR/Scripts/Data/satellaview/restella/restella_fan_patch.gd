@@ -299,6 +299,9 @@ static func place_standalone(ids: PackedStringArray, catalog: Dictionary, local:
 	var root := made_dir.simplify_path().trim_suffix("/") + "/"
 	if not game_dirs.is_empty() and not game_dirs[0].is_empty():
 		migrate_placed(placed, game_dirs[0])
+		# Withdrawn first: a translation the station republished (a newer patch, another result under the same ROM
+		# name, Go d5c98c1) finds its path free of our old copy and is placed in this same pass.
+		withdraw_placed(catalog, placed)
 		for id: String in ids:
 			var m: Dictionary = catalog.get(id, {})
 			if not ["rom", "rom_patched"].has(str(m.get("load_mode", ""))) or not m.get("patches", []) is Array:

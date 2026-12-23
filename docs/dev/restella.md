@@ -223,7 +223,11 @@ BPS applier and the header checksum fix are `ReStellaBiosPatch.apply_bps` / `fix
   (`migrate_placed`: only ledger entries that still hash to what we placed, never over a file at the new path). Idempotent; a file of another
   hash at that path is the player's and is never overwritten. Each copy is listed in
   `user://restella/translated/placed.json`; when no manifest of the synced catalog publishes that result any more the
-  copy is removed, only if it still hashes to what was placed.
+  copy is removed, only if it still hashes to what was placed. That withdrawal runs before placing, so a translation
+  the station republishes (a newer patch, another `result_sha256`, the same ROM name: e.g. Albert Odyssey in fc0f37c)
+  is made again from the original and replaces our old copy in the same pass (Go d5c98c1's "UPDATE" case: the Go
+  client embeds its patches and needs a client update; RetroXR fetches them from the station, so it just remakes it).
+  The old `translated/<sha>/` folder is left on disk.
 
 ## The broadcast (BS-X town)
 
