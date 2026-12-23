@@ -32,6 +32,10 @@ REFERENCES = ("system", "tv", "device", "to", "console", "host", "speaker", "tap
               "cartridge", "cartridge_b", "memcard", "memcard_b", "expansion_cover", "bay", "board", "mic", "pad", "gamepad",
               "pak", "nunchuk", "motion_plus", "extension", "power_unit", "sight", "gb_cart")
 REFERENCE_LISTS = ("sockets", "cards", "expansions", "extra_tvs")
+# Slots by name, each with an id (or, in cell_slots, a record with the cell's). A slot whose thing was left out is
+# taken out of the record, never set to null: null says the player had that cover OFF, and a slot not named gets a
+# fresh cover when the room loads (CoverSlots, ArcadeCoinEntries).
+SLOT_RECORDS = ("cover_slots", "port_covers", "coin_entries", "cell_slots")
 
 
 def saves_root() -> Path:
@@ -71,9 +75,23 @@ def plugged_into(entry: dict, ids) -> bool:
     return is_id(entry.get("system"), ids) or any(is_id(p.get("device"), ids) for p in entry.get("plugs", []))
 
 
+def forget_slots(entry: dict, ids) -> dict:
+    """`entry` without the slots that held one of `ids`, and without a record that has none left."""
+    out = dict(entry)
+    for field in SLOT_RECORDS:
+        if isinstance(entry.get(field), dict):
+            left = {k: v for k, v in entry[field].items() if not is_id(v.get("cell") if isinstance(v, dict) else v, ids)}
+            if left:
+                out[field] = left
+            elif entry[field]:
+                del out[field]
+    return out
+
+
 def forget(value, ids):
     """`value` with every reference to one of `ids` emptied."""
     if isinstance(value, dict):
+        value = forget_slots(value, ids)
         return {k: None if k in REFERENCES and is_id(v, ids)
                 else [None if is_id(i, ids) else forget(i, ids) for i in v] if k in REFERENCE_LISTS and isinstance(v, list)
                 else forget(v, ids) for k, v in value.items() if not (k == "attached" and is_id((v or {}).get("to"), ids))}
