@@ -279,6 +279,7 @@ func _run() -> void:
 		["display/a source that stops is blue, not frozen", _d_stopped],
 		["display/a set switched off is dark", _d_off],
 		["display/power cycling preserves the cabinet tube fit", _d_power_fit],
+		["display/a RETRO XR set draws no jack its model already molds", _d_molded_jacks],
 		["display/the 27-inch set: one pair of speaker outputs, no VGA, a back that clears a corner", _d_crt27],
 		["display/a set that is on lights the room, and again after a power cycle", _d_ambilight],
 		["display/an empty input is blue", _d_empty],
@@ -2400,6 +2401,33 @@ func _r_minidin_jack_drawn_only_on_a_bare_face() -> void:
 	var jack := port.get_node_or_null("PanelJack") as Node3D
 	_ok(jack != null and jack.visible, "and the box's socket is drawn")
 	port.queue_free()
+
+
+## The model molds every jack at every distance. The set's own stood in the same places, twenty more meshes that
+## nobody could tell from it, on the screen whenever the set was.
+func _d_molded_jacks() -> void:
+	for cabinet in ["crt_plain", "retroxr_crt", "retroxr_crt27"]:
+		var tv := TV_SCENE.instantiate() as RetroTV
+		tv.tv_model = cabinet
+		tv.freeze = true
+		tv.position = Vector3(_spawned.size() * 3.0, 1, 0)
+		add_child(tv)
+		_spawned.append(tv)
+		await _wait(5)
+		var sockets := 0
+		var drawn: Array[String] = []
+		for port: Node in tv.find_children("*", "RcaPort", true, false):
+			if not (port as Node3D).is_visible_in_tree():
+				continue
+			sockets += 1
+			for jack in ["RcaJack", "CoaxJack", "VgaJack"]:
+				var mesh := port.get_node_or_null(jack) as Node3D
+				if mesh != null and mesh.is_visible_in_tree():
+					drawn.append("%s/%s" % [port.name, jack])
+		if cabinet == "crt_plain":
+			_ok(not drawn.is_empty(), "a cabinet with no jacks of its own has them drawn")
+		else:
+			_ok(sockets >= 15 and drawn.is_empty(), "%s: %d sockets, none drawing a second jack %s" % [cabinet, sockets, drawn])
 
 
 func _d_power_fit() -> void:

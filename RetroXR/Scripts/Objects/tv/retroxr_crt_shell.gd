@@ -5,6 +5,7 @@
 ## sockets and ambilight on them. On top of that this shell:
 ##   - names RfPortSeat from the model's aerial socket (the stock pose would be inside this deeper body);
 ##   - hides the model's own Screen (the set's tube, with the CRT shader, draws the picture there);
+##   - hides the set's own socket meshes: the model molds every jack, and both were drawn, one in the other;
 ##   - dresses the twelve bezel buttons with the model's keys (adopt_button, so a key presses with its button);
 ##   - lights the power lamp while the set is on;
 ##   - hangs the key door on a hinge of its own (TvKeyDoor: a push-push catch, poked or pressed to fall open, pushed
@@ -98,10 +99,38 @@ func on_buttons_built(buttons: Array) -> void:
 		adopted += 1
 		if DOOR_KEYS.has(String(btn.name)):
 			_door_keys.append(btn)
+	# The inputs are built after the shell is worn: the sockets are all there once the set is ready.
+	var tv := get_parent()
+	if tv != null and not tv.ready.is_connected(_hide_own_jacks):
+		tv.ready.connect(_hide_own_jacks, CONNECT_ONE_SHOT)
 	_build_door()
 	_fit_collision()
 	_update_door_keys()
 	print("[TV] RETRO XR cabinet: %d of %d bezel keys on the model; the key door is shut" % [adopted, buttons.size()])
+
+
+## The jack mesh each kind of socket brings: a phono's, the aerial's, the VGA's.
+const OWN_JACKS := ["RcaJack", "CoaxJack", "VgaJack"]
+
+
+## The model molds a jack at every mouth it marks, on all three levels, so the socket there draws none of its own:
+## twenty meshes at any distance for what was already in the cabinet's one. A socket that is not on one of the
+## model's mouths (an input a mod added or moved) keeps its jack, or it would be a socket nobody could see.
+func _hide_own_jacks() -> void:
+	var tv := get_parent()
+	var hidden := 0
+	for mouth: String in MOUTHS:
+		var port := tv.get_node_or_null(mouth) as RcaPort if tv != null else null
+		var molded := _model.part(mouth + "Mouth")
+		if port == null or molded == null or port.global_position.distance_to(molded.global_position) > 0.002 * global_basis.get_scale().x:
+			continue
+		port.show_jack = false
+		for jack_name: String in OWN_JACKS:
+			var jack := port.get_node_or_null(jack_name) as Node3D
+			if jack != null:
+				jack.visible = false
+				hidden += 1
+	print("[TV] RETRO XR cabinet: %d socket meshes hidden, the model molds those jacks" % hidden)
 
 
 func _process(_delta: float) -> void:

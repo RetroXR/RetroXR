@@ -1549,6 +1549,28 @@ tube collar, the time lever, the blinds' rails and wand, cable breakouts, a mod 
 lit group's cost 0.96 / 0.88 -> 0.54 / 0.36 ms. Read that as a few tenths of a millisecond: it is near the sweep's
 noise (the same run's prop-shader step read -0.72 on a baseline that dipped to 9.19).
 
+## Fewer draws a model: a trial on four (2026-12-22)
+
+A draw is a mesh surface, and the arcade measured ~8 us of a Quest's GPU each. Three ways to have fewer, each tried on a
+model of RetroXR-models (desktop counts, `mods/probes/drawcount_probe -- --no-mods --pack= --system= --dist=`):
+
+| model | way | draws | triangles |
+|---|---|---|---|
+| `xenu.gamecube` | `fold_draws` | 64 -> 28 | 18,472 -> 18,596 |
+| `xenu.gcgbalink`'s GBA plug | `fold_draws` | 13 -> 2 | 10,506 -> 10,548 |
+| `xenu.gba`, from 1.2 m | a far model | 23 -> 7 | 29,207 -> 12,679 |
+| RETRO XR TV, 2 m / 4 m | simpler LOD1 / LOD2, no second jacks | 10 -> 7 | 17,584 -> 6,532 / 15,192 -> 4,920 |
+
+- **`fold_draws`** (a mod's `assets.json`, `mods/tools/fold_glb_draws.py`) joins the parts nothing moves and puts plain
+  untextured materials on one small palette. Name every node a script moves and every material one paints.
+- **A far model** (`nintendo/gba/console/build_far_level.py`) is one mesh a finish, shown by `visibility_range`; the color
+  a face takes is in its second UV, so one shader tints it. **A LOD's normals can lean on its normal map**: LOD1 drawn
+  without its map shaded in streaks, so the far model's are fitted to LOD0's surface. **A part modeled inside out** shows
+  only while its material draws both sides (the GBA's left side grip).
+- **Photograph a new distance after its textures have streamed in** (90 frames), or a sharp label reads as smeared.
+
+What this is worth on a Quest is not measured yet.
+
 ## Correction: the welcome page was up in every probe run of 2026-12-09
 
 The 2200x1653 surface the traces showed redrawn every third frame (~0.24 ms) was `WelcomePanel`, throttled at 30 a

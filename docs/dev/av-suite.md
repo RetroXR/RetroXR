@@ -204,7 +204,9 @@ The spawn menu's **TV** is now `tv:retroxr_crt`: `tv.tscn` wearing the RetroXR-m
 arcade was laid out round that box. The three `tv_mobile*.glb` and
 `tv_contract.json` live in `imported-assets/appliances/crt_tv/` (never edit a GLB; after a
 re-import, put the extracted textures back to VRAM Compressed and the GLBs back to
-`generate_lods=false`).
+`generate_lods=false`). **Godot never overwrites a texture it already extracted from a GLB**: a
+new GLB whose atlas moved shows the old atlas's colors until its embedded pictures are written
+over the `<glb>_<image>.png` files.
 
 `RetroXRCrtShell` (`Scripts/Objects/tv/retroxr_crt_shell.gd`,
 `Scenes/Objects/tv_models/retroxr_crt.tscn`) is an ordinary `RetroTVShell`. The model's own
@@ -217,6 +219,10 @@ sockets through `TvFit`, so the scene carries no hand-measured pose. On top of t
   `TvFit` now seats `RfPort` (`rf_port_seat()`, which any shell may name): without that it
   stayed at the stock pose, inside this deeper body. Four AV inputs stand in a column
   (`av_group_step` (0, 0.04, 0)).
+- **Jacks.** The model molds its own phono jacks, so the shell hides the one each `RcaPort` draws
+  (`_hide_own_jacks`, only where the port is within 2 mm of the model's mouth): 20 on this set, 15
+  on the 27-inch. It runs on the set's `ready`, because the inputs are built after the shell is
+  worn; run at once it found 6 of 20 (`av_tests` "draws no jack its model already molds").
 - **Printing.** The model prints its own legends, so `print_legends = false` on the shell
   stops `TvPanel` printing a second set over them.
 - **Keys.** `TvFit` now really calls `on_buttons_built` (it was documented but never
