@@ -44,6 +44,16 @@ static func scan(dirs: PackedStringArray, memo: Variant = null, files: PackedStr
 	var by_stem := {}
 	var seen := {}
 	for dir: String in dirs:
+		if not DirAccess.dir_exists_absolute(dir):
+			# The folder is not there right now (an external drive not mounted yet, a share timing out; Go c47aeb0):
+			# keep what the memo found in it last time instead of forgetting every ROM in it, which emptied the town.
+			if memo is Dictionary:
+				var prefix := dir.simplify_path().trim_suffix("/") + "/"
+				for p: String in (memo as Dictionary).keys():
+					if p.begins_with(prefix) and (memo as Dictionary)[p] is Dictionary:
+						seen[p] = true
+						_add_hits(p, ((memo as Dictionary)[p] as Dictionary).get("hashes", []), by_hash, by_stem)
+			continue
 		_walk(dir, by_hash, by_stem, memo, seen)
 	for path: String in files:
 		if not seen.has(path) and FileAccess.file_exists(path):
@@ -87,6 +97,13 @@ static func _index_file(path: String, by_hash: Dictionary, by_stem: Dictionary, 
 		hashes = _hash_file(path, ext, size)
 		if memo is Dictionary:
 			(memo as Dictionary)[path] = {"size": size, "mtime": mtime, "hashes": hashes}
+	_add_hits(path, hashes, by_hash, by_stem)
+
+
+## Index the hashes of one file (`_hash_file`'s entries) by SHA-256 and by name stem; the first file found wins.
+static func _add_hits(path: String, hashes: Variant, by_hash: Dictionary, by_stem: Dictionary) -> void:
+	if not hashes is Array:
+		return
 	for h: Variant in hashes:
 		if not h is Dictionary:
 			continue

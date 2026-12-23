@@ -35,7 +35,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 715
+const EXPECTED_CASES := 717
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -636,6 +636,22 @@ func _memo_cases() -> void:
 	(memo[a] as Dictionary)["size"] = 1
 	var third: Dictionary = LOCAL.scan(PackedStringArray([dir]), memo)
 	_ok((third["by_hash"] as Dictionary).has(_sha(_rom(21))), "memo/a changed size is read again")
+	# A ROM folder momentarily missing (Go c47aeb0: a drive not mounted yet) keeps what was found in it; one that is
+	# there but emptied forgets it as before.
+	var drive := dir.path_join("drive")
+	DirAccess.make_dir_recursive_absolute(drive)
+	_write(drive.path_join("b.sfc"), _rom(23))
+	var dmemo := {}
+	LOCAL.scan(PackedStringArray([drive]), dmemo)
+	DirAccess.rename_absolute(drive, drive + ".away")
+	var away: Dictionary = LOCAL.scan(PackedStringArray([drive]), dmemo)
+	_ok((away["by_hash"] as Dictionary).has(_sha(_rom(23))) and dmemo.has(drive.path_join("b.sfc")),
+		"memo/a folder that is not there right now keeps its ROMs and their memo entries")
+	DirAccess.rename_absolute(drive + ".away", drive)
+	DirAccess.remove_absolute(drive.path_join("b.sfc"))
+	var gone: Dictionary = LOCAL.scan(PackedStringArray([drive]), dmemo)
+	_ok(not (gone["by_hash"] as Dictionary).has(_sha(_rom(23))) and not dmemo.has(drive.path_join("b.sfc")),
+		"memo/a ROM removed from a folder that is there is forgotten")
 	DirAccess.remove_absolute(a)
 	LOCAL.scan(PackedStringArray([dir]), memo)
 	_ok(not memo.has(a), "memo/a file that is gone leaves the memo")
