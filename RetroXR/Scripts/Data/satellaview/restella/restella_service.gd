@@ -94,6 +94,14 @@ var _downloader_hooked := false
 var _cover_png := PackedByteArray()
 var _packs_requested := {}
 var _packs_busy := false
+## Tests: the RomM downloader (enqueue + download_* signals) instead of Library's, so no server is asked.
+var downloader_override: Object = null
+## The plain downloads asked for and not ended yet ({rom id: true}): the background one waits while any is.
+var _inflight := {}
+## The ROMs on air ended during a power-on wait: the next status job tells the wait it has settled.
+var _boot_settle_due := false
+## A ROM arrived while a town runs: once the status that reads it lands, the running town is offered it live.
+var _live_refresh_due := false
 ## The town last handed to a BS-X this session: {key, at, shell, listed, revision} (offered_info), {} before.
 var _offered: Dictionary = {}
 ## The town running now, for live updates: {"shell", "out", "host": WeakRef of the console} ({} = none known).
@@ -591,12 +599,16 @@ var _boot_watch: Dictionary = {}
 ## A console with a tuned Satellaview and a BS-X is switching on: refresh the schedule (on the worker, as every
 ## refresh) and show how it goes on `screen` (ReStellaReceiveScreen) every frame, for at most
 ## ReStellaReceive.BOOT_WAIT_SECONDS; then the caller stages the broadcast from whatever the cache holds and boots.
+## When the status says programmes on air need ROMs only the player's RomM holds (`due_now`, `packs_now`: a ROM, a
+## translation's original, an MSU-1 pack), those come down first and are made into translations, for at most
+## ReStellaReceive.ROM_WAIT_SECONDS; what airs later is fetched in the background once the machine runs.
 ## Offline, slow or failing station: the wait just ends and the last broadcast received is what airs; nothing is
-## shown but the screen. `clock` (seconds since the wait began) can be handed in by a suite. Returns the final
-## ReStellaReceive state (`finished` false = booted on the cache after the time ran out).
+## shown but the screen. cancel_boot_wait ends it at once. `clock` (seconds since the wait began) can be handed in by
+## a suite. Returns the final ReStellaReceive state (`finished` false = booted on the cache after the time ran out).
 func receive_for_boot(screen: ReStellaReceiveScreen, clock: Callable = Callable()) -> Dictionary:
 	var state := ReStellaReceive.new_state()
 	_boot_watch = state
+	_boot_settle_due = false
 	var t0 := Time.get_ticks_msec()
 	var now := func() -> float:
 		return float(clock.call()) if clock.is_valid() else float(Time.get_ticks_msec() - t0) / 1000.0
@@ -614,9 +626,23 @@ func receive_for_boot(screen: ReStellaReceiveScreen, clock: Callable = Callable(
 		await get_tree().process_frame
 	if is_same(_boot_watch, state):
 		_boot_watch = {}
-	print("[ReStella] power-on: %s" % ("broadcast received" if bool(state["finished"]) else
-		"no answer in time, the last broadcast received airs"))
+	var why := "broadcast received" if bool(state["finished"]) else "no answer in time, the last broadcast received airs"
+	if bool(state["cancelled"]):
+		why = "called off"
+	elif ReStellaReceive.fetching_roms(state):
+		why = "the programmes on air did not all arrive in time: they join the town when they do"
+	print("[ReStella] power-on: %s" % why)
+	# The machine runs now: what airs later comes down in the background, one at a time.
+	if not _status.is_empty():
+		_fetch_due(_status)
+		_fetch_packs(_status.get("due_packs", []), _status.get("packs_now", []))
 	return state
+
+
+## Power pressed again while a console waits at power-on: the wait ends now (the downloads under way go on).
+func cancel_boot_wait() -> void:
+	if not _boot_watch.is_empty():
+		ReStellaReceive.cancel(_boot_watch)
 
 
 ## A file the worker is fetching (deferred from the worker): the screen's phases follow it.
@@ -709,6 +735,9 @@ func _kick() -> void:
 		_want["status"] = true
 		want.erase("sync")
 	var p := _params(want)
+	if _boot_settle_due and bool(p["status"]):
+		p["boot_settle"] = true
+		_boot_settle_due = false
 	_busy = true
 	if bool(p["sync"]):
 		Activity.begin(ACTIVITY_KEY, "sync", "reStella View schedule", {"group": "restella",
@@ -783,7 +812,13 @@ func _job_done(r: Dictionary, p: Dictionary) -> void:
 		_status = status
 		status_changed.emit()
 		_fetch_due(status)
-		_fetch_packs(status.get("due_packs", []))
+		_fetch_packs(status.get("due_packs", []), status.get("packs_now", []))
+		# The status asked after the last ROM on air ended: what came down (and the translations made from it) is in.
+		if bool(p.get("boot_settle", false)) and not _boot_watch.is_empty():
+			ReStellaReceive.note_roms_settled(_boot_watch)
+		if _live_refresh_due and _town_running():
+			_live_refresh_due = false
+			_refresh_live()
 		# MSU-1 companions found but not hashed yet: one background pass hashes them (gigabytes, so never in the status
 		# the panel waits for, and never on this thread), then the status lands again with Verified / Bad.
 		if needs_verify(status):
@@ -851,45 +886,91 @@ func _romm_configured() -> bool:
 
 
 func _downloader() -> Node:
+	if downloader_override != null:
+		return downloader_override as Node
 	if romm_configured_override != null:
 		return null
 	var svc := _services()
 	return svc.get("romm_downloader") as Node if svc != null else null
 
 
-## Ask the RomM downloader for what is due now, each id once a session.
+## Which RomM ids to ask for now (pure): every one of `now_ids` (on air: the player is waiting for it) not asked
+## yet; then, only outside a power-on wait (`booting`) and when nothing else is under way (`busy`: ours or the
+## player's own downloads, so the game and the SPAWN tab always go first), the first of `upcoming` not asked yet.
+## Low priority means one at a time, in air order: the next is asked when this one ends.
+static func pick_downloads(now_ids: Array, upcoming: Array, requested: Dictionary, booting: bool,
+		busy: bool) -> Array[int]:
+	var out: Array[int] = []
+	for v: Variant in now_ids:
+		var id := int(v)
+		if id > 0 and not requested.has(id) and not out.has(id):
+			out.append(id)
+	if booting or busy or not out.is_empty():
+		return out
+	for v: Variant in upcoming:
+		var id := int(v)
+		if id > 0 and not requested.has(id):
+			out.append(id)
+			break
+	return out
+
+
+## Whether a background download must wait: one of ours is under way, or the downloader has work of the player's.
+func _downloads_busy(dl: Object) -> bool:
+	if not _inflight.is_empty():
+		return true
+	if dl.has_method("is_busy") and bool(dl.call("is_busy")):
+		return true
+	return dl.has_method("queued_count") and int(dl.call("queued_count")) > 0
+
+
+## Ask the RomM downloader for what is due (pick_downloads): what is on air now at once, what airs later in the
+## background, each id once a session. During a power-on wait the ones on air are what the receiving screen waits for.
 func _fetch_due(status: Dictionary) -> void:
 	var due: Array = status.get("due", [])
-	if due.is_empty():
+	var due_now: Array = status.get("due_now", [])
+	if due.is_empty() and due_now.is_empty():
 		return
 	var dl := _downloader()
 	if dl == null:
 		return
 	_hook_downloader(dl)
+	var booting := not _boot_watch.is_empty()
 	var rows: Dictionary = status.get("due_rows", {})
-	for rid: Variant in due:
-		var id := int(rid)
-		var row: Dictionary = rows.get(rid, rows.get(id, {}))
-		if _requested.has(id) or row.is_empty():
+	for id: int in pick_downloads(due_now, due, _requested, booting, _downloads_busy(dl)):
+		var row: Dictionary = rows.get(id, {})
+		if row.is_empty():
 			continue
 		_requested[id] = true
-		print("[ReStella] on demand from RomM: %s (rom %d)" % [str(row.get("name", row.get("fs_name", ""))), id])
+		_inflight[id] = true
+		var on_air := due_now.has(id)
+		print("[ReStella] on demand from RomM%s: %s (rom %d)" % ["" if on_air else " (in the background)",
+			str(row.get("name", row.get("fs_name", ""))), id])
 		Activity.queue(_dl_key(id), "download", str(row.get("name", row.get("fs_name", "ROM"))),
-			{"group": "romm:dl", "detail": "Waiting: reStella View airs it soon"})
+			{"group": "romm:dl", "detail": "Waiting: reStella View airs it %s" % ("now" if on_air else "soon")})
 		dl.call("enqueue", row, DOWNLOAD_SYSTEMID)
+	if booting:
+		for v: Variant in due_now:
+			if _inflight.has(int(v)):
+				ReStellaReceive.note_rom_wanted(_boot_watch, _dl_key(int(v)))
 
 
 ## Fetch the MSU-1 packs due now (ReStellaRomm.due_packs) from the player's own RomM, each once a session, one batch
 ## at a time on the worker pool: the ROM and every companion it holds, checked, into the satellaview folder's
 ## `<ROM name>/` (ReStellaPack.pack_dir: a folder the library lists as one game, companions beside the ROM). Each is a row on the Activity record; a status follows, which finds the pack by
 ## name there. An entry RomM lists no files for falls back to the plain on-demand download of its ROM.
-func _fetch_packs(due: Array) -> void:
+func _fetch_packs(due: Array, now_ids: Array = []) -> void:
 	if due.is_empty() or _packs_busy:
 		return
+	var booting := not _boot_watch.is_empty()
 	var todo: Array = []
 	for d: Variant in due:
-		if d is Dictionary and not _packs_requested.has(str((d as Dictionary).get("id", ""))):
-			todo.append(d)
+		if not d is Dictionary or _packs_requested.has(str((d as Dictionary).get("id", ""))):
+			continue
+		# During a power-on wait only the packs on air are fetched (the receiving screen waits for them).
+		if booting and not now_ids.has(str((d as Dictionary).get("id", ""))):
+			continue
+		todo.append(d)
 	if todo.is_empty():
 		return
 	var api := pack_api_override
@@ -905,6 +986,8 @@ func _fetch_packs(due: Array) -> void:
 	var dest := pack_dir_override if not pack_dir_override.is_empty() else RomLibrary.rom_dir_for_system(DOWNLOAD_SYSTEMID)
 	for d: Dictionary in todo:
 		_packs_requested[str(d["id"])] = true
+		if booting:
+			ReStellaReceive.note_rom_wanted(_boot_watch, _pack_key(str(d["id"])))
 		Activity.begin(_pack_key(str(d["id"])), "download", str((d["manifest"] as Dictionary).get("title", d["id"])),
 			{"group": "romm:dl", "detail": "MSU-1 pack from your RomM: reStella View airs it soon"})
 	_packs_busy = true
@@ -931,6 +1014,7 @@ func _packs_done(results: Array) -> void:
 	for r: Dictionary in results:
 		var key := _pack_key(str(r["id"]))
 		var missing: Array = r.get("missing", [])
+		_rom_ended(key, bool(r.get("ok", false)))
 		if bool(r.get("ok", false)):
 			Activity.done(key, "MSU-1 pack ready" if missing.is_empty()
 				else "ready, %d music file(s) not on your RomM" % missing.size())
@@ -941,9 +1025,28 @@ func _packs_done(results: Array) -> void:
 			Activity.fail(key, str(r.get("error", "the pack could not be fetched")))
 			_packs_requested.erase(str(r["id"]))
 	if not plain.is_empty():
-		_fetch_due({"due": plain, "due_rows": _status.get("pack_rows", {})})
+		_fetch_due({"due": plain, "due_now": plain, "due_rows": _status.get("pack_rows", {})})
 	packs_fetched.emit(results)
 	_queue({"status": true})
+
+
+## One ROM (a download or a pack, by its Activity key) ended, `ok` or not: a power-on waiting for it is told, the
+## status that follows settles that wait, and a ROM that arrived while a town runs is offered to it live.
+func _rom_ended(key: String, ok: bool) -> void:
+	if not _boot_watch.is_empty() and ((_boot_watch["roms"] as Dictionary).has(key)):
+		ReStellaReceive.note_rom_ended(_boot_watch, key)
+		if ReStellaReceive.roms_landed(_boot_watch):
+			_boot_settle_due = true
+	if ok and _town_running():
+		_live_refresh_due = true
+
+
+## A ROM came down while the town runs (a programme on air that missed the power-on, or one airing already): the
+## running town is restaged live (check_live), as if the schedule had moved, so it is in the town without a reset.
+func _refresh_live() -> void:
+	_offered["key"] = ""
+	_live_tried = ""
+	check_live()
 
 
 static func _pack_key(id: String) -> String:
@@ -971,20 +1074,31 @@ func _on_dl_started(rom_id: int, label: String, _total: int) -> void:
 
 func _on_dl_progress(rom_id: int, received: int, total: int) -> void:
 	if _requested.has(rom_id) and total > 0:
-		Activity.update(_dl_key(rom_id), clampf(float(received) / float(total), 0.0, 1.0))
+		var f := clampf(float(received) / float(total), 0.0, 1.0)
+		Activity.update(_dl_key(rom_id), f)
+		if not _boot_watch.is_empty():
+			ReStellaReceive.note_rom_progress(_boot_watch, _dl_key(rom_id), f)
 
 
 func _on_dl_finished(rom_id: int, ok: bool, _path: String, error: String) -> void:
 	if not _requested.has(rom_id):
+		# One of the player's own: a background download that waited for it may go now.
+		if not _status.is_empty():
+			_fetch_due.call_deferred(_status)
 		return
+	_inflight.erase(rom_id)
+	_rom_ended(_dl_key(rom_id), ok)
 	if ok:
 		Activity.done(_dl_key(rom_id), "downloaded for reStella View")
 		# The file is local now: the next status reads it as Verified, local, and makes the translations it is the
-		# original of (their patches fetched now if a Satellaview is tuned).
+		# original of (their patches fetched now if a Satellaview is tuned); then the next background one is asked.
 		_queue({"status": true, "patches": true})
 	else:
 		Activity.fail(_dl_key(rom_id), error if not error.is_empty() else "Download failed")
 		_requested.erase(rom_id)
+		# A power-on waiting for it still needs the status that ends its wait.
+		if not _boot_watch.is_empty():
+			_queue({"status": true})
 
 
 # ── paths, gathered on the main thread ───────────────────────────────────────

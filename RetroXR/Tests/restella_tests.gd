@@ -36,7 +36,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 799
+const EXPECTED_CASES := 828
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -79,6 +79,7 @@ func _ready() -> void:
 	_live_cases()
 	_town_cases()
 	_receive_cases()
+	_pick_cases()
 	_media_cases()
 	await _service_cases()
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
@@ -1065,6 +1066,27 @@ class FakeUnit extends Node:
 		return host
 
 
+## The RomM downloader as the service sees one: it records what is asked; the case emits its signals.
+class FakeDownloader extends Node:
+	signal download_started(rom_id: int, label: String, total: int)
+	signal download_progress(rom_id: int, received: int, total: int)
+	signal download_finished(rom_id: int, ok: bool, path: String, error: String)
+	var asked: Array[int] = []
+	func enqueue(entry: Dictionary, _systemid: String) -> void:
+		asked.append(int(entry.get("id", 0)))
+
+
+func _pick_cases() -> void:
+	_eq(SERVICE.pick_downloads([5], [5, 6, 7], {}, true, false), [5] as Array[int], "pick/power-on: only what is on air is asked")
+	_eq(SERVICE.pick_downloads([], [6, 7], {}, true, false), [] as Array[int], "pick/power-on: nothing airing later while it waits")
+	_eq(SERVICE.pick_downloads([], [6, 7], {}, false, false), [6] as Array[int], "pick/running: one airing later, in air order")
+	_eq(SERVICE.pick_downloads([], [6, 7], {6: true}, false, false), [7] as Array[int], "pick/running: then the next")
+	_eq(SERVICE.pick_downloads([], [6, 7], {}, false, true), [] as Array[int],
+		"pick/the background one waits while any download is under way")
+	_eq(SERVICE.pick_downloads([5], [6], {}, false, true), [5] as Array[int], "pick/what is on air never waits")
+	_eq(SERVICE.pick_downloads([5, 5], [5, 6], {5: true}, false, false), [6] as Array[int], "pick/each id once a session")
+
+
 ## A glyph strip with every cell lit, so any character drawn paints its whole 6 x 11 cell.
 func _solid_font() -> Image:
 	var img := Image.create_empty(RECEIVE_SCREEN.CELL.x * RECEIVE_SCREEN.GLYPHS.length(), RECEIVE_SCREEN.CELL.y, false,
@@ -1120,6 +1142,37 @@ func _receive_cases() -> void:
 	var bad := RECEIVE.new_state()
 	RECEIVE.note_synced(bad, {"ok": false})
 	_ok(bool(bad["offline"]), "receive/a refresh that brought nothing usable counts as no signal")
+	# The ROMs on air only the player's RomM holds: a longer wait, still bounded; the programs line counts them.
+	_ok(RECEIVE.ROM_WAIT_SECONDS > RECEIVE.BOOT_WAIT_SECONDS and RECEIVE.ROM_WAIT_SECONDS <= 120.0,
+		"receive/ROMs on air get a longer wait, still bounded")
+	var rs := RECEIVE.new_state()
+	RECEIVE.note_synced(rs, {"ok": true})
+	RECEIVE.note_finished(rs)
+	RECEIVE.note_rom_wanted(rs, "a")
+	RECEIVE.note_rom_wanted(rs, "b")
+	_ok(not RECEIVE.should_boot(rs, RECEIVE.BOOT_WAIT_SECONDS + 1.0), "receive/ROMs coming: the 3 seconds do not end the wait")
+	_ok(RECEIVE.should_boot(rs, RECEIVE.ROM_WAIT_SECONDS), "receive/the ROM wait ends too: boot on what is there")
+	var rv := RECEIVE.view(rs, "")
+	_eq([str(rv["lines"][2]["text"]), bool(rv["lines"][2]["done"])], ["PROGRAMS   RECEIVING 1/2", false],
+		"receive/the programs line counts the ROMs on air, gold")
+	_eq(RECEIVE.blocks(rs), 12, "receive/the bar is not full while they come")
+	RECEIVE.note_rom_progress(rs, "a", 1.0)
+	RECEIVE.note_rom_progress(rs, "b", 1.0)
+	_eq(RECEIVE.blocks(rs), RECEIVE.BLOCKS - 1, "receive/the bar grows with the downloads, never full before the end")
+	RECEIVE.note_rom_ended(rs, "a")
+	_eq(RECEIVE.rom_count_text(rs), "2/2", "receive/the first arrived: the second is being received")
+	RECEIVE.note_roms_settled(rs)
+	_ok(RECEIVE.fetching_roms(rs), "receive/not settled while one is still coming")
+	RECEIVE.note_rom_ended(rs, "b")
+	_ok(RECEIVE.fetching_roms(rs), "receive/all arrived: the wait goes on until the status that reads them")
+	RECEIVE.note_roms_settled(rs)
+	_ok(not RECEIVE.fetching_roms(rs) and RECEIVE.should_boot(rs, RECEIVE.MIN_SHOW_SECONDS), "receive/settled: the machine boots")
+	_eq([RECEIVE.blocks(rs), str(RECEIVE.view(rs, "")["lines"][2]["text"])], [RECEIVE.BLOCKS, "PROGRAMS   RECEIVED"],
+		"receive/with the bar full and the programs received")
+	var cs := RECEIVE.new_state()
+	RECEIVE.note_rom_wanted(cs, "a")
+	RECEIVE.cancel(cs)
+	_ok(RECEIVE.should_boot(cs, 0.0), "receive/power pressed again: the wait ends at once")
 	_eq(RECEIVE.schedule_line(BIOSM.WORLD, "2026-W52"), "WORLD SCHEDULE  WEEK 52", "receive/the schedule line, World")
 	_eq(RECEIVE.schedule_line(BIOSM.JAPAN, "2027-W01"), "JAPAN SCHEDULE  WEEK 1", "receive/the schedule line, Japan")
 	_eq(RECEIVE.schedule_line("", ""), "SCHEDULE", "receive/nothing known yet: no week, no variant")
@@ -1197,6 +1250,7 @@ func _boot_receive_cases(svc: Node, st: FakeStation) -> void:
 	var off: Dictionary = await svc.receive_for_boot(null)
 	_ok(bool(off["finished"]) and bool(off["offline"]), "boot/offline: the wait ends on the stored broadcast")
 	st.down = false
+	await _boot_rom_cases(svc, st)
 	_rm(svc.cache_dir)
 	_rm(fresh)
 	_rm(tuned_cache)
@@ -1205,6 +1259,80 @@ func _boot_receive_cases(svc: Node, st: FakeStation) -> void:
 	unit.free()
 	console.free()
 	other.free()
+
+
+## Power-on with the programme on air only on the player's RomM (fake RomM index, fake downloader, fake clock): the
+## wait goes on past the 3 seconds while it comes down, and ends once the status that reads it landed; the programme
+## airing later is asked only after the boot, one at a time; the ROM wait is bounded and power ends it.
+func _boot_rom_cases(svc: Node, st: FakeStation) -> void:
+	var now := int(Time.get_unix_time_from_system())
+	var later := _rom(43)
+	(st.docs[CACHE.CATALOG]["items"] as Array).append(_manifest("c_later", "Later", later))
+	(st.docs[CACHE.week_rel(SCHED.iso_week_id(now))]["entries"] as Array).append(
+		_entry("b", now + 1800, now + 2400, "Later", {"content_id": "c_later"}))
+	var jl: String = _tmp_dir().path_join("satellaview.jsonl")
+	var f := FileAccess.open(jl, FileAccess.WRITE)
+	for row: Dictionary in [{"id": 77, "sha1_hash": LOCAL.digest(_rom(42), HashingContext.HASH_SHA1), "fs_name": "Gone.sfc"},
+			{"id": 78, "sha1_hash": LOCAL.digest(later, HashingContext.HASH_SHA1), "fs_name": "Later.sfc"}]:
+		f.store_line(JSON.stringify(row))
+	f.close()
+	svc.romm_files_override = [[jl, "satellaview"]]
+	svc.romm_configured_override = true
+	var dl := FakeDownloader.new()
+	add_child(dl)
+	svc.downloader_override = dl
+	var kept_cache: String = svc.cache_dir
+	svc.cache_dir = _tmp_dir()
+	var clk := [0.0]
+	var waited: Array = []
+	var boot := func() -> void:
+		waited.append(await svc.receive_for_boot(null, func() -> float: return clk[0]))
+	boot.call()
+	_ok(await _wait_until(func() -> bool: return dl.asked.has(77)), "boot/rom: the programme on air is asked of RomM at once")
+	_eq(dl.asked, [77] as Array[int], "boot/rom: and not the one airing later, while the console waits")
+	clk[0] = RECEIVE.BOOT_WAIT_SECONDS + 1.0
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_ok(waited.is_empty() and RECEIVE.fetching_roms(svc._boot_watch), "boot/rom: past the 3 seconds it still waits for it")
+	dl.download_progress.emit(77, 50, 100)
+	_eq(float((svc._boot_watch["roms"] as Dictionary).get(SERVICE._dl_key(77), -1.0)), 0.5, "boot/rom: the screen follows its download")
+	dl.download_finished.emit(77, true, "/x", "")
+	_ok(await _wait_until(func() -> bool: return not waited.is_empty()), "boot/rom: arrived and read: the machine boots")
+	_ok(not waited.is_empty() and bool(waited[0]["settled"]) and not bool(waited[0]["cancelled"]),
+		"boot/rom: settled by the status that came after it")
+	_eq(dl.asked, [77, 78] as Array[int], "boot/rom: then the programme airing later is asked, in the background")
+	svc._fetch_due(svc._status)
+	_eq(dl.asked.size(), 2, "boot/rom: one background download at a time")
+	# RomM too slow: the bounded wait ends and the machine boots on what is there.
+	svc._requested.clear()
+	svc._inflight.clear()
+	dl.asked.clear()
+	clk[0] = 0.0
+	waited.clear()
+	boot.call()
+	await _wait_until(func() -> bool: return dl.asked.has(77))
+	clk[0] = RECEIVE.ROM_WAIT_SECONDS
+	_ok(await _wait_until(func() -> bool: return not waited.is_empty()) and RECEIVE.fetching_roms(waited[0]),
+		"boot/rom: no ROM after the ROM wait: the machine boots on what is there")
+	# Power pressed again: the wait ends at once.
+	svc._requested.clear()
+	svc._inflight.clear()
+	dl.asked.clear()
+	clk[0] = 0.0
+	waited.clear()
+	boot.call()
+	await _wait_until(func() -> bool: return dl.asked.has(77))
+	svc.cancel_boot_wait()
+	_ok(await _wait_until(func() -> bool: return not waited.is_empty()) and bool(waited[0]["cancelled"]),
+		"boot/rom: power pressed again while it comes: the wait is called off")
+	svc._requested.clear()
+	svc._inflight.clear()
+	svc.downloader_override = null
+	svc.romm_files_override = []
+	dl.queue_free()
+	_rm(svc.cache_dir)
+	_rm(jl.get_base_dir())
+	svc.cache_dir = kept_cache
 
 
 # ---- several memory packs: each its own medium, each kept filled ----

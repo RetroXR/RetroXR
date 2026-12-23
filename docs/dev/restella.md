@@ -416,6 +416,23 @@ The phases follow the real refresh: each file the worker asks for (`_on_fetching
 PROGRAMS = catalog, fallback and the status. Offline it says NO SIGNAL / STORED. The rule is pure and tested
 (`receive/`, `boot/` in restella_tests); the screen in a real room and a real BS-X boot after it are not run.
 
+### ROMs on air from RomM at power-on, the rest in the background
+
+When the status the power-on refresh lands lists programmes **on air now** whose ROM only the player's RomM holds
+(`due_now`: `ReStellaRomm.due_downloads` with horizon 0, plus `due_originals`, the Japanese original a translation is
+made from; `packs_now`: MSU-1 packs), the service asks for exactly those at once (`ReStellaService.pick_downloads`)
+and the receiving screen keeps waiting, for at most `ReStellaReceive.ROM_WAIT_SECONDS` (60 s) instead of 3: PROGRAMS
+reads `RECEIVING 1/2` and the bar's last blocks follow the downloads (`download_progress`). When every one ended, the
+next status job (`boot_settle`, asked with `patches` so a translation's patch is fetched while tuned) makes the
+translations and settles the wait; then the town is staged with them. A press of the power button
+(`RetroSystem._call_off_receiving` -> `cancel_boot_wait`) or the 60 s end the wait; the boot goes on with what is
+there, and a ROM that arrives later is offered to the running town live (`_refresh_live`: the next status forces a
+`check_live` restage). After the boot, what airs within `ReStellaRomm.HORIZON` comes down in the background with low
+priority: one at a time, in air order, only while no other download (ours or the player's) is under way; each one's end
+asks the next. Never on the main thread: the downloads run on RommDownloader's thread, statuses on the worker pool.
+Tests drive it with a fake RomM index, `FakeDownloader` and a fake clock (`boot/rom:`, `pick/`); the real
+RommDownloader, a real BS-X boot after the wait and the MSU-1 pack leg at power-on are not run.
+
 ## The boot warning
 
 When a tuned Satellaview's console switches on (the face's POWER lamp edge), `program_started` shows, once a

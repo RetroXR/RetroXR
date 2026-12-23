@@ -2225,6 +2225,8 @@ func power_on() -> void:
 
 ## The receiving screen while a BS-X under a tuned Satellaview waits for the broadcast at power-on (null otherwise).
 var _receiving: ReStellaReceiveScreen = null
+## The reStella service that wait belongs to, told when the boot is called off (ReStellaService.cancel_boot_wait).
+var _receiving_from: Object = null
 
 
 ## A player's power-on of a console with a tuned Satellaview and a BS-X: the schedule is refreshed first, with
@@ -2245,11 +2247,22 @@ func _receive_broadcast_first() -> bool:
 func _receive_then_power_on(restella: Object) -> void:
 	var screen := ReStellaReceiveScreen.new()
 	_receiving = screen
+	_receiving_from = restella
 	await (restella as ReStellaService).receive_for_boot(screen)
 	if _receiving != screen or not is_inside_tree():
 		return
 	_receiving = null
+	_receiving_from = null
 	power_on()
+
+
+## The boot waiting at power-on is called off (power pressed again, or switched off): the service's wait ends now
+## (its downloads go on in the background) and nothing boots.
+func _call_off_receiving() -> void:
+	_receiving = null
+	if _receiving_from != null and is_instance_valid(_receiving_from) and _receiving_from.has_method("cancel_boot_wait"):
+		_receiving_from.call("cancel_boot_wait")
+	_receiving_from = null
 
 
 ## Refuse the power-on when a storage says another machine holds what this run
@@ -2496,7 +2509,7 @@ func _release_cache_protection() -> void:
 func power_off() -> void:
 	_core_menu_open = false
 	# A boot still receiving the broadcast is called off: its wait ends with nothing to start.
-	_receiving = null
+	_call_off_receiving()
 	if attracting:
 		_leave_attract()
 		return
@@ -2608,7 +2621,7 @@ func toggle_power() -> void:
 	if _receiving != null:
 		# Pressed again while the broadcast was being received: the boot is called off.
 		print("[RetroSystem] power-on called off while receiving the broadcast")
-		_receiving = null
+		_call_off_receiving()
 	elif is_powered_on or attracting:
 		power_off()
 	elif not _receive_broadcast_first():
