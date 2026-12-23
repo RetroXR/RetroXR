@@ -173,6 +173,14 @@ How it looks and costs: `DevTools/room/chicago_light_probe` (windowed; `--dynami
 table and a Genesis in the room and a NES on the balcony's table, cameras `table` and `bistro`; `--door=<deg>` stands the bedroom's door open, `--bed=off` darkens it; `--time` times each
 state from the spawn with vsync off). `chicago_room_tests` `lit/`.
 
+## Furnished, on a Quest
+
+The `chicago_den` layout from the spawn, turned through eight headings (2026-12-23, `vrsprobe.cfg` `yaw_sweep`, eye buffer
+1.75, 2x MSAA, GPU level 4, the sets on their blue screens): 72 fps in every one, App time 5.3-11.0 ms before the aimed lamps and the
+pictures, 6.2-11.3 after (the headset lay turned another way, so the headings do not pair up; the GPU's clock moves between
+545 and 640 MHz under the same level). Hiding the frames in view changed nothing past the noise (+-0.4 ms). The bedroom
+and the balcony are not measured: the probe only turns in place.
+
 ## Path traced (desktop, NVIDIA's engine fork)
 
 **Under the game's Path Tracing switch the room keeps none of its bake** (2026-12-18, `chicago_set.gd` `path_traced`,
