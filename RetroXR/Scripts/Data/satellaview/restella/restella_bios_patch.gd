@@ -6,6 +6,9 @@
 ## any other file boots unchanged. Each patch holds only text written by the project, never BIOS data (reStella wiki
 ## BIOS-patches.md). The bytes below are copied from client/internal/biospatch/patches/ (canonical:
 ## station/bios-patches/); restella_tests checks them against the manifest hashes.
+##
+## The BPS applier (apply_bps) and the header checksum fix (fix_checksum) are Go biospatch's too (f1cb277): what the
+## English BIOS translation and the translations made from the player's own dumps are built with.
 class_name ReStellaBiosPatch
 extends RefCounted
 
@@ -65,6 +68,134 @@ static func apply_ips(data: PackedByteArray, ips: PackedByteArray) -> Dictionary
 		if size <= out.size():
 			out = out.slice(0, size)
 	return {"data": out, "error": ""}
+
+
+static var _crc_table := PackedInt64Array()
+
+
+## The CRC-32 (IEEE, as Go hash/crc32.ChecksumIEEE) of `b`: what a BPS patch records for its source, target and itself.
+static func crc32(b: PackedByteArray) -> int:
+	if _crc_table.is_empty():
+		_crc_table.resize(256)
+		for n in 256:
+			var c := n
+			for _k in 8:
+				c = (0xEDB88320 ^ (c >> 1)) if c & 1 else c >> 1
+			_crc_table[n] = c
+	var t := _crc_table
+	var c := 0xFFFFFFFF
+	for x in b:
+		c = t[(c ^ x) & 0xFF] ^ (c >> 8)
+	return c ^ 0xFFFFFFFF
+
+
+## One BPS variable-length number at `at[0]` (moved past it), -1 when truncated or too large (Go bpsNum).
+static func _bps_num(p: PackedByteArray, at: PackedInt64Array, end: int) -> int:
+	var r := 0
+	var s := 1
+	while true:
+		if at[0] >= end:
+			return -1
+		var x := p[at[0]]
+		at[0] += 1
+		r += (x & 0x7f) * s
+		if x & 0x80:
+			return r
+		s <<= 7
+		r += s
+		if s > 1 << 56:
+			return -1
+	return -1
+
+
+## The target of a BPS patch (beat format) applied to `src` (Go biospatch.ApplyBPS, f1cb277): the patch's own CRC-32,
+## the source's and the result's are checked, and every read and copy stays inside its buffer. Returns
+## {"data": PackedByteArray, "error": String}; `src` is never changed.
+static func apply_bps(src: PackedByteArray, p: PackedByteArray) -> Dictionary:
+	var fail := func(why: String) -> Dictionary: return {"data": PackedByteArray(), "error": why}
+	if p.size() < 4 + 12 or p.slice(0, 4).get_string_from_ascii() != "BPS1":
+		return fail.call("not a BPS patch")
+	var foot := p.size() - 12
+	if crc32(p.slice(0, p.size() - 4)) != p.decode_u32(p.size() - 4):
+		return fail.call("BPS patch is damaged")
+	if crc32(src) != p.decode_u32(foot):
+		return fail.call("BPS patch is for another file")
+	var at := PackedInt64Array([4])
+	var ss := _bps_num(p, at, foot)
+	var ts := _bps_num(p, at, foot)
+	var ms := _bps_num(p, at, foot)
+	if ss < 0 or ts < 0 or ms < 0:
+		return fail.call("truncated BPS number")
+	if ss != src.size() or ts > 64 << 20 or at[0] + ms > foot:
+		return fail.call("BPS header does not match")
+	at[0] += ms
+	var out := PackedByteArray()
+	var src_rel := 0
+	var tgt_rel := 0
+	while at[0] < foot:
+		var n := _bps_num(p, at, foot)
+		if n < 0:
+			return fail.call("truncated BPS number")
+		var l := (n >> 2) + 1
+		var o := out.size()
+		if o + l > ts:
+			return fail.call("BPS writes past the target")
+		match n & 3:
+			0:   # SourceRead
+				if o + l > src.size():
+					return fail.call("BPS reads past the source")
+				out.append_array(src.slice(o, o + l))
+			1:   # TargetRead
+				if at[0] + l > foot:
+					return fail.call("truncated BPS data")
+				out.append_array(p.slice(at[0], at[0] + l))
+				at[0] += l
+			_:   # SourceCopy / TargetCopy
+				var d := _bps_num(p, at, foot)
+				if d < 0:
+					return fail.call("truncated BPS number")
+				var off := d >> 1
+				if d & 1:
+					off = -off
+				if n & 3 == 2:
+					src_rel += off
+					if src_rel < 0 or src_rel + l > src.size():
+						return fail.call("BPS source copy out of range")
+					out.append_array(src.slice(src_rel, src_rel + l))
+					src_rel += l
+				else:
+					tgt_rel += off
+					if tgt_rel < 0 or tgt_rel >= o:
+						return fail.call("BPS target copy out of range")
+					if tgt_rel + l <= o:
+						out.append_array(out.slice(tgt_rel, tgt_rel + l))
+						tgt_rel += l
+					else:
+						for _k in l:   # overlapping: byte by byte, as the format means
+							out.append(out[tgt_rel])
+							tgt_rel += 1
+	if out.size() != ts or crc32(out) != p.decode_u32(foot + 4):
+		return fail.call("BPS result does not match the patch's target")
+	return {"data": out, "error": ""}
+
+
+## A copy of a LoROM image with the SNES header checksum (0x7FDC complement, 0x7FDE checksum) set to the real 16-bit
+## sum of its bytes (Go biospatch.FixChecksum): our own computation, no third-party data.
+static func fix_checksum(rom: PackedByteArray) -> PackedByteArray:
+	var out := rom.duplicate()
+	if out.size() < 0x8000:
+		return out
+	out[0x7FDC] = 0xFF
+	out[0x7FDD] = 0xFF
+	out[0x7FDE] = 0
+	out[0x7FDF] = 0
+	var s := 0
+	for x in out:
+		s += x
+	s &= 0xFFFF
+	out.encode_u16(0x7FDC, s ^ 0xFFFF)
+	out.encode_u16(0x7FDE, s)
+	return out
 
 
 ## Lower-case hex SHA-256 of `b`.

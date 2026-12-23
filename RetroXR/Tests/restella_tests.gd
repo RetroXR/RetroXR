@@ -35,7 +35,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 724
+const EXPECTED_CASES := 730
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -69,6 +69,7 @@ func _ready() -> void:
 	_event_people_cases()
 	_idle_cases()
 	_bios_patch_cases()
+	_bps_cases()
 	_plaza_line_cases()
 	_end_clock_cases()
 	_shop_cases()
@@ -1995,6 +1996,90 @@ func _bios_patch_cases() -> void:
 		var raw := str(p["ips"]).hex_decode()
 		_ok(BP.sha256(raw) == str(p["patch_sha256"]) and raw.size() == 141, "bios patch/%s is the manifest's file" % p["id"])
 	_eq(BP.boot_bytes(other, true), other, "bios patch/an unknown BIOS boots as it is")
+
+
+## A BPS number as the format writes it (Go bpsEncNum).
+func _bps_enc(n: int) -> PackedByteArray:
+	var out := PackedByteArray()
+	while true:
+		var x := n & 0x7f
+		n >>= 7
+		if n == 0:
+			out.append(x | 0x80)
+			return out
+		out.append(x)
+		n -= 1
+	return out
+
+
+## A BPS from `src` to `tgt` with the commands `body`: header, body, the three CRC-32s (Go makeBPS / bpsWhole).
+func _bps_wrap(src: PackedByteArray, tgt: PackedByteArray, body: PackedByteArray) -> PackedByteArray:
+	const BP := preload("res://Scripts/Data/satellaview/restella/restella_bios_patch.gd")
+	var p := "BPS1".to_ascii_buffer() + _bps_enc(src.size()) + _bps_enc(tgt.size()) + _bps_enc(0) + body
+	var tail := PackedByteArray()
+	tail.resize(8)
+	tail.encode_u32(0, BP.crc32(src))
+	tail.encode_u32(4, BP.crc32(tgt))
+	p += tail
+	var own := PackedByteArray()
+	own.resize(4)
+	own.encode_u32(0, BP.crc32(p))
+	return p + own
+
+
+## A BPS that keeps `src` and replaces [at, at + repl.size()) with `repl` (Go makeBPS: SourceRead/TargetRead only).
+func _make_bps(src: PackedByteArray, at: int, repl: PackedByteArray) -> PackedByteArray:
+	var tgt := src.duplicate()
+	for k in repl.size():
+		tgt[at + k] = repl[k]
+	var body := _bps_enc((at - 1) << 2) + _bps_enc((repl.size() - 1) << 2 | 1) + repl \
+		+ _bps_enc((src.size() - at - repl.size() - 1) << 2)
+	return _bps_wrap(src, tgt, body)
+
+
+## The BPS applier (Go biospatch.ApplyBPS, f1cb277) and the header checksum fix (FixChecksum), with Go's cases: a
+## synthetic 1 MiB "BIOS" (no real BIOS bytes), another source and a damaged patch refused; plus the copy commands
+## Go's fixtures never write (SourceCopy both ways, an overlapping TargetCopy).
+func _bps_cases() -> void:
+	const BP := preload("res://Scripts/Data/satellaview/restella/restella_bios_patch.gd")
+	_eq(BP.crc32("123456789".to_ascii_buffer()), 0xCBF43926, "bps/CRC-32 is the IEEE one")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var src := PackedByteArray()
+	src.resize(1 << 20)
+	for i in src.size():
+		src[i] = rng.randi() & 0xFF
+	var keep := src.duplicate()
+	var bps := _make_bps(src, 0x40000, "Welcome to the town!".to_ascii_buffer())
+	var r: Dictionary = BP.apply_bps(src, bps)
+	var want := src.duplicate()
+	for k in 20:
+		want[0x40000 + k] = "Welcome to the town!".to_ascii_buffer()[k]
+	_ok(str(r["error"]).is_empty() and r["data"] == want and src == keep,
+		"bps/SourceRead + TargetRead give the target, the source is untouched")
+	var zeros := PackedByteArray()
+	zeros.resize(src.size())
+	var damaged := bps.duplicate()
+	damaged[10] ^= 1
+	_ok(BP.apply_bps(zeros, bps)["error"] == "BPS patch is for another file" and not str(BP.apply_bps(src, damaged)["error"]).is_empty()
+		and not str(BP.apply_bps(src, "IPS!".to_ascii_buffer())["error"]).is_empty(),
+		"bps/another source, a damaged patch and a non-BPS file are refused")
+	# SourceCopy +7 "H", SourceCopy -2 "G", TargetRead "A", TargetCopy 4 from target 2 (overlapping), SourceRead "H".
+	var s8 := "ABCDEFGH".to_ascii_buffer()
+	var t8 := "HGAAAAAH".to_ascii_buffer()
+	var body := _bps_enc(2) + _bps_enc(14) + _bps_enc(2) + _bps_enc(5) + _bps_enc(1) + "A".to_ascii_buffer() \
+		+ _bps_enc(3 << 2 | 3) + _bps_enc(4) + _bps_enc(0)
+	_eq(BP.apply_bps(s8, _bps_wrap(s8, t8, body)), {"data": t8, "error": ""},
+		"bps/SourceCopy both ways and an overlapping TargetCopy")
+	var far := _bps_enc(2) + _bps_enc(14) + _bps_enc(3 << 2 | 3) + _bps_enc(8) + _bps_enc(5 << 2)
+	_ok(not str(BP.apply_bps(s8, _bps_wrap(s8, t8, far))["error"]).is_empty(), "bps/a TargetCopy beyond the written target is refused")
+	var img := PackedByteArray()
+	img.resize(1 << 20)
+	img.fill(0x5A)
+	var fixed: PackedByteArray = BP.fix_checksum(img)
+	var sum := ((img.size() - 4) * 0x5A + 0x1FE) & 0xFFFF
+	_eq([fixed.decode_u16(0x7FDC), fixed.decode_u16(0x7FDE), img[0x7FDC]], [sum ^ 0xFFFF, sum, 0x5A],
+		"bps/the header checksum fix writes the real 16-bit sum and its complement on a copy")
 
 
 ## Idle lines (Go 891cd7e, 6688661): an empty building shows its slot's `idle` line, rotating every 2 hours, saying
