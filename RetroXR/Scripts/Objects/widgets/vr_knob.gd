@@ -210,6 +210,11 @@ func get_value() -> float:
 	return value
 
 
+## True while a hand or a pointer is turning it.
+func is_held() -> bool:
+	return _trigger_ctrl != null or _pointer_held
+
+
 func _process(_delta: float) -> void:
 	# A laser holding a follow_roll knob turns it with the wrist, however far away.
 	if _pointer_held and follow_roll and is_instance_valid(_pointer_ctrl):

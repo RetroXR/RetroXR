@@ -1,4 +1,4 @@
-## BedroomDecor — a small thing that stands on a nightstand, a desk or a shelf: the RETRO XR lamps, boomboxes, plants and
+## BedroomDecor — a small thing that stands on a nightstand, a desk or a shelf: the RETRO XR lamps, plants and
 ## clocks (RetroXR-models generic/bedroom-decor, imported-assets/furniture/bedroom-decor/). One scene each on this one
 ## script; what a piece does is what its model's contract says it has:
 ##
@@ -12,7 +12,7 @@
 ##   wall             hangs on what it is let go against (WallHanger): the string lights, the picture frames. Its origin
 ##                    is the middle of its BACK.
 ##   picture          a FRAME: a Poster let go against it fits itself into it (picture_pose, picture_size).
-##   none of those    a prop. The boomboxes play nothing.
+##   none of those    a prop. (The boomboxes are of the same set, on a script of their own: Boombox.)
 ##
 ## Collision is the contract's boxes, fitted to the drawn parts by the models repo (tools/collision.py). The frame is
 ## glTF meters, the origin the middle of the base on the floor (or of a wall piece's back), the front +Z.

@@ -452,9 +452,11 @@ const TABLE_SCENE            := "res://Scenes/Objects/furniture/table.tscn"
 const NIGHTSTAND_SCENE       := "res://Scenes/Objects/furniture/nightstand.tscn"
 const MISSION_NIGHTSTAND_SCENE := "res://Scenes/Objects/furniture/mission_nightstand.tscn"
 const MISSION_CHEST_SCENE    := "res://Scenes/Objects/furniture/mission_chest.tscn"
-## The bedroom's lamps, boomboxes, plants and clocks (BedroomDecor), one scene each.
+## The boomboxes (Boombox), one scene each.
+const BOOMBOX_IDS := ["boombox_silver", "boombox_cd", "boombox_red"]
+## The bedroom's lamps, plants and clocks (BedroomDecor), one scene each.
 const BEDROOM_DECOR_IDS := ["lamp_ceramic", "lamp_oak", "lamp_touch", "lamp_swing_arm", "lamp_gooseneck", "lamp_halogen",
-	"boombox_silver", "boombox_cd", "boombox_red", "plant_pothos", "plant_snake", "plant_cactus", "plant_rubber",
+	"plant_pothos", "plant_snake", "plant_cactus", "plant_rubber",
 	"clock_led_black", "clock_led_wood", "clock_twin_bell",
 	"string_lights", "frame_small", "frame_wide", "lamp_globe", "kettle", "robot_tin", "toy_car_red", "toy_car_yellow"]
 ## The same shelf's two that open or hold things (DrawerFurniture).
@@ -2670,6 +2672,8 @@ static func _restore_kind_rows() -> Array:
 		[RetroTV, &"_restore_tv"],
 		[VCRPlayer, &"_restore_vcr_player"],
 		[DVDPlayer, &"_restore_dvd_player"],
+		# Before its base: it holds a cassette and a CD.
+		[Boombox, &"_restore_boombox"],
 		[RetroAudioPlayer, &"_restore_audio_player"],
 		[SpeakerPair, &"_restore_speaker_pair"],
 		[SurroundAmp, &"_restore_surround_amp"],
@@ -2877,6 +2881,17 @@ func _restore_audio_player(root: Node, _id: int, obj: Node, spawned: Dictionary,
 		# The side a cassette faced out / a record lay up with; an old save has none, and played side A.
 		(obj as RetroAudioPlayer).restore_media(
 			media as Node3D, float(rec.get("media_yaw", 0.0)), clampi(int(rec.get("media_side", 0)), 0, 1))
+
+
+## A boombox's cassette and its CD. TAPE / CD came back with every other VRKnob already.
+func _restore_boombox(root: Node, _id: int, obj: Node, spawned: Dictionary, rec: Dictionary) -> void:
+	var box := obj as Boombox
+	var tape := _resolve_ref(root, spawned, rec.get("media")) as AudioCassette
+	if tape:
+		box.restore_media(tape, 0.0, clampi(int(rec.get("media_side", 0)), 0, 1))
+	var disc := _resolve_ref(root, spawned, rec.get("disc")) as AudioDisc
+	if disc:
+		box.restore_media(disc, float(rec.get("disc_yaw", 0.0)))
 
 
 func _restore_speaker_pair(_root: Node, _id: int, obj: Node, _spawned: Dictionary, rec: Dictionary) -> void:
@@ -3828,6 +3843,8 @@ static func _save_kind_rows() -> Array:
 		[VCRTape, "vcr_tape", &"_vcr_tape_fields"],
 		[DVDPlayer, "dvd_player", &"_dvd_player_fields"],
 		[DVDDisc, "dvd_disc", &"_dvd_disc_fields"],
+		# Before its base: it holds a cassette and a CD.
+		[Boombox, "", &"_boombox_entry"],
 		[RetroAudioPlayer, "", &"_audio_player_entry"],
 		[AudioDisc, "audio_disc", &"_album_fields"],
 		[AudioCassette, "audio_cassette", &"_audio_cassette_fields"],
@@ -4242,6 +4259,16 @@ func _audio_player_entry(ap: RetroAudioPlayer, id: int, n3d: Node3D,
 	# Which side of a cassette or an LP is in play; side A (and every CD) leaves it out.
 	if ap.plays_sides() and ap.get_snapped_media() != null and ap.side_playing() != 0:
 		entry["media_side"] = ap.side_playing()
+	return entry
+
+
+func _boombox_entry(box: Boombox, id: int, n3d: Node3D, node_to_id: Dictionary) -> Dictionary:
+	var entry := _base(id, box.deck_save_type(), n3d).merged({
+		"media": _ref(node_to_id, box.tape_in()),
+		"disc": _ref(node_to_id, box.disc_in()),
+	}).merged(_yaw_field("disc_yaw", box.disc_yaw()))
+	if box.tape_in() != null and box.tape_side() != 0:
+		entry["media_side"] = box.tape_side()
 	return entry
 
 

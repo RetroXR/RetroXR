@@ -98,6 +98,30 @@ static func dress_phones(deck: RetroAudioPlayer, model: ApplianceModel, knob_pat
 		% [tag, deck.name, knob_path, deck.phones_level])
 
 
+## A spindle's turn at play speed with no drawn hubs to follow (rad/s): a half-full reel's.
+const SPINDLE_PLAY_RATE := 2.4
+
+## The spindles (the model's ReelL / ReelR) turn the hubs of the cassette on them. A drawn cassette (any shell with hubs
+## named HubSupply / HubTakeup) turns its hubs from the tape's own place, and each spindle stands at its hub's angle; a
+## cassette with none (the stand-in box) has them turned at the tape's speed.
+static func turn_spindles(model: ApplianceModel, tape: Node, side: int, delta: float) -> void:
+	if tape == null:
+		return
+	# Side A out, the supply hub stands on the left spindle. Turned over, the take-up hub does, seen from its other
+	# face, so it turns the other way round.
+	var flipped := side == 1
+	var pairs: Array = [["ReelL", "HubTakeup"], ["ReelR", "HubSupply"]] if flipped \
+		else [["ReelL", "HubSupply"], ["ReelR", "HubTakeup"]]
+	for pair: Array in pairs:
+		var hub := tape.find_child(pair[1], true, false) as Node3D
+		for spindle in model.parts(pair[0]):
+			if hub != null:
+				spindle.rotation.z = -hub.rotation.z if flipped else hub.rotation.z
+			else:
+				spindle.rotation.z = wrapf(spindle.rotation.z + float(tape.get("tape_speed")) * SPINDLE_PLAY_RATE * delta,
+					0.0, TAU)
+
+
 ## The model's contract JSON, or {} (logged) when it cannot be read.
 static func contract(path: String, tag: String) -> Dictionary:
 	var text := FileAccess.get_file_as_string(path)

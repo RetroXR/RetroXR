@@ -352,31 +352,9 @@ func _process(delta: float) -> void:
 
 # --- The spindles ---
 
-## A spindle's turn at play speed with no drawn hubs to follow (rad/s): a half-full reel's.
-const SPINDLE_PLAY_RATE := 2.4
-
-## The spindles turn the cassette's hubs. A drawn cassette (the xenu.cassette mod's shell, or any shell with hubs named
-## HubSupply / HubTakeup) turns its hubs from the tape's own place, and each spindle stands at its hub's angle; a
-## cassette with none (the stand-in box) has them turned at the tape's speed.
 func _turn_spindles(delta: float) -> void:
-	if _model == null:
-		return
-	var tape := _snapped_media if is_instance_valid(_snapped_media) else null
-	if tape == null:
-		return
-	# Side A out, the supply hub stands on the left spindle. Turned over, the take-up hub does, seen from its other
-	# face, so it turns the other way round.
-	var flipped := _side == 1
-	var pairs: Array = [["ReelL", "HubTakeup"], ["ReelR", "HubSupply"]] if flipped \
-		else [["ReelL", "HubSupply"], ["ReelR", "HubTakeup"]]
-	for pair: Array in pairs:
-		var hub := tape.find_child(pair[1], true, false) as Node3D
-		for spindle in _model.parts(pair[0]):
-			if hub != null:
-				spindle.rotation.z = -hub.rotation.z if flipped else hub.rotation.z
-			else:
-				spindle.rotation.z = wrapf(spindle.rotation.z + float(tape.get("tape_speed")) * SPINDLE_PLAY_RATE * delta,
-					0.0, TAU)
+	if _model != null:
+		DeckFace.turn_spindles(_model, _snapped_media if is_instance_valid(_snapped_media) else null, _side, delta)
 
 
 # --- The counter ---

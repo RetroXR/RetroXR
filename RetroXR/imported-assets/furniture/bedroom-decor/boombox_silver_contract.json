@@ -3,12 +3,12 @@
  "size": [
   0.425,
   0.2762,
-  0.1251
+  0.1147
  ],
  "centre": [
   0.0,
   0.1381,
-  -0.00045
+  0.00475
  ],
  "levels": [
   "boombox_silver_mobile",
@@ -17,17 +17,169 @@
  ],
  "master": "boombox_silver_high",
  "tolerance": 0.0007,
- "markers": [],
+ "markers": [
+  {
+   "node": "BatteryD1",
+   "position": [
+    -0.0645,
+    0.05615,
+    -0.0322
+   ],
+   "z_axis": [
+    1.0,
+    0.0,
+    -0.0
+   ],
+   "note": "a cell: its middle, +Z to its + end, +Y out through the cover"
+  },
+  {
+   "node": "BatteryD2",
+   "position": [
+    0.0,
+    0.05615,
+    -0.0322
+   ],
+   "z_axis": [
+    1.0,
+    0.0,
+    -0.0
+   ],
+   "note": "a cell: its middle, +Z to its + end, +Y out through the cover"
+  },
+  {
+   "node": "BatteryD3",
+   "position": [
+    0.0645,
+    0.05615,
+    -0.0322
+   ],
+   "z_axis": [
+    1.0,
+    0.0,
+    -0.0
+   ],
+   "note": "a cell: its middle, +Z to its + end, +Y out through the cover"
+  },
+  {
+   "node": "BatteryD4",
+   "position": [
+    -0.0645,
+    0.09185,
+    -0.0322
+   ],
+   "z_axis": [
+    -1.0,
+    0.0,
+    -0.0
+   ],
+   "note": "a cell: its middle, +Z to its + end, +Y out through the cover"
+  },
+  {
+   "node": "BatteryD5",
+   "position": [
+    0.0,
+    0.09185,
+    -0.0322
+   ],
+   "z_axis": [
+    -1.0,
+    0.0,
+    -0.0
+   ],
+   "note": "a cell: its middle, +Z to its + end, +Y out through the cover"
+  },
+  {
+   "node": "BatteryD6",
+   "position": [
+    0.0645,
+    0.09185,
+    -0.0322
+   ],
+   "z_axis": [
+    -1.0,
+    0.0,
+    -0.0
+   ],
+   "note": "a cell: its middle, +Z to its + end, +Y out through the cover"
+  },
+  {
+   "node": "PowerCordExit",
+   "position": [
+    0.15,
+    0.04,
+    -0.0525
+   ],
+   "z_axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "note": "the mains inlet: its local -Z points out of the back"
+  },
+  {
+   "node": "SpeakerL",
+   "position": [
+    -0.137,
+    0.084,
+    0.0565
+   ],
+   "z_axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "note": "the middle of a speaker"
+  },
+  {
+   "node": "SpeakerR",
+   "position": [
+    0.137,
+    0.084,
+    0.0565
+   ],
+   "z_axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "note": "the middle of a speaker"
+  }
+ ],
  "own_nodes": [
   "Handle",
   "CassetteDoor",
-  "Antenna"
+  "DoorGlass",
+  "BatteryCover"
+ ],
+ "close_nodes": [
+  "ButtonPlay",
+  "ButtonRewind",
+  "ButtonFastForward",
+  "ButtonStop",
+  "ButtonPause",
+  "VolumeKnob",
+  "BalanceKnob",
+  "ReelL",
+  "ReelR"
  ],
  "triangles": {
-  "high": 7880,
-  "lod0": 4048,
+  "high": 9148,
+  "lod0": 4800,
   "lod1": 1904,
-  "lod2": 1112
+  "lod2": 952
+ },
+ "battery": {
+  "cell": "D",
+  "count": 6,
+  "cover_out": [
+   0,
+   0,
+   -1
+  ],
+  "cover_size": [
+   0.2027,
+   0.0806
+  ]
  },
  "cassette_door": {
   "axis": [
@@ -46,26 +198,18 @@
   "fold_deg": -90,
   "note": "modelled standing; folds back behind the case"
  },
- "antenna": {
-  "axis": [
-   0,
-   0,
-   1
-  ],
-  "pose_deg": 180
- },
  "collision": [
   {
    "name": "Body",
    "centre": [
     0.0,
-    0.1075,
-    -0.0002
+    0.107,
+    0.0048
    ],
    "size": [
     0.41,
-    0.215,
-    0.1246
+    0.214,
+    0.1146
    ]
   },
   {

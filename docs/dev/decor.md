@@ -1,9 +1,10 @@
-# Bedroom decor: lamps, boomboxes, plants, clocks
+# Bedroom decor: lamps, plants, clocks, and the boomboxes
 
-Twenty-four pieces on ONE script, `BedroomDecor` (`Scripts/Objects/decor/bedroom_decor.gd`), one scene each in
+Twenty-one pieces on ONE script, `BedroomDecor` (`Scripts/Objects/decor/bedroom_decor.gd`), one scene each in
 `Scenes/Objects/decor/<id>.tscn`, from RetroXR-models `generic/bedroom-decor`. What a piece does is what its contract
 says it has: `light` + `switch` a lamp, `display` an LED clock, `hands` a wind-up one, `wall` a thing that hangs, `picture` a frame, none of them a prop. The ids are
-`ScenePersistence.BEDROOM_DECOR_IDS` (persisted: never rename one); the spawn cards are on the Objects tab.
+`ScenePersistence.BEDROOM_DECOR_IDS` (persisted: never rename one); the spawn cards are on the Objects tab. The three boomboxes are of the same model set and
+stand in the same folder, on a script of their own (below).
 
 ## Lamps
 
@@ -19,6 +20,32 @@ says it has: `light` + `switch` a lamp, `display` an LED clock, `hands` a wind-u
   for it as SHADOWS_ONLY on render layer `1 << 14`, left out of its own light's `shadow_caster_mask`, so the ceiling light
   still throws the lamp's shadow.
 - They take no part in the power simulation: no cord is modeled, and a lamp works with the option on.
+
+## The boomboxes
+
+`Boombox` (`Scripts/Objects/media/boombox.gd`, a `RetroAudioPlayer`; ids `ScenePersistence.BOOMBOX_IDS`, persisted, props
+until 2026-12-23): the silver one (stereo, BALANCE), the CD one (cassette and CD) and the red one (mono, no PAUSE). What
+one has is what its scene has a node for. No radio: the tuner, AM/FM and the aerials were taken off the models.
+
+- **Two media, one transport.** The base plays one medium; `select(TAPE / CD)` stops what plays and hands it the other
+  (`_let_go`, `_media_loaded`), which stays where it is. FUNCTION, or a key of the other half, does it. Both media are
+  saved (`media`, `media_side`, `disc`, `disc_yaw`); which half has the transport is the FUNCTION knob's own saved value.
+- **The keys are a portable's.** PLAY / REW / FF / PAUSE stay down while they act; STOP on a still tape opens the door
+  (STOP/EJECT); OPEN stops the disc and lifts the lid; PLAY with either open shuts it first (`_play_when_shut`). Nothing
+  plays by being put in. The doors are springs and need no power.
+- **The door carries the tape** (`HingeDrawer`, a `DeckDrawer` with no animation in the GLB: it turns the part on every
+  level). The CD lid is a `MediaTray` lid.
+- **It is its own speaker**: no line out. Two voices as far apart as its cones, or `_speaker_spread()` 0 for the red
+  one's single voice with both channels in it. BALANCE is the emitter's channel gains.
+- **Power**: cells in its bay (6 D, 6 C, 4 AA, spawned separately) or a Power Cord in the C8 inlet on its back. The model
+  has a hole for the inlet: on a solid back all but its pins were buried.
+- **A pointer meets the drawn case** (triangles on `PointerArea`, `POINTER_BY_AREA`): a box round the CD one stood in
+  front of the keys on its rounded brow, and of the battery bay.
+- **Net**: a client's key sends `use_tape` / `use_cd` before its own command; `EV_AUDIO_REMOVE` carries `medium`, or a
+  peer would take out whichever half it was playing.
+
+`boombox_tests` (12 breaks, each turns a case red); `DevTools/room/boombox_probe` (windowed; `--frames` for a clip).
+Headset feel, the Quest, a real two-peer session OWED.
 
 ## The rubber plant
 

@@ -33,14 +33,28 @@ var _ride: Node3D = null
 ## Wire the slot to the drawer and put the zone where the open drawer offers the seat.
 func setup() -> void:
 	slot.ride_driver = _ride_media
-	if model.has_animation("Open"):
-		model.seek("Open", model.animation_length("Open"))
+	if _has("Open"):
+		_pose("Open", _length("Open"))
 		zone.transform = _seat_local()        # the zone is the host's child
-		model.seek("Close", model.animation_length("Close"))
+		_pose("Close", _length("Close"))
 	else:
 		push_warning("[%s] %s: the model has no Open; the drawer does not move" % [tag, host.name])
 	_sync()
 	print("[%s] %s: drawer on %s, the zone at %s" % [tag, host.name, seat_part, zone.position])
+
+
+# What moves the drawer: the model's own animations. HingeDrawer turns a part instead.
+
+func _has(anim: String) -> bool:
+	return model.has_animation(anim)
+
+
+func _length(anim: String) -> float:
+	return model.animation_length(anim)
+
+
+func _pose(anim: String, t: float) -> void:
+	model.seek(anim, t)
 
 
 ## True while the drawer is out (or going out).
@@ -82,7 +96,7 @@ func _ride_media(media: Node3D, to_seat: bool, instant: bool) -> void:
 
 
 func start(anim: String, instant: bool) -> void:
-	if not model.has_animation(anim):
+	if not _has(anim):
 		_open = anim == "Open"
 		if _ride != null:
 			_ride = null
@@ -90,7 +104,7 @@ func start(anim: String, instant: bool) -> void:
 		_sync()
 		return
 	_anim = anim
-	_t = model.animation_length(anim) if instant else 0.0
+	_t = _length(anim) if instant else 0.0
 	print("[%s] %s: drawer %s%s" % [tag, host.name, anim, " (at once)" if instant else ""])
 	_sync()
 	step(0.0)
@@ -104,9 +118,9 @@ func _process(delta: float) -> void:
 func step(delta: float) -> void:
 	if _anim == "":
 		return
-	var length := model.animation_length(_anim)
+	var length := _length(_anim)
 	_t = minf(_t + delta, length)
-	model.seek(_anim, _t)
+	_pose(_anim, _t)
 	if _ride != null:
 		if is_instance_valid(_ride) and slot.get_media() == _ride:
 			lay(_ride)

@@ -1,4 +1,4 @@
-## decor_tests — the bedroom's lamps, boomboxes, plants and clocks (BedroomDecor).
+## decor_tests — the bedroom's lamps, plants and clocks (BedroomDecor).
 ##
 ## Every piece builds from its model's contract, stands on what it is put on, and is taken by its base; a lamp switches
 ## by its shade (a pointer) and by its own switch (a fingertip), alone among its kind, and comes back from a save as it
@@ -45,8 +45,10 @@ func _spawn(id: String, at := Vector3.ZERO) -> BedroomDecor:
 func _registered() -> void:
 	var offered := SpawnCatalog.shipped_tab_rows().map(func(r: Array) -> String: return r[1])
 	var files := Array(DirAccess.get_files_at(DIR)).filter(func(f: String) -> bool: return f.ends_with(".tscn"))
-	_ok(files.size() == ScenePersistence.BEDROOM_DECOR_IDS.size(), "registry/one scene an id", str(files))
-	for id: String in ScenePersistence.BEDROOM_DECOR_IDS:
+	# The boomboxes stand among them, on a script of their own (boombox_tests).
+	var ids: Array = ScenePersistence.BEDROOM_DECOR_IDS + ScenePersistence.BOOMBOX_IDS
+	_ok(files.size() == ids.size(), "registry/one scene an id", str(files))
+	for id: String in ids:
 		_ok(offered.has(id), "registry/%s is on the spawn menu" % id)
 		_ok(str(ScenePersistence.PLAIN_SCENES.get(id, "")) == DIR + id + ".tscn", "registry/%s loads its own scene" % id)
 

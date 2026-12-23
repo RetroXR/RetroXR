@@ -2,12 +2,12 @@
  "units": "meters, glTF frame (Godot): +Y up, the front faces +Z, x to the right seen from the front; the ORIGIN is on the floor in the middle of the base",
  "size": [
   0.2676,
-  0.19445,
-  0.067
+  0.1491,
+  0.0672
  ],
  "centre": [
   -0.0138,
-  0.09723,
+  0.07455,
   0.0025
  ],
  "levels": [
@@ -16,17 +16,125 @@
   "boombox_red_mobile_lod2"
  ],
  "master": "boombox_red_high",
- "tolerance": 0.00094,
- "markers": [],
+ "tolerance": 0.0006,
+ "markers": [
+  {
+   "node": "BatteryAA1",
+   "position": [
+    -0.05675,
+    0.054,
+    -0.02055
+   ],
+   "z_axis": [
+    1.0,
+    0.0,
+    -0.0
+   ],
+   "note": "a cell: its middle, +Z to its + end, +Y out through the cover"
+  },
+  {
+   "node": "BatteryAA2",
+   "position": [
+    -0.00325,
+    0.054,
+    -0.02055
+   ],
+   "z_axis": [
+    1.0,
+    0.0,
+    -0.0
+   ],
+   "note": "a cell: its middle, +Z to its + end, +Y out through the cover"
+  },
+  {
+   "node": "BatteryAA3",
+   "position": [
+    -0.05675,
+    0.07,
+    -0.02055
+   ],
+   "z_axis": [
+    -1.0,
+    0.0,
+    -0.0
+   ],
+   "note": "a cell: its middle, +Z to its + end, +Y out through the cover"
+  },
+  {
+   "node": "BatteryAA4",
+   "position": [
+    -0.00325,
+    0.07,
+    -0.02055
+   ],
+   "z_axis": [
+    -1.0,
+    0.0,
+    -0.0
+   ],
+   "note": "a cell: its middle, +Z to its + end, +Y out through the cover"
+  },
+  {
+   "node": "PowerCordExit",
+   "position": [
+    0.082,
+    0.034,
+    -0.031
+   ],
+   "z_axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "note": "the mains inlet: its local -Z points out of the back"
+  },
+  {
+   "node": "Speaker",
+   "position": [
+    0.066,
+    0.06,
+    0.035
+   ],
+   "z_axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "note": "the middle of its one speaker"
+  }
+ ],
  "own_nodes": [
   "CassetteDoor",
-  "Antenna"
+  "DoorGlass",
+  "BatteryCover"
+ ],
+ "close_nodes": [
+  "ButtonPlay",
+  "ButtonRewind",
+  "ButtonFastForward",
+  "ButtonStop",
+  "VolumeKnob",
+  "ReelL",
+  "ReelR"
  ],
  "triangles": {
-  "high": 3356,
-  "lod0": 2036,
-  "lod1": 1248,
-  "lod2": 696
+  "high": 4284,
+  "lod0": 2740,
+  "lod1": 1494,
+  "lod2": 756
+ },
+ "battery": {
+  "cell": "AA",
+  "count": 4,
+  "cover_out": [
+   0,
+   0,
+   -1
+  ],
+  "cover_size": [
+   0.1162,
+   0.0412
+  ]
  },
  "cassette_door": {
   "axis": [
@@ -36,26 +144,18 @@
   ],
   "open_deg": 35
  },
- "antenna": {
-  "axis": [
-   0,
-   0,
-   1
-  ],
-  "pose_deg": 167
- },
  "collision": [
   {
    "name": "Body",
    "centre": [
     -0.0138,
-    0.0755,
-    0.0022
+    0.0745,
+    0.0018
    ],
    "size": [
     0.2676,
-    0.151,
-    0.0664
+    0.149,
+    0.0656
    ]
   }
  ]

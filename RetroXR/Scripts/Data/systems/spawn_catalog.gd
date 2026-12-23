@@ -1602,6 +1602,7 @@ const OBJECTS := [
 	# Pick it up and pull the trigger: it plays its handheld (RobotGamer).
 	["Robot Gamer",     "robot_gamer"],
 	# For a nightstand, a desk or a shelf (BedroomDecor): lamps that switch, clocks at the real time, and props.
+	# The boomboxes (Boombox) play cassettes, the CD one CDs too.
 	["Ceramic Lamp", "lamp_ceramic"],
 	["Oak Lamp", "lamp_oak"],
 	["Touch Lamp", "lamp_touch"],
@@ -1610,7 +1611,7 @@ const OBJECTS := [
 	["Halogen Desk Lamp", "lamp_halogen"],
 	["Silver Boombox", "boombox_silver"],
 	["CD Boombox", "boombox_cd"],
-	["Red Cassette Radio", "boombox_red"],
+	["Red Cassette Player", "boombox_red"],
 	["Pothos", "plant_pothos"],
 	["Snake Plant", "plant_snake"],
 	["Cactus", "plant_cactus"],

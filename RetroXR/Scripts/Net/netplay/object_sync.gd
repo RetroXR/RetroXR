@@ -1345,7 +1345,11 @@ func _dispatch_event(kind: NetEvents.Event, args: Dictionary) -> void:
 			# NOT held by the zone — MediaSlot/MediaTray both drop it and reparent
 			# it as they take ownership — so the old get_node("MediaSlot").
 			# drop_object() here unseated nothing at all on a tray deck.
-			args["player"].remove_media()
+			# A boombox holds a cassette and a CD at once: the event says which came out.
+			if args.has("medium") and args["player"] is Boombox:
+				(args["player"] as Boombox).remove_medium(str(args["medium"]))
+			else:
+				args["player"].remove_media()
 		NetEvents.Event.EV_AUDIO_CMD:
 			# Audio transport is host-authoritative: the host executes and its
 			# state broadcast (send_media_state) drives every peer's local
@@ -1396,6 +1400,9 @@ func _host_audio_cmd(ap: Node, cmd: String, index: int) -> void:
 		"stop": ap.remote_stop()
 		"ff": ap.remote_ff()
 		"rew": ap.remote_rewind()
+		"use_tape", "use_cd":      # a boombox's key for the other medium, sent before its transport command
+			if ap is Boombox:
+				(ap as Boombox).select(Boombox.CD if cmd == "use_cd" else Boombox.TAPE)
 		"next": ap.remote_next()
 		"prev": ap.remote_prev()
 		"track": ap.remote_goto_track(index)

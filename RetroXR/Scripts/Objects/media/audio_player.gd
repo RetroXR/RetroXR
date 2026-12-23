@@ -93,7 +93,7 @@ const LEVEL_FALL := 1.8           # per second
 @onready var _media_slot: XRToolsSnapZone = $MediaSlot
 @onready var _name_label: Label3D = $NameLabel
 @onready var _play_button: VRButton = $PlayButton
-@onready var _pause_button: VRButton = $PauseButton
+@onready var _pause_button: VRButton = get_node_or_null("PauseButton")
 @onready var _stop_button: VRButton = $StopButton
 @onready var _rewind_button: VRButton = get_node_or_null("RewindButton")
 @onready var _ff_button: VRButton = get_node_or_null("FastForwardButton")
@@ -116,11 +116,12 @@ func _ready() -> void:
 	# call _media_loaded/_media_unloaded for the transport-side state.
 	_setup_loader()
 	_play_button.button_pressed.connect(_on_play_pressed)
-	_pause_button.button_pressed.connect(_on_pause_pressed)
 	_stop_button.button_pressed.connect(_on_stop_pressed)
 	_play_button.set_color(Color(0.0, 0.9, 0.0))     # green
-	_pause_button.set_color(Color(0.9, 0.8, 0.0))     # amber
 	_stop_button.set_color(Color(0.9, 0.1, 0.1))      # red
+	if _pause_button:                                 # the red boombox has none
+		_pause_button.button_pressed.connect(_on_pause_pressed)
+		_pause_button.set_color(Color(0.9, 0.8, 0.0))     # amber
 	# Scan is optional hardware: a turntable has no FF/REW at all — you move the
 	# needle instead. Same shape as prev/next below.
 	if _rewind_button:
@@ -148,9 +149,14 @@ func _ready() -> void:
 
 	_setup_audio()
 	_update_status()
-	# Its own mains cord, from the model's PowerCordExit (docs/dev/power.md).
-	_mains = ApplianceMains.hook_up(self, get_node_or_null("Model"))
+	_mains = _hook_up_power()
 	_mains.power_changed.connect(_on_mains_changed)
+
+
+## What the deck runs on: its own mains cord, from the model's PowerCordExit (docs/dev/power.md). A boombox has an
+## inlet and a battery bay instead.
+func _hook_up_power() -> PowerInput:
+	return ApplianceMains.hook_up(self, get_node_or_null("Model"))
 
 
 ## Whether the deck has power (its own mains cord, docs/dev/power.md).
@@ -484,6 +490,11 @@ func _log_tag() -> String:
 const UNIT_SIZE := 2.0
 
 
+## How far apart the deck's own two voices stand (m); 0 is one voice, both channels in it.
+func _speaker_spread() -> float:
+	return 0.18
+
+
 func _setup_audio() -> void:
 	_emitter = SpatialAudioEmitter.new()
 	_emitter.name = "SpatialAudioEmitter"
@@ -491,7 +502,7 @@ func _setup_audio() -> void:
 	_emitter.max_distance = 12.0
 	# A hi-fi has two speakers a little way apart; hearing them separately is
 	# most of what makes it feel like an object in the room.
-	_emitter.speaker_separation = 0.18
+	_emitter.speaker_separation = _speaker_spread()
 	add_child(_emitter)
 	# Silent until a lead carries the sound somewhere (on_av_topology_changed).
 	_apply_channel_gains()
@@ -961,14 +972,19 @@ func _media_loaded(media: Node3D) -> void:
 	_track_idx = 0
 	_rebuild_tracks()
 	_take_tape_place(media)
-	NetworkManager.report_event(NetEvents.Event.EV_AUDIO_INSERT,
-		{"player": self, "media": media, "yaw": media_seat_yaw(), "side": _side})
+	_report_inserted(media)
 	if _autoplay_on_load() and not NetworkManager.is_active():
 		if tape_at_end():
 			_log_event("the tape is at its end: not played (rewind it)")
 		else:
 			play()
 	_update_status()
+
+
+## Tell the peers what went in, how it was turned and which side is out.
+func _report_inserted(media: Node3D) -> void:
+	NetworkManager.report_event(NetEvents.Event.EV_AUDIO_INSERT,
+		{"player": self, "media": media, "yaw": media_seat_yaw(), "side": _side})
 
 
 ## Whether inserting media auto-starts playback offline. The cassette does (it
@@ -990,8 +1006,13 @@ func _media_unloaded() -> void:
 	album_path = ""
 	_tracks = PackedStringArray()
 	_log_event("out")
-	NetworkManager.report_event(NetEvents.Event.EV_AUDIO_REMOVE, {"player": self})
+	_report_removed()
 	_update_status()
+
+
+## Tell the peers the medium is out.
+func _report_removed() -> void:
+	NetworkManager.report_event(NetEvents.Event.EV_AUDIO_REMOVE, {"player": self})
 
 
 func _rebuild_tracks() -> void:
