@@ -782,8 +782,12 @@ static func is_shell_file(path: String) -> bool:
 ## instead of the shell itself. `p` keys: dir (the reStella cache), now, bias, lang, setting ("auto"/"world"/"jp"),
 ## rom_dirs, memo_path (ReStellaLocal's memo, read only), system_dir, shell (the shell's path), out_dir, climate
 ## (the Town seasons setting: auto/northern/southern/tropical; auto reads `zone`, else local_zone()), bios_patches
-## (default true: the copy booted gets ReStellaBiosPatch's text fixes; the player's shell is only read).
-## Returns {"content": String ("" = boot the shell as it is), "files": int, "listed": int, "error": String}.
+## (default true: the copy booted gets ReStellaBiosPatch's text fixes; the player's shell is only read),
+## bios_translation (the English BIOS setting, ReStellaBios.TRANSLATION_SETTINGS, default auto: a Japanese shell with a
+## known fan translation boots in English when ReStellaBios.translation_on says so), patch_dir / made_dir
+## (ReStellaFanPatch's folders, its defaults when absent).
+## Returns {"content": String ("" = boot the shell as it is), "files": int, "listed": int, "error": String,
+## "bios_note": the line about the English BIOS for the player, "" when none applies}.
 static func stage(p: Dictionary) -> Dictionary:
 	var shell := str(p.get("shell", ""))
 	var out_dir := str(p.get("out_dir", ""))
@@ -807,7 +811,8 @@ static func stage(p: Dictionary) -> Dictionary:
 	var f := FileAccess.open(content, FileAccess.WRITE)
 	if f == null:
 		return {"content": "", "files": 0, "listed": 0, "error": "cannot write %s" % content}
-	f.store_buffer(ReStellaBiosPatch.boot_bytes(FileAccess.get_file_as_bytes(shell), bool(p.get("bios_patches", true))))
+	var boot := boot_shell(p, str(prep["variant"]))
+	f.store_buffer(boot["data"])
 	f.close()
 	# The generation a later live update (ReStellaLive.swap) starts from (Go livetown.Stamp).
 	ReStellaLive.stamp(out_dir, b)
@@ -815,7 +820,8 @@ static func stage(p: Dictionary) -> Dictionary:
 	for fo: Dictionary in b["folders"]:
 		listed += (fo["files"] as Array).size()
 	return {"content": content, "files": (r["written"] as PackedStringArray).size(), "listed": listed, "error": "",
-		"revision": int(b["export_id"]), "offered": offered_rows(b), "key": prep["key"], "broadcast": b}
+		"revision": int(b["export_id"]), "offered": offered_rows(b), "key": prep["key"], "broadcast": b,
+		"bios_note": str(boot["note"])}
 
 
 ## Replaces the broadcast of a BS-X town that is running from `out_dir` with the one on air now, without a reset
@@ -830,8 +836,7 @@ static func live_update(p: Dictionary) -> Dictionary:
 	var dir := str(p.get("dir", ReStellaCache.default_dir()))
 	var prep := _prepare(p)
 	var b: Dictionary = prep["broadcast"]
-	var r := ReStellaLive.swap(b, out_dir, ReStellaBiosPatch.boot_bytes(FileAccess.get_file_as_bytes(shell),
-		bool(p.get("bios_patches", true))),
+	var r := ReStellaLive.swap(b, out_dir, boot_shell(p, str(prep["variant"]))["data"],
 		str(p.get("revision_path", dir.path_join(REVISION_FILE))))
 	return {"changed": bool(r["changed"]), "revision": int(r["revision"]), "offered": offered_rows(b), "key": prep["key"],
 		"broadcast": b, "error": str(r["error"])}
@@ -847,7 +852,18 @@ static func offered_rows(b: Dictionary) -> Array:
 	return offered
 
 
-## The broadcast on air for stage()'s inputs, built from the cache and the player's ROMs, not exported, and its key.
+## The bytes the town boots for stage()'s shell under `variant` (ReStellaBiosPatch.boot): {"data", "note"}.
+static func boot_shell(p: Dictionary, variant: String) -> Dictionary:
+	var patch_dir := str(p.get("patch_dir", ""))
+	var made_dir := str(p.get("made_dir", ""))
+	return ReStellaBiosPatch.boot(FileAccess.get_file_as_bytes(str(p.get("shell", ""))),
+		ReStellaBios.translation_on(str(p.get("bios_translation", ReStellaBios.TRANSLATION_AUTO)), variant),
+		bool(p.get("bios_patches", true)), patch_dir if not patch_dir.is_empty() else ReStellaFanPatch.default_patch_dir(),
+		made_dir if not made_dir.is_empty() else ReStellaFanPatch.default_made_dir())
+
+
+## The broadcast on air for stage()'s inputs, built from the cache and the player's ROMs, not exported, its key and
+## the variant it follows.
 static func _prepare(p: Dictionary) -> Dictionary:
 	var now := int(p.get("now", 0))
 	var on_air := _on_air(p)
@@ -867,7 +883,7 @@ static func _prepare(p: Dictionary) -> Dictionary:
 		"climate": resolve_climate(str(p.get("climate", CLIMATE_AUTO)), str(bun["variant"]),
 			str(p.get("zone", local_zone())))})
 	return {"broadcast": b, "key": broadcast_key(str(bun["variant"]), slot_ids(bun["station"], resolved["entries"]),
-		resolved["entries"], now)}
+		resolved["entries"], now), "variant": str(bun["variant"])}
 
 
 ## The schedule a preparation with `p` (stage's dir, now, setting, lang, shell) reads from the cache: the variant
@@ -878,7 +894,7 @@ static func _on_air(p: Dictionary) -> Dictionary:
 	var station_doc := ReStellaCache.load_doc(dir, ReStellaCache.STATION)
 	var bios := ReStellaStatus.check_bios_file(str(p.get("shell", "")), ReStellaBios.table(station_doc))
 	var choice := ReStellaBios.variant_for(str(p.get("setting", "auto")), str(p.get("lang", "")),
-		ReStellaBios.language_of_kind(str(bios.get("kind", ""))))
+		ReStellaBios.boot_language(bios, str(p.get("bios_translation", ReStellaBios.TRANSLATION_AUTO))))
 	var bun := ReStellaCache.bundle(dir, now, str(choice[0]))
 	return {"bundle": bun, "resolved": ReStellaSchedule.resolve(now, bun["weeks"], bun["fallback"])}
 

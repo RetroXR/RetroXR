@@ -1,0 +1,208 @@
+## ReStellaFanPatch -- third-party English translation patches, fetched, verified by hash and applied to the player's
+## OWN files: the BS-X BIOS (LuigiBlood's English BPS) and the Japanese originals of the programmes the station airs as
+## translations (manifest `patches`).
+##
+## Port of reStella View's fanpatch / biospatch.Translate / resolve.patched (f1cb277, a738e66, a028537). The Go
+## client embeds the patch files; their authors state no licence (each LICENSE-NOTICE.md in the station's
+## station/translation-patches says "No licence found"), so RetroXR does not carry them: like the station's other
+## files they are fetched (only while a Satellaview is tuned) from the station's own repository, where they are kept
+## beside their licence notices -- the manifest's `url` for a programme, PATCH_BASE for the BIOS, the author's own
+## archive as the BIOS's fallback -- and cached in user://restella/patches/<sha256>.<format>. A patch is kept only
+## if it hashes to the published SHA-256, a result only if it hashes to the published result. No ROM and no BIOS is
+## ever fetched: the patch is applied to what the player has, which is never written.
+class_name ReStellaFanPatch
+extends RefCounted
+
+## Where fetched patches are kept, by their SHA-256.
+const PATCH_DIR := "user://restella/patches"
+## Where translations made from the player's own files are kept: <result sha256>/<the manifest's ROM name> for a
+## programme (the folder is scanned like a ROM folder), bios/<sha256>.bin for the English BIOS.
+const MADE_DIR := "user://restella/translated"
+## station/translation-patches in the station's repository, as raw files.
+const PATCH_BASE := "https://raw.githubusercontent.com/XargonWan/reStella-View/main/station/translation-patches/"
+## The largest patch accepted (the biggest the station keeps is ~350 KB).
+const MAX_PATCH_BYTES := 4 * 1024 * 1024
+
+## The fan translations of the BS-X BIOS (Go biospatch/patches/fan-translations.json, a738e66): applied only to a
+## BIOS whose SHA-256 is source_sha256, kept only if the result is output_sha256, then the SNES header checksum is set
+## (our own computation) and the result kept only if it is checksum_fixed_sha256 -- the "BS-X (En) (DRM-Free)" dump
+## ReStellaBiosPatch's text fixes target.
+const BIOS_TRANSLATIONS: Array[Dictionary] = [
+	{
+		"id": "luigiblood-bsx-en-2016-v1.3",
+		"name": "BS-X BIOS English Patch 2016 v1.3 (English + Anti-DRM)",
+		"credit": "English translation and Anti-DRM patch by LuigiBlood (BS-X Project)",
+		"homepage": "https://project.satellaview.org/downloads.htm",
+		"licence": "No licence found (romhacking.net entry 1791: 'License N/A'); kept by reStella View in "
+			+ "station/translation-patches/luigiblood_bsx_bios_en with a notice to the author.",
+		"path": "luigiblood_bsx_bios_en/BS-X BIOS English Patch 2016 v1.3.bps",
+		"url": "https://project.satellaview.org/download/BSXBIOSEnglish2016v13.zip",
+		"archive_sha256": "25400281436fcd9b1c712b18f6508f0851cb6b1b12cdbc78583b73a6193cbca7",
+		"member": "BS-X BIOS English Patch 2016 v1.3.bps",
+		"patch_sha256": "4da66e97ad6bebaef8cc19c94c717b727971c145ac46788254f4d5ef99c45b04",
+		"source_name": "BS-X - Sore wa Namae o Nusumareta Machi no Monogatari (Japan) (Rev 1)",
+		"source_sha256": "3ce321496edc5d77038de2034eb3fb354d7724afd0bc7fd0319f3eb5d57b984d",
+		"output_sha256": "a49827b45ff9ac9cf5b4658190e1428e59251bc82d8a63d8e9e0f71e439f008f",
+		"checksum_fixed_sha256": "35a2a8620c63019bde530c24603431e851185248a93d1b92e23fb5f8c869a88e",
+	},
+]
+
+
+static func default_patch_dir() -> String:
+	return ProjectSettings.globalize_path(PATCH_DIR)
+
+
+static func default_made_dir() -> String:
+	return ProjectSettings.globalize_path(MADE_DIR)
+
+
+## The fan translation whose source is a BIOS with this SHA-256 (Go TranslationFor), {} when none.
+static func bios_translation_for(sha256: String, table: Array[Dictionary] = BIOS_TRANSLATIONS) -> Dictionary:
+	for t: Dictionary in table:
+		if str(t["source_sha256"]) == sha256.to_lower():
+			return t
+	return {}
+
+
+## A github.com "blob" link (the manifests' `url`) as the raw file it shows; any other URL unchanged.
+static func raw_url(url: String) -> String:
+	var gh := "https://github.com/"
+	if url.begins_with(gh) and url.contains("/blob/"):
+		return "https://raw.githubusercontent.com/" + url.substr(gh.length()).replace("/blob/", "/")
+	return url
+
+
+## The cached patch whose SHA-256 is `sha` (checked again on read), empty when it is not there.
+static func cached(dir: String, sha: String) -> PackedByteArray:
+	for ext: String in ["bps", "ips"]:
+		var path := dir.path_join("%s.%s" % [sha.to_lower(), ext])
+		if FileAccess.file_exists(path):
+			var b := FileAccess.get_file_as_bytes(path)
+			if ReStellaBiosPatch.sha256(b) == sha.to_lower():
+				return b
+	return PackedByteArray()
+
+
+## Whether the patch is cached (cheap: a file test; `cached` verifies the bytes when they are used).
+static func has(dir: String, sha: String) -> bool:
+	for ext: String in ["bps", "ips"]:
+		if FileAccess.file_exists(dir.path_join("%s.%s" % [sha.to_lower(), ext])):
+			return true
+	return false
+
+
+## Keeps `bytes` as the patch `sha` when they hash to it (atomically). False otherwise.
+static func store(dir: String, sha: String, format: String, bytes: PackedByteArray) -> bool:
+	if bytes.is_empty() or ReStellaBiosPatch.sha256(bytes) != sha.to_lower() or not ["bps", "ips"].has(format):
+		return false
+	DirAccess.make_dir_recursive_absolute(dir)
+	return AtomicFile.write_bytes(dir.path_join("%s.%s" % [sha.to_lower(), format]), bytes)
+
+
+## Fetches the patch `sha` into `dir` unless it is cached: each of `urls` in turn, kept only when it hashes to `sha`;
+## then, when `archive` is given ({"url", "archive_sha256", "member"}), the author's ZIP, kept only when the archive
+## and its member hash as published (Go patchFile). `fetch(url)` is ReStellaSync's fetch (absolute https URLs).
+## Returns "" when the patch is cached afterwards, else why not.
+static func fetch_patch(dir: String, sha: String, format: String, urls: PackedStringArray, fetch: Callable,
+		archive: Dictionary = {}) -> String:
+	if not cached(dir, sha).is_empty():
+		return ""
+	var why := "no URL for the patch"
+	for url: String in urls:
+		var got: Variant = fetch.call(url)
+		var res: Dictionary = got if got is Dictionary else {}
+		if not bool(res.get("ok", false)):
+			why = "download failed: %s" % str(res.get("error", ""))
+			continue
+		var b: PackedByteArray = res.get("bytes", PackedByteArray())
+		if b.size() <= MAX_PATCH_BYTES and store(dir, sha, format, b):
+			return ""
+		why = "the downloaded patch has an unexpected hash"
+	if archive.is_empty():
+		return why
+	var got: Variant = fetch.call(str(archive["url"]))
+	var res: Dictionary = got if got is Dictionary else {}
+	if not bool(res.get("ok", false)):
+		return "download failed: %s" % str(res.get("error", ""))
+	var zb: PackedByteArray = res.get("bytes", PackedByteArray())
+	if ReStellaBiosPatch.sha256(zb) != str(archive["archive_sha256"]):
+		return "the downloaded patch archive has an unexpected hash"
+	var scratch := OS.get_cache_dir().path_join("restella_patch_%d.zip" % Time.get_ticks_usec())
+	if not AtomicFile.write_bytes(scratch, zb):
+		return "cannot write a scratch file"
+	var zip := ZIPReader.new()
+	var member := PackedByteArray()
+	var listed := false
+	if zip.open(scratch) == OK:
+		listed = zip.get_files().has(str(archive["member"]))
+		if listed:
+			member = zip.read_file(str(archive["member"]))
+		zip.close()
+	DirAccess.remove_absolute(scratch)
+	if not listed:
+		return "%s not found in the archive" % str(archive["member"])
+	if not store(dir, sha, format, member):
+		return "the patch inside the archive has an unexpected hash"
+	return ""
+
+
+## The English BIOS made from `bios` (Go biospatch.Translate): the fan translation's BPS, then the header checksum fix,
+## each step kept only when its output hash is the published one. The result is cached in `made_dir`/bios by its hash,
+## so the BPS is applied once, not at every power-on. `bios` is never changed. Returns {"data" (bios itself on any
+## failure), "translation" ({} when none is known), "error" ("" when translated)}.
+static func translate_bios(bios: PackedByteArray, patch_dir: String, made_dir: String,
+		table: Array[Dictionary] = BIOS_TRANSLATIONS) -> Dictionary:
+	var t := bios_translation_for(ReStellaBiosPatch.sha256(bios), table)
+	if t.is_empty():
+		return {"data": bios, "translation": {}, "error": "no fan translation is known for this BIOS"}
+	var final_sha := str(t["checksum_fixed_sha256"]) if not str(t.get("checksum_fixed_sha256", "")).is_empty() \
+		else str(t["output_sha256"])
+	var made := made_dir.path_join("bios").path_join(final_sha + ".bin")
+	if FileAccess.file_exists(made):
+		var kept := FileAccess.get_file_as_bytes(made)
+		if ReStellaBiosPatch.sha256(kept) == final_sha:
+			return {"data": kept, "translation": t, "error": ""}
+	var p := cached(patch_dir, str(t["patch_sha256"]))
+	if p.is_empty():
+		return {"data": bios, "translation": t,
+			"error": "its patch has not been downloaded yet (it is fetched while a Satellaview is tuned in)"}
+	var r := ReStellaBiosPatch.apply_bps(bios, p)
+	if not str(r["error"]).is_empty():
+		return {"data": bios, "translation": t, "error": str(r["error"])}
+	var out: PackedByteArray = r["data"]
+	if ReStellaBiosPatch.sha256(out) != str(t["output_sha256"]):
+		return {"data": bios, "translation": t, "error": "the translated BIOS has an unexpected hash"}
+	if not str(t.get("checksum_fixed_sha256", "")).is_empty():
+		out = ReStellaBiosPatch.fix_checksum(out)
+		if ReStellaBiosPatch.sha256(out) != str(t["checksum_fixed_sha256"]):
+			return {"data": bios, "translation": t,
+				"error": "the translated BIOS has an unexpected hash after the checksum fix"}
+	DirAccess.make_dir_recursive_absolute(made.get_base_dir())
+	AtomicFile.write_bytes(made, out)
+	return {"data": out, "translation": t, "error": ""}
+
+
+## The URLs the BIOS translation's patch is fetched from: the station's copy (beside its licence notice).
+static func bios_patch_urls(t: Dictionary) -> PackedStringArray:
+	return PackedStringArray([PATCH_BASE + str(t["path"]).uri_encode().replace("%2F", "/")])
+
+
+## Makes sure the English BIOS can be built for each of `shells` ({sha256: path}: BS-X dumps the player has): for a
+## dump a translation is known for, the patch is fetched when `fetch` is valid (a tuned refresh), then the translation
+## is built and cached (on this worker, so a power-on reads it instead of running the BPS). Returns {source sha256:
+## "" | why it cannot be made}, only for the dumps a translation is known for.
+static func prepare_bios(shells: Dictionary, patch_dir: String, made_dir: String, fetch: Callable,
+		table: Array[Dictionary] = BIOS_TRANSLATIONS) -> Dictionary:
+	var out := {}
+	for sha: String in shells.keys():
+		var t := bios_translation_for(sha, table)
+		if t.is_empty():
+			continue
+		var why := ""
+		if fetch.is_valid():
+			why = fetch_patch(patch_dir, str(t["patch_sha256"]), "bps", bios_patch_urls(t), fetch,
+				{"url": t["url"], "archive_sha256": t["archive_sha256"], "member": t["member"]})
+		var bios := ReStellaLocal.normalize(FileAccess.get_file_as_bytes(str(shells[sha])))
+		var r := translate_bios(bios, patch_dir, made_dir, table)
+		out[sha] = str(r["error"]) if str(r["error"]).is_empty() or why.is_empty() else why
+	return out

@@ -167,18 +167,19 @@ static func check_bios(system_dir: String, expected_sha256: String = "") -> Dict
 ## One BS-X shell file against the station's BIOS table (ReStellaBios.table): VERIFIED when its hash is a known dump
 ## (with its kind and language), FOUND when it is a BS-X but no dump the station knows (a hack, another revision:
 ## it boots, and says nothing about its language), MISSING when there is no file. {"name", "state", "path", "why",
-## "id", "kind", "label"}
+## "id", "kind", "label", "sha256" (a known dump's)}
 static func check_bios_file(path: String, rows: Array[Dictionary]) -> Dictionary:
 	var name := path.get_file() if not path.is_empty() else BIOS_FILE
 	if path.is_empty() or not FileAccess.file_exists(path):
 		return {"name": name, "state": State.MISSING, "path": "", "why": "not in the system folder", "id": "",
 			"kind": "", "label": "BS-X"}
 	var data := FileAccess.get_file_as_bytes(path)
-	var row := ReStellaBios.identify(data, rows)
+	var sha := ReStellaLocal.digest(data, HashingContext.HASH_SHA256)
+	var row := ReStellaBios.identify_sha256(sha, rows)
 	if not row.is_empty():
 		var kind := ReStellaBios.kind_of(row)
 		return {"name": name, "state": State.VERIFIED, "path": path, "why": "", "id": str(row.get("id", "")),
-			"kind": kind, "label": ReStellaBios.cart_label(kind)}
+			"kind": kind, "label": ReStellaBios.cart_label(kind), "sha256": sha}
 	var legacy := check_bios(path.get_base_dir()) if name == BIOS_FILE else {}
 	var why := "not a dump the station knows"
 	if not legacy.is_empty() and int(legacy["state"]) == State.FOUND:

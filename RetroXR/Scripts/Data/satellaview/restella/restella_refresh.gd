@@ -23,7 +23,9 @@ extends RefCounted
 ## looked for there by name), companion_memo_path (the MSU-1 companions' hash memo, ReStellaCompanions), verify (bool:
 ## hash the schedule's packs' companions still Unverified, streamed, then check again -- the slow pass the service asks
 ## for after a status reports some pending; never the console's ROM library), abort (a one-element Array, set on quit).
-## on_synced (optional Callable(report), called on this thread as soon as the fetch is over, before the status).
+## on_synced (optional Callable(report), called on this thread as soon as the fetch is over, before the status),
+## bios_translation (the English BIOS setting, ReStellaBios.TRANSLATION_SETTINGS), patch_dir / made_dir
+## (ReStellaFanPatch's folders: fetched patches, translations made from the player's files).
 ## Returns {"sync": report|{}, "status": {...}|{}, "pamphlet": {"ok", "path"}|{}, "variant": String}.
 static func run(p: Dictionary, fetch: Callable) -> Dictionary:
 	var out := {"sync": {}, "status": {}, "pamphlet": {}, "variant": ""}
@@ -33,7 +35,7 @@ static func run(p: Dictionary, fetch: Callable) -> Dictionary:
 	var table := ReStellaBios.table(ReStellaCache.load_doc(dir, ReStellaCache.STATION))
 	var bios := _bios_in_use(p, table)
 	var choice := ReStellaBios.variant_for(str(p.get("setting", "auto")), str(p.get("language", "")),
-		ReStellaBios.language_of_kind(str(bios.get("kind", ""))))
+		ReStellaBios.boot_language(bios, str(p.get("bios_translation", ReStellaBios.TRANSLATION_AUTO))))
 	if bool(p.get("sync", false)) and bool(p.get("tuned", false)):
 		out["sync"] = ReStellaSync.run(dir, now, fetch, bool(p.get("force", false)), str(choice[0]))
 		var synced: Variant = p.get("on_synced")
@@ -57,7 +59,8 @@ static func run(p: Dictionary, fetch: Callable) -> Dictionary:
 		"translations": translations(b["catalog"])}
 
 	if bool(p.get("status", false)):
-		out["status"] = _status(p, b, entries, info, bios, table)
+		var net := fetch if bool(p.get("sync", false)) and bool(p.get("tuned", false)) else Callable()
+		out["status"] = _status(p, b, entries, info, bios, table, net)
 	if bool(p.get("pamphlet", false)):
 		var path := str(p.get("pamphlet_path", ReStellaPamphlet.default_path()))
 		out["pamphlet"] = {"path": path,
@@ -107,8 +110,9 @@ static func translations(catalog: Dictionary) -> Dictionary:
 	return out
 
 
+## `net` is the fetch of a tuned refresh (patches are downloaded only then), an invalid Callable otherwise.
 static func _status(p: Dictionary, b: Dictionary, entries: Array[Dictionary], info: Dictionary, bios: Dictionary,
-		table: Array[Dictionary]) -> Dictionary:
+		table: Array[Dictionary], net: Callable = Callable()) -> Dictionary:
 	var now := int(p.get("now", 0))
 	var ids := ReStellaSchedule.content_ids(entries)
 	var memo_path := str(p.get("memo_path", ""))
@@ -151,6 +155,18 @@ static func _status(p: Dictionary, b: Dictionary, entries: Array[Dictionary], in
 	for f: Dictionary in found:
 		if str(f["path"]).get_file() == ReStellaStatus.BIOS_FILE and str(f["path"]).get_base_dir() == system_dir:
 			cart_default = str(f["kind"])
+	# The English BIOS (Go biospatch.Translate): for every Japanese dump a fan translation is known for, the patch is
+	# fetched (tuned) and the translation built and cached here, so a power-on only reads it. Not when it is off.
+	var patch_dir := str(p.get("patch_dir", ReStellaFanPatch.default_patch_dir()))
+	var made_dir := str(p.get("made_dir", ReStellaFanPatch.default_made_dir()))
+	var sources := {}
+	if str(p.get("bios_translation", ReStellaBios.TRANSLATION_AUTO)) != "off":
+		for f: Dictionary in found:
+			sources[str(f["sha256"])] = str(f["path"])
+		if not str(bios.get("sha256", "")).is_empty():
+			sources[str(bios["sha256"])] = str(bios["path"])
+	info["bios_translation"] = ReStellaFanPatch.prepare_bios(sources, patch_dir, made_dir, net)
+	info["bios_translation_setting"] = str(p.get("bios_translation", ReStellaBios.TRANSLATION_AUTO))
 	var bios_sha1 := ""
 	if int(bios["state"]) != ReStellaStatus.State.MISSING:
 		bios_sha1 = ReStellaLocal.digest(FileAccess.get_file_as_bytes(str(bios["path"])), HashingContext.HASH_SHA1)

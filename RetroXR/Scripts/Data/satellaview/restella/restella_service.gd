@@ -80,6 +80,12 @@ var _climate := ReStellaTown.CLIMATE_AUTO
 ## Whether the town's copy of the BS-X shell gets the project's BIOS text fixes (ReStellaBiosPatch, Go Settings "BIOS
 ## text fixes"): on by default; the player's own file is never written either way.
 var _bios_patches := true
+## The English BIOS (fan translation) setting, ReStellaBios.TRANSLATION_SETTINGS (Go bios_translation, d3d4851):
+## auto = a Japanese BS-X BIOS with a known fan translation boots in English when the schedule is World.
+var _bios_translation := ReStellaBios.TRANSLATION_AUTO
+## A suite points the fetched patches and the translations made from the player's files elsewhere.
+var patch_dir_override := ""
+var made_dir_override := ""
 var _warned := false
 var _warn_pending := false
 var _requested := {}
@@ -106,6 +112,8 @@ func _ready() -> void:
 	var climate := str(saved.get("climate", ReStellaTown.CLIMATE_AUTO))
 	_climate = climate if ReStellaTown.CLIMATES.has(climate) else ReStellaTown.CLIMATE_AUTO
 	_bios_patches = bool(saved.get("bios_patches", true))
+	var translation := str(saved.get("bios_translation", ReStellaBios.TRANSLATION_AUTO))
+	_bios_translation = translation if ReStellaBios.TRANSLATION_SETTINGS.has(translation) else ReStellaBios.TRANSLATION_AUTO
 	_timer = Timer.new()
 	_timer.wait_time = TICK_SECONDS
 	_timer.timeout.connect(_on_tick)
@@ -392,6 +400,9 @@ func stage_town(shell: String) -> String:
 	_live_tried = ""
 	status_changed.emit()
 	print("[ReStella] broadcast staged: %d programme(s) on air, %d file(s) in %s" % [r["listed"], r["files"], out])
+	if not str(r.get("bios_note", "")).is_empty():
+		print("[ReStella] %s" % r["bios_note"])
+		Activity.note(str(r["bios_note"]), ActivityLog.Tone.INFO, 6.0)
 	return str(r["content"])
 
 
@@ -468,7 +479,18 @@ func _town_params(shell: String, now: int) -> Dictionary:
 		"now": now, "bias": int(Time.get_time_zone_from_system().get("bias", 0)),
 		"lang": language_override if not language_override.is_empty() else OS.get_locale_language(),
 		"setting": _setting, "rom_dirs": _rom_dirs(), "memo_path": memo_path if not memo_path.is_empty() else MEMO_PATH,
-		"system_dir": _system_dir(), "shell": shell, "climate": _climate, "bios_patches": _bios_patches}
+		"system_dir": _system_dir(), "shell": shell, "climate": _climate, "bios_patches": _bios_patches,
+		"bios_translation": _bios_translation, "patch_dir": _patch_dir(), "made_dir": _made_dir()}
+
+
+## Where the fetched translation patches are kept (ReStellaFanPatch.PATCH_DIR).
+func _patch_dir() -> String:
+	return patch_dir_override if not patch_dir_override.is_empty() else ReStellaFanPatch.default_patch_dir()
+
+
+## Where the translations made from the player's own files are kept (ReStellaFanPatch.MADE_DIR).
+func _made_dir() -> String:
+	return made_dir_override if not made_dir_override.is_empty() else ReStellaFanPatch.default_made_dir()
 
 
 ## The broadcast the BS-X was last handed this session (Go Game.offered/offeredKey), as card rows: when it was
@@ -700,6 +722,7 @@ func _params(want: Dictionary) -> Dictionary:
 		"companion_memo_path": companion_memo_path if not companion_memo_path.is_empty() else COMPANION_MEMO,
 		"verify": bool(want.get("verify", false)), "abort": _abort_box,
 		"horizon": ReStellaRomm.HORIZON, "setting": _setting, "shells": tuned_shells(),
+		"bios_translation": _bios_translation, "patch_dir": _patch_dir(), "made_dir": _made_dir(),
 		"game_dirs": _game_dirs(),
 		"cover_png": _cover() if bool(want.get("pamphlet", false)) else PackedByteArray(),
 		"language": language_override if not language_override.is_empty() else OS.get_locale_language()}

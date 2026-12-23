@@ -35,7 +35,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 730
+const EXPECTED_CASES := 748
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -70,6 +70,7 @@ func _ready() -> void:
 	_idle_cases()
 	_bios_patch_cases()
 	_bps_cases()
+	_fan_bios_cases()
 	_plaza_line_cases()
 	_end_clock_cases()
 	_shop_cases()
@@ -2080,6 +2081,132 @@ func _bps_cases() -> void:
 	var sum := ((img.size() - 4) * 0x5A + 0x1FE) & 0xFFFF
 	_eq([fixed.decode_u16(0x7FDC), fixed.decode_u16(0x7FDE), img[0x7FDC]], [sum ^ 0xFFFF, sum, 0x5A],
 		"bps/the header checksum fix writes the real 16-bit sum and its complement on a copy")
+
+
+## A stand-in fan translation for a synthetic 1 MiB "Japanese BIOS" (Go fantr_test newFixture; no real BIOS bytes):
+## the BPS, the author's ZIP (readme + patch), the expected result and its table row.
+func _fan_fixture() -> Dictionary:
+	const BP := preload("res://Scripts/Data/satellaview/restella/restella_bios_patch.gd")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var src := PackedByteArray()
+	src.resize(1 << 20)
+	for i in src.size():
+		src[i] = rng.randi() & 0xFF
+	var bps := _make_bps(src, 0x40000, "Welcome to the town!".to_ascii_buffer())
+	var zpath := _tmp_dir().path_join("archive.zip")
+	var zp := ZIPPacker.new()
+	zp.open(zpath)
+	zp.start_file("readme.txt")
+	zp.write_file("by the author".to_ascii_buffer())
+	zp.close_file()
+	zp.start_file("Patch.bps")
+	zp.write_file(bps)
+	zp.close_file()
+	zp.close()
+	var zipped := FileAccess.get_file_as_bytes(zpath)
+	var out: PackedByteArray = BP.apply_bps(src, bps)["data"]
+	var want: PackedByteArray = BP.fix_checksum(out)
+	var t := {"id": "test", "name": "Test translation", "credit": "by Someone", "path": "test dir/Patch.bps",
+		"url": "https://example.invalid/p.zip", "archive_sha256": BP.sha256(zipped), "member": "Patch.bps",
+		"patch_sha256": BP.sha256(bps), "source_sha256": BP.sha256(src), "output_sha256": BP.sha256(out),
+		"checksum_fixed_sha256": BP.sha256(want)}
+	return {"src": src, "bps": bps, "zipped": zipped, "want": want, "t": t}
+
+
+## A fetch serving `files` ({url: bytes}) and counting its calls in hits[0].
+func _fake_fetch(files: Dictionary, hits: Array) -> Callable:
+	return func(url: String) -> Dictionary:
+		hits[0] = int(hits[0]) + 1
+		if files.has(url):
+			return {"ok": true, "bytes": files[url], "error": ""}
+		return {"ok": false, "bytes": PackedByteArray(), "error": "HTTP 404"}
+
+
+## The English BS-X BIOS from a fan translation (Go f1cb277 / a738e66 / d3d4851 fantr_test, biosboot_test,
+## translation_test): the patch fetched from the station's copy or, failing that, the author's archive, every hash
+## checked, the result cached by hash; any mismatch boots the original; the setting and the automatic variant.
+func _fan_bios_cases() -> void:
+	const BP := preload("res://Scripts/Data/satellaview/restella/restella_bios_patch.gd")
+	const FP := preload("res://Scripts/Data/satellaview/restella/restella_fan_patch.gd")
+	var f := _fan_fixture()
+	var t: Dictionary = f["t"]
+	var table: Array[Dictionary] = [t]
+	var src: PackedByteArray = f["src"]
+	var keep := src.duplicate()
+	var archive := {"url": t["url"], "archive_sha256": t["archive_sha256"], "member": t["member"]}
+	var station_url: String = FP.bios_patch_urls(t)[0]
+	_eq(station_url, FP.PATCH_BASE + "test%20dir/Patch.bps", "fan bios/the station's copy is asked for by its path")
+	# Station copy missing (404): the author's archive is used, its member kept as the patch.
+	var pd := _tmp_dir().path_join("patches")
+	var md := _tmp_dir().path_join("made")
+	var hits := [0]
+	var why: String = FP.fetch_patch(pd, str(t["patch_sha256"]), "bps", [station_url], _fake_fetch({t["url"]: f["zipped"]}, hits), archive)
+	var r: Dictionary = FP.translate_bios(src, pd, md, table)
+	_ok(why.is_empty() and r["error"] == "" and r["data"] == f["want"] and src == keep and hits[0] == 2,
+		"fan bios/patch from the author's archive, BPS then checksum fix, by hash; the source is untouched")
+	_ok(FP.has(pd, str(t["patch_sha256"])) and FileAccess.file_exists(md.path_join("bios").path_join(str(t["checksum_fixed_sha256"]) + ".bin")),
+		"fan bios/the patch and the translated BIOS are cached by hash")
+	hits[0] = 0
+	why = FP.fetch_patch(pd, str(t["patch_sha256"]), "bps", [station_url], _fake_fetch({}, hits), archive)
+	DirAccess.remove_absolute(pd.path_join(str(t["patch_sha256"]) + ".bps"))
+	_ok(why.is_empty() and hits[0] == 0 and FP.translate_bios(src, pd, md, table)["data"] == f["want"],
+		"fan bios/a cached patch is not fetched again, a cached translation needs no patch")
+	# The station's copy is preferred: the archive is never asked for.
+	var pd2 := _tmp_dir().path_join("patches2")
+	hits[0] = 0
+	why = FP.fetch_patch(pd2, str(t["patch_sha256"]), "bps", [station_url], _fake_fetch({station_url: f["bps"]}, hits), archive)
+	_ok(why.is_empty() and hits[0] == 1 and FP.cached(pd2, str(t["patch_sha256"])) == f["bps"],
+		"fan bios/the station's copy of the patch is used first")
+	# Any mismatch: the original boots (Go TestTranslateFallsBackToTheOriginalOnAnyMismatch).
+	var spoils := {"archive hash": "archive_sha256", "patch hash": "patch_sha256", "output hash": "output_sha256",
+		"fixed hash": "checksum_fixed_sha256", "member": "member", "network": ""}
+	for label: String in spoils.keys():
+		var bad := t.duplicate()
+		var key: String = spoils[label]
+		if key == "member":
+			bad[key] = "missing.bps"
+		elif not key.is_empty():
+			bad[key] = BP.sha256("x".to_ascii_buffer())
+		var served := {} if key.is_empty() else {bad["url"]: f["zipped"]}
+		var dirs := [_tmp_dir().path_join("p_" + label.replace(" ", "_")), _tmp_dir().path_join("m_" + label.replace(" ", "_"))]
+		var bt: Array[Dictionary] = [bad]
+		var w: String = FP.fetch_patch(dirs[0], str(bad["patch_sha256"]), "bps", [station_url], _fake_fetch(served, [0]),
+			{"url": bad["url"], "archive_sha256": bad["archive_sha256"], "member": bad["member"]})
+		var res: Dictionary = FP.translate_bios(src, dirs[0], dirs[1], bt)
+		_ok(not (w.is_empty() and str(res["error"]).is_empty()) and res["data"] == src,
+			"fan bios/%s wrong: the original BIOS boots" % label)
+	_ok(not FP.store(_tmp_dir(), str(t["patch_sha256"]), "bps", "not it".to_ascii_buffer())
+		and not FP.store(_tmp_dir(), str(t["patch_sha256"]), "zip", f["bps"]), "fan bios/only bytes that hash as published are kept, as BPS/IPS")
+	var other := PackedByteArray()
+	other.resize(1 << 20)
+	var none: Dictionary = FP.translate_bios(other, pd, md, table)
+	_ok(not str(none["error"]).is_empty() and none["translation"].is_empty() and none["data"] == other,
+		"fan bios/a BIOS with no known fan translation is not translated")
+	# Boot (Go TestBootBIOSFallsBackAndNeverWritesTheUserFile): no patch yet -> the original and a note; off -> silent.
+	var empty := _tmp_dir().path_join("nothing")
+	var b1: Dictionary = BP.boot(src, true, true, empty, empty, table)
+	var b2: Dictionary = BP.boot(src, false, true, empty, empty, table)
+	var b3: Dictionary = BP.boot(src, true, true, pd, md, table)
+	_ok(b1["data"] == src and str(b1["note"]).contains("Japanese BIOS as it is") and b2["data"] == src
+		and str(b2["note"]).is_empty() and b3["data"] == f["want"] and str(b3["note"]).begins_with("English BIOS: Test translation"),
+		"fan bios/boot: translated when asked and ready, else the original with a note; off says nothing")
+	# The real table chains into the text fixes (Go TestEmbeddedTranslationChainsIntoTheTextFixes).
+	_ok(FP.BIOS_TRANSLATIONS.size() == 1 and FP.BIOS_TRANSLATIONS[0]["source_sha256"] == "3ce321496edc5d77038de2034eb3fb354d7724afd0bc7fd0319f3eb5d57b984d"
+		and FP.BIOS_TRANSLATIONS[0]["checksum_fixed_sha256"] == BP.PATCHES[0]["target_sha256"],
+		"fan bios/the translation's result is the dump the text fixes target")
+	_eq(FP.raw_url("https://github.com/XargonWan/reStella-View/blob/main/station/x/a%20b.bps"),
+		"https://raw.githubusercontent.com/XargonWan/reStella-View/main/station/x/a%20b.bps", "fan bios/a GitHub blob link is read raw")
+	# Setting and automatic variant (Go TestBiosLanguageFollowsTheFanTranslationSetting).
+	var jp := {"kind": BIOSM.KIND_JA, "sha256": "3ce321496edc5d77038de2034eb3fb354d7724afd0bc7fd0319f3eb5d57b984d"}
+	var jp_other := {"kind": BIOSM.KIND_JA, "sha256": "00"}
+	_eq([BIOSM.boot_language(jp, "auto"), BIOSM.boot_language(jp, "on"), BIOSM.boot_language(jp, "off"),
+		BIOSM.boot_language(jp_other, "auto"), BIOSM.boot_language({}, "auto")], ["en", "en", "ja", "ja", ""],
+		"fan bios/a translatable Japanese BIOS speaks English unless the translation is off")
+	_ok(BIOSM.variant_for("auto", "it", BIOSM.boot_language(jp, "auto"))[0] == "world" and BIOSM.translation_on("auto", "world")
+		and BIOSM.variant_for("auto", "it", BIOSM.boot_language(jp, "off"))[0] == "jp" and not BIOSM.translation_on("off", "jp")
+		and not BIOSM.translation_on("auto", "jp") and BIOSM.translation_on("on", "jp"),
+		"fan bios/auto: World and translated; off: Japan untranslated; on: everywhere")
 
 
 ## Idle lines (Go 891cd7e, 6688661): an empty building shows its slot's `idle` line, rotating every 2 hours, saying

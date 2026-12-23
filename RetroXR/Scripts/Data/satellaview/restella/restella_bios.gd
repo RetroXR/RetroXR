@@ -303,6 +303,33 @@ static func kind_of_variant(variant: String) -> String:
 	return k if KIND_LABELS.has(k) else ""
 
 
+## The English BIOS setting (Go config bios_translation, d3d4851): auto = a Japanese BIOS with a known fan translation
+## boots in English when the schedule is World; on = always; off = never.
+const TRANSLATION_AUTO := "auto"
+const TRANSLATION_SETTINGS: PackedStringArray = [TRANSLATION_AUTO, "on", "off"]
+
+
+## Whether the fan translation is applied for this setting and schedule variant (Go station.TranslationOn).
+static func translation_on(setting: String, variant: String) -> bool:
+	match setting:
+		"on":
+			return true
+		"off":
+			return false
+	return variant == WORLD
+
+
+## The language a BIOS (ReStellaStatus.check_bios_file's result) will speak when booted (Go station.BiosLanguage): a
+## Japanese dump with a known fan translation counts as English unless the translation setting is "off", because the
+## client boots it translated. "" for an unknown dump or none.
+static func boot_language(bios: Dictionary, translation: String) -> String:
+	var lang := language_of_kind(str(bios.get("kind", "")))
+	if lang == "ja" and translation != "off" \
+			and not ReStellaFanPatch.bios_translation_for(str(bios.get("sha256", ""))).is_empty():
+		return "en"
+	return lang
+
+
 ## Which schedule to follow, and why ("forced", "language", "bios", "default"). The same rule in every reStella client
 ## (launcher/variant.py): an explicit setting wins; otherwise Japan when the player's language is Japanese OR the BS-X
 ## BIOS in use is a known Japanese one; World in every other case, an unknown BIOS included.

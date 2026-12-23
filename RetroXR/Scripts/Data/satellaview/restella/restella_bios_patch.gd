@@ -231,3 +231,24 @@ static func boot_bytes(bios: PackedByteArray, enabled: bool) -> PackedByteArray:
 	if not enabled:
 		return bios
 	return apply_with(bios, PATCHES)["data"]
+
+
+## The bytes to boot for the player's BIOS (Go town.BootBIOS, d3d4851): turned into the English BIOS by its fan
+## translation (ReStellaFanPatch.translate_bios) when `translate` and one is known for its hash, then with the text
+## fixes when `text_fixes`. Any failure keeps the previous bytes. `patch_dir` / `made_dir` are ReStellaFanPatch's,
+## `table` its BIOS_TRANSLATIONS (a suite hands a synthetic one).
+## Returns {"data", "note": a line for the player about the translation ("" when none was asked for or known)}.
+static func boot(bios: PackedByteArray, translate: bool, text_fixes: bool, patch_dir: String, made_dir: String,
+		table: Array[Dictionary] = ReStellaFanPatch.BIOS_TRANSLATIONS) -> Dictionary:
+	var note := ""
+	var data := ReStellaLocal.normalize(bios)
+	if translate and not ReStellaFanPatch.bios_translation_for(sha256(data), table).is_empty():
+		var r := ReStellaFanPatch.translate_bios(data, patch_dir, made_dir, table)
+		if str(r["error"]).is_empty():
+			data = r["data"]
+			note = "English BIOS: %s, %s" % [str(r["translation"]["name"]), str(r["translation"]["credit"])]
+		else:
+			note = "English BIOS not applied (%s): booting your Japanese BIOS as it is" % str(r["error"])
+	else:
+		data = bios
+	return {"data": boot_bytes(data, text_fixes), "note": note}

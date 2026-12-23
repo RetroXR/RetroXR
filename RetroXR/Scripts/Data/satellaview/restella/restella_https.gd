@@ -6,6 +6,8 @@
 ## backoff, and a cap on the response size, enforced while the body streams rather than after it has arrived.
 ##
 ## `fetch(rel)` answers {"ok": bool, "bytes": PackedByteArray, "error": String}: the Callable ReStellaSync takes.
+## An absolute `https://` URL is fetched from its own host (the translation patches the station keeps in its
+## repository, ReStellaFanPatch); anything else is a path under the station's API root.
 ## No header carries anything about the player: the request is a plain GET of a public file.
 class_name ReStellaHttps
 extends RefCounted
@@ -17,6 +19,9 @@ var _base := ""
 var _host_url := ""
 var _prefix := ""
 var _http: RommHttp = null
+## The connection to the host of the last absolute URL fetched, and that host.
+var _other: RommHttp = null
+var _other_host := ""
 ## Shared with whoever started the refresh: element 0 true means stop now (the app is quitting).
 var _abort_box: Array = [false]
 var _too_big := false
@@ -34,7 +39,9 @@ func _init(base: String, abort_box: Array = [false]) -> void:
 
 
 func fetch(rel: String) -> Dictionary:
-	if not ReStellaCache.is_allowed_base(_base):
+	if rel.contains("://") and not rel.begins_with("https://"):
+		return {"ok": false, "error": "refusing a URL that is not HTTPS: %s" % rel}
+	if not rel.contains("://") and not ReStellaCache.is_allowed_base(_base):
 		return {"ok": false, "error": "refusing a station that is not HTTPS: %s" % _base}
 	var last := ""
 	for attempt in ATTEMPTS:
@@ -53,6 +60,9 @@ func close() -> void:
 	if _http != null:
 		_http.close()
 		_http = null
+	if _other != null:
+		_other.close()
+		_other = null
 
 
 func _aborted() -> bool:
@@ -60,19 +70,36 @@ func _aborted() -> bool:
 
 
 func _request(rel: String) -> Dictionary:
-	if _http == null or not _http.is_open():
+	var host := _host_url
+	var path := _prefix + "/" + rel
+	if rel.begins_with("https://"):
+		var at := rel.find("/", 8)
+		host = rel if at < 0 else rel.substr(0, at)
+		path = "/" if at < 0 else rel.substr(at)
+		if _other == null or not _other.is_open() or _other_host != host:
+			if _other != null:
+				_other.close()
+			_other = RommHttp.new()
+			_other_host = host
+			if _other.open(host, _aborted) != RommHttp.Result.OK:
+				_other = null
+				return {"ok": false, "error": "cannot reach %s" % host, "retry": true}
+	elif _http == null or not _http.is_open():
 		_http = RommHttp.new()
 		if _http.open(_host_url, _aborted) != RommHttp.Result.OK:
 			_http = null
 			return {"ok": false, "error": "cannot reach %s" % _host_url, "retry": true}
+	var http: RommHttp = _other if rel.begins_with("https://") else _http
 	# Streamed into a scratch file, so the size cap stops a runaway body mid-transfer instead of holding it in memory.
 	var scratch := OS.get_cache_dir().path_join("restella_%d.part" % Time.get_ticks_usec())
 	var f := FileAccess.open(scratch, FileAccess.WRITE)
 	if f == null:
 		return {"ok": false, "error": "cannot write a scratch file", "retry": false}
 	_too_big = false
-	var res := _http.download_to_file(_prefix + "/" + rel, PackedStringArray(["Accept: application/json",
-		"User-Agent: RetroXR reStella client"]), f, _on_progress, _stop)
+	var headers := PackedStringArray(["User-Agent: RetroXR reStella client"])
+	if not rel.begins_with("https://"):
+		headers.insert(0, "Accept: application/json")
+	var res := http.download_to_file(path, headers, f, _on_progress, _stop)
 	f.close()
 	var bytes := FileAccess.get_file_as_bytes(scratch)
 	DirAccess.remove_absolute(scratch)
