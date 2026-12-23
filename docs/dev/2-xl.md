@@ -292,6 +292,17 @@ tape left on its blank tape stayed there and PLAY played silence). `two_xl_tests
 through the zones' own acceptance and drop path, including a real 2-XL cassette into a deck from a cold cache, both
 sides. `--only=head` checks the robot's four tracks and a cold insert into the robot.
 
+## A mod's body
+
+A mod can replace the stand-in body with a real model. It dresses the robot (`api.dress(&"TwoXlRobot", "tiger", cb)`)
+and, from that hook (the robot entering the tree, before `_ready`), calls `robot.wear_body(script)`. The script has
+`TwoXlTigerModel`'s static contract: `build(model)` returning the same parts (door hinge and face, the seven key caps,
+wheel, base body for the battery bay, speaker, lamp nodes and materials), `collision_boxes()`, `phones_seat()`,
+`dc_seat()`, `wheel_at()`, `backpack_seat()`, `label_plate(model, lang)` and the constants the robot reads (`DECK_KEYS`,
+`DOOR_OPEN_DEG`, `SEAT_IN_DOOR`, `SEAT_BASIS`, `WHEEL_R`, `WHEEL_OUT`, `WHEEL_THICK`, `CREAM`, `DC_PLUG`). Key and door
+boxes come from the caps' AABBs, so any mesh works; the base body must stay a hidden `BoxMesh` (BatteryBay cuts it).
+Called after `_ready` it does nothing; without a mod the stand-in stays.
+
 ## The Mego is not built
 
 The Mego 2-XL (1978) played 8-track cartridges, and **the core has no 8-track format**. twixel
