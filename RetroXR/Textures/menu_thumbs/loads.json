@@ -2299,6 +2299,18 @@
 		"res://imported-assets/batteries/battery_d.glb",
 		"res://imported-assets/batteries/battery_d_label_d.png"
 	],
+	"token:battery_lr43": [
+		"res://Scenes/Objects/batteries/battery_lr43.tscn",
+		"res://imported-assets/batteries/battery_lr43.glb",
+		"res://imported-assets/batteries/battery_lr43_face_lr43.png",
+		"res://imported-assets/batteries/battery_lr43_face_lr43_rough.png"
+	],
+	"token:battery_lr44": [
+		"res://Scenes/Objects/batteries/battery_lr44.tscn",
+		"res://imported-assets/batteries/battery_lr44.glb",
+		"res://imported-assets/batteries/battery_lr44_face_lr44.png",
+		"res://imported-assets/batteries/battery_lr44_face_lr44_rough.png"
+	],
 	"token:bean_bag": [
 		"res://Scenes/Objects/furniture/bean_bag.tscn",
 		"res://imported-assets/furniture/seating/bean_bag_mobile.glb",

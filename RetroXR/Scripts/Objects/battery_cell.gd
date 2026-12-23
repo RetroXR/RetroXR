@@ -1,6 +1,6 @@
-## BatteryCell — a cell or battery (AA, AAA, C, D, 9V, CR2032, CR2025): a thing of
+## BatteryCell — a cell or battery (AA, AAA, C, D, 9V, CR2032, CR2025, LR44, LR43): a thing of
 ## its own, put in a battery bay's slot of its size (CellSlots) with the bay's
-## cover off. Nothing in the game has a slot for D, 9V or the coin cells yet.
+## cover off. Nothing in the game has a slot for D, 9V, the coin cells or the button cells yet.
 ##
 ## Its middle at its origin, its + end toward +Z and the label's front toward +Y,
 ## as a BatteryAA<n> / BatteryAAA<n> seat is (RetroXR-models generic/battery,

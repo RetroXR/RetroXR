@@ -187,7 +187,9 @@ because nothing in it could ever be plugged in. The Arcade Room and the bedroom 
   and the 9V come in Black & Gold too; a coin cell's face is etched steel (one tone, a
   roughness map), which a cell wearing another print (a mod's) drops. A coin cell's physics disc has
   a beveled rim and 8x a real disc's inertia, or Jolt gives it a metre ball's and it lands
-  on its rim (ArcadeToken). A mod can paint every size. `cell_slots_tests kinds/`.
+  on its rim (ArcadeToken). A mod can paint every size. `cell_slots_tests kinds/`. The LR44 and
+  LR43 button cells (`battery_lr44`, `battery_lr43`, 2026-12-23; 11.6 x 5.4 and 4.2 mm) are made
+  the same way, for bays such as the Game & Watch's.
 - **Every object with a supply shows it on its menu.** A panel draws the Power section
   (`PowerMenuRows`) for whatever answers `power_input()`; the generic `ObjectOptionsPanel`
   asks every object it opens. The Game Boy Printer, the NES Satellite, the Super Scope,

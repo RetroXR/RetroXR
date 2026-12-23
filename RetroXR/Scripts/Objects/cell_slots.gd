@@ -25,7 +25,7 @@ const SLOT_GROUP := &"cell_slot"
 const GROUP := "battery_cell"
 ## The sizes a cell can be, longest name first so AAA is not read as AA, nor
 ## CR2032 as C.
-const SIZES: Array[String] = ["CR2032", "CR2025", "AAA", "AA", "9V", "C", "D"]
+const SIZES: Array[String] = ["CR2032", "CR2025", "LR44", "LR43", "AAA", "AA", "9V", "C", "D"]
 
 const _ZONE_SCENE := preload("res://Scenes/Objects/cell_slot.tscn")
 ## On a restored object: what its save said about its cells (told()).

@@ -176,15 +176,15 @@ func _test_labels() -> void:
 	var power: Array = view.call("_power_items")
 	if view is Node:
 		(view as Node).free()
-	# The coin cells come in their own print only (a metal face, not a sleeve).
+	# The coin and button cells come in their own print only (a metal face, not a sleeve).
 	for token: String in ["battery_aa", "battery_aaa", "battery_c", "battery_d", "battery_9v",
-			"battery_cr2032", "battery_cr2025"]:
+			"battery_cr2032", "battery_cr2025", "battery_lr44", "battery_lr43"]:
 		var row: Array = []
 		# A cord or an adapter is a region row (a Dictionary, PowerSpawnRows).
 		for item: Variant in power:
 			if item is Array and (item as Array)[1] == token:
 				row = item
-		var want := 1 if token.begins_with("battery_cr") else BatteryCell.VARIANTS.size()
+		var want := 1 if token.begins_with("battery_cr") or token.begins_with("battery_lr") else BatteryCell.VARIANTS.size()
 		_ok(row.size() > 2 and (row[2] as Array).size() == want,
 			"labels/the Power tab's %s row comes in %d label(s)" % [token, want])
 	for n in [plain, gold, again]:
@@ -193,14 +193,14 @@ func _test_labels() -> void:
 	await _wait(2)
 
 
-## The D, the 9V and the coin cells: each is a BatteryCell of its size, in its
+## The D, the 9V, the coin and the button cells: each is a BatteryCell of its size, in its
 ## size's group, saved by its type, wearing its label; Black & Gold on the D and
 ## the 9V; a mod's coin print drops the model's etched-steel finish. A coin cell is light and
 ## small enough that Jolt would swap its inertia for a metre ball's (ArcadeToken):
 ## its own holds, and one let go at a slant over a floor lands flat.
 func _test_kinds() -> void:
 	for row: Array in [["battery_d", "D"], ["battery_9v", "9V"], ["battery_cr2032", "CR2032"],
-			["battery_cr2025", "CR2025"]]:
+			["battery_cr2025", "CR2025"], ["battery_lr44", "LR44"], ["battery_lr43", "LR43"]]:
 		var cell := ScenePersistence.instantiate(row[0]) as BatteryCell
 		_ok(cell != null and cell.size == row[1] and cell.save_type() == row[0]
 			and cell.is_in_group(CellSlots.group_for(row[1])), "kinds/%s is a %s cell" % row)
@@ -240,8 +240,12 @@ func _test_kinds() -> void:
 	floor_body.collision_layer = 1
 	add_child(floor_body)
 	floor_body.global_position = Vector3(60, -0.05, 0)
-	for token: String in ["battery_cr2032", "battery_cr2025"]:
-		for tilt_deg: float in [30.0, 60.0, 89.0]:
+	for token: String in ["battery_cr2032", "battery_cr2025", "battery_lr44", "battery_lr43"]:
+		# A button cell is half as thick as it is wide: set down on its rim it stands, as a real one does.
+		var tilts: Array[float] = [30.0, 60.0]
+		if token.begins_with("battery_cr"):
+			tilts.append(89.0)
+		for tilt_deg: float in tilts:
 			var coin := ScenePersistence.instantiate(token) as BatteryCell
 			add_child(coin)
 			coin.global_transform = Transform3D(Basis(Vector3.RIGHT, deg_to_rad(90.0 - tilt_deg)),
@@ -300,7 +304,8 @@ func _test_names() -> void:
 	_ok(none, "names/ BatteryCover, BatteryAA, BatteryAAx, Battery1 are not seats")
 	_ok(CellSlots.group_for("AAA") == "battery_cell:aaa", "names/ an AAA cell's group")
 	for row: Array in [["BatteryD1", "D"], ["Battery9V2", "9V"], ["BatteryCR2032_1", "CR2032"],
-			["BatteryCR2025_3", "CR2025"], ["BatteryC_2", "C"], ["BatteryC1", "C"]]:
+			["BatteryCR2025_3", "CR2025"], ["BatteryC_2", "C"], ["BatteryC1", "C"],
+			["BatteryLR44_1", "LR44"], ["BatteryLR43_2", "LR43"]]:
 		_eq(CellSlots.size_of_seat(row[0]), row[1], "names/ %s is a %s seat" % row)
 	var still_not := ["BatteryCR2032", "BatteryCR2032_", "BatteryD_x", "BatteryC_-1"]
 	_ok(still_not.all(func(n: String) -> bool: return CellSlots.size_of_seat(n).is_empty()),

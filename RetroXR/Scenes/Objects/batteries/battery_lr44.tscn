@@ -1,0 +1,50 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/battery_cell.gd" id="1_cell"]
+[ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="2_pickhigh"]
+[ext_resource type="PackedScene" path="res://imported-assets/batteries/battery_lr44.glb" id="3_glb"]
+
+; An LR44 alkaline button cell (11.6 x 5.4 mm, about 1.85 g), built in
+; RetroXR-models generic/coin-cell. Its middle at the origin, its + face (the
+; print) toward +Z, the print's up toward +Y. Its physics disc's rim is beveled
+; and its inertia set by hand (30x a real disc's, about the CR2025's:
+; Jolt swaps a smaller one for a metre ball's, see ArcadeToken), so it falls flat
+; unless set down on its rim, where one this thick stands. The pointer's box is
+; wider and thicker than the cell, which is too small to point at.
+
+[sub_resource type="ConvexPolygonShape3D" id="Shape_cell"]
+points = PackedVector3Array(0.0052, 0, 0.0027, 0.0050228, 0.0013459, 0.0027, 0.0045033, 0.0026, 0.0027, 0.003677, 0.003677, 0.0027, 0.0026, 0.0045033, 0.0027, 0.0013459, 0.0050228, 0.0027, 0, 0.0052, 0.0027, -0.0013459, 0.0050228, 0.0027, -0.0026, 0.0045033, 0.0027, -0.003677, 0.003677, 0.0027, -0.0045033, 0.0026, 0.0027, -0.0050228, 0.0013459, 0.0027, -0.0052, 0, 0.0027, -0.0050228, -0.0013459, 0.0027, -0.0045033, -0.0026, 0.0027, -0.003677, -0.003677, 0.0027, -0.0026, -0.0045033, 0.0027, -0.0013459, -0.0050228, 0.0027, 0, -0.0052, 0.0027, 0.0013459, -0.0050228, 0.0027, 0.0026, -0.0045033, 0.0027, 0.003677, -0.003677, 0.0027, 0.0045033, -0.0026, 0.0027, 0.0050228, -0.0013459, 0.0027, 0.0058, 0, 0.0021, 0.0056024, 0.0015012, 0.0021, 0.0050229, 0.0029, 0.0021, 0.0041012, 0.0041012, 0.0021, 0.0029, 0.0050229, 0.0021, 0.0015012, 0.0056024, 0.0021, 0, 0.0058, 0.0021, -0.0015012, 0.0056024, 0.0021, -0.0029, 0.0050229, 0.0021, -0.0041012, 0.0041012, 0.0021, -0.0050229, 0.0029, 0.0021, -0.0056024, 0.0015012, 0.0021, -0.0058, 0, 0.0021, -0.0056024, -0.0015012, 0.0021, -0.0050229, -0.0029, 0.0021, -0.0041012, -0.0041012, 0.0021, -0.0029, -0.0050229, 0.0021, -0.0015012, -0.0056024, 0.0021, 0, -0.0058, 0.0021, 0.0015012, -0.0056024, 0.0021, 0.0029, -0.0050229, 0.0021, 0.0041012, -0.0041012, 0.0021, 0.0050229, -0.0029, 0.0021, 0.0056024, -0.0015012, 0.0021, 0.0058, 0, -0.0021, 0.0056024, 0.0015012, -0.0021, 0.0050229, 0.0029, -0.0021, 0.0041012, 0.0041012, -0.0021, 0.0029, 0.0050229, -0.0021, 0.0015012, 0.0056024, -0.0021, 0, 0.0058, -0.0021, -0.0015012, 0.0056024, -0.0021, -0.0029, 0.0050229, -0.0021, -0.0041012, 0.0041012, -0.0021, -0.0050229, 0.0029, -0.0021, -0.0056024, 0.0015012, -0.0021, -0.0058, 0, -0.0021, -0.0056024, -0.0015012, -0.0021, -0.0050229, -0.0029, -0.0021, -0.0041012, -0.0041012, -0.0021, -0.0029, -0.0050229, -0.0021, -0.0015012, -0.0056024, -0.0021, 0, -0.0058, -0.0021, 0.0015012, -0.0056024, -0.0021, 0.0029, -0.0050229, -0.0021, 0.0041012, -0.0041012, -0.0021, 0.0050229, -0.0029, -0.0021, 0.0056024, -0.0015012, -0.0021, 0.0052, 0, -0.0027, 0.0050228, 0.0013459, -0.0027, 0.0045033, 0.0026, -0.0027, 0.003677, 0.003677, -0.0027, 0.0026, 0.0045033, -0.0027, 0.0013459, 0.0050228, -0.0027, 0, 0.0052, -0.0027, -0.0013459, 0.0050228, -0.0027, -0.0026, 0.0045033, -0.0027, -0.003677, 0.003677, -0.0027, -0.0045033, 0.0026, -0.0027, -0.0050228, 0.0013459, -0.0027, -0.0052, 0, -0.0027, -0.0050228, -0.0013459, -0.0027, -0.0045033, -0.0026, -0.0027, -0.003677, -0.003677, -0.0027, -0.0026, -0.0045033, -0.0027, -0.0013459, -0.0050228, -0.0027, 0, -0.0052, -0.0027, 0.0013459, -0.0050228, -0.0027, 0.0026, -0.0045033, -0.0027, 0.003677, -0.003677, -0.0027, 0.0045033, -0.0026, -0.0027, 0.0050228, -0.0013459, -0.0027)
+
+[sub_resource type="BoxShape3D" id="Shape_pointer"]
+size = Vector3(0.022, 0.022, 0.012)
+
+[sub_resource type="PhysicsMaterial" id="PhysMat_cell"]
+bounce = 0.1
+friction = 0.6
+
+[node name="BatteryLR44" type="RigidBody3D" groups=["battery_cell:lr44"]]
+collision_layer = 4
+collision_mask = 196613
+mass = 0.00185
+inertia = Vector3(6e-07, 6e-07, 9.3e-07)
+physics_material_override = SubResource("PhysMat_cell")
+angular_damp = 0.4
+freeze_mode = 1
+continuous_cd = true
+script = ExtResource("1_cell")
+size = "LR44"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_cell")
+
+[node name="Model" parent="." instance=ExtResource("3_glb")]
+
+[node name="PickableHighlight" type="Node3D" parent="."]
+script = ExtResource("2_pickhigh")
+
+[node name="PointerArea" type="StaticBody3D" parent="."]
+collision_layer = 1048576
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PointerArea"]
+shape = SubResource("Shape_pointer")

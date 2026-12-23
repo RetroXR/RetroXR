@@ -571,6 +571,8 @@ const BATTERY_D_SCENE        := "res://Scenes/Objects/batteries/battery_d.tscn"
 const BATTERY_9V_SCENE       := "res://Scenes/Objects/batteries/battery_9v.tscn"
 const BATTERY_CR2032_SCENE   := "res://Scenes/Objects/batteries/battery_cr2032.tscn"
 const BATTERY_CR2025_SCENE   := "res://Scenes/Objects/batteries/battery_cr2025.tscn"
+const BATTERY_LR44_SCENE     := "res://Scenes/Objects/batteries/battery_lr44.tscn"
+const BATTERY_LR43_SCENE     := "res://Scenes/Objects/batteries/battery_lr43.tscn"
 const XBOX_MU_SCENE          := "res://Scenes/Objects/controllers/xbox/xbox_mu.tscn"
 const DC_MICROPHONE_SCENE    := "res://Scenes/Objects/controllers/dreamcast/dc_microphone.tscn"
 const GC_MICROPHONE_SCENE    := "res://Scenes/Objects/controllers/gamecube/gc_microphone.tscn"
@@ -977,6 +979,8 @@ const PLAIN_SCENES := {
 	"battery_9v": BATTERY_9V_SCENE,
 	"battery_cr2032": BATTERY_CR2032_SCENE,
 	"battery_cr2025": BATTERY_CR2025_SCENE,
+	"battery_lr44": BATTERY_LR44_SCENE,
+	"battery_lr43": BATTERY_LR43_SCENE,
 	# Pose only, like the pack: which slot it is in is saved on the pad holding
 	# it, not here.
 	"dc_microphone": DC_MICROPHONE_SCENE,
