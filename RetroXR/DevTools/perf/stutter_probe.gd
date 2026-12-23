@@ -8,6 +8,8 @@
 ##          the script that made it (the third is not a time to quote: the
 ##          stopwatches are in it)
 ##   tiles  a few systems' pages with live 3D on: filling, then at rest
+##   clicks every page, sub-tab and a few systems of the menu clicked in turn, twice over (what is built at the first
+##          visit, and what every visit costs), the worst last as a table
 ##   mods   real packs downloaded and installed through the MODS tab, from the
 ##          stand-in catalogue (Tools/probe_modio_server.py), on the Browse page,
 ##          on Installed, and with the menu closed
@@ -248,10 +250,17 @@ func _watch_loads() -> void:
 ## `--scripts` (with the engine's own -d --ignore-error-breaks): every script function's time over the frame a page
 ## opens in, or a thing is spawned in, printed by Godot's local profiler as "ACCUMULATED" between these two lines.
 var _by_script := false
+var _profiling := false
 
 
 func _scripts(what: String, on: bool) -> void:
 	if not _by_script:
+		return
+	if on:
+		_profiling = _script_clicks.is_empty()
+		for part: String in _script_clicks:
+			_profiling = _profiling or what.contains(part)
+	if not _profiling:
 		return
 	if on:
 		_say("SCRIPTS %s (%d scenes scanned for plugs so far)" % [what, ConnectorScan._cache.size()])
@@ -294,6 +303,15 @@ func _run() -> void:
 			_only_spawns = arg.trim_prefix("--spawns=").split(",", false)
 		elif arg.begins_with("--late-ms="):
 			_late_ms = float(arg.trim_prefix("--late-ms="))
+		elif arg == "--no-pso-save":
+			# The control for the pipeline cache's save: never written in play (in memory, never saved).
+			ProjectSettings.set_setting("rendering/rendering_device/pipeline_cache/save_chunk_size_mb", 100000.0)
+		elif arg.begins_with("--pages="):
+			_only_pages = arg.trim_prefix("--pages=").split(",", false)
+		elif arg.begins_with("--script-clicks="):
+			_script_clicks = arg.trim_prefix("--script-clicks=").split(",", false)
+		elif arg.begins_with("--visits="):
+			_visits = int(arg.trim_prefix("--visits="))
 		elif arg == "--main-loads":
 			_watch_loads()
 		elif arg == "--scripts":
@@ -324,6 +342,7 @@ func _run() -> void:
 			"spawn": await _leg_spawn(ctl)
 			"tiles": await _leg_tiles(ctl)
 			"mods": await _leg_mods(ctl)
+			"clicks": await _leg_clicks(ctl)
 			_: _say("no leg named %s" % leg)
 	_say("DONE")
 	_finish(0)
@@ -542,6 +561,95 @@ func _pick_tab(menu: Control, title: String) -> void:
 				tabs.current_tab = i
 				return
 	_say("no tab named %s" % title)
+
+
+## [what, round, the call's own ms, the longest frame, ms lost over the budget] of each click.
+var _clicks: Array = []
+## `--pages=SPAWN,CORES`: only those pages of the clicks leg (a name not on the rail: SYSTEMS, GAMES, the open pages).
+var _only_pages := PackedStringArray()
+var _visits := 2
+## `--script-clicks=CONTROLS (2),BIOS`: only these clicks are profiled by `--scripts` (the printing is ~10 s a click).
+var _script_clicks := PackedStringArray()
+
+
+func _on_route(page: String) -> bool:
+	return _only_pages.is_empty() or _only_pages.has(page)
+
+
+## One click: `act` is what the control's own signal runs. The frame it lands in and the next 0.8 s are timed.
+func _click(what: String, turn: int, act: Callable) -> void:
+	_begin()
+	_mark = what
+	_scripts("%s (%d)" % [what, turn], true)
+	var t := Time.get_ticks_usec()
+	act.call()
+	var took := (Time.get_ticks_usec() - t) / 1000.0
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_scripts(what, false)
+	_mark = "after"
+	await _wait(0.8)
+	_mark = ""
+	var worst := 0.0
+	var lost := 0.0
+	for ms: float in _frames:
+		worst = maxf(worst, ms)
+		lost += maxf(0.0, ms - _budget())
+	_clicks.append([what, turn, took, worst, lost])
+	_end("click %d %s (call %.1f ms)" % [turn, what, took])
+
+
+## The menu's TabContainers on the page showing that are not inside another one's hidden tab.
+func _shown_tabs(menu: Control) -> TabContainer:
+	for node: Node in menu.find_children("*", "TabContainer", true, false):
+		if (node as TabContainer).is_visible_in_tree():
+			return node as TabContainer
+	return null
+
+
+const CLICK_SYSTEMS := ["nes", "psx", "snes"]
+const CLICK_GAMES := ["nes", "gba", "psx", "arcade"]
+
+
+func _leg_clicks(ctl: Node3D) -> void:
+	_late_shown = 4
+	for turn in range(1, _visits + 1):
+		await _click("open the menu", turn, func() -> void: ctl.call("_show_menu"))
+		var menu := ctl.call("_get_menu") as SpawnMenu2D
+		await _wait(1.0)
+		for page: Dictionary in menu.nav_pages():
+			var label := str(page["label"])
+			if not _on_route(label):
+				continue
+			await _click("page " + label, turn, func() -> void: (page["button"] as BaseButton).pressed.emit())
+			var tabs := _shown_tabs(menu)
+			if tabs == null:
+				continue
+			for i in tabs.get_tab_count():
+				if i != tabs.current_tab:
+					await _click("%s > %s" % [label, tabs.get_tab_title(i)], turn, func() -> void: tabs.current_tab = i)
+			await _click("%s > back to %s" % [label, tabs.get_tab_title(0)], turn, func() -> void: tabs.current_tab = 0)
+		menu.show_page("spawn")
+		var view := menu.spawn_view()
+		await _wait(0.6)
+		for id: String in CLICK_SYSTEMS if _on_route("SYSTEMS") else []:
+			await _click("Systems > open %s" % id, turn, func() -> void: view._systems_browser.open_system(id))
+			await _wait(1.0)
+			await _click("Systems > back from %s" % id, turn, func() -> void: view._systems_browser.show_home())
+		_pick_tab(menu, "Games")
+		await _wait(0.6)
+		for id: String in CLICK_GAMES if _on_route("GAMES") else []:
+			await _click("Games > open %s" % id, turn, func() -> void: view._cartridges_browser.open_system(id))
+			await _wait(1.0)
+			_say("    %d rows" % (view._romm_rows as Array).size())
+			await _click("Games > back from %s" % id, turn, func() -> void: view._cartridges_browser.show_home())
+		_pick_tab(menu, "Systems")
+		await _wait(0.6)
+		await _click("close the menu", turn, func() -> void: ctl.call("_hide_menu"))
+		await _wait(1.0)
+	_clicks.sort_custom(func(a: Array, b: Array) -> bool: return float(a[3]) > float(b[3]))
+	for row: Array in _clicks:
+		_say("CLICK worst %7.1f ms | call %7.1f | lost %6.0f | visit %d | %s" % [row[3], row[2], row[4], row[1], row[0]])
 
 
 func _leg_tiles(ctl: Node3D) -> void:

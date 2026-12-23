@@ -133,7 +133,7 @@ func _run() -> void:
 			for term: String in ["m", "ma", "mar", "mari", "mario"]:
 				view.set("_romm_filter", term)
 				t = _t()
-				view.call("_rebuild_romm_rows")
+				view.call("_rebuild_romm_rows", true)
 				_say("  rebuild filter=%-6s        %8.2f ms   %d rows",
 					['"' + term + '"', _ms(t), (view.get("_romm_rows") as Array).size()])
 

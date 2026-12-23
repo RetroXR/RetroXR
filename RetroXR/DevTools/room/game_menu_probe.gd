@@ -249,7 +249,7 @@ func _ready() -> void:
 	await _settle(120)
 	if not _search.is_empty():
 		view._romm_filter = _search
-		view._rebuild_romm_rows()
+		view._rebuild_romm_rows(true)
 		await _settle(60)
 	print("[gamemenu] %d rows: %s" % [(view._romm_rows as Array).size(), ", ".join((view._romm_rows as Array)
 		.slice(0, 8).map(func(r: Dictionary) -> String: return "%s[%s]" % [str(r.get("path", "")).get_file()

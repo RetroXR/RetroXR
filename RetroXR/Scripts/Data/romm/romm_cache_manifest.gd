@@ -110,8 +110,14 @@ static func local_path(systemid: String, relative: String) -> String:
 
 ## ROM-root-relative spelling for an absolute or already-relative local path.
 static func relative_path(systemid: String, path: String) -> String:
+	return relative_to(RomLibrary.rom_dir_for_system(systemid), path)
+
+
+## relative_path with the system's folder already known: safe on a worker, which may not ask
+## RomLibrary for it.
+static func relative_to(rom_dir: String, path: String) -> String:
 	var normalized := path.replace("\\", "/").simplify_path()
-	var root := RomLibrary.rom_dir_for_system(systemid).replace("\\", "/").simplify_path()
+	var root := rom_dir.replace("\\", "/").simplify_path()
 	if normalized == root:
 		return ""
 	if normalized.begins_with(root.trim_suffix("/") + "/"):
@@ -161,6 +167,18 @@ func cached_path_for_rom(systemid: String, rom_id: int, source_fs_name: String =
 
 func owns_file(systemid: String, fs_name: String) -> bool:
 	return not _key_for_file(systemid, fs_name).is_empty()
+
+
+## Every file owns_file answers for on this system, by its path relative to the system's folder:
+## a copy, for a walk on a worker.
+func owned_files(systemid: String) -> Dictionary:
+	var out: Dictionary = {}
+	var head := make_key(systemid, "")
+	for keys: Dictionary in [_entries, _file_index]:
+		for key: String in keys:
+			if key.begins_with(head):
+				out[key.substr(head.length())] = true
+	return out
 
 
 ## Total bytes attributable to server-sourced ROM groups.

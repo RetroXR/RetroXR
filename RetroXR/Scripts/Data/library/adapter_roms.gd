@@ -37,12 +37,26 @@ static var _cache: Dictionary = {}
 static func scan(systemid: String) -> Dictionary:
 	if _cache.has(systemid):
 		return _cache[systemid]
-	var found := {"units": {}, "paths": {}}
-	var exts: Array = CANDIDATES.get(systemid, [])
-	if not exts.is_empty():
-		_probe_dir(RomLibrary.rom_dir_for_system(systemid), exts, found)
+	var found := probe(systemid, RomLibrary.rom_dir_for_system(systemid)) if CANDIDATES.has(systemid) \
+		else {"units": {}, "paths": {}}
 	_cache[systemid] = found
 	return found
+
+
+## The scan with nothing of the cache touched, for a worker (GameRowModel); `adopt` keeps it.
+static func probe(systemid: String, rom_dir: String) -> Dictionary:
+	var found := {"units": {}, "paths": {}}
+	_probe_dir(rom_dir, CANDIDATES.get(systemid, []) as Array, found)
+	return found
+
+
+## This shelf's scan if it has been made, else null.
+static func scanned(systemid: String) -> Variant:
+	return _cache.get(systemid)
+
+
+static func adopt(systemid: String, found: Dictionary) -> void:
+	_cache[systemid] = found
 
 
 ## Where this unit's own program is, or "" when no dump of it is on disk.

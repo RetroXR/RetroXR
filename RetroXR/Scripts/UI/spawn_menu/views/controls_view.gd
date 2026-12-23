@@ -122,36 +122,69 @@ func _build_global_page() -> void:
 	refresh_platforms()
 
 
-## Rebuild the platform grid. Called when a system gains a default core and when
-## an override is added or dropped, because the view is built once at menu
-## construction and never rebuilt on a tab switch.
+## systemid -> its tile, kept between visits: 88 of them took 40 ms to make again.
+var _tiles: Dictionary = {}
+## The line the grid holds instead of tiles, or null.
+var _no_platforms: Label = null
+
+
+## Bring the platform grid up to date. Called whenever the tab is shown, when a system gains a
+## default core and when an override is added or dropped: the view is built once, at menu
+## construction. Only a tile whose name, art or badge changed is made again.
 func refresh_platforms() -> void:
 	if not is_instance_valid(_tiles_grid):
 		return
-	for child in _tiles_grid.get_children():
-		child.queue_free()
-
-	var ids: Array[String] = []
+	var names: Dictionary = {}
 	if core_defaults != null:
 		for sid: String in core_defaults.all_defaults():
 			# A platform that reads another's profile is set on that one's page.
 			var scope := BindingStore.scope_of(sid)
-			if not ids.has(scope):
-				ids.append(scope)
+			if not names.has(scope):
+				names[scope] = _display_name(scope)
+	var ids: Array[String] = []
+	ids.assign(names.keys())
 	ids.sort_custom(func(a: String, b: String) -> bool:
-		return _display_name(a).naturalnocasecmp_to(_display_name(b)) < 0)
+		return (names[a] as String).naturalnocasecmp_to(names[b] as String) < 0)
 
-	if ids.is_empty():
-		var empty := Label.new()
-		empty.text = "No default cores set.\nGo to Cores ▸ Manager to configure systems."
-		empty.add_theme_font_size_override("font_size", 16)
-		empty.add_theme_color_override("font_color", MenuStyle.COLOR_LICENSE)
-		_tiles_grid.add_child(empty)
-		return
+	if ids.is_empty() and _no_platforms == null:
+		_no_platforms = Label.new()
+		_no_platforms.text = "No default cores set.\nGo to Cores ▸ Manager to configure systems."
+		_no_platforms.add_theme_font_size_override("font_size", 16)
+		_no_platforms.add_theme_color_override("font_color", MenuStyle.COLOR_LICENSE)
+		_tiles_grid.add_child(_no_platforms)
+	elif not ids.is_empty() and _no_platforms != null:
+		_drop_from_grid(_no_platforms)
+		_no_platforms = null
 
-	for sid: String in ids:
-		_tiles_grid.add_child(_make_tile(sid))
+	for sid: String in _tiles.keys():
+		if not names.has(sid):
+			_drop_from_grid(_tiles[sid])
+			_tiles.erase(sid)
+
+	var overridden := _overridden_platforms()
+	var made := 0
+	for at in ids.size():
+		var sid := ids[at]
+		var face := [names[sid], SystemIcons.for_system(sid), overridden.has(sid)]
+		var tile: Button = _tiles.get(sid)
+		if tile == null or tile.get_meta("face") != face:
+			if tile != null:
+				_drop_from_grid(tile)
+			tile = _make_tile(sid, names[sid], face[1], overridden.has(sid))
+			tile.set_meta("face", face)
+			_tiles[sid] = tile
+			_tiles_grid.add_child(tile)
+			made += 1
+		if tile.get_index() != at:
+			_tiles_grid.move_child(tile, at)
+	if made > 0:
+		print("[Controls] %d of %d platform tiles made (%d overridden)" % [made, ids.size(), overridden.size()])
 	_update_tile_columns()
+
+
+func _drop_from_grid(node: Node) -> void:
+	_tiles_grid.remove_child(node)
+	node.queue_free()
 
 
 ## Console name for a systemid: libretro's own label, this project's descriptor,
@@ -175,7 +208,18 @@ static func _has_override(systemid: String) -> bool:
 		or DesktopBindings.has_system_override(systemid)
 
 
-func _make_tile(systemid: String) -> Button:
+## _has_override for every platform at once, as a set. Each store reads and parses its file at
+## every question, so asking them a tile at a time was 264 parses, 31 ms.
+static func _overridden_platforms() -> Dictionary:
+	var out: Dictionary = {}
+	for store: Array[String] in [ControllerBindings.overridden_systems(),
+			GamepadBindings.overridden_systems(), DesktopBindings.overridden_systems()]:
+		for sid: String in store:
+			out[sid] = true
+	return out
+
+
+func _make_tile(systemid: String, display_name: String, art: Texture2D, overridden: bool) -> Button:
 	var btn := Button.new()
 	# Height only — a width minimum here would become the grid's minimum, and
 	# with horizontal scrolling disabled this ScrollContainer would inherit it.
@@ -192,7 +236,6 @@ func _make_tile(systemid: String) -> Button:
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	btn.add_child(row)
 
-	var art := SystemIcons.for_system(systemid)
 	if art:
 		var ico := TextureRect.new()
 		ico.texture = art
@@ -211,7 +254,7 @@ func _make_tile(systemid: String) -> Button:
 	row.add_child(col)
 
 	var name_lbl := Label.new()
-	name_lbl.text = _display_name(systemid)
+	name_lbl.text = display_name
 	name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	# "Nintendo Entertainment System" is three lines in the space left beside the
 	# art, and a third line pushes the badge out through the bottom of a tile
@@ -224,7 +267,7 @@ func _make_tile(systemid: String) -> Button:
 	name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(name_lbl)
 
-	if _has_override(systemid):
+	if overridden:
 		var badge := Label.new()
 		badge.text = "Overridden"
 		badge.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS

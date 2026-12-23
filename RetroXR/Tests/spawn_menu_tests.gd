@@ -48,6 +48,7 @@ func _ready() -> void:
 	await _group_variants()
 	await _group_toasts()
 	await _group_owed()
+	await _group_rows()
 	await _group_art()
 	await _group_scroll()
 	await _group_keep()
@@ -2897,7 +2898,7 @@ class _CountingSpawnView extends SpawnMenuSpawnView:
 		if rerun_detail:
 			detail_reruns += 1
 
-	func _rebuild_romm_rows() -> void:
+	func _rebuild_romm_rows(_now := false) -> void:
 		rows += 1
 
 
@@ -2969,6 +2970,179 @@ func _group_owed() -> void:
 	await get_tree().process_frame
 	_eq(view.detail_reruns - reruns, 2, "owed/and so does a scrape's refresh")
 	browser.free()
+
+
+# ── rows/ — the games page's list, made on a worker ──────────────────────────
+
+class _IndexCatalog extends RommCatalog:
+	## No file behind it: the index is what the test puts in.
+	func load_index(systemid: String) -> bool:
+		return _loaded_systemid == systemid
+
+	func put(systemid: String, names: Array, regions: Array) -> void:
+		_loaded_systemid = systemid
+		_names = PackedStringArray(names)
+		_fs_names = PackedStringArray()
+		_exts = PackedStringArray()
+		_ids = PackedInt32Array()
+		_offsets = PackedInt64Array()
+		for i in names.size():
+			_fs_names.append(str(names[i]).to_lower())
+			_exts.append("nes")
+			_ids.append(100 + i)
+			_offsets.append(i * 10 + str(names[i]).length())
+		_regions = PackedStringArray(regions)
+		_hidden_flags = PackedByteArray()
+		_search_names = PackedStringArray()
+
+
+func _labels(rows: Array) -> Array:
+	return rows.map(func(r: Dictionary) -> String: return "%s:%s" % [r["source"], r["label"]])
+
+
+## Opening a games page walked its whole library in the click: 60 ms for 2,740 games, 260 for 6,800.
+## The walk is a worker's now, and a page opened before shows the rows it had while it runs.
+func _group_rows() -> void:
+	var sep := RommCatalog.REGION_SEP
+	# The walk itself, on plain data.
+	var catalog := _IndexCatalog.new()
+	catalog.put("nes", ["Alpha", "Bravo", "Pokémon", "Delta"], ["USA", "Japan" + sep + "Europe", "Japan", ""])
+	var make := func(filter: String, source: String, region: String) -> GameRowModel:
+		var m := GameRowModel.new()
+		m.systemid = "nes"
+		m.filter = filter
+		m.source_filter = source
+		m.region_filter = region
+		m.exts = ["nes"] as Array[String]
+		m.index = catalog.columns()
+		m.rom_root = "C:/roms/nes"
+		m.cached_by_rom = {103: "C:/roms/nes/Delta.nes"}
+		m.owned = {"Orphan.nes": true}
+		m.local_by_name = {
+			"bravo": {"path": "C:/roms/nes/Bravo.nes", "label": "Bravo"},
+			"delta": {"path": "C:/roms/nes/Delta.nes", "label": "Delta"},
+			"mine": {"path": "C:/roms/nes/Mine.nes", "label": "Mine"},
+			"orphan": {"path": "C:/roms/nes/Orphan.nes", "label": "Orphan"},
+			"gamelist": {"path": "C:/roms/nes/gamelist.json", "label": "gamelist"},
+		}
+		m.build()
+		return m
+	var all: GameRowModel = make.call("", "all", "")
+	_eq(_labels(all.rows), ["server:Alpha", "both:Bravo", "server:Pokémon", "both:Delta", "local:Mine"],
+		"rows/server and local are merged, a cache-owned file and a sidecar left out")
+	_eq(all.regions, ["Europe", "Japan", "USA"], "rows/the regions are parted at their separator")
+	_eq(_labels(make.call("", "all", "Europe").rows), ["both:Bravo", "local:Mine"],
+		"rows/a region keeps its own server games and every local file")
+	_eq(_labels(make.call("", "downloaded", "").rows), ["both:Bravo", "both:Delta"], "rows/downloaded only")
+	_eq(_labels(make.call("", "server", "").rows), ["server:Alpha", "server:Pokémon"], "rows/not downloaded only")
+	_eq(_labels(make.call("pokemon", "all", "").rows), ["server:Pokémon"], "rows/a search folds accents")
+	var again := GameRowModel.new()
+	again.index = catalog.columns()
+	again.systemid = "nes"
+	again.shown = [{"source": "server"}] as Array[Dictionary]
+	again.build()
+	_ok(not again.same, "rows/another list is not called the same")
+
+	# A folder listed by the walk itself gives what the main thread's scan gives.
+	var folder := GameRowModel.new()
+	folder.systemid = "nes"
+	folder.exts = ["nes"] as Array[String]
+	folder.scan = true
+	folder.core_exts = ["nes"] as Array[String]
+	folder.dirs = PackedStringArray([ProjectSettings.globalize_path("res://DevTools/fixtures/roms")])
+	folder.rom_root = folder.dirs[0]
+	folder.build()
+	_ok(folder.rows.size() > 0 and folder.rows.all(func(r: Dictionary) -> bool:
+		return r["source"] == "local" and FileAccess.file_exists(r["path"])),
+		"rows/the walk lists the folders itself", str(folder.rows))
+
+	# The page around it.
+	var scroll := ScrollContainer.new()
+	scroll.size = Vector2(400, 300)
+	add_child(scroll)
+	_spawned.append(scroll)
+	var list := VirtualRowList.new()
+	list.row_height = 100
+	list.set_row_builder(func() -> Control: return Control.new())
+	list.set_row_binder(func(_row: Control, _i: int) -> void: pass)
+	scroll.add_child(list)
+	var view := SpawnMenuSpawnView.new()
+	add_child(view)
+	_spawned.append(view)
+	var empty := Label.new()
+	view.add_child(empty)
+	var config := RommConfig.new()
+	config.enabled = true
+	config.base_url = "http://127.0.0.1:9"
+	view.romm_config = config
+	view.romm_catalog = catalog
+	view._romm_list = list
+	view._romm_empty_label = empty
+	view._romm_detail_systemid = "nes"
+	view._romm_detail_exts = ["nes"] as Array[String]
+	view._local_scan_cache["nes"] = {}
+	list.set_row_count(7)
+	view._rebuild_romm_rows()
+	_eq([view._romm_rows.size(), list.get_row_count(), empty.visible], [0, 0, false],
+		"rows/a page never opened waits for the worker, without another system's tiles or 'no games'")
+	await _until(func() -> bool: return view._rows_job == null)
+	_eq([view._romm_rows.size(), list.get_row_count()], [4, 4], "rows/and has its rows when the walk lands")
+	_eq(view._romm_region_options, ["Europe", "Japan", "USA"], "rows/and its regions")
+
+	view._romm_rows = [] as Array[Dictionary]
+	view._romm_region_options = [] as Array[String]
+	view._rebuild_romm_rows()
+	_eq([view._romm_rows.size(), list.get_row_count(), view._romm_region_options.size()], [4, 4, 3],
+		"rows/a page opened before has its rows and regions at once")
+	catalog.put("nes", ["Alpha"], [""])
+	view._rebuild_romm_rows()
+	_eq([view._romm_rows.size(), list.get_row_count()], [1, 1],
+		"rows/rows of a replaced index do not stand while the walk runs")
+	_eq(view._rows_job, null, "rows/nor does the walk they were waiting for land on them")
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	view._romm_rows = [] as Array[Dictionary]
+	view._rows_kept.clear()
+	view._rebuild_romm_rows()
+	view._drop_rows_job()
+	await _until(func() -> bool: return view._rows_tasks.is_empty())
+	_eq(view._romm_rows.size(), 0, "rows/a walk for a page that was left is dropped")
+
+	view._rebuild_romm_rows()
+	view.settle_rows()
+	_eq(view._romm_rows.size(), 1, "rows/settle_rows waits for them")
+	await get_tree().process_frame
+	view._rows_kept.clear()
+	view._romm_rows = [] as Array[Dictionary]
+	view._rebuild_romm_rows()
+	catalog.put("nes", ["Alpha", "Bravo"], ["", ""])
+	await _until(func() -> bool: return view._rows_job == null)
+	_eq(view._romm_rows.size(), 2, "rows/an index replaced under the walk is walked again")
+
+	# The files: listed by the walk, kept, and not kept when something wrote there meanwhile.
+	view._local_scan_cache.clear()
+	view._rebuild_romm_rows()
+	view.settle_rows()
+	_ok(view._local_scan_cache.has("nes"), "rows/a listing is kept for the next filter change")
+	view._invalidate_local_scan("nes")
+	view._rebuild_romm_rows()
+	view._invalidate_local_scan("nes")
+	view.settle_rows()
+	_ok(not view._local_scan_cache.has("nes"), "rows/one begun before a write is not")
+
+	var many: Array[Dictionary] = []
+	many.resize(SpawnMenuSpawnView.ROWS_KEPT)
+	view._keep_rows("big", 1, many, [] as Array[String])
+	_eq(view._rows_kept.size(), 1, "rows/kept rows are bounded")
+	view.romm_catalog = null
+	catalog.free()
+
+
+func _until(done: Callable) -> void:
+	var by := Time.get_ticks_msec() + 5000
+	while not done.call() and Time.get_ticks_msec() < by:
+		await get_tree().process_frame
 
 
 # ── art/ — which rows a landed cover or scraped image re-binds ────────────────

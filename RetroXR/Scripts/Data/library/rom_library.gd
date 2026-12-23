@@ -115,18 +115,18 @@ static func scan_roms(systemid: String, extensions: Array[String]) -> Array[Dict
 	var results: Array[Dictionary] = []
 	for dir_path: String in rom_dirs_for_system(systemid):
 		results.append_array(_scan_dir(systemid, dir_path, extensions))
+	sort_by_label(results)
+	return results
+
+
+static func sort_by_label(results: Array[Dictionary]) -> void:
 	results.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return (a["label"] as String).naturalnocasecmp_to(b["label"] as String) < 0
 	)
-	return results
 
 
 static func _scan_dir(systemid: String, dir_path: String,
 		extensions: Array[String]) -> Array[Dictionary]:
-	var dir := DirAccess.open(dir_path)
-	if not dir:
-		return []
-
 	# A dotcode card is one to two strip files and belongs in the browser ONCE,
 	# the same way a bin/cue pair does. It cannot go through SHADOWED_BY below:
 	# that pairs by extension and both strips are .raw, so grouping is by name.
@@ -140,6 +140,21 @@ static func _scan_dir(systemid: String, dir_path: String,
 			figs.append({"path": f["path"], "label": f["label"]})
 		return figs
 
+	var info := SystemInfo.for_system(systemid)
+	var markers: Array[String] = []
+	if info != null and info.folder_content:
+		markers = CoreInfoDatabase.extensions_for_systemid(systemid)
+	return list_dir(dir_path, extensions, AdapterRoms.scan(systemid)["paths"], markers)
+
+
+## The listing itself, everything it needs of the catalogs handed in, so a worker may run it
+## (GameRowModel). `adapters`: AdapterRoms' paths on this shelf, which are left out. `markers`:
+## what a game that is a folder is known by, or empty on a system whose games are files.
+static func list_dir(dir_path: String, extensions: Array[String], adapters: Dictionary,
+		markers: Array[String]) -> Array[Dictionary]:
+	var dir := DirAccess.open(dir_path)
+	if not dir:
+		return []
 	# data ext -> descriptor ext that supersedes it
 	const SHADOWED_BY := {"bin": "cue", "img": "ccd", "mdf": "mds"}
 
@@ -186,15 +201,12 @@ static func _scan_dir(systemid: String, dir_path: String,
 		#
 		# Costs nothing on a platform with no adapter, and one cached directory
 		# probe on one that has -- see AdapterRoms, which exists for that reason.
-		if AdapterRoms.is_adapter_rom(systemid, full_path):
+		if adapters.has(full_path):
 			continue
 		results.append({"path": full_path, "label": file.get_basename()})
 
-	var info := SystemInfo.for_system(systemid)
-	if info != null and info.folder_content:
-		results.append_array(_scan_content_folders(
-			dir_path, subdirs, CoreInfoDatabase.extensions_for_systemid(systemid),
-			extensions))
+	if not markers.is_empty():
+		results.append_array(_scan_content_folders(dir_path, subdirs, markers, extensions))
 	return results
 
 

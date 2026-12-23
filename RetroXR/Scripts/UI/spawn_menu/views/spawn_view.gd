@@ -449,6 +449,8 @@ func _build() -> void:
 	_cartridges_browser.active_scroll_changed.connect(func(_s: ScrollContainer):
 		_update_cartridges_inner_scroll()
 		# Back at the systems: the kept tiles hold no game's art while no page shows them.
+		if _cartridges_browser.current_systemid().is_empty():
+			_drop_rows_job()
 		if _game_tiles != null and _cartridges_browser.current_systemid().is_empty():
 			_game_tiles.page_left()
 			_release_covers("back at the systems")
@@ -1508,7 +1510,7 @@ func _populate_cartridges_tab(rerun_detail: bool = true) -> void:
 			#
 			# From the cache manifest rather than the ROM folder: it is an
 			# in-memory walk with no disk I/O, and this runs once per platform on
-			# every repopulate — _local_by_name() would mean a synchronous
+			# every repopulate — listing the folder would mean a synchronous
 			# directory scan per tile, and it counts gamelist.json and other
 			# sidecars that the detail list filters out again later.
 			#
@@ -1738,8 +1740,9 @@ func _populate_cartridges_detail(systemid: String, vbox: VBoxContainer) -> void:
 	# view and the restored scroll offset then indexed into all 2744.
 	var keep_filters := _cartridges_browser.is_refreshing() and systemid == _romm_detail_systemid
 	_romm_detail_systemid = systemid
-	_romm_rows.clear()
+	# A refresh keeps the rows it has until the new ones land, or its place in the list is lost.
 	if not keep_filters:
+		_romm_rows = []
 		_romm_filter = ""
 	# Opening a platform must see the disk as it is now, not as it was.
 	_invalidate_local_scan(systemid)
@@ -2269,159 +2272,216 @@ func _on_ereader_cards_warm(systemid: String) -> void:
 ## Dedupe is by filename first — cheap and correct for the overwhelmingly common
 ## case. Hashing 361 GiB to build a list is not an option, so MD5 is only
 ## consulted when a local hash happens to be cached already.
-func _rebuild_romm_rows() -> void:
+##
+## Run on a worker (GameRowModel): the page opens on the rows it last had, if any, and takes the
+## new ones when they land. `now` makes them here instead, for a caller that reads them next.
+func _rebuild_romm_rows(now := false) -> void:
 	var cost := MenuFrameCosts.begin()
-	_rebuild_romm_rows_now()
+	_start_rows(now)
 	MenuFrameCosts.end("games page rows", cost)
 
 
-func _rebuild_romm_rows_now() -> void:
+## The rows of pages opened before, newest last: {key, stamp, rows, regions}. A page shows its own
+## at once and the walk only confirms them. Bounded by ROWS_KEPT rows in all: a row is a
+## Dictionary, and PlayStation alone is ten thousand.
+var _rows_kept: Array[Dictionary] = []
+const ROWS_KEPT := 20000
+## Bumped by every rebuild, and as a page is left: a walk that lands under an old number is dropped.
+var _rows_serial := 0
+## The walk whose rows the page is waiting for, or null.
+var _rows_job: GameRowModel = null
+## Pool task -> true, for the view to wait on before it goes.
+var _rows_tasks: Dictionary = {}
+## What the rows on the page were made from: RommCatalog.stamp. Their `index` means nothing in another.
+var _rows_stamp := 0
+## Bumped by _invalidate_local_scan: a listing begun before it is not kept.
+var _scan_epoch := 0
+## How long a page waits for its rows before it says so.
+const ROWS_SAY_AFTER_SEC := 0.3
+
+
+func _rows_key() -> String:
+	return "|".join([_romm_detail_systemid, str(_romm_shown()), _romm_source_filter, _romm_region_filter, _romm_filter])
+
+
+func _start_rows(now: bool) -> void:
 	var systemid := _romm_detail_systemid
 	if systemid.is_empty():
 		return
+	_rows_serial += 1
+	_rows_job = null
 
-	_romm_rows.clear()
-	var regions_seen: Dictionary = {}
+	var job := GameRowModel.new()
+	job.serial = _rows_serial
+	job.systemid = systemid
+	job.key = _rows_key()
+	job.filter = _romm_filter
+	job.source_filter = _romm_source_filter
+	job.region_filter = _romm_region_filter
+	job.exts = _romm_detail_exts.duplicate()
 
-	# 1. Local files, keyed by lowercase basename.
+	# Everything the worker needs is resolved here: RomLibrary's folder cache, the download
+	# manifest and the gamelist are not the worker's to touch.
 	#
-	# Scanned WITHOUT the extension filter: RomM stores ROMs as .zip, which is
-	# not in any core's supported_extensions, so a filtered scan cannot see a
-	# freshly downloaded file and every row stays stuck on "download me".
-	# Keying on the basename also survives the archive being unpacked, where
-	# X.zip becomes X.3ds.
-	# Cached: this is a directory listing, and a rebuild happens on every filter
-	# change. Invalidated whenever something writes to the ROM dir — see
-	# _invalidate_local_scan.
-	var local_by_name: Dictionary = _local_by_name(systemid)
-
-	# 2. Server entries. Everything here comes from sidecars already in RAM —
-	# no seek and no JSON parse per row, or opening a 3k-ROM platform stalls the
-	# frame for a second building rows nobody is looking at yet. The row's real
-	# data is read on demand in _bind_rom_row, for the dozen rows on screen.
+	# Local files, keyed by lowercase basename. A directory listing, so it is cached until something
+	# writes there (_invalidate_local_scan): a rebuild happens on every filter change.
+	job.rom_root = RomLibrary.rom_dir_for_system(systemid)
+	job.scan_epoch = _scan_epoch
+	if _local_scan_cache.has(systemid):
+		job.local_by_name = _local_scan_cache[systemid]
+	elif systemid == EReaderCards.SYSTEMID or FigureShelves.handles(systemid):
+		job.local_by_name = _shelf_by_name(systemid)
+	else:
+		job.scan = true
+		job.dirs = RomLibrary.rom_dirs_for_system(systemid)
+		job.core_exts = CoreInfoDatabase.extensions_for_systemid(systemid)
+		var info := SystemInfo.for_system(systemid)
+		if info != null and info.folder_content:
+			job.markers = job.core_exts
+		job.adapters = AdapterRoms.scanned(systemid)
 	# Switched off, a synced index on disk still lists the server's games; only the
 	# local files are this page's then.
-	var have_index := _romm_shown() and romm_catalog.load_index(systemid)
-	var matched: Dictionary = {}
-	# rom_id -> local path for everything this system has downloaded, resolved
-	# once. Asking the manifest per row formats a key and probes two dictionaries
-	# 49,000 times to find the thirteen entries that exist — 60 ms of the rebuild.
-	var cached_by_rom: Dictionary = romm_cache.cached_paths_for_system(systemid) \
-		if romm_cache != null else {}
-	if have_index:
-		var fast := romm_catalog.has_fast_sidecars()
-		var indices := PackedInt32Array()
-		if _romm_filter.is_empty():
-			indices.resize(romm_catalog.count())
-			for i in romm_catalog.count():
-				indices[i] = i
-		else:
-			indices = romm_catalog.search(_romm_filter)
-
-		for i: int in indices:
-			# Not a game, so never in the list: a save or savestate kept beside
-			# its game, which would otherwise claim that game's local file as a
-			# row of its own.
-			if romm_catalog.is_hidden_at(i):
-				continue
-			var key := ""
-			var label := ""
-			var regions := PackedStringArray()
-			if fast:
-				key = romm_catalog.fs_basename_at(i)
-				label = romm_catalog.name_at(i)
-				regions = romm_catalog.regions_at(i)
-			else:
-				# Index predates the sidecars; fall back to the slow path so an
-				# un-resynced platform still works.
-				var entry := romm_catalog.row(i)
-				if entry.is_empty():
-					continue
-				key = str(entry.get("fs_name", "")).get_basename().to_lower()
-				label = str(entry.get("name", key))
-				var rl: Array = entry.get("regions", []) if entry.get("regions") is Array else []
-				for r: Variant in rl:
-					regions.append(str(r))
-
-			# A multi-file server ROM is keyed by its deleted source archive in the
-			# cache but launches an m3u/cue below it. Resolve by stable RomM id before
-			# falling back to basename matching.
-			var cached_path := str(cached_by_rom.get(romm_catalog.rom_id_at(i), ""))
-			var local: Dictionary = {"path": cached_path, "label": label} \
-				if not cached_path.is_empty() else _local_for(systemid, local_by_name, key,
-					romm_catalog.fs_ext_at(i) if fast else str(romm_catalog.row(i).get("fs_name", "")).get_extension())
-			if not local.is_empty():
-				matched[key] = true
-				var lp := str(local.get("path", ""))
-				matched[MediaForm.match_key(systemid, RomLibrary.content_stem(lp), lp.get_extension())] = true
-
-			for r: String in regions:
-				regions_seen[r] = true
-
-			var src := "both" if not local.is_empty() else "server"
-			if not _romm_row_passes(src, regions):
-				continue
-			_romm_rows.append({
-				"source": src,
-				"index": i,
-				"path": str(local.get("path", "")),
-				"label": label,
-				# Arcade: the folder of CHDs RomM lists beside this board's zip, which is hidden
-				# from the list and downloaded, shown and deleted with the board.
-				"disc_index": romm_catalog.disc_row_for(i),
-			})
-
-	# 3. Local-only files the server doesn't know about. The extension filter
-	# skipped in step 1 applies here, or gamelist.json lists itself as a ROM.
-	var needle := SearchFold.fold(_romm_filter)
-	for key: String in local_by_name:
-		if matched.has(key):
-			continue
-		var rom: Dictionary = local_by_name[key]
-		# Skipping a cache-owned file is only safe when there was an index to
-		# match it against — step 2 is where it earns its row back. With no
-		# index the row never comes, and a game sitting on disk is listed
-		# nowhere at all.
-		if have_index and romm_cache != null and romm_cache.owns_file(systemid,
-				RommCacheManifest.relative_path(systemid, str(rom["path"]))):
-			continue
-		var ext := str(rom["path"]).get_extension().to_lower()
-		if not _romm_detail_exts.is_empty() and ext not in _romm_detail_exts:
-			continue
-		var label := str(rom["label"])
-		if not needle.is_empty() and not SearchFold.fold(label).contains(needle):
-			continue
-		# A local-only file has no server metadata, so it has no region to match.
-		if not _romm_row_passes("local", PackedStringArray()):
-			continue
-		_romm_rows.append({
-			"source": "local",
-			"index": -1,
-			"path": str(rom["path"]),
-			"label": label,
-		})
-
-	# 4. A downloaded game's variants are one row, the starred copy's. A disc not
-	# downloaded yet is in no gamelist, so it keeps a row of its own.
+	if _romm_shown() and romm_catalog.load_index(systemid):
+		job.index = romm_catalog.columns()
+		job.stamp = romm_catalog.stamp()
+	if romm_cache != null:
+		# rom_id -> local path for everything this system has downloaded, resolved once.
+		job.cached_by_rom = romm_cache.cached_paths_for_system(systemid)
+		job.owned = romm_cache.owned_files(systemid)
 	if gamelist_manager != null:
-		_romm_rows.assign(GamelistManager.collapse_variant_rows(
-			systemid, _romm_rows, gamelist_manager.games_with_variants(systemid)))
+		job.variant_sets = gamelist_manager.variant_sets(systemid)
 
-	_romm_refresh_region_options(regions_seen)
+	# An index from before the sidecars is read through the catalog's own file, a row at a time.
+	if not job.index.is_empty() and not bool(job.index["fast"]):
+		job.slow_row = romm_catalog.row
+		now = true
+	if _romm_rows.is_empty():
+		var kept := _kept_rows(job.key, job.stamp)
+		if not kept.is_empty():
+			_show_rows(kept["rows"], kept["regions"], job.stamp)
+	elif job.stamp != _rows_stamp:
+		# The index under the rows on the page was replaced (a sync landed): a tile bound from one of
+		# them now would be some other game's, so they may not stand while the walk runs.
+		now = true
+	job.shown = _romm_rows
 
+	if now:
+		job.build()
+		_take_rows(job)
+		return
+	# What the page has stands meanwhile, drawn afresh: a rebuild is also how a row whose download
+	# was stopped is drawn again, and a page just opened may be wearing another system's tiles.
 	if is_instance_valid(_romm_list):
 		_romm_list.set_row_count(_romm_rows.size())
-
+	_rows_job = job
+	job.task = WorkerThreadPool.add_task(func() -> void:
+		job.build()
+		_on_rows_built.call_deferred(job), true, "games page rows")
+	_rows_tasks[job.task] = true
 	_romm_update_empty_label()
+	if _romm_rows.is_empty() and is_inside_tree():
+		get_tree().create_timer(ROWS_SAY_AFTER_SEC).timeout.connect(func() -> void:
+			if _rows_job == job:
+				_romm_update_empty_label(true))
+
+
+## The rows of the page as it stands, for a caller about to read them all: the walk under way, if
+## there is one, is waited for.
+func settle_rows() -> void:
+	if _rows_job != null:
+		_on_rows_built(_rows_job)
+
+
+func _on_rows_built(job: GameRowModel) -> void:
+	if not _rows_tasks.has(job.task):
+		return  # settle_rows or _finish_rows_tasks had it first
+	WorkerThreadPool.wait_for_task_completion(job.task)
+	_rows_tasks.erase(job.task)
+	if job.serial != _rows_serial:
+		return
+	# The index was replaced under the walk: its rows number another list's.
+	if not job.index.is_empty() and job.stamp != romm_catalog.stamp():
+		print("[Menu] %s: the index changed during the walk, listed again" % job.systemid)
+		_start_rows(true)
+		return
+	var cost := MenuFrameCosts.begin()
+	_take_rows(job)
+	MenuFrameCosts.end("games page rows landed", cost)
+
+
+func _take_rows(job: GameRowModel) -> void:
+	_rows_job = null
+	if not job.index.is_empty():
+		romm_catalog.adopt(job.stamp, job.hidden, job.discs, job.folded)
+	if job.scan and job.scan_epoch == _scan_epoch:
+		_local_scan_cache[job.systemid] = job.local_by_name
+		AdapterRoms.adopt(job.systemid, job.adapters)
+	print("[Menu] %s: %d rows in %.0f ms (%.0f of it the files)%s" % [job.systemid, job.rows.size(), job.took_ms, job.scan_ms,
+		", as shown" if job.same else ""])
+	if job.same:
+		_romm_refresh_region_options(job.regions)
+		_romm_update_empty_label()
+	else:
+		_show_rows(job.rows, job.regions, job.stamp)
+	_keep_rows(job.key, job.stamp, _romm_rows, job.regions)
+	# A region the platform no longer has was let go of: the rows it emptied come back.
+	if _romm_region_filter != job.region_filter:
+		_start_rows(true)
+
+
+func _show_rows(rows: Array[Dictionary], regions: Array[String], stamp: int) -> void:
+	_romm_rows = rows
+	_rows_stamp = stamp
+	_romm_refresh_region_options(regions)
+	if is_instance_valid(_romm_list):
+		_romm_list.set_row_count(_romm_rows.size())
+	_romm_update_empty_label()
+
+
+func _kept_rows(key: String, stamp: int) -> Dictionary:
+	for entry: Dictionary in _rows_kept:
+		if entry["key"] == key and int(entry["stamp"]) == stamp:
+			return entry
+	return {}
+
+
+func _keep_rows(key: String, stamp: int, rows: Array[Dictionary], regions: Array[String]) -> void:
+	_rows_kept = _rows_kept.filter(func(e: Dictionary) -> bool: return e["key"] != key)
+	_rows_kept.append({"key": key, "stamp": stamp, "rows": rows, "regions": regions})
+	var held := 0
+	for i in range(_rows_kept.size() - 1, -1, -1):
+		held += (_rows_kept[i]["rows"] as Array).size()
+		if held > ROWS_KEPT and i < _rows_kept.size() - 1:
+			_rows_kept = _rows_kept.slice(i + 1)
+			break
+
+
+## The walk under way is for a page that is gone.
+func _drop_rows_job() -> void:
+	_rows_serial += 1
+	_rows_job = null
+
+
+func _finish_rows_tasks() -> void:
+	_drop_rows_job()
+	for id: int in _rows_tasks:
+		WorkerThreadPool.wait_for_task_completion(id)
+	_rows_tasks.clear()
 
 
 ## Split out of the rebuild so a reachability transition can correct the wording
 ## without rebuilding every row.
-func _romm_update_empty_label() -> void:
+func _romm_update_empty_label(waited := false) -> void:
 	if not is_instance_valid(_romm_empty_label):
 		return
 	_romm_empty_label.visible = _romm_rows.is_empty()
 	if not _romm_rows.is_empty():
+		return
+	if _rows_job != null:
+		# Not known yet whether it is empty. Said only once it has been a moment: a line that
+		# flashes for three frames at every page opened reads as a fault.
+		_romm_empty_label.visible = waited
+		_romm_empty_label.text = "Listing the games…"
 		return
 	if _romm_detail_systemid == EReaderCards.SYSTEMID and not EReaderCards.is_warm():
 		var p := EReaderCards.scan_progress()
@@ -2467,15 +2527,9 @@ func _prewarm_top_platforms(systems: Array) -> void:
 		romm_catalog.prewarm_index(str(e[1]))
 
 
-## Local ROM files for one system, keyed by lowercase basename.
-##
-## Scanned WITHOUT the extension filter: RomM stores ROMs as .zip, which is not
-## in any core's supported_extensions, so a filtered scan cannot see a freshly
-## downloaded file and every row stays stuck on "download me". Keying on the
-## basename also survives the archive being unpacked, where X.zip becomes X.3ds.
-func _local_by_name(systemid: String) -> Dictionary:
-	if _local_scan_cache.has(systemid):
-		return _local_scan_cache[systemid]
+## GameRowModel.by_name for the shelves that are not a folder of games: the e-Reader's cards and the
+## figures, each grouped by a scan of its own that is warm by now or not listed yet.
+func _shelf_by_name(systemid: String) -> Dictionary:
 	# A card scan still running is not waited for here: the page shows nothing
 	# yet and is rebuilt when it lands (_on_ereader_cards_warm). Not cached, so
 	# the next rebuild asks again.
@@ -2490,30 +2544,10 @@ func _local_by_name(systemid: String) -> Dictionary:
 			figs[str(rom["label"]).to_lower()] = rom
 		_local_scan_cache[systemid] = figs
 		return figs
-	# Same-stem collisions are resolved by RomLibrary: a manifest beats its tracks,
-	# and a real game beats a save or savestate that happens to sit beside it.
-	var exts := CoreInfoDatabase.extensions_for_systemid(systemid)
-	var scanned := RomLibrary.scan_roms(systemid, [] as Array[String])
-	if not MediaForm.has_rows(systemid):
-		var by_name := RomLibrary.index_by_basename(scanned, exts)
-		_local_scan_cache[systemid] = by_name
-		return by_name
-	# A system whose games are more than one kind (the C64: Frogger's .crt and .nib share a
-	# name): one index per kind, keyed MediaForm.match_key, so neither file stands in for the
-	# other -- the .nib's row showed, and launched, the .crt.
-	var by_kind: Dictionary = {}
-	for rom: Dictionary in scanned:
-		var kind := MediaForm.row_kind(systemid, str(rom["path"]).get_extension().to_lower())
-		if not by_kind.has(kind):
-			by_kind[kind] = [] as Array[Dictionary]
-		(by_kind[kind] as Array[Dictionary]).append(rom)
-	var keyed: Dictionary = {}
-	for kind: String in by_kind:
-		var idx := RomLibrary.index_by_basename(by_kind[kind] as Array[Dictionary], exts)
-		for stem: String in idx:
-			keyed[stem if kind.is_empty() else "%s|%s" % [stem, kind]] = idx[stem]
-	_local_scan_cache[systemid] = keyed
-	return keyed
+	var cards := GameRowModel.by_name(systemid, RomLibrary.scan_roms(systemid, [] as Array[String]),
+		CoreInfoDatabase.extensions_for_systemid(systemid))
+	_local_scan_cache[systemid] = cards
+	return cards
 
 
 ## The local file a server entry `stem`.`ext` is: by its kind as well as its name on a system
@@ -2551,6 +2585,7 @@ func _on_new_pack_pressed(systemid: String) -> void:
 ## Drop the cached listing after anything that writes to a ROM directory —
 ## a download landing, an eviction, a scrape, a manual refresh.
 func _invalidate_local_scan(systemid: String = "") -> void:
+	_scan_epoch += 1
 	if systemid.is_empty():
 		_local_scan_cache.clear()
 	else:
@@ -2677,6 +2712,7 @@ static func _folder_has_game(path: String, exts: Array[String]) -> bool:
 
 
 func _exit_tree() -> void:
+	_finish_rows_tasks()
 	_finish_local_count()
 	_finish_global_search()
 
@@ -2686,6 +2722,7 @@ func _exit_tree() -> void:
 ## freed object: a segfault at quit.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
+		_finish_rows_tasks()
 		_finish_local_count()
 		_finish_global_search()
 
@@ -2696,42 +2733,12 @@ func _finish_local_count() -> void:
 		_local_count_task = -1
 
 
-func _romm_row_passes(source: String, regions: PackedStringArray) -> bool:
-	match _romm_source_filter:
-		"downloaded":
-			if source != "both":
-				return false
-		"on_disk":
-			if source == "server":
-				return false
-		"server":
-			if source != "server":
-				return false
-		"local":
-			if source != "local":
-				return false
-
-	# Local-only rows are exempt. The dropdown's options are built from server
-	# rows alone (_romm_refresh_region_options), and a local file carries no
-	# region at all — so it can never match any option, and picking a region
-	# silently emptied the list of the files the player actually owns.
-	if source != "local" and not _romm_region_filter.is_empty():
-		if _romm_region_filter not in regions:
-			return false
-	return true
-
-
 ## Rebuild the region list from what the platform actually contains, keeping the
 ## current selection if it survives.
-func _romm_refresh_region_options(seen: Dictionary) -> void:
-	var names: Array[String] = []
-	for r: String in seen:
-		if not r.is_empty():
-			names.append(r)
-	names.sort()
+func _romm_refresh_region_options(names: Array[String]) -> void:
 	if names == _romm_region_options:
 		return
-	_romm_region_options = names
+	_romm_region_options = names.duplicate()
 
 	# A selection that no longer exists on this platform would silently empty
 	# the list.

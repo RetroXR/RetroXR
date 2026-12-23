@@ -302,7 +302,7 @@ static func _backfill_sidecars(dir: String) -> void:
 			var parts := PackedStringArray()
 			for r: Variant in rl:
 				parts.append(str(r))
-			joined = "".join(parts)
+			joined = REGION_SEP.join(parts)
 		fsnames += fs_base + "\n"
 		regions += joined + "\n"
 		exts += ext + "\n"
@@ -448,10 +448,14 @@ func fs_basename_at(i: int) -> String:
 	return _fs_names[i] if i >= 0 and i < _fs_names.size() else ""
 
 
+## What parts one row's regions in the `regions` sidecar: a unit separator, invisible in an editor.
+const REGION_SEP := "\u001f"
+
+
 func regions_at(i: int) -> PackedStringArray:
 	if i < 0 or i >= _regions.size() or _regions[i].is_empty():
 		return PackedStringArray()
-	return _regions[i].split("", false)
+	return _regions[i].split(REGION_SEP, false)
 
 
 func fs_ext_at(i: int) -> String:
@@ -488,20 +492,54 @@ func is_hidden_at(i: int) -> bool:
 
 
 func _build_hidden_flags() -> void:
-	_disc_pairs = PackedInt32Array()
-	if _exts.size() != _offsets.size() or _fs_names.size() != _offsets.size():
-		_hidden_flags = PackedByteArray()
-		_hidden_flags.resize(_offsets.size())
-		return
-	var discs := ArcadeDiscs.applies(_loaded_systemid)
-	_hidden_flags = compute_hidden_flags(_fs_names, _exts, discs)
+	var made := flags_for(_loaded_systemid, _fs_names, _exts, _offsets.size())
+	_hidden_flags = made[0]
+	_disc_pairs = made[1]
+
+
+## [hidden flags, disc pairs] of an index of `count` rows. Pure, for a worker too (GameRowModel).
+static func flags_for(systemid: String, fs_bases: PackedStringArray, exts: PackedStringArray, count: int) -> Array:
+	if exts.size() != count or fs_bases.size() != count:
+		var none := PackedByteArray()
+		none.resize(count)
+		return [none, PackedInt32Array()]
+	var discs := ArcadeDiscs.applies(systemid)
+	var pairs := PackedInt32Array()
 	if discs:
-		_disc_pairs = ArcadeDiscs.pair_folders(_fs_names, _exts)
+		pairs = ArcadeDiscs.pair_folders(fs_bases, exts)
 		var paired := 0
-		for folder: int in _disc_pairs:
+		for folder: int in pairs:
 			if folder >= 0:
 				paired += 1
-		print("[RommCatalog] %s: %d of %d row(s) are boards paired with a disc folder" % [_loaded_systemid, paired, _offsets.size()])
+		print("[RommCatalog] %s: %d of %d row(s) are boards paired with a disc folder" % [systemid, paired, count])
+	return [compute_hidden_flags(fs_bases, exts, discs), pairs]
+
+
+## The loaded index as plain arrays, for GameRowModel to walk on a worker. Every array here is
+## replaced and never changed in place (load_index, unload_index), so what is handed out stands.
+func columns() -> Dictionary:
+	return {
+		"count": _offsets.size(), "fast": has_fast_sidecars(), "names": _names, "fs_names": _fs_names,
+		"regions": _regions, "exts": _exts, "ids": _ids, "hidden": _hidden_flags, "discs": _disc_pairs,
+		"folded": _search_names,
+	}
+
+
+## Which rows the loaded index holds and where: two loads that answer the same number the same
+## rows alike. 0 with nothing loaded.
+func stamp() -> int:
+	return hash([_loaded_systemid, _ids, _offsets]) if not _loaded_systemid.is_empty() else 0
+
+
+## Keep what a walk had to work out for itself, when the index it walked is still the one loaded.
+func adopt(of_stamp: int, hidden: PackedByteArray, discs: PackedInt32Array, folded: PackedStringArray) -> void:
+	if of_stamp == 0 or of_stamp != stamp():
+		return
+	if _hidden_flags.size() != _offsets.size() and hidden.size() == _offsets.size():
+		_hidden_flags = hidden
+		_disc_pairs = discs
+	if _search_names.size() != _names.size() and folded.size() == _names.size():
+		_search_names = folded
 
 
 ## Arcade only: the row of the disc folder that goes with board row `i` (the folder RomM lists
@@ -633,15 +671,25 @@ static func _read_file_text(path: String) -> String:
 ## rows. Returns row indices.
 ## `limit` caps the result so a one-letter query can't build a huge array.
 func search(term: String, limit: int = 5000) -> PackedInt32Array:
-	var out := PackedInt32Array()
-	var needle := SearchFold.fold(term.strip_edges())
-	if needle.is_empty() or _names.is_empty():
-		return out
+	if term.strip_edges().is_empty() or _names.is_empty():
+		return PackedInt32Array()
 	# Folded once per loaded platform, on the first search.
 	if _search_names.size() != _names.size():
-		_search_names = SearchFold.fold("\n".join(_names)).split("\n")
-	for i in _search_names.size():
-		if _search_names[i].contains(needle):
+		_search_names = fold_names(_names)
+	return search_names(_search_names, term, limit)
+
+
+static func fold_names(names: PackedStringArray) -> PackedStringArray:
+	return SearchFold.fold("\n".join(names)).split("\n")
+
+
+static func search_names(folded: PackedStringArray, term: String, limit: int = 5000) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	var needle := SearchFold.fold(term.strip_edges())
+	if needle.is_empty():
+		return out
+	for i in folded.size():
+		if folded[i].contains(needle):
 			out.append(i)
 			if out.size() >= limit:
 				break
@@ -1047,7 +1095,7 @@ static func _rows_from_lines(lines: Dictionary) -> Array:
 			var parts := PackedStringArray()
 			for r: Variant in rl:
 				parts.append(str(r))
-			regions_joined = "".join(parts)
+			regions_joined = REGION_SEP.join(parts)
 		rows.append({"sort": sort_key, "display": display, "line": line, "id": id,
 			"fs_base": fs_base, "fs_ext": fs_ext, "regions": regions_joined})
 	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:

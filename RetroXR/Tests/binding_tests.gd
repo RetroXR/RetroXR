@@ -52,6 +52,7 @@ func _ready() -> void:
 	_test_clear_restores_global()
 	_test_empty_systemid_is_global()
 	_test_overridden_systems()
+	_test_platform_tiles_are_kept()
 	_test_wii_layers_survive_a_save()
 	_test_console_pad_art()
 	_test_the_editor_writes_the_nunchuk_layer()
@@ -81,6 +82,53 @@ func _glyph_stem(diagram: ConsolePadDiagram, control: String) -> String:
 	if tex == null:
 		return ""
 	return tex.resource_path.get_file().get_basename()
+
+
+## Every visit to the CONTROLS tab made all 88 platform tiles again, and each asked three stores that
+## read and parse their file at every question: 72 to 110 ms a click.
+func _test_platform_tiles_are_kept() -> void:
+	_clear()
+	var defaults := CoreDefaults.new()
+	defaults._defaults = {"snes": "a", "nes": "b", "gba": "c"}
+	var view := SpawnMenuControlsView.create(defaults, CoreInfoDatabase.shared())
+	var shown := func() -> Array:
+		return view._tiles_grid.get_children().map(func(n: Node) -> String: return str(n.get_meta("systemid", "?")))
+	var badges := func() -> Array:
+		var out: Array = []
+		for tile: Node in view._tiles_grid.get_children():
+			for label: Node in tile.find_children("*", "Label", true, false):
+				if (label as Label).text == "Overridden":
+					out.append(str(tile.get_meta("systemid")))
+		return out
+	var before := view._tiles_grid.get_children()
+	var order: Array = shown.call()
+	_eq([order.size(), badges.call()], [3, []], "tiles: a tile a platform, none overridden")
+	view.refresh_platforms()
+	_ok(view._tiles_grid.get_children() == before, "tiles: another visit makes none again")
+
+	GamepadBindings.save_for_system("nes", {"a": 9}, {})
+	view.refresh_platforms()
+	_eq([shown.call(), badges.call()], [order, ["nes"]], "tiles: an override badges its own tile, in place")
+	var kept := 0
+	for tile: Node in view._tiles_grid.get_children():
+		kept += 1 if tile in before else 0
+	_eq(kept, 2, "tiles: and leaves the others standing")
+	GamepadBindings.clear_system_override("nes")
+	view.refresh_platforms()
+	_eq(badges.call(), [], "tiles: dropping it takes the badge away")
+
+	defaults._defaults = {"snes": "a", "genesis": "d"}
+	view.refresh_platforms()
+	var now: Array = shown.call()
+	now.sort()
+	_eq(now, ["genesis", "snes"], "tiles: a platform that lost its core goes, a new one comes")
+	defaults._defaults = {}
+	view.refresh_platforms()
+	_eq(view._tiles_grid.get_child_count(), 1, "tiles: no platforms, one line that says so")
+	defaults._defaults = {"snes": "a"}
+	view.refresh_platforms()
+	_eq(shown.call(), ["snes"], "tiles: which goes when there is one")
+	view.free()
 
 
 # ── The player's own files, taken away and put back ───────────────────────────

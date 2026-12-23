@@ -1820,6 +1820,20 @@ VMA's `allocationBytes` (live allocations, `get_total_memory_used`), while the O
 256 MiB blocks VMA keeps, and the space freed stays inside them. Not looked at in a headset (a near
 texture's sharpness after it streams up is unverified).
 
+**What streaming's feedback costs** (engine patch `streaming-feedback-turns`, Quest 3, 2026-12-23): the shader's storage
+buffer write per fragment, not the texture loading. Furnished bedroom, eye 1.4x, MSAA 2x, foveation 3, levels held,
+welcome page put away, autosave off; two launches each, the view held still and then turned 70 degrees to and fro:
+
+| | streaming, every material writing | materials taking turns (8) | streaming off |
+|---|---:|---:|---:|
+| GPU, still / turning | 7.0 / 5.8 ms | 6.2 / 4.9 ms | 6.1 / 4.8 ms |
+| late frames (VrApi `Stale`), still / turning | 1 / 1 in 69 s | 1 / 5 in 92 s | 4 / 1 in 92 s |
+| Godot video memory | ~620 MB | ~615 MB | 883 MB |
+
+No frame of any took over 17.4 ms. Two of these are OWED: with the welcome page's clip playing, an earlier run had 1.5
+late frames a second taking turns against 1.1 (not re-measured since), and nobody has looked at how soon a texture
+sharpens as it is approached. The measured library also carried a tone curve change that is not in the engine.
+
 **VMA block size** (engine `retroxr-4.7.2` + `preferredLargeHeapBlockSize = 64 MiB`, the one-line
 `_initialize_allocator` change; normal build as the control), two boots each:
 
@@ -2154,6 +2168,50 @@ data and is the thing to take off the main thread next. Texture memory read the 
 page and back at the systems (426 and 434 MiB): the kept tiles pin nothing, and the covers are
 the art caches' to keep or drop, as before. Dragging, the same two runs: 0-6 late frames of 90
 at each depth. `menu_layout_tests list/` (a kept child never leaves the tree).
+
+**The rows are made on a worker (2026-12-23).** `GameRowModel` is the walk as plain data: the
+view fills a snapshot on the main thread (the index's packed arrays from `RommCatalog.columns`,
+the download manifest's paths, the gamelist's variant sets as strings), `build` runs on the pool
+and also LISTS THE FOLDERS (25 ms for arcade, 144 the first time Windows reads them; a Game Boy
+Advance page opens every local ROM's header there), and `_take_rows` lands the result. Rules:
+
+- **A worker reads nothing shared**: not the catalog, the manifest, a gamelist, `RomLibrary`'s
+  folder cache or `AdapterRoms`' (`RomLibrary.list_dir`, `RommCacheManifest.relative_to`,
+  `GamelistManager.absolute_in` and `AdapterRoms.probe` are the halves that take it all as arguments).
+- **A row's `index` means nothing in another index.** `RommCatalog.stamp` says which one the rows
+  are of: a sync landing under standing rows, or under the walk, makes them again at once.
+- A walk is dropped when its page is left or another begun (`_rows_serial`), and a listing begun
+  before a write to the folder is not kept (`_scan_epoch`).
+- The rows of the last pages, `ROWS_KEPT` (20,000) in all, stand at once when their page is opened
+  again, and the walk only confirms them. Bigger libraries than that push each other out.
+- A caller that reads `_romm_rows` right after a rebuild calls `_rebuild_romm_rows(true)` or
+  `settle_rows()`.
+- The regions' separator is `RommCatalog.REGION_SEP`: it was a raw 0x1F in the source, which no
+  editor shows, and the first copy of the walk lost it.
+
+The new rows were held against the old function's, copied whole into a throwaway probe: 78 of 78
+pages the same (13 systems, six filters). `spawn_menu_tests rows/`.
+
+**The CONTROLS tab** made its 88 platform tiles again at every visit, each asking three stores
+that read and parse their JSON at every question (264 parses). The tiles are kept and compared by
+face (name, art, badge), and each store is asked once (`overridden_systems`). `binding_tests` `tiles:`.
+
+`stutter_probe -- --legs=clicks --pages=GAMES,CONTROLS --visits=2`, 57 mods, a debug build, the
+click's own call in ms (before, one run -> after, two runs, on a slower day: 8.6 ms frames, not 6.7):
+
+| | first visit | second visit |
+|---|---|---|
+| nes, 2,740 rows | 40 -> 15, 9 | 54 -> 8, 7 |
+| gba, 3,094 | 75 -> 19, 8 | 57 -> 7, 7 |
+| psx, 10,705 | 172 -> 25, 11 | 140 -> 11, 10 |
+| arcade, 6,791 | 241 -> 45, 24 | 170 -> 15, 16 |
+| CONTROLS | 80 -> 13, 9 | 72 -> 4, 4 |
+
+The worst frame of a second visit went from 65-185 ms to 31-47 (17-22 for CONTROLS). What is left is
+the landing: laying out the list and binding its 30 tiles, 12-20 ms, and 60 the first time, when
+the tiles are built. Not the menu's list, and NOT fixed: the render thread blocks for up to 1 s
+now and then as arcade's page is first opened (938 ms before; 1,058 and 1,087 in one run after,
+none in the next), seen while 3D tiles with no saved copy were being built. Not measured on a Quest.
 
 **What a games page holds in texture memory (2026-12-05).** The "426 MiB on the page" above is
 the whole process's (the room, every model, the menu, 295 mods): 415 MiB before any games page

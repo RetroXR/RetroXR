@@ -60,6 +60,7 @@ func on_scrape_all_pressed(systemid: String) -> void:
 		return
 	var review := _view.scraper_config != null and _view.scraper_config.approve_scrapes
 	var candidates: Array = []
+	_view.settle_rows()
 	for model: Dictionary in _view._romm_rows:
 		var local_path := str(model.get("path", ""))
 		if local_path.is_empty():

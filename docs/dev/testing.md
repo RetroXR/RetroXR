@@ -487,6 +487,11 @@ trailing `return null`).
 
 ### Late frames as things are spawned, shown and installed — `perf/stutter_probe`
 
+**`--legs=clicks`** opens the menu and presses through its tabs, sub-tabs and system pages, and names the
+late frames of each click: `--pages=GAMES,CONTROLS` limits the route, `--visits=N` repeats it, `--no-pso-save`
+holds the pipeline cache's write off, `--script-clicks=<text,...>` limits `--scripts`' profile to matching clicks
+(its printing is ~10 s a click). It presses real buttons, so run it on a copy of the player's data.
+
 Windowed. Opens the menu, shows systems' pages of 3D tiles, spawns through the menu's own path and installs a mod from
 `Tools/probe_modio_server.py` (its own stand-in catalog, on this PC only), and prints every stretch's worst frames with
 what ran in them. `--legs=spawn,tiles,mods`, `--spawns=a,b`, `--late-ms=N`, `--main-loads` (files read on the main

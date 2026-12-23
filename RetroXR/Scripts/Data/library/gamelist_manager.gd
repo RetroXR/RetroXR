@@ -416,6 +416,40 @@ func games_with_variants(systemid: String) -> Dictionary:
 	return out
 
 
+## The games of more than one ROM as plain strings, each [is it a "romm:" entry, the preferred ROM's
+## path, every ROM's path], paths as the gamelist has them: what group_variants needs of a gamelist
+## that only the main thread may read.
+func variant_sets(systemid: String) -> Array:
+	var out: Array = []
+	for g: Dictionary in load_gamelist(systemid).get("games", []):
+		var roms: Array = g.get("roms", [])
+		if roms.size() < 2:
+			continue
+		var paths := PackedStringArray()
+		for r: Dictionary in roms:
+			paths.append(str(r.get("path", "")))
+		out.append([str(g.get("game_id", "")).begins_with("romm:"),
+			str(get_preferred_rom(g).get("path", "")), paths])
+	return out
+
+
+## variant_groups made from variant_sets. Safe on a worker.
+static func group_variants(rom_dir: String, sets: Array) -> Dictionary:
+	var out := {}
+	for one: Array in sets:
+		var paths: PackedStringArray = one[2]
+		var group := [rom_path_key(absolute_in(rom_dir, str(one[1]))), paths.size()]
+		for path: String in paths:
+			var abs_path := absolute_in(rom_dir, path)
+			if abs_path.is_empty():
+				continue
+			var key := rom_path_key(abs_path)
+			if out.has(key) and not bool(one[0]):
+				continue
+			out[key] = group
+	return out
+
+
 ## A page of ROM rows with each game's variants folded into one row.
 ##
 ## `games` is games_with_variants. A game keeps one row, where the first of its
@@ -425,22 +459,36 @@ func games_with_variants(systemid: String) -> Dictionary:
 static func collapse_variant_rows(systemid: String, rows: Array, games: Dictionary) -> Array:
 	if games.is_empty():
 		return rows
+	return fold_variant_rows(rows, variant_groups(systemid, games))
+
+
+## games_with_variants as fold_variant_rows reads it: a ROM's rom_path_key -> [its game's group,
+## how many ROMs the game holds].
+static func variant_groups(systemid: String, games: Dictionary) -> Dictionary:
+	var out := {}
+	for key: String in games:
+		var game: Dictionary = games[key]
+		out[key] = [rom_path_key(to_absolute_path(systemid,
+			str(get_preferred_rom(game).get("path", "")))), (game["roms"] as Array).size()]
+	return out
+
+
+static func fold_variant_rows(rows: Array, groups: Dictionary) -> Array:
 	var out: Array = []
 	var slot := {}
 	for row: Dictionary in rows:
 		var path := str(row.get("path", ""))
-		var game: Dictionary = games.get(rom_path_key(path), {}) if not path.is_empty() else {}
-		if game.is_empty():
+		var key := rom_path_key(path) if not path.is_empty() else ""
+		if key.is_empty() or not groups.has(key):
 			out.append(row)
 			continue
-		var group := rom_path_key(to_absolute_path(systemid,
-			str(get_preferred_rom(game).get("path", ""))))
+		var group := str(groups[key][0])
 		if not slot.has(group):
-			row["variants"] = (game["roms"] as Array).size()
+			row["variants"] = int(groups[key][1])
 			slot[group] = out.size()
 			out.append(row)
-		elif rom_path_key(path) == group:
-			row["variants"] = (game["roms"] as Array).size()
+		elif key == group:
+			row["variants"] = int(groups[key][1])
 			out[slot[group]] = row
 	return out
 
@@ -481,7 +529,11 @@ static func _to_relative_path(systemid: String, rom_path: String) -> String:
 
 ## Convert a relative path from gamelist to absolute.
 static func to_absolute_path(systemid: String, relative_path: String) -> String:
-	var rom_dir := RomLibrary.rom_dir_for_system(systemid)
+	return absolute_in(RomLibrary.rom_dir_for_system(systemid), relative_path)
+
+
+## to_absolute_path with the system's folder already known.
+static func absolute_in(rom_dir: String, relative_path: String) -> String:
 	var relative := relative_path.replace("\\", "/").trim_prefix("./")
 	if relative.is_empty() or relative.is_absolute_path() or relative.contains(":"):
 		return ""
