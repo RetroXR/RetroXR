@@ -35,7 +35,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 718
+const EXPECTED_CASES := 724
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -1846,10 +1846,15 @@ func _town_golden_cases() -> void:
 			"xml": FileAccess.get_file_as_bytes(TOWN_FIXTURE.get_base_dir().path_join(str(fx["plaza"]["file"])).simplify_path())}]
 	for c: Dictionary in fx["cases"]:
 		var name := str(c["name"])
+		var case_plazas: Array = plazas if bool(c.get("plaza", false)) else []
+		if not str(c.get("plaza_file", "")).is_empty():   # another plaza building for this case (Go harness plaza_file)
+			var other: Dictionary = (plazas[0] as Dictionary).duplicate()
+			other["xml"] = FileAccess.get_file_as_bytes(TOWN_FIXTURE.get_base_dir().path_join(str(c["plaza_file"])).simplify_path())
+			case_plazas = [other]
 		var b := TOWN.build({"station": fx["station"], "catalog": catalog, "entries": resolved["entries"],
 			"towns": TOWN.town_states(now, [fx["schedule"]], {}), "now": now, "bias": int(fx["bias"]),
 			"lang": str(c["lang"]), "variant": str(c["variant"]), "local": local, "system_dir": root,
-			"plazas": plazas if bool(c.get("plaza", false)) else [], "climate": str(c.get("climate", ""))})
+			"plazas": case_plazas, "climate": str(c.get("climate", ""))})
 		b["export_id"] = int(c.get("export_id", 0))   # the revision stage() would set
 		var r := BSX.render(b)
 		_eq(str(r["error"]), "", "town/%s renders" % name)

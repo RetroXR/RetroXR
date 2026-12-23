@@ -29,6 +29,7 @@ type fixture struct {
 		Climate             string `json:"climate"` // station.Data.Climate ("" = northern): picks the town season
 		ExportID            byte   `json:"export_id"`
 		Plaza               bool   `json:"plaza"` // the fixture's Event Plaza is on the station's plaza index
+		PlazaFile           string `json:"plaza_file"` // another plaza XML for this case (relative to the fixture)
 	} `json:"cases"`
 	Plaza struct {
 		Start, End, File string // File: relative to the fixture
@@ -136,6 +137,13 @@ func TestGoldenExport(t *testing.T) {
 			Town: fx.Schedule.Town, Variant: c.Variant, Climate: c.Climate}
 		if c.Plaza {
 			d.Plazas = plazas
+			if c.PlazaFile != "" {
+				art, err := os.ReadFile(filepath.Join(filepath.Dir(os.Getenv("FIXTURE")), c.PlazaFile))
+				if err != nil {
+					t.Fatal(err)
+				}
+				d.Plazas = []station.Plaza{{ID: "fixture", Start: plazas[0].Start, End: plazas[0].End, XML: art, Reconstructed: true}}
+			}
 		}
 		b, err := Build(d, ix, roms, c.Lang, time.FixedZone("fixture", fx.Bias*60))
 		if err != nil {

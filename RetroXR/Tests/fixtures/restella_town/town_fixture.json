@@ -7,6 +7,7 @@
     {"name": "jp_ja", "lang": "ja", "variant": "jp"},
     {"name": "world_en_revision", "lang": "en", "variant": "world", "export_id": 200},
     {"name": "world_en_plaza", "lang": "en", "variant": "world", "export_id": 7, "plaza": true},
+    {"name": "world_en_zelda_tent", "lang": "en", "variant": "world", "export_id": 8, "plaza": true, "plaza_file": "../restella_plaza/bs_zelda_tent.xml"},
     {"name": "world_en_southern", "lang": "en", "variant": "world", "climate": "southern"},
     {"name": "world_en_tropical", "lang": "en", "variant": "world", "climate": "tropical"}
   ],
