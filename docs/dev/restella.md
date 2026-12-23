@@ -204,7 +204,8 @@ BPS applier and the header checksum fix are `ReStellaBiosPatch.apply_bps` / `fix
   `user://restella/translated/<result sha256>/<manifest ROM name>` only at the manifest's ROM hash. That folder is
   scanned like a ROM folder (refresh and town staging), so the status, the town export and later sessions find it by
   hash. The card says "made from your Japanese original with the <id> patch" per title and counts them; a title whose
-  patch has not arrived says it can be made. Verified in a scratch run on the player's 16 real originals: every result
+  patch has not arrived says it can be made. Verified in a scratch run on the player's real originals (all 19 catalog
+  translations, Dec 2026: BPS on BS dumps, a shared patch, a pack-dump `program_header` title): every result
   hash equals its manifest's. A standalone (`load_mode: rom`/`rom_patched`) translation made this way is then copied
   loose into the snes ROM folder as `<snes dir>/<manifest ROM name>` (RomLibrary lists only that folder's top level
   for the Super Famicom; its MSU-1 music is looked for beside it; `ReStellaFanPatch.place_standalone`). Idempotent; a file of another
