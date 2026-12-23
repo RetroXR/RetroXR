@@ -254,6 +254,9 @@ static func panel_rows(bios: Dictionary, results: Array[Dictionary], info: Dicti
 	elif b == State.MISSING:
 		btext += ". Put your own dump in the core's system folder (OPTIONS > BIOS / Extras)."
 	rows.append(["BIOS (required)", btext])
+	var english := english_bios_text(bios, info)
+	if not english.is_empty():
+		rows.append(["English BIOS", english])
 	# The BS-X cartridges the player can spawn: one per BIOS language found (ReStellaBios.kinds).
 	var carts: Dictionary = info.get("carts", {})
 	if not carts.is_empty():
@@ -310,6 +313,24 @@ static func panel_rows(bios: Dictionary, results: Array[Dictionary], info: Dicti
 		rows.append(["…and %d more" % (sorted.size() - PANEL_LISTED), "%d verified, %d found but not verified, %d missing" % [
 			rest["verified"], rest["found"], rest["missing"]]])
 	return rows
+
+
+## The English BIOS row (Go d3d4851 / a738e66): for a Japanese BIOS a fan translation is known for (`info`
+## "bios_translation": {sha256: "" | why it cannot be made}, ReStellaFanPatch.prepare_bios), whether the town boots it
+## in English (ReStellaBios.translation_on with "bios_translation_setting" and the schedule "variant"), could, or why
+## not. "" for any other BIOS, or with the setting off.
+static func english_bios_text(bios: Dictionary, info: Dictionary) -> String:
+	var known: Dictionary = info.get("bios_translation", {})
+	var sha := str(bios.get("sha256", ""))
+	if sha.is_empty() or not known.has(sha):
+		return ""
+	var credit := "LuigiBlood's fan translation"
+	if not str(known[sha]).is_empty():
+		return "Not ready (%s): your Japanese BS-X boots as it is." % str(known[sha])
+	if ReStellaBios.translation_on(str(info.get("bios_translation_setting", ReStellaBios.TRANSLATION_AUTO)),
+			str(info.get("variant", ""))):
+		return "Your Japanese BS-X boots in English (%s, made on this device from your own BIOS)." % credit
+	return "Ready (%s): set English BIOS to On, or follow the World schedule, to boot it in English." % credit
 
 
 ## The panel rows with the Schedule row saying "updating…" while the loaded status was made for another schedule

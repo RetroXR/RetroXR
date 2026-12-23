@@ -35,7 +35,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 748
+const EXPECTED_CASES := 755
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -920,7 +920,7 @@ func _service_cases() -> void:
 	unit.free()
 	_ok(not svc.is_tuned(), "service/a unit that is gone is not tuned")
 	_eq(SERVICE._dl_key(7), "romm:dl:7", "service/RomM downloads share the SPAWN tab's Activity rows")
-	_eq(svc.options_choices().size(), 3, "service/no RomM server: the schedule, seasons and BIOS fixes rows, no download row")
+	_eq(svc.options_choices().size(), 4, "service/no RomM server: the schedule, seasons, BIOS fixes and English BIOS rows, no download row")
 	# Town seasons (Go 1965530): a row beside the schedule, saved, handed to the town staging.
 	var seasons: Dictionary = svc.options_choices()[1]
 	_eq([seasons["caption"], seasons["selected"]], ["Town seasons", 0], "service/the Town seasons row, automatic at first")
@@ -946,10 +946,27 @@ func _service_cases() -> void:
 		JSON.parse_string(FileAccess.get_file_as_string(root.path_join("settings.json")))["bios_patches"]],
 		[false, false, false], "service/turning them off reaches the staging and is saved")
 	svc.options_choose(2, 1)
+	# English BIOS (Go d3d4851): Automatic / On / Off, automatic at first, saved, handed to the town and the worker.
+	var english: Dictionary = svc.options_choices()[3]
+	_eq([english["caption"], english["items"], english["selected"], svc._town_params("", 0)["bios_translation"]],
+		["English BIOS (fan translation)", ["Automatic", "On", "Off"], 0, "auto"], "service/the English BIOS row, automatic at first")
+	svc.options_choose(3, 2)
+	_eq([svc.bios_translation_setting(), svc._town_params("", 0)["bios_translation"], svc._params({})["bios_translation"],
+		str(JSON.parse_string(FileAccess.get_file_as_string(root.path_join("settings.json")))["bios_translation"])],
+		["off", "off", "off", "off"], "service/choosing Off reaches the staging and the worker, and is saved")
+	var again_t := SERVICE.new()
+	again_t.settings_path_override = root.path_join("settings.json")
+	again_t.autostart_timer = false
+	add_child(again_t)
+	_eq(again_t.bios_translation_setting(), "off", "service/a new session starts with the saved English BIOS setting")
+	again_t.queue_free()
+	svc.options_choose(3, 9)
+	_eq(svc.bios_translation_setting(), "off", "service/an out-of-range English BIOS choice changes nothing")
+	svc.options_choose(3, 0)
 	svc.romm_configured_override = true
 	var row: Array = svc.options_choices()
-	_ok(row.size() == 4 and (row[3]["items"] as Array).has("Download all"), "service/with RomM: one Download all button")
-	_ok(str(row[3]["note"]).contains("downloaded on demand"), "service/and its text says the files are downloaded on demand")
+	_ok(row.size() == 5 and (row[4]["items"] as Array).has("Download all"), "service/with RomM: one Download all button")
+	_ok(str(row[4]["note"]).contains("downloaded on demand"), "service/and its text says the files are downloaded on demand")
 	# An MSU-1 pack due from RomM: fetched on the worker through the injected RomM, said on the Activity record, once.
 	var rom := _rom(61)
 	var msu := _rom(62, 64)
@@ -2207,6 +2224,23 @@ func _fan_bios_cases() -> void:
 		and BIOSM.variant_for("auto", "it", BIOSM.boot_language(jp, "off"))[0] == "jp" and not BIOSM.translation_on("off", "jp")
 		and not BIOSM.translation_on("auto", "jp") and BIOSM.translation_on("on", "jp"),
 		"fan bios/auto: World and translated; off: Japan untranslated; on: everywhere")
+	# The card says it (Go d3d4851 Settings row text): ready and applied, ready for another schedule, not ready.
+	var jb := {"sha256": "aa", "kind": BIOSM.KIND_JA}
+	_eq([STATUS.english_bios_text(jb, {"bios_translation": {"aa": ""}, "variant": "world"}).begins_with("Your Japanese BS-X boots in English"),
+		STATUS.english_bios_text(jb, {"bios_translation": {"aa": ""}, "variant": "jp"}).begins_with("Ready"),
+		STATUS.english_bios_text(jb, {"bios_translation": {"aa": ""}, "variant": "jp", "bios_translation_setting": "on"}).begins_with("Your Japanese"),
+		STATUS.english_bios_text(jb, {"bios_translation": {"aa": "offline"}, "variant": "world"}),
+		STATUS.english_bios_text(jb, {"bios_translation": {}}), STATUS.english_bios_text({}, {"bios_translation": {"aa": ""}})],
+		[true, true, true, "Not ready (offline): your Japanese BS-X boots as it is.", "", ""],
+		"fan bios/the English BIOS row: boots in English, ready, not ready; none for another BIOS")
+	var rows_en: Array = STATUS.panel_rows(jb.merged({"state": STATUS.State.VERIFIED, "name": "BS-X.bin"}), [],
+		{"bios_translation": {"aa": ""}, "variant": "world", "tuned": true})
+	_eq(rows_en[1][0], "English BIOS", "fan bios/the row sits under the BIOS row")
+	var carts: Array = BIOSM.cart_rows({BIOSM.KIND_JA: "/x/BS-X.bin"}, BIOSM.KIND_JA, "BS-X", "put it in /x", true)
+	var plain: Array = BIOSM.cart_rows({BIOSM.KIND_JA: "/x/BS-X.bin"}, BIOSM.KIND_JA, "BS-X", "put it in /x")
+	_ok(str(carts[1]["missing"]).contains("Not needed for English") and str(carts[2]["missing"]).contains("Not needed for English")
+		and not str(plain[1]["missing"]).contains("Not needed"),
+		"fan bios/a missing English shell says a translatable Japanese one is enough")
 
 
 ## Idle lines (Go 891cd7e, 6688661): an empty building shows its slot's `idle` line, rotating every 2 hours, saying

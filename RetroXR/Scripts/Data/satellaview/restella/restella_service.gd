@@ -221,7 +221,10 @@ func satellaview_bios_dir() -> String:
 func cart_rows(base_label: String) -> Array:
 	var dirs := shell_dirs()
 	var where := "put it in %s" % " or ".join(Array(dirs).filter(func(d: String) -> bool: return not d.is_empty()))
-	return ReStellaBios.cart_rows(cart_kinds(), cart_default_kind(), base_label, where)
+	var kinds := cart_kinds()
+	var translatable := _bios_translation != "off" and kinds.has(ReStellaBios.KIND_JA) \
+		and ReStellaBios.translatable_file(str(kinds[ReStellaBios.KIND_JA]))
+	return ReStellaBios.cart_rows(kinds, cart_default_kind(), base_label, where, translatable)
 
 
 func _on_tick() -> void:
@@ -258,7 +261,11 @@ func options_choices() -> Array:
 			+ "Decided on this device, never sent; the town changes the next time the BS-X is switched on."},
 		{"caption": "BIOS text fixes", "items": ["Off", "On"], "selected": 1 if _bios_patches else 0,
 		"note": "Small English text fixes for known BS-X BIOS dumps, applied to the copy the town boots. "
-			+ "Your own BIOS file is never changed."}]
+			+ "Your own BIOS file is never changed."},
+		{"caption": "English BIOS (fan translation)", "items": ["Automatic", "On", "Off"],
+		"selected": ReStellaBios.TRANSLATION_SETTINGS.find(_bios_translation),
+		"note": "Boots a Japanese BS-X BIOS in English with LuigiBlood's fan translation, made on this device "
+			+ "from your own BIOS. Automatic: with the World schedule. Your own BIOS file is never changed."}]
 	if _romm_configured():
 		var n := int(_status.get("romm_count", 0))
 		out.append({"caption": "RomM: %d of this schedule's ROMs are on your server" % n,
@@ -278,6 +285,9 @@ func options_choose(row: int, item: int) -> void:
 	elif row == 2:
 		set_bios_patches(item == 1)
 	elif row == 3:
+		if item >= 0 and item < ReStellaBios.TRANSLATION_SETTINGS.size():
+			set_bios_translation(ReStellaBios.TRANSLATION_SETTINGS[item])
+	elif row == 4:
 		set_romm_armed(item == 1)
 
 
@@ -321,6 +331,21 @@ func set_bios_patches(on: bool) -> void:
 
 func bios_patches_on() -> bool:
 	return _bios_patches
+
+
+## The English BIOS setting (ReStellaBios.TRANSLATION_SETTINGS), saved. It changes which schedule automatic follows
+## and whether the patch is fetched, so the status and the schedule are asked for again.
+func set_bios_translation(setting: String) -> void:
+	if not ReStellaBios.TRANSLATION_SETTINGS.has(setting) or setting == _bios_translation:
+		return
+	_bios_translation = setting
+	_save_setting("bios_translation", setting)
+	print("[ReStella] English BIOS: %s" % setting)
+	_queue({"status": true, "sync": true})
+
+
+func bios_translation_setting() -> String:
+	return _bios_translation
 
 
 func set_romm_armed(on: bool) -> void:

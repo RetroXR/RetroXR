@@ -153,10 +153,21 @@ static func kind_of_file(path: String, rows: Array[Dictionary] = KNOWN) -> Strin
 	if kept is Array and int(kept[0]) == size and int(kept[1]) == mtime:
 		return str(kept[2])
 	var kind := ""
+	var sha := ""
 	if size == SIZE or size == SIZE + 512:
-		kind = kind_of(identify(FileAccess.get_file_as_bytes(path), rows))
-	_kind_memo[key] = [size, mtime, kind]
+		sha = ReStellaLocal.digest(FileAccess.get_file_as_bytes(path), HashingContext.HASH_SHA256)
+		kind = kind_of(identify_sha256(sha, rows))
+	_kind_memo[key] = [size, mtime, kind, sha]
 	return kind
+
+
+## Whether the shell in this file is a Japanese dump a fan translation is known for (ReStellaFanPatch): it can boot
+## in English. Read from kind_of_file's memo (hashed once per size+mtime).
+static func translatable_file(path: String, rows: Array[Dictionary] = KNOWN) -> bool:
+	if kind_of_file(path, rows) != KIND_JA:
+		return false
+	var kept: Variant = _kind_memo.get("%s|%d" % [path, rows.size()])
+	return kept is Array and not ReStellaFanPatch.bios_translation_for(str(kept[3])).is_empty()
 
 
 ## The battery key of a BS-X cartridge whose shell is `shell_path` (the unit's own `rom_path`): save_key over the
@@ -255,8 +266,10 @@ static func kinds_in(dirs: PackedStringArray, rows: Array[Dictionary] = KNOWN) -
 ##   - The first row is the cartridge with no shell of its own (it runs the core's BS-X.bin, variant ""): named for
 ##     the kind BS-X.bin is (`default_kind`), or `base_label` when BS-X.bin is unknown or absent.
 ##   - Then every other kind, variant "bios_<kind>", with `missing` naming the file to add when none was found
-##     (`where`: the folders it is looked for in).
-static func cart_rows(found: Dictionary, default_kind: String, base_label: String, where: String) -> Array:
+##     (`where`: the folders it is looked for in). `translatable`: the Japanese shell found can boot in English (a
+##     known fan translation, the English BIOS setting not off), so a missing English shell says it is not needed.
+static func cart_rows(found: Dictionary, default_kind: String, base_label: String, where: String,
+		translatable: bool = false) -> Array:
 	var out: Array = [{"label": cart_label(default_kind) if not default_kind.is_empty() else base_label, "variant": ""}]
 	for k: String in KINDS:
 		if k == default_kind:
@@ -264,6 +277,9 @@ static func cart_rows(found: Dictionary, default_kind: String, base_label: Strin
 		var row := {"label": cart_label(k), "variant": VARIANT_PREFIX + k}
 		if not found.has(k):
 			row["missing"] = "BIOS missing: %s (%s)" % [str(KIND_FILES[k]), where]
+			if translatable:
+				row["missing"] += ". Not needed for English: your Japanese BS-X boots in English with the fan " \
+					+ "translation (English BIOS setting)"
 		out.append(row)
 	return out
 
