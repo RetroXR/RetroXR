@@ -138,6 +138,48 @@ static func due_packs(results: Array[Dictionary], entries: Array[Dictionary], no
 	return out
 
 
+## The RomM ids of the originals a translation on air at `now` or starting within `horizon` is made from
+## (ReStellaFanPatch.prepare_programmes): the translation is MISSING, a patch of its manifest applies to a file of the
+## programme it is a translation of (`translation_of`) that is not among the player's files (`local`, ReStellaLocal
+## scan, after prepare_programmes), and the RomM index (`idx`, index_rows) holds that file. RomM never holds the
+## English ROM itself (it is made on this machine), so this is how a translation is fetched on demand: its original
+## comes down like any ROM, and the next status makes the translation from it. In air order, each once; nothing
+## unless `armed`.
+static func due_originals(results: Array[Dictionary], entries: Array[Dictionary], now: int, horizon: int, armed: bool,
+		catalog: Dictionary, local: Dictionary, idx: Dictionary) -> Array[int]:
+	var out: Array[int] = []
+	if not armed:
+		return out
+	var by_id := {}
+	for r: Dictionary in results:
+		by_id[str(r.get("id", ""))] = r
+	var by_hash: Dictionary = local.get("by_hash", {})
+	for e: Dictionary in entries:
+		if int(e["e"]) <= now or int(e["s"]) > now + horizon:
+			continue
+		var id := str(e.get("content_id", ""))
+		var r: Dictionary = by_id.get(id, {})
+		if r.is_empty() or int(r.get("state", -1)) != ReStellaStatus.State.MISSING:
+			continue
+		var m: Dictionary = catalog.get(id, {})
+		var orig: Variant = catalog.get(str(m.get("translation_of", "")), {})
+		var patches: Variant = m.get("patches", [])
+		if not orig is Dictionary or not patches is Array:
+			continue
+		for pv: Variant in patches:
+			var src := str((pv as Dictionary).get("applies_to_sha256", "")).to_lower() if pv is Dictionary else ""
+			if src.is_empty() or by_hash.has(src):
+				continue
+			for f: Variant in (orig as Dictionary).get("files", []):
+				if not f is Dictionary or ReStellaStatus.is_companion(f as Dictionary) \
+						or str((f as Dictionary).get("sha256", "")).to_lower() != src:
+					continue
+				var rid := int(row_for_file(idx, f as Dictionary).get("id", 0))
+				if rid > 0 and not out.has(rid):
+					out.append(rid)
+	return out
+
+
 ## How many of the schedule's programmes RomM can supply (for the panel's RomM row).
 static func romm_count(results: Array[Dictionary]) -> int:
 	var n := 0

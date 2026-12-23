@@ -36,7 +36,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 785
+const EXPECTED_CASES := 799
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -700,6 +700,38 @@ func _romm_cases() -> void:
 	_eq(ROMM.due_downloads(results, entries, MONDAY_W51 - 86400, ROMM.HORIZON, true), [] as Array[int], "romm/one airing tomorrow is not fetched yet (on demand)")
 	_eq(ROMM.due_downloads(results, entries, MONDAY_W51 + 9000, ROMM.HORIZON, true), [] as Array[int], "romm/nor one that has finished")
 	_eq(ROMM.romm_count(results), 1, "romm/the panel can say how many RomM can supply")
+	_eq(ROMM.due_downloads(results, entries, MONDAY_W51 + 7200, 0, true), [501] as Array[int], "romm/horizon 0: what is on air now")
+	_eq(ROMM.due_downloads(results, entries, MONDAY_W51, 0, true), [] as Array[int], "romm/horizon 0: not what starts later")
+
+	# A translation: RomM never holds the English ROM (it is made here); its Japanese original comes down instead.
+	var ja := _rom(33)
+	var en := _rom(34)
+	var tr_m := _manifest("tr_ja", "Ja (English)", en)
+	tr_m["translation_of"] = "c_ja"
+	tr_m["patches"] = [{"id": "p", "format": "bps", "applies_to_sha256": _sha(ja), "result_sha256": _sha(en)}]
+	var tcat := {"c_ja": _manifest("c_ja", "Ja", ja), "tr_ja": tr_m}
+	var tidx: Dictionary = ROMM.index_rows([{"id": 601, "sha1_hash": LOCAL.digest(ja, HashingContext.HASH_SHA1),
+		"fs_size_bytes": ja.size()}])
+	var nothing := {"by_hash": {}, "by_stem": {}}
+	var tids := PackedStringArray(["tr_ja"])
+	var tres: Array[Dictionary] = STATUS.check_schedule(tids, tcat, nothing, ROMM.match_map(tcat, tids, tidx))
+	var on_air: Array[Dictionary] = SCHED.entries_of({"entries": [
+		_entry("a", MONDAY_W51 - 60, MONDAY_W51 + 600, "T", {"content_id": "tr_ja"})]})
+	_eq(ROMM.due_originals(tres, on_air, MONDAY_W51, 0, true, tcat, nothing, tidx), [601] as Array[int],
+		"romm/a translation on air with no original here: the original is due from RomM")
+	_eq(ROMM.due_downloads(tres, on_air, MONDAY_W51, ROMM.HORIZON, true), [] as Array[int],
+		"romm/the translation's own ROM is never asked of RomM")
+	_eq(ROMM.due_originals(tres, on_air, MONDAY_W51, 0, false, tcat, nothing, tidx), [] as Array[int],
+		"romm/originals: nothing with on demand off")
+	_eq(ROMM.due_originals(tres, on_air, MONDAY_W51, 0, true, tcat, {"by_hash": {_sha(ja): {"path": "/x"}}}, tidx),
+		[] as Array[int], "romm/the original already here: nothing to download")
+	_eq(ROMM.due_originals(tres, on_air, MONDAY_W51 + 600, ROMM.HORIZON, true, tcat, nothing, tidx), [] as Array[int],
+		"romm/a translation that has ended: nothing")
+	_eq(ROMM.due_originals(tres, on_air, MONDAY_W51, 0, true, {"tr_ja": tr_m}, nothing, tidx), [] as Array[int],
+		"romm/an original the catalog does not describe cannot be matched")
+	var made_res: Array[Dictionary] = STATUS.check_schedule(tids, tcat, {"by_hash": {_sha(en): {"path": "/m"}}, "by_stem": {}})
+	_eq(ROMM.due_originals(made_res, on_air, MONDAY_W51, 0, true, tcat, nothing, tidx), [] as Array[int],
+		"romm/a translation already made: its original is not fetched")
 
 	# BS-X saves under the BS-X cartridge's entry.
 	var bios_rows := [{"id": 900, "sha1_hash": "abc123", "fs_size_bytes": 1048576}]
@@ -817,6 +849,10 @@ func _refresh_cases() -> void:
 	r = REFRESH.run(p, st.fetch)
 	_eq(str(r["status"]["warning"]), "", "refresh/a programme RomM can serve is not missing")
 	_eq(r["status"]["due"], [77] as Array[int], "refresh/armed: the programme about to air is due from RomM")
+	_eq(r["status"]["due_now"], [] as Array[int], "refresh/it is not on air yet: no power-on waits for it")
+	p["now"] = T_2026_W51 + 700
+	_eq(REFRESH.run(p, st.fetch)["status"]["due_now"], [77] as Array[int], "refresh/once on air it is due now")
+	p["now"] = T_2026_W51
 	_eq(int((r["status"]["due_rows"] as Dictionary)[77]["id"]), 77, "refresh/with the catalog row the downloader needs")
 	_ok(not r.has("x") and (r["pamphlet"] as Dictionary).is_empty(), "refresh/a step not asked for is not run")
 
@@ -976,9 +1012,17 @@ func _service_cases() -> void:
 	var fresh_s := SERVICE.new()
 	fresh_s.settings_path_override = root.path_join("none.json")
 	fresh_s.autostart_timer = false
+	fresh_s.romm_configured_override = true
+	fresh_s.cache_dir = root.path_join("cache_fresh")
+	fresh_s.memo_path = root.path_join("hashes_fresh.json")
+	fresh_s.companion_memo_path = root.path_join("companions_fresh.json")
+	fresh_s.rom_dirs_override = PackedStringArray()
+	fresh_s.system_dir_override = root.path_join("system")
+	fresh_s.satellaview_dir_override = root.path_join("system_sv")
+	fresh_s.romm_files_override = []
+	fresh_s.language_override = "en"
 	add_child(fresh_s)
 	_ok(fresh_s.is_romm_armed(), "service/RomM: a new player with no settings file downloads on demand")
-	fresh_s.romm_configured_override = true
 	fresh_s.options_choose(4, 0)
 	_ok(not fresh_s.is_romm_armed() and not SERVICE.armed_from(fresh_s._load_settings()), "service/RomM: Off is saved")
 	fresh_s.queue_free()
@@ -2333,6 +2377,30 @@ func _patched_cases() -> void:
 	r3["patched"] = off["tr_t"]
 	_ok(int(r3["state"]) == STATUS.State.MISSING and str(STATUS.panel_rows({}, [r3], {"tuned": true, "has_schedule": true})[3][1]).contains("can be made from your Japanese original"),
 		"patched/without its patch the programme stays missing and the card says it can be made")
+	# A status alone (no station refresh), as after RomM brought the original: `patches` lets it fetch the patch,
+	# only while tuned.
+	var fst := FakeStation.new()
+	fst.docs = _station_docs()
+	(fst.docs[CACHE.CATALOG] as Dictionary)["items"] = [m]
+	(fst.docs["schedules/2026-W51.json"] as Dictionary)["entries"] = [
+		_entry("a", T_2026_W51 - 60, T_2026_W51 + 600, "T", {"content_id": "tr_t"})]
+	var rp := {"dir": dir.path_join("cache"), "now": T_2026_W51, "bias": 0, "sync": true, "status": false, "tuned": true,
+		"rom_dirs": PackedStringArray([dir.path_join("roms")]), "system_dir": dir.path_join("sys"), "romm_files": [],
+		"patch_dir": dir.path_join("p5"), "made_dir": dir.path_join("m5")}
+	REFRESH.run(rp, fst.fetch)
+	var served_hits := [0]
+	var served := _fake_fetch({raw: bps}, served_hits)
+	rp["sync"] = false
+	rp["status"] = true
+	_eq([int(REFRESH.run(rp, served)["status"]["summary"]["missing"]), served_hits[0]], [1, 0],
+		"patched/a status alone fetches no patch")
+	rp["patches"] = true
+	rp["tuned"] = false
+	_eq([int(REFRESH.run(rp, served)["status"]["summary"]["missing"]), served_hits[0]], [1, 0],
+		"patched/untuned: no patch is fetched, even when asked")
+	rp["tuned"] = true
+	_eq(int(REFRESH.run(rp, served)["status"]["summary"]["missing"]), 0,
+		"patched/tuned, asked after a RomM download: the patch comes down and the translation is made")
 	# No original: nothing to make, nothing fetched.
 	hits[0] = 0
 	_eq([FP.prepare_programmes(ids, catalog, {"by_hash": {}, "by_stem": {}}, pd, md, _fake_fetch({raw: bps}, hits)), hits[0]], [{}, 0],

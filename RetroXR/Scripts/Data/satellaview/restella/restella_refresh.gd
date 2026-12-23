@@ -25,7 +25,10 @@ extends RefCounted
 ## for after a status reports some pending; never the console's ROM library), abort (a one-element Array, set on quit).
 ## on_synced (optional Callable(report), called on this thread as soon as the fetch is over, before the status),
 ## bios_translation (the English BIOS setting, ReStellaBios.TRANSLATION_SETTINGS), patch_dir / made_dir
-## (ReStellaFanPatch's folders: fetched patches, translations made from the player's files).
+## (ReStellaFanPatch's folders: fetched patches, translations made from the player's files), patches (bool: a status
+## alone may fetch translation patches too, while tuned: after RomM brought an original).
+## The status's `due` / `due_packs` are what airs within `horizon`; `due_now` / `packs_now` (pack ids) only what is on
+## air at `now`, what a power-on waits for.
 ## Returns {"sync": report|{}, "status": {...}|{}, "pamphlet": {"ok", "path"}|{}, "variant": String}.
 static func run(p: Dictionary, fetch: Callable) -> Dictionary:
 	var out := {"sync": {}, "status": {}, "pamphlet": {}, "variant": ""}
@@ -59,7 +62,10 @@ static func run(p: Dictionary, fetch: Callable) -> Dictionary:
 		"translations": translations(b["catalog"])}
 
 	if bool(p.get("status", false)):
-		var net := fetch if bool(p.get("sync", false)) and bool(p.get("tuned", false)) else Callable()
+		# The translation patches come down on a tuned refresh, or after a RomM download brought an original
+		# (`patches`, asked by the service only while tuned: the satellite module gates this too).
+		var fetching := bool(p.get("sync", false)) or bool(p.get("patches", false))
+		var net := fetch if fetching and bool(p.get("tuned", false)) else Callable()
 		out["status"] = _status(p, b, entries, info, bios, table, net)
 	if bool(p.get("pamphlet", false)):
 		var path := str(p.get("pamphlet_path", ReStellaPamphlet.default_path()))
@@ -180,12 +186,23 @@ static func _status(p: Dictionary, b: Dictionary, entries: Array[Dictionary], in
 	if int(bios["state"]) != ReStellaStatus.State.MISSING:
 		bios_sha1 = ReStellaLocal.digest(FileAccess.get_file_as_bytes(str(bios["path"])), HashingContext.HASH_SHA1)
 
-	var due := ReStellaRomm.due_downloads(results, entries, now, int(p.get("horizon", ReStellaRomm.HORIZON)),
-		bool(p.get("armed", false)))
-	var packs := ReStellaRomm.due_packs(results, entries, now, int(p.get("horizon", ReStellaRomm.HORIZON)),
-		bool(p.get("armed", false)), b["catalog"], romm_map)
+	var horizon := int(p.get("horizon", ReStellaRomm.HORIZON))
+	var armed := bool(p.get("armed", false))
+	var due := ReStellaRomm.due_downloads(results, entries, now, horizon, armed)
+	var due_now := ReStellaRomm.due_downloads(results, entries, now, 0, armed)
+	# A translation missing whose original RomM holds: the original comes down, the next status makes it.
+	for rid: int in ReStellaRomm.due_originals(results, entries, now, horizon, armed, b["catalog"], local, idx):
+		if not due.has(rid):
+			due.append(rid)
+	for rid: int in ReStellaRomm.due_originals(results, entries, now, 0, armed, b["catalog"], local, idx):
+		if not due_now.has(rid):
+			due_now.append(rid)
+	var packs := ReStellaRomm.due_packs(results, entries, now, horizon, armed, b["catalog"], romm_map)
+	var packs_now: Array = ReStellaRomm.due_packs(results, entries, now, 0, armed, b["catalog"], romm_map).map(
+		func(pk: Dictionary) -> String: return str(pk["id"]))
 	for pk: Dictionary in packs:
 		due.erase(int(pk["rom_id"]))
+		due_now.erase(int(pk["rom_id"]))
 	var due_rows := {}
 	# A pack RomM lists no files for is fetched as a plain ROM after all: its catalog row, ready for the downloader.
 	var pack_rows := {}
@@ -196,6 +213,7 @@ static func _status(p: Dictionary, b: Dictionary, entries: Array[Dictionary], in
 	return {"bios": bios, "results": results, "summary": ReStellaStatus.summary(results),
 		"warning": ReStellaStatus.boot_warning(results), "info": info,
 		"rows": ReStellaStatus.panel_rows(bios, results, info), "romm_count": ReStellaRomm.romm_count(results),
-		"bsx_rom_id": ReStellaRomm.bsx_rom_id(idx, bios_sha1), "due": due, "due_rows": due_rows, "due_packs": packs, "pack_rows": pack_rows,
+		"bsx_rom_id": ReStellaRomm.bsx_rom_id(idx, bios_sha1), "due": due, "due_now": due_now, "due_rows": due_rows,
+		"due_packs": packs, "packs_now": packs_now, "pack_rows": pack_rows,
 		"shells": found, "carts": carts, "cart_default": cart_default,
 		"companions_pending": ReStellaCompanions.pending(results), "verified_pass": bool(p.get("verify", false))}

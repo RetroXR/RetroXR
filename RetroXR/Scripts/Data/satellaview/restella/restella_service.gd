@@ -750,6 +750,7 @@ func _params(want: Dictionary) -> Dictionary:
 		"now": int(Time.get_unix_time_from_system()),
 		"bias": int(Time.get_time_zone_from_system().get("bias", 0)),
 		"sync": bool(want.get("sync", false)) and tuned, "force": bool(want.get("force", false)),
+		"patches": bool(want.get("patches", false)) and tuned,
 		"status": bool(want.get("status", false)) or bool(want.get("sync", false)),
 		"pamphlet": bool(want.get("pamphlet", false)), "tuned": tuned, "armed": _armed and _romm_configured(),
 		"rom_dirs": _rom_dirs(), "system_dir": _system_dir(), "romm_files": _romm_files(),
@@ -978,8 +979,9 @@ func _on_dl_finished(rom_id: int, ok: bool, _path: String, error: String) -> voi
 		return
 	if ok:
 		Activity.done(_dl_key(rom_id), "downloaded for reStella View")
-		# The file is local now: the next status reads it as Verified, local.
-		_queue({"status": true})
+		# The file is local now: the next status reads it as Verified, local, and makes the translations it is the
+		# original of (their patches fetched now if a Satellaview is tuned).
+		_queue({"status": true, "patches": true})
 	else:
 		Activity.fail(_dl_key(rom_id), error if not error.is_empty() else "Download failed")
 		_requested.erase(rom_id)
