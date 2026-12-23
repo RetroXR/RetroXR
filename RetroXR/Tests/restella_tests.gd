@@ -35,7 +35,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 708
+const EXPECTED_CASES := 715
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -579,6 +579,44 @@ func _sync_cases() -> void:
 	_rm(dir)
 	_rm(dir2)
 	_rm(dir3)
+	_snapshot_cases()
+
+
+## The cache is the last good snapshot (Go e325a8d): a refresh is written only when nothing it needed failed and every
+## programme on air is in the catalog; a mid-deploy mix (some files 404, others new) never reaches the cache.
+func _snapshot_cases() -> void:
+	var dir := _tmp_dir()
+	var st := FakeStation.new()
+	st.docs = _station_docs()
+	var now := T_2026_W51
+	_ok(bool(SYNC.run(dir, now, st.fetch)["changed"]), "snapshot/a first complete refresh is cached")
+	# The next deploy: a new week airs "Two" now, and the catalog that knows it is still 404 for a while.
+	st.docs["schedules/2026-W51.json"] = {"protocol_version": 1, "revision": 2, "entries": [_entry("a", now - 60, now + 3600, "Two")]}
+	st.docs.erase(CACHE.CATALOG)
+	var r: Dictionary = SYNC.run(dir, now + 60, st.fetch, true)
+	_ok(bool(r["offline"]) and (r["fetched"] as Array).is_empty() and (r["failed"] as Dictionary).has(CACHE.CATALOG),
+		"snapshot/a file failing mid-deploy: nothing of the new set is committed, the client goes on offline", str(r))
+	_eq(int(CACHE.load_doc(dir, "schedules/2026-W51.json")["revision"]), 1, "snapshot/the cached week is the old good one")
+	# The catalog answers again, but the old one, which does not know "Two": an inconsistent set.
+	st.docs[CACHE.CATALOG] = _station_docs()[CACHE.CATALOG]
+	r = SYNC.run(dir, now + 60 + CACHE.RETRY_AFTER, st.fetch, true)
+	_ok(bool(r["offline"]) and str((r["failed"] as Dictionary).get(CACHE.CATALOG, "")).contains("c_two"),
+		"snapshot/a programme on air that the catalog does not know keeps the set out of the cache", str(r))
+	_eq(int(CACHE.load_doc(dir, "schedules/2026-W51.json")["revision"]), 1, "snapshot/still the old week")
+	# A file still waiting out its backoff keeps the set incomplete too.
+	st.docs.erase(CACHE.STATION)
+	SYNC.run(dir, now + 60 + 2 * CACHE.RETRY_AFTER, st.fetch, true)
+	st.docs[CACHE.STATION] = _station_docs()[CACHE.STATION]
+	(st.docs[CACHE.CATALOG]["items"] as Array).append({"id": "c_two", "title": "Two", "files": []})
+	r = SYNC.run(dir, now + 120 + 2 * CACHE.RETRY_AFTER, st.fetch, true)
+	_ok(bool(r["offline"]) and (r["failed"] as Dictionary).has(CACHE.STATION) and
+		int(CACHE.load_doc(dir, "schedules/2026-W51.json")["revision"]) == 1,
+		"snapshot/a file in its retry backoff holds the commit", str(r))
+	# Deploy over: everything answers and agrees, so the whole new set is written.
+	r = SYNC.run(dir, now + 60 + 3 * CACHE.RETRY_AFTER, st.fetch, true)
+	_ok(not bool(r["offline"]) and bool(r["changed"]) and int(CACHE.load_doc(dir, "schedules/2026-W51.json")["revision"]) == 2
+		and str(CACHE.load_doc(dir, CACHE.CATALOG)).contains("c_two"), "snapshot/a complete, consistent set is committed", str(r))
+	_rm(dir)
 
 
 # ---- the hash memo: a second scan reads nothing it has already read ----

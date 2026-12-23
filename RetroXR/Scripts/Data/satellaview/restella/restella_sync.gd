@@ -2,8 +2,14 @@
 ##
 ## The order is the protocol's (wiki page "Protocol", client rules 1-5): the index, refused when its
 ## `protocol_version` is unknown; the station, the catalog and the fallback; this ISO week and the next when the
-## index lists them. A file is fetched only when ReStellaCache says it is due, a weekly schedule never replaces a
-## cached one of a higher `revision`, and a failed fetch keeps the old copy, so the client goes on from the cache.
+## index lists them. A file is fetched only when ReStellaCache says it is due, and a weekly schedule never replaces a
+## cached one of a higher `revision`.
+##
+## The cache is the last GOOD snapshot (Go station.loader, e325a8d): what a refresh fetches is kept in memory and
+## written to the cache only when nothing it needed failed and every programme on air is in the catalog it would
+## leave behind; otherwise nothing of it is written and the client goes on from the previous snapshot (offline). A
+## Pages deploy serves 404 for some files and the new version of others for a while: mixing such a generation into
+## the cache once emptied the town.
 ##
 ## `fetch` is handed in: `func(rel: String) -> {"ok": bool, "bytes": PackedByteArray, "error": String}`. The
 ## service gives it an HTTPS client on a worker thread; restella_tests gives it a dictionary of documents. Nothing
@@ -15,19 +21,20 @@ extends RefCounted
 ## {"ok": bool, "error": String, "fetched": [rel], "failed": {rel: why}, "kept": [rel], "offline": bool,
 ##  "changed": bool, "pruned": int}
 ## The Event Plaza files come last and are optional (_plazas): they never change `ok`, `offline` or `failed`.
-## `ok` is false only when nothing usable is left (no index at all, or an unsupported protocol). `offline` means
-## the index could not be fetched this time and the cached copy is what the client goes on with.
+## `ok` is false only when nothing usable is left (no index at all, or an unsupported protocol). `offline` means the
+## refresh could not be committed (a file failed, or the set was not consistent) and the cached snapshot is what the
+## client goes on with; `fetched` lists only what was committed.
 ## `variant` is the schedule the client follows (ReStellaBios.variant_for); the index decides whether it is published
 ## (ReStellaCache.effective_variant), and the report says which one was fetched (`variant`, "" on a flat index).
 static func run(dir: String, now: int, fetch: Callable, force: bool = false, variant: String = "") -> Dictionary:
 	var report := {"ok": true, "error": "", "fetched": [], "failed": {}, "kept": [], "offline": false,
 		"changed": false, "pruned": 0, "variant": ""}
 	var meta := ReStellaCache.load_meta(dir)
+	var staged := {}   # rel -> {"bytes", "doc"}: fetched this time, not yet in the cache
 
 	if ReStellaCache.is_due(ReStellaCache.INDEX, meta, now, force):
-		if not _one(dir, ReStellaCache.INDEX, now, fetch, meta, report):
-			report["offline"] = true
-	var index := ReStellaCache.load_doc(dir, ReStellaCache.INDEX)
+		_one(ReStellaCache.INDEX, now, fetch, meta, report, staged)
+	var index := _doc(dir, ReStellaCache.INDEX, staged)
 	var why := ReStellaCache.validate(ReStellaCache.INDEX, index) if not index.is_empty() \
 		else str((report["failed"] as Dictionary).get(ReStellaCache.INDEX, "no index received yet"))
 	if not why.is_empty():
@@ -38,17 +45,45 @@ static func run(dir: String, now: int, fetch: Callable, force: bool = false, var
 
 	var followed := ReStellaCache.effective_variant(index, variant)
 	report["variant"] = followed
-	for rel: String in ReStellaCache.wanted(now, index, followed):
-		if ReStellaCache.is_due(rel, meta, now, force):
-			_one(dir, rel, now, fetch, meta, report)
+	var failed: Dictionary = report["failed"]
+	var index_down := failed.has(ReStellaCache.INDEX) or (not staged.has(ReStellaCache.INDEX)
+		and _failing(meta, ReStellaCache.INDEX))
+	if index_down:
+		# The index was unreachable (now or within its backoff): nothing else could be committed, so the rest is not
+		# asked for, and the client goes on from the cached snapshot.
+		report["offline"] = true
+	elif failed.is_empty():
+		for rel: String in ReStellaCache.wanted(now, index, followed):
+			if ReStellaCache.is_due(rel, meta, now, force):
+				_one(rel, now, fetch, meta, report, staged)
+			elif not staged.has(rel) and _failing(meta, rel):
+				# Failed lately and waiting out its backoff: the set is still incomplete, so nothing is committed.
+				failed[rel] = "failed lately, asked again after %d s" % ReStellaCache.RETRY_AFTER
+	if failed.is_empty() and not index_down:
+		var missing := _not_in_catalog(dir, now, index, followed, staged)
+		if not missing.is_empty():
+			failed[ReStellaCache.CATALOG] = "the catalog does not know %s, on air now: the set is not consistent" % missing
+	if failed.is_empty() and not index_down:
+		_commit(dir, now, meta, report, staged)
+	if not failed.is_empty():
+		report["offline"] = true
+		report["changed"] = false
+		report["fetched"] = []
 	_plazas(dir, now, fetch, meta, force)
 	report["pruned"] = ReStellaCache.prune(dir, now)
 	ReStellaCache.save_meta(dir, meta)
 	return report
 
 
-## Fetch, check and keep one file. True when the cache now holds a good copy of it from this fetch.
-static func _one(dir: String, rel: String, now: int, fetch: Callable, meta: Dictionary, report: Dictionary) -> bool:
+## Whether the last fetch of `rel` failed (its meta's failed_at is newer than its fetched_at).
+static func _failing(meta: Dictionary, rel: String) -> bool:
+	var rec: Dictionary = meta.get(rel, {}) if meta.get(rel) is Dictionary else {}
+	return int(rec.get("failed_at", 0)) > int(rec.get("fetched_at", 0))
+
+
+## Fetch and check one file into `staged`. False when it failed (recorded in the report and the meta's failed_at).
+static func _one(rel: String, now: int, fetch: Callable, meta: Dictionary, report: Dictionary,
+		staged: Dictionary) -> bool:
 	var rec: Dictionary = meta.get(rel, {}) if meta.get(rel) is Dictionary else {}
 	var got: Variant = fetch.call(rel)
 	var res: Dictionary = got if got is Dictionary else {}
@@ -69,26 +104,62 @@ static func _one(dir: String, rel: String, now: int, fetch: Callable, meta: Dict
 		meta[rel] = rec
 		(report["failed"] as Dictionary)[rel] = why
 		return false
-	var fresh: Dictionary = data
-	if not ReStellaCache.accept(rel, ReStellaCache.load_doc(dir, rel), fresh):
-		# Asked and answered: an older revision is not an error, only not news.
-		rec["fetched_at"] = now
-		meta[rel] = rec
-		(report["kept"] as Array).append(rel)
-		return true
-	if not ReStellaCache.store(dir, rel, bytes):
-		rec["failed_at"] = now
-		meta[rel] = rec
-		(report["failed"] as Dictionary)[rel] = "cannot write the cache"
-		return false
-	rec["fetched_at"] = now
-	rec.erase("failed_at")
-	if fresh.has("revision"):
-		rec["revision"] = int(fresh["revision"])
-	meta[rel] = rec
-	(report["fetched"] as Array).append(rel)
-	report["changed"] = true
+	staged[rel] = {"bytes": bytes, "doc": data}
 	return true
+
+
+## `rel` as the refresh would leave it: the staged copy when one was fetched (and would be accepted), else the cache's.
+static func _doc(dir: String, rel: String, staged: Dictionary) -> Dictionary:
+	var cached := ReStellaCache.load_doc(dir, rel)
+	if staged.has(rel) and ReStellaCache.accept(rel, cached, (staged[rel] as Dictionary)["doc"]):
+		return (staged[rel] as Dictionary)["doc"]
+	return cached
+
+
+## The content ids on air at `now` in the snapshot the refresh would leave (staged over cached) that its catalog does
+## not know (Go Data.consistent), comma-separated; "" when the set is consistent.
+static func _not_in_catalog(dir: String, now: int, index: Dictionary, variant: String, staged: Dictionary) -> String:
+	var known := {}
+	for m: Variant in _doc(dir, ReStellaCache.CATALOG, staged).get("items", []):
+		if m is Dictionary:
+			known[str((m as Dictionary).get("id", ""))] = true
+	var weeks: Array = []
+	for week: String in ReStellaSchedule.week_ids(now):
+		var doc := _doc(dir, ReStellaCache.week_rel(week, variant), staged)
+		if not doc.is_empty():
+			weeks.append(doc)
+	var missing := PackedStringArray()
+	var fallback := _doc(dir, ReStellaCache.fallback_rel(index, variant), staged)
+	for e: Dictionary in ReStellaSchedule.resolve(now, weeks, fallback)["entries"]:
+		var id := str(e.get("content_id", ""))
+		if int(e["s"]) <= now and now < int(e["e"]) and not id.is_empty() and not known.has(id) and not missing.has(id):
+			missing.append(id)
+	return ", ".join(missing)
+
+
+## Writes every staged file into the cache (each atomically) and records it in the meta. A weekly schedule older than
+## the cached revision is not written (only "kept": asked and answered, not news).
+static func _commit(dir: String, now: int, meta: Dictionary, report: Dictionary, staged: Dictionary) -> void:
+	for rel: String in staged.keys():
+		var rec: Dictionary = meta.get(rel, {}) if meta.get(rel) is Dictionary else {}
+		var fresh: Dictionary = (staged[rel] as Dictionary)["doc"]
+		if not ReStellaCache.accept(rel, ReStellaCache.load_doc(dir, rel), fresh):
+			rec["fetched_at"] = now
+			meta[rel] = rec
+			(report["kept"] as Array).append(rel)
+			continue
+		if not ReStellaCache.store(dir, rel, (staged[rel] as Dictionary)["bytes"]):
+			rec["failed_at"] = now
+			meta[rel] = rec
+			(report["failed"] as Dictionary)[rel] = "cannot write the cache"
+			continue
+		rec["fetched_at"] = now
+		rec.erase("failed_at")
+		if fresh.has("revision"):
+			rec["revision"] = int(fresh["revision"])
+		meta[rel] = rec
+		(report["fetched"] as Array).append(rel)
+		report["changed"] = true
 
 
 ## The Event Plaza files (Go loadPlazas): the plaza index, OPTIONAL (an older station has none, so a failure is never
