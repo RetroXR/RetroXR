@@ -4893,6 +4893,7 @@ const CONTROLLER_SCENES := [
 	"res://Scenes/Objects/controllers/playstation/ps1_controller.tscn",
 	"res://Scenes/Objects/controllers/playstation/ps1_dualshock.tscn",
 	"res://Scenes/Objects/controllers/n64/n64_controller.tscn",
+	"res://Scenes/Objects/controllers/gamecube/dk_bongos.tscn",
 ]
 
 

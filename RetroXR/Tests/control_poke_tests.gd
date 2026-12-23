@@ -31,6 +31,7 @@ const PADS := {
 	"vbpad": "res://Scenes/Objects/controllers/vb/vb_controller.tscn",
 	"retropad": "res://Scenes/Objects/controllers/retro_controller.tscn",
 	"cx40": "res://Scenes/Objects/controllers/atari/atari_2600_cx40.tscn",
+	"bongos": "res://Scenes/Objects/controllers/gamecube/dk_bongos.tscn",
 }
 const HANDHELDS := {
 	"gb": "res://Scenes/Objects/system_models/game_boy_primitive.tscn",

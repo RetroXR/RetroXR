@@ -1,0 +1,194 @@
+[gd_scene format=3]
+
+; The DK Bongos (DOL-021) as primitives, 301 x 160 x 141 mm, at the places
+; RetroXR-models nintendo/gamecube/dk-bongos measures them. The origin is the
+; middle of its height; +Z is the player's side.
+
+[ext_resource type="Script" path="res://Scripts/Objects/controllers/dk_bongos.gd" id="1_bongos"]
+[ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="2_pickhigh"]
+[ext_resource type="PackedScene" path="res://Scenes/Objects/hand_poses/hand_grip_right.tscn" id="3_rhand"]
+[ext_resource type="PackedScene" path="res://Scenes/Objects/hand_poses/hand_grip_left.tscn" id="4_lhand"]
+
+[sub_resource type="PhysicsMaterial" id="PhysMat_bongos"]
+bounce = 0.1
+friction = 0.8
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_barrel"]
+height = 0.16
+radius = 0.0705
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_bridge"]
+size = Vector3(0.06, 0.08, 0.052)
+
+[sub_resource type="StandardMaterial3D" id="Mat_wood"]
+albedo_color = Color(0.73, 0.376, 0.11, 1)
+roughness = 0.45
+
+[sub_resource type="StandardMaterial3D" id="Mat_hoop"]
+albedo_color = Color(0.25, 0.26, 0.255, 1)
+roughness = 0.5
+
+[sub_resource type="StandardMaterial3D" id="Mat_head"]
+albedo_color = Color(0.886, 0.859, 0.753, 1)
+roughness = 0.8
+
+[sub_resource type="StandardMaterial3D" id="Mat_button"]
+albedo_color = Color(0.753, 0.424, 0.141, 1)
+roughness = 0.5
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_barrel"]
+top_radius = 0.0665
+bottom_radius = 0.0665
+height = 0.146
+radial_segments = 32
+rings = 1
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_hoop"]
+top_radius = 0.0705
+bottom_radius = 0.0705
+height = 0.018
+radial_segments = 32
+rings = 1
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_head"]
+top_radius = 0.0596
+bottom_radius = 0.0616
+height = 0.019
+radial_segments = 32
+rings = 1
+
+[sub_resource type="BoxMesh" id="BoxMesh_bridge"]
+size = Vector3(0.06, 0.08, 0.052)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_start"]
+top_radius = 0.0078
+bottom_radius = 0.0078
+height = 0.0058
+radial_segments = 20
+rings = 1
+
+[node name="DkBongos" type="RigidBody3D" groups=["hand_held_device"]]
+collision_layer = 4
+collision_mask = 196613
+mass = 0.83
+physics_material_override = SubResource("PhysMat_bongos")
+freeze_mode = 1
+continuous_cd = true
+script = ExtResource("1_bongos")
+systemid = "gc"
+cable_length = 2.0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0799, 0, 0)
+shape = SubResource("CylinderShape3D_barrel")
+
+[node name="ShapeRight" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0799, 0, 0)
+shape = SubResource("CylinderShape3D_barrel")
+
+[node name="ShapeBridge" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+shape = SubResource("BoxShape3D_bridge")
+
+[node name="Model" type="Node3D" parent="."]
+
+[node name="BarrelLeft" type="MeshInstance3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0799, -0.0035, 0)
+mesh = SubResource("CylinderMesh_barrel")
+surface_material_override/0 = SubResource("Mat_wood")
+
+[node name="HoopLeft1" type="MeshInstance3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0799, -0.071, 0)
+mesh = SubResource("CylinderMesh_hoop")
+surface_material_override/0 = SubResource("Mat_hoop")
+
+[node name="HoopLeft2" type="MeshInstance3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0799, -0.026, 0)
+mesh = SubResource("CylinderMesh_hoop")
+surface_material_override/0 = SubResource("Mat_hoop")
+
+[node name="HoopLeft3" type="MeshInstance3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0799, 0.017, 0)
+mesh = SubResource("CylinderMesh_hoop")
+surface_material_override/0 = SubResource("Mat_hoop")
+
+[node name="HoopLeft4" type="MeshInstance3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0799, 0.0607, 0)
+mesh = SubResource("CylinderMesh_hoop")
+surface_material_override/0 = SubResource("Mat_hoop")
+
+[node name="HeadLeft" type="MeshInstance3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0799, 0.0705, 0)
+mesh = SubResource("CylinderMesh_head")
+surface_material_override/0 = SubResource("Mat_head")
+
+[node name="BarrelRight" type="MeshInstance3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0799, -0.0035, 0)
+mesh = SubResource("CylinderMesh_barrel")
+surface_material_override/0 = SubResource("Mat_wood")
+
+[node name="HoopRight1" type="MeshInstance3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0799, -0.071, 0)
+mesh = SubResource("CylinderMesh_hoop")
+surface_material_override/0 = SubResource("Mat_hoop")
+
+[node name="HoopRight2" type="MeshInstance3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0799, -0.026, 0)
+mesh = SubResource("CylinderMesh_hoop")
+surface_material_override/0 = SubResource("Mat_hoop")
+
+[node name="HoopRight3" type="MeshInstance3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0799, 0.017, 0)
+mesh = SubResource("CylinderMesh_hoop")
+surface_material_override/0 = SubResource("Mat_hoop")
+
+[node name="HoopRight4" type="MeshInstance3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0799, 0.0607, 0)
+mesh = SubResource("CylinderMesh_hoop")
+surface_material_override/0 = SubResource("Mat_hoop")
+
+[node name="HeadRight" type="MeshInstance3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0799, 0.0705, 0)
+mesh = SubResource("CylinderMesh_head")
+surface_material_override/0 = SubResource("Mat_head")
+
+[node name="Bridge" type="MeshInstance3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0024, 0)
+mesh = SubResource("BoxMesh_bridge")
+surface_material_override/0 = SubResource("Mat_wood")
+
+[node name="ButtonStart" type="MeshInstance3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0.0093, 0.0247)
+mesh = SubResource("CylinderMesh_start")
+surface_material_override/0 = SubResource("Mat_button")
+
+; The cord comes out of a hole under the bridge and turns to the back.
+[node name="CableAttachPoint" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.7071068, 0.7071068, 0, -0.7071068, 0.7071068, 0, -0.0424, 0)
+
+[node name="PickableHighlight" type="Node3D" parent="."]
+script = ExtResource("2_pickhigh")
+
+[node name="PointerArea" type="StaticBody3D" parent="."]
+collision_layer = 1048576
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PointerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0799, 0, 0)
+shape = SubResource("CylinderShape3D_barrel")
+
+[node name="ShapeRight" type="CollisionShape3D" parent="PointerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0799, 0, 0)
+shape = SubResource("CylinderShape3D_barrel")
+
+[node name="ShapeBridge" type="CollisionShape3D" parent="PointerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+shape = SubResource("BoxShape3D_bridge")
+
+[node name="HandRight" parent="." instance=ExtResource("3_rhand")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.146, 0, 0)
+visible = false
+
+[node name="HandLeft" parent="." instance=ExtResource("4_lhand")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.146, 0, 0)
+visible = false

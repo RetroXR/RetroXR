@@ -151,6 +151,8 @@ const _PERIPHERALS: Dictionary = {
 	"gc": [
 		{"kind": "peripheral", "label": "Memory Card", "spawn": "memory_card"},
 		{"kind": "peripheral", "label": "Microphone", "spawn": "gc_microphone"},
+		# Donkey Konga's drums. Not in _PAD_SPAWNS: the card still needs a pad.
+		{"kind": "peripheral", "label": "DK Bongos", "spawn": "dk_bongos"},
 	],
 	# Listed here rather than left to the console's own card row, for the same
 	# reason the N64's paks are: a VMU goes into a CONTROLLER, and none of the
@@ -234,6 +236,8 @@ const _PERIPHERALS: Dictionary = {
 		# without the dongle a remote reports no rotation and Wii Sports Resort
 		# will not start.
 		{"kind": "peripheral", "label": "Wii MotionPlus", "spawn": "motion_plus"},
+		# A GameCube controller, and the Wii has those sockets.
+		{"kind": "peripheral", "label": "DK Bongos", "spawn": "dk_bongos"},
 		# Listed first among equals in spirit: without it the remote has nothing to
 		# look at, and no amount of pressing SYNC produces a pointer.
 		{"kind": "peripheral", "label": "Sensor Bar", "spawn": "sensor_bar"},

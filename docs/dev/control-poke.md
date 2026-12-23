@@ -93,6 +93,25 @@ nothing leaks (unlike `VrPointerBlock`'s count, which stays for objects HELD in 
 - The desktop never had this: its resolver walks areas and bodies nearest first. Its cord grab did (a click
   on the Datasette's door took the wire behind it), fixed in rope.md.
 
+## Struck, not poked: the DK Bongos (`DkBongos`, 2026-12-22)
+
+A slap crosses a drum head in one frame, and ControlPoke's test asks for a tip inside a box, so only START/PAUSE is
+poked. Each head is a plane 4 mm over it: a tip that was over the plane and is now on or under it, inside the head's
+radius where it crossed, is a strike, held at least `TAP_SECONDS` and while the hand stays. The half nearer the player
+is the front switch. A tip that moved over half a meter in a frame (tracking lost, a teleport) strikes nothing.
+
+| | front | rear |
+|---|---|---|
+| left head | B | Y |
+| right head | A | X |
+
+START/PAUSE is START. A clap is R (R2): two empty hands closing to 14 cm at 0.5 m/s or more, within 1.5 m of the
+sensor and not over the heads. It is read from the hands, not heard through the microphone.
+
+The Dolphin core is told of a standard controller in the socket, never of the bongos' own device type: a game that
+asks which it is sees a pad. Not tried with Donkey Konga (no dump here). How the strikes and claps feel in a headset
+is OWED. Suite: `Tests/dk_bongos_tests`.
+
 ## Widgets out of reach sleep (PokeWake, 2026-11-04)
 
 `VRButton`, `VRSlider` and `VRKnob` each asked `PokeTip.any_tip_within` every frame,

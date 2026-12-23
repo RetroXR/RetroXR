@@ -47,6 +47,7 @@ const KEYBOARD_RECEIVER_SCENE := preload("res://Scenes/Objects/controllers/keybo
 const MOUSE_RECEIVER_SCENE    := preload("res://Scenes/Objects/controllers/mouse_receiver.tscn")
 const LIGHT_GUN_SCENE       := preload("res://Scenes/Objects/peripherals/light_gun.tscn")
 const N64_PAD_SCENE         := preload("res://Scenes/Objects/controllers/n64/n64_controller.tscn")
+const DK_BONGOS_SCENE       := preload("res://Scenes/Objects/controllers/gamecube/dk_bongos.tscn")
 # The pak shelf spawns a Controller Pak beside the memory cards, so this one
 # scene is reached by _card_scene_for. The other two paks need no const here:
 # they are rows in ScenePersistence.PLAIN_SCENES and spawn from that table.
@@ -1871,6 +1872,8 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 		# PLAIN_SCENES rows through the ScenePersistence fallback below.
 		"n64_controller":
 			obj = N64_PAD_SCENE.instantiate() as Node3D
+		"dk_bongos":
+			obj = DK_BONGOS_SCENE.instantiate() as Node3D
 		"keyboard_receiver":
 			obj = KEYBOARD_RECEIVER_SCENE.instantiate() as Node3D
 		"mouse_receiver":

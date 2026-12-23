@@ -2598,12 +2598,12 @@
 	"token:chair_desk": [
 		"res://Scenes/Objects/furniture/chair_desk.tscn",
 		"res://imported-assets/furniture/seating/chair_desk_mobile.glb",
-		"res://imported-assets/furniture/seating/chair_desk_mobile_shop_ply_1024.jpg",
-		"res://imported-assets/furniture/seating/chair_desk_mobile_shop_ply_normal_1024.jpg",
+		"res://imported-assets/furniture/seating/chair_desk_mobile_charcoal_1024.jpg",
+		"res://imported-assets/furniture/seating/chair_desk_mobile_fabric_normal_1024.jpg",
 		"res://imported-assets/furniture/seating/chair_desk_mobile_lod1.glb",
-		"res://imported-assets/furniture/seating/chair_desk_mobile_lod1_shop_ply_512.jpg",
+		"res://imported-assets/furniture/seating/chair_desk_mobile_lod1_charcoal_512.jpg",
 		"res://imported-assets/furniture/seating/chair_desk_mobile_lod2.glb",
-		"res://imported-assets/furniture/seating/chair_desk_mobile_lod2_shop_ply_256.jpg"
+		"res://imported-assets/furniture/seating/chair_desk_mobile_lod2_charcoal_256.jpg"
 	],
 	"token:chair_papasan": [
 		"res://Scenes/Objects/furniture/chair_papasan.tscn",
@@ -2864,6 +2864,15 @@
 		"res://imported-assets/connectors/displayport_plug/displayport_plug_grain_normal.png",
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
 		"res://Shaders/cable.gdshader"
+	],
+	"token:dk_bongos": [
+		"res://Scenes/Objects/controllers/gamecube/dk_bongos.tscn",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
 	],
 	"token:dmg07_adapter": [
 		"res://Scenes/Objects/peripherals/dmg07_adapter.tscn",
