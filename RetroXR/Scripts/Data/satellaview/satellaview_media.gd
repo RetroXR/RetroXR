@@ -68,6 +68,29 @@ static func forget() -> void:
 	_memo.clear()
 
 
+## The satellaview shelf's two groups, in the order the ROMs page lists them.
+const GROUP_BSX := "BS-X and Memory Packs"
+const GROUP_GAMES := "Satellaview games"
+
+
+## The satellaview ROMs page in its order (pure but for `kind_for`): the BS-X cartridges first, then the Memory
+## Packs, then the standalone games, each kept in the order it came (stable). `kind_for` is func(row) -> SHELL / PACK
+## / STANDALONE. Each row gets `group` (GROUP_BSX or GROUP_GAMES) and `kind`.
+static func grouped_rows(rows: Array, kind_for: Callable) -> Array:
+	var by_kind := {SHELL: [], PACK: [], STANDALONE: []}
+	for r: Variant in rows:
+		if not r is Dictionary:
+			continue
+		var row: Dictionary = r
+		var kind := str(kind_for.call(row))
+		if not by_kind.has(kind):
+			kind = STANDALONE
+		row["kind"] = kind
+		row["group"] = GROUP_GAMES if kind == STANDALONE else GROUP_BSX
+		(by_kind[kind] as Array).append(row)
+	return (by_kind[SHELL] as Array) + (by_kind[PACK] as Array) + (by_kind[STANDALONE] as Array)
+
+
 static func _classify(path: String, size: int) -> String:
 	if not ReStellaBios.kind_of_file(path).is_empty():
 		return SHELL

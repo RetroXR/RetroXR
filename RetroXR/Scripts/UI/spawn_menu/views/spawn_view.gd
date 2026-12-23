@@ -2407,12 +2407,29 @@ func _rebuild_romm_rows_now() -> void:
 		_romm_rows.assign(GamelistManager.collapse_variant_rows(
 			systemid, _romm_rows, gamelist_manager.games_with_variants(systemid)))
 
+	# The satellaview shelf: the BS-X cartridges and Memory Packs first, then the games that run by themselves.
+	if systemid == SatellaviewMedia.SYSTEMID:
+		_romm_rows.assign(SatellaviewMedia.grouped_rows(_romm_rows, _satellaview_row_kind))
+
 	_romm_refresh_region_options(regions_seen)
 
 	if is_instance_valid(_romm_list):
 		_romm_list.set_row_count(_romm_rows.size())
 
 	_romm_update_empty_label()
+
+
+## SatellaviewMedia's kind of one ROMs-page row: by its file when it is here, else by the server file's extension.
+func _satellaview_row_kind(row: Dictionary) -> String:
+	var path := str(row.get("path", ""))
+	if not path.is_empty():
+		return SatellaviewMedia.kind_of(path)
+	var i := int(row.get("index", -1))
+	var ext := ""
+	if i >= 0 and romm_catalog != null:
+		ext = romm_catalog.fs_ext_at(i) if romm_catalog.has_fast_sidecars() \
+			else str(romm_catalog.row(i).get("fs_name", "")).get_extension()
+	return SatellaviewMedia.kind_of("server." + ext.to_lower())
 
 
 ## Split out of the rebuild so a reachability transition can correct the wording

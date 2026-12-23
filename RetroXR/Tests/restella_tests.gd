@@ -36,7 +36,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 835
+const EXPECTED_CASES := 838
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -2674,6 +2674,15 @@ func _migrate_cases(dir: String, catalog: Dictionary, ids: PackedStringArray, md
 ## SatellaviewMedia: what a file of the satellaview folder is, from its content (fixtures built here: a stand-in shell
 ## header, a BS header, an ordinary Super Famicom header; never a real BIOS).
 func _media_cases() -> void:
+	var shelf := [{"label": "Game A", "k": SVMEDIA.STANDALONE}, {"label": "Pack 1", "k": SVMEDIA.PACK},
+		{"label": "BS-X", "k": SVMEDIA.SHELL}, {"label": "Game B", "k": SVMEDIA.STANDALONE}, {"label": "Pack 2", "k": SVMEDIA.PACK}]
+	var grouped: Array = SVMEDIA.grouped_rows(shelf, func(r: Dictionary) -> String: return str(r["k"]))
+	_eq(grouped.map(func(r: Dictionary) -> String: return str(r["label"])), ["BS-X", "Pack 1", "Pack 2", "Game A", "Game B"],
+		"media/shelf: the BS-X first, then the Memory Packs, then the games, each in its own order")
+	_eq(grouped.map(func(r: Dictionary) -> String: return str(r["group"])), [SVMEDIA.GROUP_BSX, SVMEDIA.GROUP_BSX,
+		SVMEDIA.GROUP_BSX, SVMEDIA.GROUP_GAMES, SVMEDIA.GROUP_GAMES], "media/shelf: two groups, BS-X and packs, then games")
+	_eq(str(SVMEDIA.grouped_rows([{"k": "?"}], func(r: Dictionary) -> String: return str(r["k"]))[0]["kind"]),
+		SVMEDIA.STANDALONE, "media/shelf: an unknown kind is listed with the games")
 	var dir := _tmp_dir()
 	SVMEDIA.forget()
 	var shell := PackedByteArray()
