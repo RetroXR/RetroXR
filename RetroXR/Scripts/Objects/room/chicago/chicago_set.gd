@@ -35,6 +35,11 @@ const LIVING_PARTS := ["floor", "wall", "ceiling", "trim", "kitchen", "glow_room
 const BED_PARTS := ["bed_floor", "bed_wall", "bed_ceiling", "bed_trim", "glow_bed", "bed_glass"]
 ## The room scene's own nodes beside this one that stand in one room or the other, hidden as what the player brings is.
 const FIXTURES := ["SwitchPlate", "BedroomSwitch"]
+## What a cabinet door or a drawer is to the physics: Pickable, as furniture's are. What the player carries meets it and
+## the player's own body does not, so an open door never pins anyone against the counter.
+const KITCHEN_LAYER := 1 << 2
+## The box a hand takes a drawer in, across its front: along the slide, up, across.
+const KITCHEN_DRAWER_BOX := Vector3(0.05, 0.12, 0.34)
 ## The bedroom's door counts as open past this, or whenever its latch is off.
 const DOOR_SHOW_DEG := 0.25
 ## How often, in seconds, what has been carried or put down since is looked at again while a room is hidden.
@@ -179,6 +184,7 @@ func _ready() -> void:
 	_build_door()
 	_build_hinged_doors()
 	_build_bed_leaves()
+	_build_kitchen()
 	_build_divider()
 	_gather_rooms()
 	if start_door > 0.0:
@@ -842,6 +848,63 @@ func _build_bed_leaves() -> void:
 		mi.global_transform = world
 
 
+## The kitchenette's cabinet doors, two drawers, fridge and freezer: each the GLB's own mesh on a VRDoor with no knob
+## and no latch, or on a VRSlidingDoor with a tray behind it. Room doors, so saved and shared by their names, which are
+## `Kitchen` and the mesh's. The insides are the model's, their boards in `colliders`. (The demo leaves it all shut.)
+func _build_kitchen() -> void:
+	var rows: Dictionary = data.get("kitchen", {})
+	if not ResourceLoader.exists(SLIDING_DOOR) or not ResourceLoader.exists(HINGED_DOOR):
+		return
+	for part: String in rows:
+		var d: Dictionary = rows[part]
+		var mi := _model.find_child(part, true, false) as MeshInstance3D
+		if mi == null:
+			push_warning("[chicago] no %s in the model: the kitchen has a front short" % part)
+			continue
+		var c := _v3(d["center"])
+		var s := _v3(d["size"])
+		var door: Node3D
+		if str(d["kind"]) == "drawer":
+			door = (load(SLIDING_DOOR) as Script).new() as Node3D
+			door.position = c
+			door.set("slide_axis", _v3(d["axis"]))
+			door.set("travel", float(d["travel"]))
+			door.set("leaf_size", s)
+			door.set("handle_offset", _v3(d["handle"]) - c)
+			door.set("handle_box", KITCHEN_DRAWER_BOX)
+			door.set("slide_seconds", 0.6)
+			var inner := _v3(d["inner_size"])
+			door.set("tray", AABB(_v3(d["inner_center"]) - c - inner * 0.5, inner))
+		else:
+			door = (load(HINGED_DOOR) as Script).new() as Node3D
+			door.position = Vector3(c.x, c.y - s.y * 0.5, c.z)
+			door.set("hinge_side", 1 if str(d["side"]) == "left" else 0)   # NEGATIVE_X, POSITIVE_X
+			door.set("swing", 0)
+			door.set("open_deg", float(d["open_deg"]))
+			door.set("desktop_open_deg", float(d["open_deg"]))
+			door.set("opener", 2)       # NONE
+			door.set("latching", false)
+			door.set("latched_at_start", false)
+			door.set("width", s.x)
+			door.set("height", s.y)
+			door.set("thickness", s.z)
+			door.set("bottom_gap", 0.0)
+		door.name = "Kitchen" + part
+		door.set("log_name", "chicago kitchen " + part)
+		var leaf := Node3D.new()
+		leaf.name = "Leaf"
+		door.add_child(leaf)
+		# the mesh is modeled where it stands, shut: hung before the door enters the tree, which builds its rig round it
+		var at := mi.global_transform
+		mi.get_parent().remove_child(mi)
+		leaf.add_child(mi)
+		mi.transform = (global_transform * door.transform).affine_inverse() * at
+		add_child(door)
+		for b: Node in door.find_children("LeafBody", "AnimatableBody3D", true, false):
+			(b as AnimatableBody3D).collision_layer = KITCHEN_LAYER
+	print("[chicago] the kitchen opens: %d doors and drawers" % rows.size())
+
+
 ## The wall between the rooms, for the desktop's lamps alone: the shell casts nothing (its shadows are baked), so what
 ## the player brings to one room was lit by the other's lamps. Seen by no camera; the doorway is left open in it.
 func _build_divider() -> void:
@@ -868,6 +931,9 @@ func _gather_rooms() -> void:
 		_bed_nodes.append(_model.find_child(part, true, false) as Node3D)
 	for n: String in ["BalconyDoor", "EntryDoor", "ClosetDoor"]:
 		_living_nodes.append(get_node_or_null(n) as Node3D)
+	for part: String in data.get("kitchen", {}):
+		var front := get_node_or_null("Kitchen" + part) as Node3D
+		_living_nodes.append(front if front != null else _model.find_child(part, true, false) as Node3D)
 	for n: String in ["BathDoor", "BedroomClosetLeft", "BedroomClosetRight"]:
 		_bed_nodes.append(get_node_or_null(n) as Node3D)
 	_living_nodes = _living_nodes.filter(func(n: Node3D) -> bool: return n != null)

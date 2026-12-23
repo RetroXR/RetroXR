@@ -4,7 +4,7 @@
 ##   godot --headless --path RetroXR res://Tests/vr_sliding_door_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 48
+const EXPECTED_CASES := 57
 
 var _hands: Array[Dictionary] = []
 
@@ -25,6 +25,7 @@ func _ready() -> void:
 	await _rig()
 	await _geometry()
 	await _authored_leaf()
+	await _tray()
 	await _pointer_toggles()
 	await _hint_shows()
 	await _hand_slides_it()
@@ -138,6 +139,34 @@ func _geometry() -> void:
 	await _settle()
 	_ok(body.global_position.distance_to(at + yaw * Vector3.LEFT * 0.35) < 0.002, "geometry/a quarter open is a quarter of the travel")
 	await _free(d)
+
+
+## With a tray it is a drawer: a floor and walls behind the front, turned with the way it slides, none on a door.
+func _tray() -> void:
+	var plain := await _door()
+	_eq(plain.get_node("LeafBody").get_child_count(), 1, "tray/a door's body is its slab alone")
+	await _free(plain)
+	for axis: Vector3 in [Vector3.BACK, Vector3.RIGHT]:
+		var d := VRSlidingDoor.new()
+		d.slide_axis = axis
+		d.travel = 0.3
+		var across := axis == Vector3.RIGHT
+		d.leaf_size = Vector3(0.02, 0.14, 0.4) if across else Vector3(0.4, 0.14, 0.02)
+		d.handle_offset = axis * 0.03
+		var inner := Vector3(0.4, 0.08, 0.36) if across else Vector3(0.36, 0.08, 0.4)
+		d.tray = AABB(axis * -0.21 - inner * 0.5, inner)
+		add_child(d)
+		await _ticks(2)
+		var body := d.get_node("LeafBody")
+		_eq(body.get_child_count(), 5, "tray/%s: a front, a floor and three walls" % axis)
+		var fl := body.get_node("BoxFloor") as CollisionShape3D
+		var top := fl.position.y + (fl.shape as BoxShape3D).size.y * 0.5
+		_ok(absf(top + 0.04) < 0.001 and absf(fl.position.dot(axis) + 0.21) < 0.001, "tray/%s: its floor is under its inside" % axis, str(fl.position))
+		var back := body.get_node("BoxWallB") as CollisionShape3D
+		_ok(back.position.dot(axis) < -0.41, "tray/%s: its back is at the far end" % axis, str(back.position))
+		_ok(absf(d.handle.push_face_offset + 0.02) < 0.001 and absf(d.handle.pull_face_offset + 0.04) < 0.001,
+			"tray/%s: a fingertip pushes its front from either side" % axis, "%.3f %.3f" % [d.handle.push_face_offset, d.handle.pull_face_offset])
+		await _free(d)
 
 
 ## A mod gives its own leaf: a child named Leaf, its meshes placed with the door shut. It is what slides.

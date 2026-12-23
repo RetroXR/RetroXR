@@ -29,6 +29,7 @@ func _ready() -> void:
 	_room_scene()
 	await _the_set()
 	await _rooms()
+	await _kitchen()
 	await _lit()
 	await _path_traced()
 	_finish()
@@ -314,6 +315,7 @@ func _rooms() -> void:
 		_ok(set_node.get_node_or_null(n) is VRSlidingDoor, "rooms/%s slides" % n)
 	_ok(part.call("floor") and not part.call("bed_floor") and not part.call("bed_glass") and not part.call("BathDoor")
 		and not part.call("bed_leaf_a"), "rooms/in the living room, door shut: the bedroom is not drawn")
+	_ok(part.call("KitchenFridgeDoor") and part.call("kitchen"), "rooms/...the kitchen is")
 	_ok(part.call("concrete") and part.call("outside_bg") and door.is_visible_in_tree(), "rooms/...the balcony, the city and the door are")
 	_ok(shown.call("sofa") and not shown.call("bed") and not sw.visible, "rooms/...and what stands in the bedroom went with it, its switch too")
 	_ok(shown.call("snowman"), "rooms/what is on the balcony is drawn")
@@ -344,6 +346,7 @@ func _rooms() -> void:
 	for i in 3:
 		await get_tree().process_frame
 	_ok(part.call("bed_floor") and not part.call("floor") and not part.call("glass") and not part.call("EntryDoor")
+		and not part.call("KitchenFridgeDoor") and not part.call("KitchenDrawerLeft")
 		and shown.call("bed") and not shown.call("sofa"), "rooms/in the bedroom, door shut: the living room is not drawn")
 	var env: Environment = set_node.get("_env")
 	var amb := env.ambient_light_energy
@@ -368,6 +371,108 @@ func _rooms() -> void:
 	var irr: PackedByteArray = out[0]
 	_ok(irr.decode_half(0) > 0.3 and absf(irr.decode_half(8) - 0.3) < 0.01, "rooms/the props' volume: a lamp stops at the wall, the ambient is the room's",
 		"%.2f %.2f" % [irr.decode_half(0), irr.decode_half(8)])
+	room.queue_free()
+	await get_tree().process_frame
+
+
+# --- kitchen/ -------------------------------------------------------------------
+
+## A saved room names these: never rename one.
+const KITCHEN := ["BaseDoor1", "BaseDoor2", "BaseDoor3", "BaseDoor4", "DrawerLeft", "DrawerRight", "WallDoor1", "WallDoor2",
+	"WallDoor3", "WallDoor4", "HoodDoor1", "HoodDoor2", "FridgeDoor", "FreezerDoor"]
+
+
+## Something to put away: a 6 cm block, its middle `at`.
+func _block(room: Node3D, at: Vector3) -> RigidBody3D:
+	var b := RigidBody3D.new()
+	b.collision_layer = 1 << 2
+	b.collision_mask = 1 | 1 << 2
+	b.mass = 0.3
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3.ONE * 0.06
+	cs.shape = box
+	b.add_child(cs)
+	room.add_child(b)
+	b.global_position = at
+	return b
+
+
+func _kitchen() -> void:
+	if not _wanted("kitchen/"):
+		return
+	var room := Node3D.new()
+	room.name = "Room"
+	add_child(room)
+	var set_node := (load(SET_SCENE) as PackedScene).instantiate() as Node3D
+	set_node.name = "Set"
+	set_node.set("force_dynamic", "off")
+	room.add_child(set_node)
+	for i in 3:
+		await get_tree().process_frame
+	var rows: Dictionary = (set_node.get("data") as Dictionary)["kitchen"]
+	_eq(rows.keys(), KITCHEN, "kitchen/its fronts keep their names")
+	var space := set_node.get_world_3d().direct_space_state
+	for part: String in KITCHEN:
+		var d: Dictionary = rows[part]
+		var node := set_node.get_node_or_null("Kitchen" + part) as Node3D
+		_ok(node != null and bool(node.call("is_room_door")), "kitchen/%s is a room's door" % part)
+		var c := Vector3(d["center"][0], d["center"][1], d["center"][2])
+		var mi := node.find_child(part, true, false) as MeshInstance3D
+		var seen := mi.global_transform * mi.get_aabb()
+		_ok(absf(seen.get_center().x - c.x) < 0.02 and absf(seen.get_center().y - c.y) < 0.02, "kitchen/...its mesh where the model has it, shut",
+			str(seen.get_center() - c))
+		var body := node.find_child("LeafBody", true, false) as AnimatableBody3D
+		_eq(body.collision_layer & 1019, 0, "kitchen/...and the player's body passes it")
+		if node is VRDoor:
+			(node as VRDoor).open_to(float(d["open_deg"]), false)
+		else:
+			(node as VRSlidingDoor).slide_to(1.0, false)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		var out := (mi.global_transform * mi.get_aabb()).end.z
+		_ok(out > seen.end.z + 0.15, "kitchen/%s opens into the room" % part, "%.3f -> %.3f" % [seen.end.z, out])
+		if node is VRDoor:
+			var swung := (mi.global_transform * mi.get_aabb()).get_center().x - c.x
+			_ok(swung < -0.05 if str(d["side"]) == "left" else swung > 0.05, "kitchen/...on its own hinge side", "%.3f" % swung)
+			# behind it is a cupboard, not a block: nothing for 20 cm in from the front, at the opening's middle
+			var from := Vector3(c.x, c.y + 0.06, c.z + 0.05)
+			var q := PhysicsRayQueryParameters3D.create(from, from + Vector3(0, 0, -0.25), 1)
+			_ok(space.intersect_ray(q).is_empty(), "kitchen/...onto an open inside")
+	# saved with the room, and put back
+	var recs := ScenePersistence.new()._collect_doors(room)
+	var mine := recs.filter(func(r: Dictionary) -> bool: return str(r["path"]).begins_with("Set/Kitchen"))
+	_eq(mine.size(), KITCHEN.size(), "kitchen/each is in the save")
+	var fridge := set_node.get_node("KitchenFridgeDoor") as VRDoor
+	var drawer := set_node.get_node("KitchenDrawerLeft") as VRSlidingDoor
+	fridge.close(false)
+	drawer.slide_to(0.0, false)
+	ScenePersistence.new()._restore_doors(room, mine)
+	_ok(fridge.get_angle_deg() > 100.0 and drawer.get_open_fraction() > 0.99, "kitchen/...and comes back open",
+		"%.0f deg, %.2f" % [fridge.get_angle_deg(), drawer.get_open_fraction()])
+	# things stay where they are put: a wall cabinet's shelf, the fridge's, the counter, and in the drawer
+	var wall: Array = rows["WallDoor2"]["center"]
+	var cold: Array = rows["FridgeDoor"]["center"]
+	var inner: Array = rows["DrawerLeft"]["inner_center"]
+	var things := {
+		"a wall cabinet's shelf": [_block(room, Vector3(wall[0], 1.82, wall[2] - 0.12)), 1.79],
+		"a fridge shelf": [_block(room, Vector3(cold[0], 0.90, cold[2] - 0.30)), 0.87],
+		"the base's shelf": [_block(room, Vector3(rows["BaseDoor3"]["center"][0], 0.46, wall[2] - 0.05)), 0.43],
+	}
+	var held := _block(room, Vector3(inner[0], float(inner[1]) + 0.01, float(inner[2]) + float(rows["DrawerLeft"]["travel"])))
+	for i in 60:
+		await get_tree().physics_frame
+	for what: String in things:
+		var b := things[what][0] as RigidBody3D
+		_ok(absf(b.global_position.y - float(things[what][1])) < 0.01, "kitchen/a thing stands on %s" % what, str(b.global_position))
+	var rode := held.global_position
+	for i in 45:
+		drawer.slide_to(1.0 - (i + 1) / 45.0, false)
+		await get_tree().physics_frame
+	for i in 20:
+		await get_tree().physics_frame
+	_ok(absf(held.global_position.z - rode.z + drawer.travel) < 0.05 and absf(held.global_position.y - rode.y) < 0.01,
+		"kitchen/a thing in the drawer goes in with it", str(held.global_position - rode))
 	room.queue_free()
 	await get_tree().process_frame
 

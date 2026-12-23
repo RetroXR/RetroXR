@@ -280,8 +280,13 @@ origin, its meshes placed with the door shut) or, with none, a plain slab.
   it is. A report goes out a few times a second while it slides and once, exactly, when
   it stops. Inside a spawned object it reports nothing: its handle is a VRSlider that
   object already saves and syncs.
+- **With a `tray` it is a room's own drawer** (2026-12-22, the Chicago kitchen's): an `AABB`, the
+  inside of the drawer in this node's frame, shut. The leaf is its front, `LeafBody` gains a floor
+  and three walls that carry what is put in, and a fingertip pushes the front in, or from inside
+  out (`VRDrawer`'s two faces). Use this and not a bare `VRDrawer` in a room: a room's `VRDrawer`
+  is saved by nothing.
 - `moved(fraction)`, `opened`, `closed`; `slide_to(fraction, animate)`, `toggle()`,
   `get_open_fraction()`, `apply_state(fraction)`.
-- `Tests/vr_sliding_door_tests.gd` (49 checks). First used by the Chicago High-Rise's
+- `Tests/vr_sliding_door_tests.gd` (58 checks). First used by the Chicago High-Rise's
   balcony door (`chicago-high-rise.md`).
 - **OWED:** headset feel, the Quest, a real two-peer session.

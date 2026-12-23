@@ -34,7 +34,7 @@ A shipped room's card on the SCENE tab is added BY HAND in `scene_view.gd` (only
 It was a studio until 2026-12-22. The living room kept its size, its place and its names; a wall with a door in it
 (`BedroomDoor`, a `VRDoor`) and the **bedroom** were added on its +X side, with a closet behind two sliding leaves
 (`BedroomClosetLeft`, `BedroomClosetRight`: `VRSlidingDoor`s, each covering half), a bathroom door that never opens
-(`BathDoor`), a kitchenette in the living room (looks only) and the balcony run along both. The bedroom has its own
+(`BathDoor`), a kitchenette in the living room (it opens, below) and the balcony run along both. The bedroom has its own
 1024 lightmap in two states (`BED_PASSES`: dark, lamps on; `BAKED_BED`), its own reflection in its window, its own
 probe and its own switch (group `chicago_bedroom`, `set_bedroom`). **Each room is baked with the door SHUT**: no light
 of one lies on the other's floor, and the balcony's lamp and the storm by the bedroom's window do not know the
@@ -54,7 +54,23 @@ A lamp knows its side of the wall three ways: on a desktop the shell reads only 
 brought; on a headset a lamp's `prop_box` meta and `prop_volume_zones()` (the bedroom's own ambient) do it in
 `RuntimePropVolume`, to within its 0.3 m texel. `chicago_room_tests` `rooms/`.
 
-## How it draws (30 draws and 40 k triangles with both rooms, all unshaded on a Quest; a desktop's is lit, below)
+## The kitchenette opens (2026-12-22)
+
+Eight cabinet doors and the two over the stove, two drawers, the fridge and its freezer. Each is a mesh of its own in the
+GLB (`params.KITCHEN_LEAVES`), modeled where it stands shut, and a row in `room_data.json` `kitchen`; `chicago_set.gd`
+`_build_kitchen` hangs it on a `VRDoor` with no knob and no latch, or for a drawer on a `VRSlidingDoor` with a `tray`
+(`doors.md`). **They are room doors, saved by the name `Set/Kitchen<part>`: never rename one.** Fixed: the oven, and the two
+drawer fronts over the sink, whose basin is behind them.
+
+- **The insides are real**: every board, shelf and wall is a box in `colliders`, the sink is a basin, and things stand on
+  the shelves. A door or drawer is on the Pickable layer alone, as furniture's are, so an open one never pins the player.
+- **How a leaf opens is the model's as well** (`build_room.leaf_pose` = `VRDoor`'s hinge, the front edge). `bake.py` bakes
+  the insides last, with the doors (then the drawers) standing open and a small lamp in the fridge: baked shut they
+  were black. A pair of doors hinged side by side stops at 80 degrees, short of each other's knobs.
+- The light in the fridge is in the bake, so it is on whatever the wall switch says, and lights nothing put in it.
+- `chicago_room_tests` `kitchen/`. A hand's feel and the Quest's frame OWED.
+
+## How it draws (44 draws and 40 k triangles with both rooms, all unshaded on a Quest; a desktop's is lit, below)
 
 - **The shell** is unshaded with its light baked in four states (`off`, `room`, `balcony`, `both`): one 2048
   lightmap a state, each with its own range. The two gangs (`SwitchPlate/RoomLamps`, `SwitchPlate/BalconyLight`,

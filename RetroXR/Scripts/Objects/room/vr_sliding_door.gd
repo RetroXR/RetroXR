@@ -17,6 +17,10 @@
 ## beside the hinged doors (ScenePersistence "doors", key `open`) and announced in netplay on the same event
 ## (NetEvents.EV_DOOR, `deg` carrying how far open it is, 0..1; and a late joiner's room state).
 ##
+## With a `tray` it is a room's own DRAWER (a kitchen's): the leaf is its front, the tray a floor and three walls
+## behind it that carry what is put in, and a fingertip pushes the front in or, from inside, out (VRDrawer's faces).
+## A bare VRDrawer in a room is not saved; this is, as every room door is.
+##
 ## The rig, by fixed names (saves and netplay key on paths):
 ##   Leaf        what is drawn (authored, or the slab)
 ##   LeafBody    AnimatableBody3D, the leaf's collision (layer 1)
@@ -58,6 +62,8 @@ const REPORT_MIN := 0.004
 @export var hint_size: float = 0.028
 ## Off: nothing is stopped by the leaf (a door drawn in a wall that has its own collision).
 @export var leaf_collision: bool = true
+## The inside of the drawer behind the leaf, in this node's frame, shut (empty: a door, with nothing behind it).
+@export var tray: AABB = AABB()
 ## The name it logs under; its node name when empty.
 @export var log_name: String = ""
 
@@ -148,6 +154,8 @@ func _ready() -> void:
 	h.soft_close_zone = soft_close_zone
 	h.push_face_size = Vector2.ZERO
 	h.pull_face_size = Vector2.ZERO
+	if tray.has_volume():
+		_build_tray(h, b)
 	var hb := CollisionShape3D.new()
 	hb.name = "CollisionShape3D"
 	var hbox := BoxShape3D.new()
@@ -162,6 +170,38 @@ func _ready() -> void:
 	_sync_reported()
 	print("[SlidingDoor] %s ready: leaf %.3f x %.3f x %.3f m, slides %s %.0f mm" % [_name(), leaf_size.x, leaf_size.y,
 		leaf_size.z, str(axis), travel * 1000.0])
+
+
+## The drawer behind the leaf: its floor and walls on the body, and the two faces of its front a fingertip pushes.
+## Laid out in the handle's frame (its Z the way out), as FurnitureDrawers lays out a piece of furniture's.
+func _build_tray(h: VRDrawer, b: Basis) -> void:
+	const WALL := FurnitureDrawers.WALL_T
+	const FLOOR := FurnitureDrawers.FLOOR_T
+	var into := Transform3D(b, Vector3.ZERO).affine_inverse()
+	var inner := into * tray
+	var front := into * AABB(leaf_size * -0.5, leaf_size)
+	var c := inner.get_center()
+	var s := inner.size
+	for r: Array in [
+		["BoxFloor", Vector3(c.x, inner.position.y - FLOOR * 0.5, c.z), Vector3(s.x + 2.0 * WALL, FLOOR, s.z + 2.0 * WALL)],
+		["BoxWallL", Vector3(inner.position.x - WALL * 0.5, c.y, c.z), Vector3(WALL, s.y, s.z + 2.0 * WALL)],
+		["BoxWallR", Vector3(inner.end.x + WALL * 0.5, c.y, c.z), Vector3(WALL, s.y, s.z + 2.0 * WALL)],
+		["BoxWallB", Vector3(c.x, c.y, inner.position.z - WALL * 0.5), Vector3(s.x, s.y, WALL)],
+	]:
+		var cs := CollisionShape3D.new()
+		cs.name = r[0]
+		var box := BoxShape3D.new()
+		box.size = r[2]
+		cs.shape = box
+		cs.transform = Transform3D(b, b * (r[1] as Vector3))
+		_body.add_child(cs)
+	var at := into * handle_offset
+	h.push_face_offset = front.end.z - at.z
+	h.push_face_size = Vector2(front.size.x, front.size.y)
+	h.push_face_centre = Vector2(front.get_center().x - at.x, front.get_center().y - at.y)
+	h.pull_face_offset = inner.end.z - at.z
+	h.pull_face_size = Vector2(s.x, front.end.y - inner.position.y)
+	h.pull_face_centre = Vector2(c.x - at.x, (inner.position.y + front.end.y) * 0.5 - at.y)
 
 
 # --- public API ------------------------------------------------------------------

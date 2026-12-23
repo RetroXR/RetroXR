@@ -2,7 +2,8 @@
 ##   godot --path RetroXR --resolution 1280x720 --position 20,20 res://DevTools/room/chicago_light_probe.tscn \
 ##     -- --out=<dir> [--dynamic=on|off] [--pt=on [--set-raster]] [--props] [--time] [--cams=spawn,sofa,...]
 ## `--states=room,off` keeps to those light states, `--bed=off` puts the bedroom's lamps out, `--door=<deg>` stands the
-## bedroom's door open (shut, the room the camera is not in is not drawn: `--time` measures both).
+## bedroom's door open (shut, the room the camera is not in is not drawn: `--time` measures both). `--kitchen` stands
+## the kitchenette open with things on its shelves (cameras `kit`, `kit_low`, `kit_fridge`).
 ## Builds the real set (not the room scene: its PlayerRig wants a headset), forces its lighting (`--dynamic`, the
 ## control `off` is the Quest's baked path), and shoots every light state through the data's review cameras and,
 ## with `--props`, a coffee table and a Genesis in the room and a NES on the balcony's table, from `table` and
@@ -24,12 +25,16 @@ const EXTRA_CAMS := {
 	"doorway": [Vector3(1.2, 1.55, 0.9), Vector3(5.6, 1.1, -0.9), 70.0],
 	"from_bed": [Vector3(6.6, 1.55, 0.6), Vector3(2.4, 1.1, -0.9), 70.0],
 	"bed_door": [Vector3(6.9, 1.55, 1.2), Vector3(3.8, 1.1, -0.7), 70.0],
+	"kit": [Vector3(0.1, 1.6, 0.3), Vector3(-0.1, 1.05, -2.9), 62.0],
+	"kit_low": [Vector3(-0.2, 1.35, -1.05), Vector3(-0.35, 0.55, -2.8), 72.0],
+	"kit_fridge": [Vector3(0.55, 1.45, -1.0), Vector3(0.98, 0.95, -2.8), 62.0],
 	"bistro": [Vector3(-3.25, 1.3, 3.25), Vector3(-2.4, 0.75, 4.05), 62.0],
 }
 
 var _out := ""
 var _dynamic := "on"
 var _props := false
+var _kitchen := false
 var _time := false
 var _cams: PackedStringArray = []
 var _pt := false
@@ -52,6 +57,8 @@ func _ready() -> void:
 			_set_raster = true
 		elif a == "--props":
 			_props = true
+		elif a == "--kitchen":
+			_kitchen = true
 		elif a == "--time":
 			_time = true
 		elif a.begins_with("--states="):
@@ -100,6 +107,10 @@ func _run() -> void:
 	set_node.call("set_bedroom", _bed)
 	if _door > 0.0:
 		set_node.get_node("BedroomDoor").call("open_to", _door, false)
+	if _kitchen:
+		_open_kitchen(set_node, data)
+		for i in 20:
+			await get_tree().physics_frame
 	for n: Node in set_node.get_children():
 		if n is Light3D:
 			var l := n as Light3D
@@ -136,6 +147,31 @@ func _run() -> void:
 		await _measure(set_node, cam, cams["spawn"])
 	print("[probe] %s: %d shots" % ["PASS" if written > 0 else "FAIL", written])
 	get_tree().quit(0 if written > 0 else 1)
+
+
+## Every front as far as it opens, and something standing on a wall shelf, a fridge shelf and in a drawer.
+func _open_kitchen(set_node: Node3D, data: Dictionary) -> void:
+	var rows: Dictionary = data["kitchen"]
+	for part: String in rows:
+		var node := set_node.get_node("Kitchen" + part)
+		if rows[part]["kind"] == "drawer":
+			node.call("slide_to", 1.0, false)
+		else:
+			node.call("open_to", float(rows[part]["open_deg"]), false)
+	var wall := _v3(rows["WallDoor2"]["center"])
+	var cold := _v3(rows["FridgeDoor"]["center"])
+	var inner := _v3(rows["DrawerRight"]["inner_center"])
+	for t: Array in [[GENESIS, Vector3(wall.x - 0.18, 1.761, wall.z - 0.16)], [NES, Vector3(cold.x, 0.841, cold.z - 0.34)]]:
+		var m := (load(t[0]) as PackedScene).instantiate() as Node3D
+		add_child(m)
+		m.position = t[1]
+	for i in 3:
+		var mi := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(0.06, 0.05, 0.06)
+		mi.mesh = box
+		add_child(mi)
+		mi.position = inner + Vector3(-0.09 + i * 0.09, -0.017, 0.36 - 0.05 * i)
 
 
 func _measure(set_node: Node3D, cam: Camera3D, s: Array) -> void:
