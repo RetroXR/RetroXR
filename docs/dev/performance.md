@@ -1580,9 +1580,28 @@ model of RetroXR-models (desktop counts, `mods/probes/drawcount_probe -- --no-mo
 **The TV on a Quest 3** (the headset's bedroom save, eye x1.75, governor off, `debug.oculus.gpuLevel 4`, builds in the
 order after, before, before, after, 11 windows of 400 frames each): the room 11.64 -> 11.50 ms of GPU, 283 -> 263 draws,
 the two sets of readings not overlapping. The whole TV costs ~0.4 ms now. In the same room the consoles together (a
-GameCube, four GBAs, a DS, a Pico) cost ~1.7 ms and everything placed ~5.7 ms. Not measured there yet: the three mods.
+GameCube, four GBAs, a DS, a Pico) cost ~1.7 ms and everything placed ~5.7 ms.
 **Hold the GPU level for a small difference**: left alone the clock wandered 456-640 MHz between steps, and "no consoles"
 read 9.97 in one build and 10.7 in the other. Wait ~6 s after `guardian_pause 1` too, or Horizon refuses the launch.
+
+**The three mods joined the same way bought nothing measurable** (GameCube, GBA and their link cable; same room, clock
+held): 263 -> 169 draws and the frame still ~11.2-11.5 ms of GPU. This room does not wait on its draw count, so do not
+join more models for speed here.
+
+**MSAA 4x costs ~40 % over 2x, in the empty bedroom too** (same save and view, foveation 3, governor off, GPU level 4;
+`VrApi` App ms, the sweep's own GPU ms in brackets):
+
+| eye buffer, MSAA | whole room | placed objects hidden |
+|---|---:|---:|
+| 1.75x, 2x | 9.66 (11.35) | 5.86 (5.9) |
+| 1.4x, 2x | 7.25 (7.9) | ~4.1 (4.0) |
+| 1.4x, 4x | ~9.7-10.3 (11.7) | ~5.75 (5.8) |
+| 1.9x, 4x | 13.8, 61 fps (16.15) | ~9.2 (10.8) |
+
+The empty room is 57 draws and 38.7k primitives, so "MSAA costs geometry" (the arcade's answer) does not explain it.
+The cause is OPEN. Ruled out by reading the engine: the multisampled color and depth buffers are discardable, so nothing
+stores them, and no pipeline asks for per-sample shading. Next: the same sweep with every `VisualInstance3D` hidden, which
+prices the pass itself, and a render-stage trace at 2x and 4x.
 
 ## Correction: the welcome page was up in every probe run of 2026-12-09
 
