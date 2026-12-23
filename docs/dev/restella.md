@@ -173,6 +173,41 @@ and tracks are never copied. Where `DirAccess.create_link` fails (Android, Windo
 alone is copied beside its tracks under the pack's name ("beside"), never over another file of that name, and not at
 all with a Bad track (then it boots as it is, silent). Tested in `launch/`; not run in the real emulator.
 
+## Translation patches: the English BIOS and translations made from your originals
+
+Port of reStella View f1cb277, d3d4851, a738e66, a028537 (last Go commit ported: 550de74). `ReStellaFanPatch`
+(`restella_fan_patch.gd`) fetches, verifies and applies third-party English patches to the player's OWN files; the
+BPS applier and the header checksum fix are `ReStellaBiosPatch.apply_bps` / `fix_checksum` (Go `biospatch`).
+
+- Where the patches come from. The Go client embeds them; their authors state no licence (each `LICENSE-NOTICE.md`
+  in the station's `station/translation-patches/` says "No licence found"), so RetroXR does not ship them. Like the
+  station's other files they are fetched only while a Satellaview is tuned, from the station's repository (raw GitHub,
+  beside their licence notices): the manifest's `patches[].url` for a programme, `PATCH_BASE` + the patch's path for
+  the BIOS (the author's own archive on project.satellaview.org as fallback, archive and member hashes checked). A
+  patch is kept in `user://restella/patches/<sha256>.<bps|ips>` only if it hashes to the published SHA-256.
+  `ReStellaHttps.fetch` takes absolute `https://` URLs for this (their own host, one connection kept).
+- English BIOS. A Japanese BS-X BIOS whose SHA-256 is the No-Intro Rev 1 (`3ce32149...`) becomes English on the worker:
+  LuigiBlood's v1.3 BPS (output `a49827b4...` checked), then our header checksum fix (`35a2a862...` = "BS-X (En)
+  (DRM-Free)" checked), cached as `user://restella/translated/bios/<sha256>.bin`; the town staging
+  (`ReStellaBiosPatch.boot`, Go `town.BootBIOS`) reads that, then applies the text fixes as before, so the copy in
+  `user://restella/town/` is `a9f32dab...`. The player's file is never written. Any failure boots the Japanese BIOS
+  as it is and the Activity log says why. Verified in a scratch run on the player's real Japanese BIOS (hashes above;
+  188 ms for the BPS, 32 ms from the cache).
+- Setting: card row "English BIOS (fan translation)" Automatic / On / Off (after BIOS text fixes; RomM is row 4).
+  Automatic translates for the World schedule (`ReStellaBios.translation_on`), and a translatable Japanese BIOS counts as
+  English for the automatic schedule choice unless the setting is Off (`ReStellaBios.boot_language`, Go
+  `station.BiosLanguage`). The BIOS section has an "English BIOS" row (boots in English / ready / not ready and why),
+  and a missing English cartridge shell says the Japanese one is enough.
+- Translations from your originals (Go `resolve/patched.go`). A scheduled programme whose manifest carries
+  `patches[]`, whose translated ROM the player does not have and whose Japanese original (`applies_to_sha256`) is among
+  their ROMs (folders, ZIPs, RomM downloads) is made on the worker: patch fetched (tuned), applied to a copy, kept in
+  `user://restella/translated/<result sha256>/<manifest ROM name>` only at the manifest's ROM hash. That folder is
+  scanned like a ROM folder (refresh and town staging), so the status, the town export and later sessions find it by
+  hash. The card says "made from your Japanese original with the <id> patch" per title and counts them; a title whose
+  patch has not arrived says it can be made. Verified in a scratch run on the player's 16 real originals: every result
+  hash equals its manifest's. A standalone (`load_mode: rom`) translation made this way is kept there; RetroXR does not
+  copy it into the snes ROM folder (not ported: the Go client launches it from its own UI).
+
 ## The broadcast (BS-X town)
 
 A BS-X cartridge booted under a **tuned** Satellaview now receives the station's broadcast: a port of the Go client's
