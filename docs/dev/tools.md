@@ -111,6 +111,10 @@ carried alongside it.
 
 ## Textures on 3D models import VRAM Compressed
 
+**A GLB copied over its older self keeps wearing the OLD textures**: Godot extracts them once and never again while
+the files are there, and nothing says so (the boomboxes stood in each other's colors, 2026-12-23). Run
+`python Tools/glb/sync_glb_textures.py <the glbs>` after the copy and before the import (`--check` only reports).
+
 A GLB's extracted textures arrive as **Lossless** with "Detect 3D" on, which flips them to
 VRAM Compressed the first time the EDITOR draws them. Imported headless, or never opened,
 they never are: by 2026-09-30, 101 textures from that month's cartridges and consoles had
