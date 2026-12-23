@@ -29,13 +29,14 @@ const PLAZA := preload("res://Scripts/Data/satellaview/restella/restella_plaza.g
 const PLAZA_FIXTURES := "res://Tests/fixtures/restella_plaza"
 const LIVE := preload("res://Scripts/Data/satellaview/restella/restella_live.gd")
 const RECEIVE_SCREEN := preload("res://Scripts/Data/satellaview/restella/restella_receive_screen.gd")
+const SVMEDIA := preload("res://Scripts/Data/satellaview/satellaview_media.gd")
 const TOWN_FIXTURE := "res://Tests/fixtures/restella_town/town_fixture.json"
 const TOWN_GOLDEN := "res://Tests/fixtures/restella_town/town_golden.json"
 const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 771
+const EXPECTED_CASES := 780
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -78,6 +79,7 @@ func _ready() -> void:
 	_live_cases()
 	_town_cases()
 	_receive_cases()
+	_media_cases()
 	await _service_cases()
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
 	_finish()
@@ -980,12 +982,13 @@ func _service_cases() -> void:
 		{"role": "rom", "name": "Game.smc", "sha256": _sha(rom), "source": "user_provided"},
 		{"role": "data", "name": "Game.msu", "size": msu.size(), "sha256": _sha(msu), "source": "user_provided"}]}
 	svc.pack_api_override = fake.api()
-	svc.pack_dir_override = root.path_join("snes")
+	svc.pack_dir_override = root.path_join("satellaview")
 	var fetched := []
 	svc.packs_fetched.connect(func(r: Array) -> void: fetched.append_array(r))
 	svc._fetch_packs([{"id": "tr_game", "rom_id": 31, "manifest": pm}])
 	_ok(await _wait_until(func() -> bool: return fetched.size() == 1), "service/pack: the due pack is fetched in the background")
-	_ok(FileAccess.file_exists(root.path_join("snes/tr_game/Game.msu")), "service/pack: into the snes folder's <programme id>/")
+	_ok(FileAccess.file_exists(root.path_join("satellaview/Game/Game.msu")),
+		"service/pack: into the satellaview folder's <ROM name>/, one game a folder")
 	_eq(int(Activity.job(SERVICE._pack_key("tr_game")).get("state", -1)), ActivityLog.State.DONE, "service/pack: a finished row on the Activity record")
 	var asked_before := fake.asked.size()
 	svc._fetch_packs([{"id": "tr_game", "rom_id": 31, "manifest": pm}])
@@ -1611,7 +1614,7 @@ func _romm_pack_cases() -> void:
 	# Track 2 is served with other bytes than the published ones.
 	fake.content = {1: rom, 2: msu, 3: t1, 4: _rom(85, 300)}
 	var r := PACK.fetch(m, 9, root, fake.api())
-	var dir := root.path_join("tr_game")
+	var dir := root.path_join("Game")
 	_eq([bool(r["ok"]), int(r["fetched"]), int(r["have"]), r["missing"]], [true, 3, 0, ["Game-2.pcm", "Game-3.pcm"]],
 		"romm_pack/ROM, data and the good track are kept; the bad and the absent track are missing")
 	_eq(str(r["rom"]), dir.path_join("Game.smc"), "romm_pack/the ROM is kept under the pack's name, the one Snes9x looks for")
@@ -2384,6 +2387,97 @@ func _placed_cases(dir: String, m0: Dictionary, tr_rom: PackedByteArray, md: Str
 	FP.place_standalone(PackedStringArray(), {}, l4, md, PackedStringArray([gd]))
 	_eq([FileAccess.get_file_as_bytes(dest) == mine, FP._load_placed(md)], [true, {}],
 		"placed/a placed file the player replaced is kept when withdrawn, and forgotten")
+	_migrate_cases(dir, catalog, ids, md, name, tr_rom, str(m["files"][0]["sha256"]))
+
+
+## Copies an older build placed in the snes folder move to the satellaview folder (only ours, per placed.json).
+func _migrate_cases(dir: String, catalog: Dictionary, ids: PackedStringArray, md: String, name: String,
+		tr_rom: PackedByteArray, sha: String) -> void:
+	const FP := preload("res://Scripts/Data/satellaview/restella/restella_fan_patch.gd")
+	var old_dir := dir.path_join("mig_snes")
+	var sv := dir.path_join("mig_satellaview")
+	var old: String = FP.placed_path(old_dir, name)
+	var dest: String = FP.placed_path(sv, name)
+	var l1: Dictionary = LOCAL.scan(PackedStringArray([md]))
+	FP.place_standalone(ids, catalog, l1, md, PackedStringArray([old_dir]))
+	var l2: Dictionary = LOCAL.scan(PackedStringArray([md]))
+	_eq([FP.place_standalone(ids, catalog, l2, md, PackedStringArray([sv])), FileAccess.file_exists(old),
+		FileAccess.get_file_as_bytes(dest) == tr_rom, FP._load_placed(md)], [{"tr_t": dest}, false, true, {dest: sha}],
+		"placed/our copy in the snes folder moves to the satellaview folder, and the ledger follows")
+	# The player's file at the new path stays; our old copy then stays where it was.
+	var sv2 := dir.path_join("mig_satellaview2")
+	var mine := "mine".to_ascii_buffer()
+	DirAccess.make_dir_recursive_absolute(sv2)
+	AtomicFile.write_bytes(FP.placed_path(sv2, name), mine)
+	var l3: Dictionary = LOCAL.scan(PackedStringArray([md]))
+	FP.place_standalone(ids, catalog, l3, md, PackedStringArray([sv2]))
+	_eq([FileAccess.get_file_as_bytes(FP.placed_path(sv2, name)) == mine, FileAccess.file_exists(dest)], [true, true],
+		"placed/a player's file at the new path is never overwritten by a move")
+	# A file in the old place that is no longer our copy is the player's: never moved, never removed.
+	var placed := {old: sha}
+	AtomicFile.write_bytes(old, mine)
+	_eq([FP.migrate_placed(placed, sv), FileAccess.get_file_as_bytes(old) == mine, placed],
+		[PackedStringArray(), true, {}], "placed/a replaced old copy is not ours any more: left alone and forgotten")
+
+
+## SatellaviewMedia: what a file of the satellaview folder is, from its content (fixtures built here: a stand-in shell
+## header, a BS header, an ordinary Super Famicom header; never a real BIOS).
+func _media_cases() -> void:
+	var dir := _tmp_dir()
+	SVMEDIA.forget()
+	var shell := PackedByteArray()
+	shell.resize(0x100000)
+	shell.fill(0xFF)
+	var title := STATUS.BIOS_TITLE.to_ascii_buffer()
+	for i: int in title.size():
+		shell[STATUS.BIOS_HEADER_AT + i] = title[i]
+	var bs := PackedByteArray()
+	bs.resize(0x80000)
+	bs.fill(0xFF)
+	var h := BsxPack.HEADER
+	bs[h + BsxPack.OFF_MAP] = 0x80
+	bs[h + BsxPack.OFF_TYPE] = 0x00
+	bs[h + BsxPack.OFF_ROM_SIZE] = 0x00
+	bs[h + BsxPack.OFF_BANK] = 0x20
+	bs[h + BsxPack.OFF_FIXED] = 0x33
+	var sfc := PackedByteArray()
+	sfc.resize(0x80000)
+	var name := "RADICAL DREAMERS     ".to_ascii_buffer()
+	for i: int in name.size():
+		sfc[0x7FC0 + i] = name[i]
+	sfc[0x7FD5] = 0x20
+	sfc[0x7FD6] = 0x02
+	sfc[0x7FD7] = 0x0A
+	sfc[0x7FD8] = 0x03
+	sfc[0x7FDA] = 0x33
+	var headered := PackedByteArray()
+	headered.resize(512)
+	headered.append_array(shell)
+	var paths := {"shell": "BS-X (Hack).sfc", "shell_copier": "BS-X (Copier).smc", "pack": "Game (BS).sfc",
+		"pack_ext": "Game.bs", "standalone": "Radical Dreamers (En).sfc"}
+	var data := {"shell": shell, "shell_copier": headered, "pack": bs, "pack_ext": bs, "standalone": sfc}
+	var got := {}
+	for k: String in paths:
+		var p := dir.path_join(str(paths[k]))
+		_write(p, data[k])
+		got[k] = SVMEDIA.kind_of(p)
+	_eq(got, {"shell": SVMEDIA.SHELL, "shell_copier": SVMEDIA.SHELL, "pack": SVMEDIA.PACK, "pack_ext": SVMEDIA.PACK,
+		"standalone": SVMEDIA.STANDALONE},
+		"media/the BS-X header is the shell (copier header too), a BS header or .bs a pack, any other .sfc standalone")
+	var sp := dir.path_join(str(paths["standalone"]))
+	_eq([SVMEDIA.spawn_systemid("satellaview", sp), SVMEDIA.spawn_systemid("satellaview", dir.path_join(str(paths["shell"]))),
+		SVMEDIA.spawn_systemid("snes", dir.path_join(str(paths["pack"])))], ["snes", "satellaview", "snes"],
+		"media/a standalone BS game spawns and boots as a Super Famicom game; the shell and other systems keep theirs")
+	_eq(MediaDimensions.cart_size("satellaview", sp), MediaDimensions.cart_size("snes"),
+		"media/a standalone BS game is a Super Famicom-sized cartridge")
+	_ok(MediaDimensions.cart_size("satellaview", dir.path_join(str(paths["pack"]))) != MediaDimensions.cart_size("snes"),
+		"media/a .sfc with a BS header is sized as a Memory Pack")
+	# Remembered per path + size + mtime: the same file is read once; another file there is read again.
+	DirAccess.remove_absolute(sp)
+	_eq(SVMEDIA.kind_of(sp), SVMEDIA.STANDALONE, "media/an absent .sfc is standalone (nothing to read)")
+	_write(sp, shell)
+	_eq(SVMEDIA.kind_of(sp), SVMEDIA.SHELL, "media/a file replaced under the same name is classified again")
+	_rm(dir)
 
 
 ## Idle lines (Go 891cd7e, 6688661): an empty building shows its slot's `idle` line, rotating every 2 hours, saying
