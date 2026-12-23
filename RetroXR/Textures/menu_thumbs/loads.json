@@ -1137,6 +1137,11 @@
 		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
 		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
 	],
+	"token:as:illinois_2003:coin_us_quarter": [
+		"res://imported-assets/arcade/coins/us_quarter_illinois_2003.glb",
+		"res://imported-assets/arcade/coins/us_quarter_illinois_2003_illinois_2003_albedo.png",
+		"res://imported-assets/arcade/coins/us_quarter_illinois_2003_illinois_2003_normal.png"
+	],
 	"token:as:inaho_1959:coin_jp_100yen": [
 		"res://imported-assets/arcade/coins/jp_100yen_inaho_1959.glb",
 		"res://imported-assets/arcade/coins/jp_100yen_inaho_1959_inaho_1959_albedo.png",
@@ -2087,6 +2092,11 @@
 		"res://imported-assets/arcade/coins/us_quarter_virginia_2000.glb",
 		"res://imported-assets/arcade/coins/us_quarter_virginia_2000_virginia_2000_albedo.png",
 		"res://imported-assets/arcade/coins/us_quarter_virginia_2000_virginia_2000_normal.png"
+	],
+	"token:as:washington_2007:coin_us_quarter": [
+		"res://imported-assets/arcade/coins/us_quarter_washington_2007.glb",
+		"res://imported-assets/arcade/coins/us_quarter_washington_2007_washington_2007_albedo.png",
+		"res://imported-assets/arcade/coins/us_quarter_washington_2007_washington_2007_normal.png"
 	],
 	"token:as:watermelon_red:n64_controller": [
 		"res://Scenes/Objects/controllers/n64/n64_controller.tscn",

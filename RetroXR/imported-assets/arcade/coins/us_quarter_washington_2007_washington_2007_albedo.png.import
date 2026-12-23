@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://dqj26kii3ki3v"
+path.s3tc="res://.godot/imported/us_quarter_washington_2007_washington_2007_albedo.png-5701e268b1f6d5ac3407f370909e5b94.s3tc.stex"
+path.etc2="res://.godot/imported/us_quarter_washington_2007_washington_2007_albedo.png-5701e268b1f6d5ac3407f370909e5b94.etc2.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/arcade/coins/us_quarter_washington_2007_washington_2007_albedo.png"
+dest_files=["res://.godot/imported/us_quarter_washington_2007_washington_2007_albedo.png-5701e268b1f6d5ac3407f370909e5b94.s3tc.stex", "res://.godot/imported/us_quarter_washington_2007_washington_2007_albedo.png-5701e268b1f6d5ac3407f370909e5b94.etc2.stex"]
+
+[params]
+
+compress/high_quality=false
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0
