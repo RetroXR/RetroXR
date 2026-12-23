@@ -1695,6 +1695,28 @@ const LAYOUT := "t.layouts:den"
 const NOT_IN_A_LAYOUT := ["system", "retro_controller", "cartridge", "disc", "port_cover"]
 
 
+## The room's covers once its cover slots have settled: how many slots there are, how many hold a cover, and how many
+## covers are in the room at all.
+func _layout_covers() -> Dictionary:
+	var out := {}
+	for i in range(120):
+		out = {"slots": 0, "seated": 0, "there": 0}
+		for n: Node in get_tree().get_nodes_in_group("spawned"):
+			if n is PortCover:
+				out["there"] += 1
+			var slots := CoverSlots.of(n)
+			if slots != null:
+				var on := slots.covers().values()
+				out["slots"] += on.size()
+				out["seated"] += on.filter(func(c: Variant) -> bool: return c is PortCover).size()
+		# Not before a few frames: a second cover for a slot already filled would come in them.
+		if i >= 10 and out["seated"] == out["slots"]:
+			break
+		await get_tree().physics_frame
+	print("[scene_tests] layout covers: %s" % out)
+	return out
+
+
 func _test_layouts() -> void:
 	# Every shipped layout works for a player who has nothing but the game.
 	for layout_id: String in RoomLayouts.shipped_ids():
@@ -1718,7 +1740,13 @@ func _test_layouts() -> void:
 
 		var sp := ScenePersistence.new(str(row["room"]))
 		_ok(await sp.load_slot_async(self, RoomLayouts.slot_of(layout_id)), tag + "loads")
-		_eq(get_tree().get_nodes_in_group("spawned").size(), objects.size(), tag + "puts every object in the room")
+		# A layout names no covers, so each thing with a cover slot (a boombox's battery bay) is given a fresh one, some
+		# frames after the load says it is done: those are waited for and counted apart from the layout's own objects.
+		var covers := await _layout_covers()
+		_eq(get_tree().get_nodes_in_group("spawned").size() - int(covers["there"]), objects.size(),
+			tag + "puts every object in the room")
+		_eq([covers["there"], covers["seated"]], [covers["slots"], covers["slots"]],
+			tag + "has one cover on each cover slot and none loose")
 		var blank := 0
 		for n: Node in get_tree().get_nodes_in_group("spawned"):
 			if n is Poster and (n as Poster)._texture == null:
