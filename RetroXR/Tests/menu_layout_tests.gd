@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 342
+const EXPECTED_CASES := 352
 
 var _stage: Control = null
 
@@ -277,7 +277,61 @@ func _group_marquee() -> void:
 
 # ── dropdown/ — a dropdown's list: what it covers, when it closes, how it is drawn ─
 
+## One list panel for every dropdown on a menu, which is only ever one dropdown's at a time.
+func _shared_list() -> void:
+	var host := (load("res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn") as PackedScene).instantiate() as XRToolsViewport2DIn3D
+	host.update_mode = XRToolsViewport2DIn3D.UpdateMode.UPDATE_ONCE
+	add_child(host)
+	var page := VBoxContainer.new()
+	host.get_node("Viewport").add_child(page)
+	var many: Array = range(40).map(func(i: int) -> Array: return ["Option %d" % i, i])
+	var first := VRDropdown.create("First", many, 3)
+	var second := VRDropdown.create("Second", many.slice(0, 20), 5)
+	page.add_child(first)
+	page.add_child(second)
+	var picked := {"first": [], "second": []}
+	first.item_selected.connect(func(id: Variant) -> void: picked["first"].append(id))
+	second.item_selected.connect(func(id: Variant) -> void: picked["second"].append(id))
+	await get_tree().process_frame
+	first._on_toggle_pressed()
+	var panel := first._popout
+	var list := panel.card_ui() as DropdownOptions2D
+	await get_tree().process_frame
+	await get_tree().process_frame
+	list._scroll.scroll_vertical = 600
+	_ok(first.lists_in_popout() and list._list.get_child_count() == 40 and list._scroll.scroll_vertical > 0,
+		"dropdown/shared: the first one's list is up, scrolled down", str(list._scroll.scroll_vertical))
+	await get_tree().process_frame
+	second._on_toggle_pressed()
+	_ok(second._popout == panel and host.find_children("*", "DropdownPanel", false, false).size() == 1,
+		"dropdown/shared: the second opens in the same panel")
+	_ok(second.lists_in_popout() and not first.is_open() and not first.lists_in_popout(),
+		"dropdown/shared: and it is the second's list now, the first is closed")
+	_eq([list._list.get_child_count(), list._scroll.scroll_vertical], [20, 0], "dropdown/shared: its own options, from the top")
+	# What a page does while another dropdown of it is open: new options for a closed one, or its row made again.
+	first.set_options(many.slice(0, 2), 1)
+	_ok(second.lists_in_popout(), "dropdown/shared: a closed one given new options leaves the open list alone")
+	page.remove_child(first)
+	_ok(second.lists_in_popout(), "dropdown/shared: so does one that leaves the page")
+	list._choose(7)
+	_eq(picked, {"first": [], "second": [7]}, "dropdown/shared: the choice goes to the one that asked, once")
+	_ok(not panel.visible and not second.is_open() and second.get_selected_id() == 7, "dropdown/shared: and the list is put away")
+	await get_tree().process_frame
+	second._on_toggle_pressed()
+	page.remove_child(second)
+	await get_tree().process_frame
+	_ok(not panel.visible and is_instance_valid(panel), "dropdown/shared: one that leaves with its list open takes the list, not the panel")
+	page.add_child(second)
+	second._on_toggle_pressed()
+	_ok(second.lists_in_popout() and host.find_children("*", "DropdownPanel", false, false).size() == 1,
+		"dropdown/shared: a row made again opens in the same one, none left behind")
+	second.close()
+	first.free()
+	host.free()
+
+
 func _group_dropdown() -> void:
+	await _shared_list()
 	var page := VBoxContainer.new()
 	add_child(page)
 	var drop := VRDropdown.create("Source", [["All", "all"], ["Downloaded", "downloaded"], ["Local only", "local"]], "all")
@@ -293,6 +347,7 @@ func _group_dropdown() -> void:
 	# On a quad of its own in front of the panel it covers nothing in it: 3D tiles stay.
 	var quad := DropdownPanel.new()
 	drop._popout = quad
+	quad.take(drop, drop._on_popout_chosen)
 	quad.visible = true
 	_ok(drop.lists_in_popout() and not VRDropdown.open_in_panel(),
 		"dropdown/a list on its own quad in front of the panel does not: the tiles keep their things")

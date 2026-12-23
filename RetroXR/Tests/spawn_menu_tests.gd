@@ -3147,17 +3147,20 @@ func _group_art_lookup() -> void:
 # ── idle/ — menu widgets that cost frames while nobody uses them ──────────────
 
 ## Three things that kept working after they stopped being seen: a dropdown's
-## popout outliving the dropdown, a panel's lock button rewritten every frame,
+## list outliving the dropdown, a panel's lock button rewritten every frame,
 ## and PS2 save icons rendering inside a panel that had been put away.
 func _group_idle() -> void:
-	var dd := VRDropdown.new()
+	var dd := VRDropdown.create("Probe", [["One", 1], ["Two", 2]], 1)
 	add_child(dd)
 	var popout := DropdownPanel.new()
+	add_child(popout)
 	dd._popout = popout
+	popout.take(dd, func(_id: Variant) -> void: pass)
+	popout.visible = true
 	remove_child(dd)
-	await get_tree().process_frame
-	_ok(not is_instance_valid(popout), "idle/a dropdown's popout goes when the dropdown does")
+	_ok(not popout.visible, "idle/a dropdown's list goes when the dropdown does")
 	dd.free()
+	popout.free()
 
 	var panel := FloatingObjectPanel3D.new()
 	panel._lock_btn = Button.new()

@@ -73,7 +73,12 @@ the menu's scripts read the theme while they load, and the reverse is a cycle
   otherwise raises script errors in suites.
 
 **Dropdowns (2026-12-05).** A `VRDropdown`'s list is its own quad in front of the panel
-(`DropdownPanel`), and three rules go with that. **It covers nothing in the panel**: the tiles'
+(`DropdownPanel`), and four rules go with that. **Every dropdown on a host panel opens its list in
+the SAME quad** (`DropdownPanel.shared_on`, 2026-12-23): each had its own, and the menu built 44 of
+them in the frame after it first opened. A dropdown `take`s the quad as it opens and may only
+`let_go` of its own list: one that closes itself (new options, its row made again) must not put away
+the list another has open. The Options page's two `VRPriorityDropdown`s, a game's menu and the hold
+card have quads of their own. **It covers nothing in the panel**: the tiles'
 "is something over us" rule asks `VRDropdown.open_in_panel()` (true only for a list drawn IN the
 panel, where there is no Viewport2Din3D), not "is one open", which turned every 3D tile on a page
 flat for as long as a filter's list was. **It closes when its dropdown goes out of sight**

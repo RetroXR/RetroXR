@@ -1639,12 +1639,10 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 			# platform — falls back to the systemid carried in the token.
 			var platform := SystemModelRegistry.platform_of(model_id)
 			var systemid: String = platform if not platform.is_empty() else String(parsed["systemid"])
-			# A bespoke shell's GLB may still be warming this early in the session. The
-			# model's _ready would load() it synchronously — the frame freezes until the
-			# whole threaded load lands. Await it into the cache first; once warm this
-			# never suspends.
-			for path: String in SystemModelRegistry.resolve(model_id, systemid).get("requires", []):
-				await ModelWarmer.acquire(path)
+			# Everything its build reads, off the main thread first (SpawnAssets): its shell's
+			# GLB, which may still be warming this early in the session, its script, and the
+			# units it comes with. Once held this never suspends.
+			await SpawnAssets.acquire(SpawnAssets.of_system(model_id, systemid), type)
 			# Gone while the model loaded. (A picture's build is not placed in the
 			# room, so it does not need the controller to be in one.)
 			if not is_inside_tree() and not capture.is_valid():
@@ -1657,6 +1655,9 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 			return
 		# A machine that bolts onto a console.
 		SpawnCatalog.TokenKind.EXPANSION:
+			await SpawnAssets.acquire(SpawnAssets.of_expansion(parsed["expansion_id"], variant), type)
+			if not is_inside_tree() and not capture.is_valid():
+				return
 			var unit := EXPANSION_SCENE.instantiate() as RetroExpansion
 			unit.expansion_id = parsed["expansion_id"]
 			_deliver(capture, variant, unit, type)
@@ -1757,6 +1758,9 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 		# tv_model set afterwards arrives too late and the set comes out as the
 		# stock black box.
 		SpawnCatalog.TokenKind.TV_SHELL:
+			await SpawnAssets.acquire_tv(RetroTV.shell_scene_path(parsed["shell"]))
+			if not is_inside_tree() and not capture.is_valid():
+				return
 			var shelled := TV_SCENE.instantiate() as RetroTV
 			shelled.tv_model = parsed["shell"]
 			shelled.start_source = parsed["input"]
@@ -1906,6 +1910,9 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 			obj = ScenePersistence.instantiate(type)
 			if obj == null:
 				# Any other type is treated as a bare systemid (default model).
+				await SpawnAssets.acquire(SpawnAssets.of_system("", type), type)
+				if not is_inside_tree() and not capture.is_valid():
+					return
 				var sys := SYSTEM_SCENE.instantiate() as RetroSystem
 				sys.systemid = type
 				obj = sys
@@ -1970,11 +1977,14 @@ func _on_spawn_cartridge_requested(rom_path: String, game_label: String, systemi
 	if not rom_path.is_empty():
 		var adapter := ExpansionCatalog.adapter_for_rom(rom_path)
 		if not adapter.is_empty():
+			# The dump's market is the unit's: a Japanese dump is the Japanese unit.
+			var market_shell := ExpansionCatalog.variant_for_rom(adapter, rom_path)
+			await SpawnAssets.acquire(SpawnAssets.of_expansion(adapter, market_shell), adapter)
+			if not is_inside_tree():
+				return
 			var unit := EXPANSION_SCENE.instantiate() as RetroExpansion
 			unit.expansion_id = adapter
 			unit.rom_path = rom_path
-			# The dump's market is the unit's: a Japanese dump is the Japanese unit.
-			var market_shell := ExpansionCatalog.variant_for_rom(adapter, rom_path)
 			if not market_shell.is_empty():
 				SystemModelRegistry.set_variant_of(unit, market_shell)
 			print("[SpawnMenu] %s spawns as %s, shell %s" % [rom_path.get_file(), adapter,
@@ -1982,6 +1992,9 @@ func _on_spawn_cartridge_requested(rom_path: String, game_label: String, systemi
 			_place_spawned(unit, "expansion:%s" % adapter)
 			return
 	if systemid == "satellaview" and rom_path.get_extension().to_lower() in ["sfc", "smc"]:
+		await SpawnAssets.acquire(SpawnAssets.of_expansion("bsx_cart"), "bsx_cart")
+		if not is_inside_tree():
+			return
 		var bsx := EXPANSION_SCENE.instantiate() as RetroExpansion
 		bsx.expansion_id = "bsx_cart"
 		bsx.rom_path = rom_path
@@ -2029,8 +2042,7 @@ func _on_spawn_cartridge_requested(rom_path: String, game_label: String, systemi
 ## off. Nothing of it is seen until it is put together.
 func _spawn_cabinet_with_game(rom_path: String, systemid: String) -> void:
 	var sys := CabinetAssembly.make_cabinet(SYSTEM_SCENE, systemid, rom_path)
-	for path: String in SystemModelRegistry.resolve(sys.model_id, sys.systemid).get("requires", []):
-		await ModelWarmer.acquire(path)
+	await SpawnAssets.acquire(SpawnAssets.of_system(sys.model_id, sys.systemid), sys.model_id)
 	await CabinetAssembly.warm(systemid, rom_path)
 	if not is_inside_tree():
 		sys.free()

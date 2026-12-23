@@ -568,7 +568,7 @@ func _glyph(pattern: String, right_hand: bool) -> TextureRect:
 	var rect := TextureRect.new()
 	var path := "%s/%s%s" % [GLYPH_DIR, file, ConsolePadDiagram.GLYPH_EXT]
 	if ResourceLoader.exists(path):
-		rect.texture = ResourceLoader.load(path) as Texture2D
+		rect.texture = ModelWarmer.take(path) as Texture2D
 	else:
 		push_warning("[HeldHint] no glyph %s" % path)
 	rect.custom_minimum_size = Vector2(GLYPH_PX, GLYPH_PX)

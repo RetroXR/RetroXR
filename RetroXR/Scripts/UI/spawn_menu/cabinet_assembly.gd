@@ -95,8 +95,7 @@ static func build_picture(system_scene: PackedScene, token: String) -> RetroSyst
 	if want.is_empty():
 		return null
 	var model_id := str(want["model_id"])
-	for path: String in SystemModelRegistry.resolve(model_id, str(want["systemid"])).get("requires", []):
-		await ModelWarmer.acquire(path)
+	await SpawnAssets.acquire(SpawnAssets.of_system(model_id, str(want["systemid"])), model_id)
 	var sys := system_scene.instantiate() as RetroSystem
 	sys.model_id = model_id
 	var serves := SystemModelRegistry._serves(SystemModelRegistry.row_for(model_id), SystemIds.canonical(str(want["systemid"])))

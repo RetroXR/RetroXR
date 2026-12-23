@@ -1373,9 +1373,17 @@ about 2 s of stalls. `Mesh.get_faces()` keeps its triangles for one session only
   `appliance_model` (key caps' footprints and shapes), `cover_slots._extent` and the DVD and CD trays
   (`mesh_arrays_cache_tests`).
 - **Left reading the GPU**: `cassette_player._split_knob` (rebuilds meshes with every attribute, UVs too, which the
-  cache does not keep), `cover_slots.wear` (`create_convex_shape(true, true)` simplifies the hull the cover collides
-  with; raw points would be a physics change) and `cartridge._label_face_bounds` (needs to know a surface really has
-  normals): 6 reads a load. Meshes made at run time have no key and are read every launch.
+  cache does not keep). `cover_slots.wear` and `cartridge._label_face_bounds` left this list on 2026-12-22 (below).
+  Meshes made at run time have no key and are read every launch.
+- **Anything worked out FROM a mesh is worked out once too (2026-12-22)**: a loop over a mesh's points in GDScript cost
+  every spawn as much as the read did. `answer(mesh, tag, work)` runs `work` once, then answers from memory, and on
+  the next launch from the disk; `bounds(mesh, xf)` (the tight box of its points as `xf` places them), `ray(mesh, from,
+  dir)` and `has_normals` are built on it. The answer is SHARED: never change what it returns.
+- **A shape is shared by every copy of its model**: `trimesh_shape(mesh)` and `hull_shape(mesh, simplify)` return ONE
+  Shape3D a mesh. Jolt keeps a built shape as long as its Shape3D lives, so the second remote builds none (9.2 ms of a
+  remote's 26 on the desktop went to its hull and laser shape, three GPU reads among them). Never resize or re-point a
+  shape these return; duplicate it first. They are let go as the scene tree goes (`drop_shapes`, on the root's
+  `tree_exiting`): a shape kept past that outlives the physics server.
 
 Arcade autosave, desktop, `mesh_get_surface ... synchronizations` warnings while it loads: **171 -> 8**, on a second
 launch as on a first once the cache has the room. An engine alternative was prototyped and measured (`perf-
@@ -2208,3 +2216,103 @@ of them in `.godot`); an export runs from a pack already and skips it. 3.5 s of
 default). ~5 s building the menu and settling. A second launch with the shader caches kept
 measured the same (42.0 vs 44.3 s): it is not shaders. What this cost the preview bake, and
 what was done about it: mods.md, "A pack is not ready to ship without its menu previews".
+
+## Hitches as an object is spawned, and in the MODS tab (2026-12-22)
+
+Measured with `DevTools/perf/stutter_probe` (windowed; the "Quest stutter probe" export preset installs beside the
+real app as `com.xenu.retroxr.stutter`): it opens the menu, shows tile pages, spawns things through the menu's own
+path and installs a stand-in mod from `Tools/probe_modio_server.py`, and logs every late frame with what ran in it.
+`--spawns=a,b` picks the objects.
+
+**What a spawn paid for, and what changed:**
+
+- **Files read on the main thread.** The console's own scene, the units clipped to it and a TV's levels of detail were
+  `load()`ed inside `_ready`. `SpawnAssets` says which files a thing needs and `ModelWarmer.acquire` reads them on a
+  loader thread before it is built, for the menu's spawn and for a room's restore (`spawn_assets_tests`).
+- **Unlit materials given back in one go** (`prop_lighting._release_unlit`): 4.7 s of one headset run.
+- **Outline meshes for things nobody has pointed at**: a `PickableHighlight` makes its overlay nodes the first time it
+  shows (0.1-0.2 ms for that first hover).
+- **Mesh reads, shapes and loops over points** ("Mesh reads", above).
+- **Files looked for at every spawn**: each `ResourceLoader.exists` asks every loader, and a NES and its pad ask ~50
+  times for their numbered sounds, 4.6 ms. `PcmClip.takes(prefix)` looks once a launch, and again after a pack mounts.
+- **Materials copied to be asked a question** (`ModelMaterialFix._walk`): it copies only what it changes now.
+
+Desktop, the SECOND spawn of each (nothing left to read), worst frame, before (one run) -> after (three runs): NES 61 ->
+24-27 ms, N64 1971 -> 38-48, PS2 56 -> 24-40, SNES 46 -> 27-29, RETRO XR TV 132 -> 35-39, nightstand 26 -> 11-12,
+composite cable 18 -> 12-14. The FIRST spawn of a thing still has a long frame: NES 31-82, N64 68-201, PS2 29-71, TV
+42-108, the TV remote 271. **A PSP did not get better** (repeat 44 ms before, 44-47 in three runs after): most of it is the
+`xenu.psp` mod's own loops over its vertices.
+
+Quest 3, worst frame in ms with the shader caches filled (2026-12-23). "Old" is three runs; "new, same probe" two runs
+of the probe as it was for the old code, whose own `node_added` stopwatches were left on after the first object; "new"
+two runs with them off, which is what a player gets.
+
+| | second spawn: old | new, same probe | new | first since launch: old | new |
+|---|---|---|---|---|---|
+| NES | 56-70 | 50-57 | 45-46 | 116-124 | 57-114 |
+| N64 | 193-218 | 92-96 | 77-83 | 290-298 | 142-143 |
+| PS2 (fat) | 61-71 | 53 | 42-49 | 70-73 | 46-66 |
+| SNES | 56-59 | 58 | 41-48 | 84-85 | 42-62 |
+| RETRO XR TV | 114-156 | 71-74 | 47-55 | 116-130 | 81-82 |
+| nightstand | 29-30 | 30 | 26-28 | 30 | 32-88 |
+
+So a spawn still drops frames on a headset, one (the nightstand) to five (the N64). By the script profiler, what is left of a repeat is the engine
+putting the nodes in the tree (`_place_spawned` self time, 18-35 ms) and, for the N64, its mod's `_paint` and
+`n64_finish.gd` (~40 ms, 65 more the first time).
+
+**The MODS tab** rebuilt all three of its pages, every tile, for each mod that landed, shown or not. A page now keeps
+its tiles (`ModTileKeeper`, mods.md). Desktop, installing one mod with 50 installed, worst frame: Browse showing
+146-187 -> 24-25 ms, Installed 225-329 -> 27-36, menu closed 206-259 -> 17-18; opening the page 136-305 -> 39. The
+Quest, old -> new: a mod installing with Browse showing 461-474 -> 19-41 ms, Installed 521-540 -> 44-52, menu closed
+528-557 -> 30-36; opening the MODS tab 361-416 -> 68-99, the Installed page 460-469 -> 111-125
+(not broken down further; it is the worst frame left in the tab).
+
+**A system's page of 3D tiles, as it opens.** The first page a player opened read every mod object's scene for its plugs
+(`ConnectorScan`), and each scene opened its plugs' own scenes again: with 64 mod objects 155 ms, 82 now that each file
+is read once and the engine picks out the lines (`mod_tests` `scan/`; the answers for all 64 were compared, old and
+new). **On a Quest the reading itself was the cost: 120 of that page's 141 ms of scripts**, because the engine opens a
+mod's whole .zip again for every file read out of it, ~2 ms each on `/sdcard` and next to nothing on a PC. The scenes and
+the scripts they name are read ahead on a worker now, once the packs are mounted (`ConnectorScan.read_ahead`; mods.md has
+the rule that goes with it): the NES page 171-184 ms -> 41-61. A file read that looks free on a desktop is not on a headset.
+ `stutter_probe --legs=tiles --scripts`, started with the engine's
+`-d --ignore-error-breaks`, prints each page's opening frame by function. Worst frame on a quiet desktop: the first
+page opened (NES) 74-90 ms -> 44-48; PS2, N64 and Wii U 28-38, about half of it scripts. An empty shader cache changes
+none of these on a desktop. On a Quest the PS2 page did NOT get better, 36-42 ms -> 79-108, and N64 43-54 -> 42-143: the
+render thread waits there for a pipeline's compile queued behind other work ("Freezes with the shader caches empty",
+below; 38-46 for both pages with that engine fix).
+
+**The menu itself, as it opens**: 67-80 ms -> 21-22 on the desktop (on the Quest 310-363 -> 42-43). It built the
+list panel of all 44 dropdowns in one frame, each a quad with a SubViewport, an arc mesh and a list. One list is ever
+open, so the dropdowns of a menu share ONE panel now (`DropdownPanel.shared_on`, spawn-menu.md "Dropdowns").
+
+**Time these on a quiet PC.** Another Godot running (a suite, an export, another session's probe) put 100-1450 ms
+frames in runs that had none, and they were hunted as RetroXR's for an evening. `tasklist | grep -i godot` first.
+
+**Freezes with the shader caches empty: two causes in the ENGINE, both fixed on `retroxr-4.8`, NOT shipped (2026-12-23).** The first
+time a headset draws a thing it compiles its shaders, and an engine move empties that cache on every headset, because the
+cache's key carries the engine's hash. The compiles run on the worker pool; the freezes were other threads waiting for it.
+
+- *The physics step.* `JoltJobSystem::Job::queue()` hands every job to `WorkerThreadPool` and the job lives until a worker
+  runs it, though the stepping thread has done its work from the barrier long before. With all workers compiling, the
+  finished jobs pile up to `cMaxPhysicsJobs` (2048) and `CreateJob` spins until a worker is free. The fix counts the tasks
+  waiting and, from an eighth of the limit on, leaves a job to the barrier (engine commit `c601d0bcc2`).
+- *The render thread* waits for the one pipeline a draw needs while that compile is still queued behind the others. Engine
+  commit `46bdcc6a28` (the loading-screen deadlock's fix: the pump thread runs the queued task it waits for) shortens it.
+
+Both are pushed; `Tools/engine/ENGINE_COMMIT` still names `dff6d14032`, so no build has them until the engine moves. Only a
+debug template with the two has run, on a Quest 3; not a release one, nor the engine's own tests with the Jolt fix.
+
+Quest 3, caches emptied before each run, worst frame in ms: shipped engine (one run) / the Jolt fix (two) / both (one):
+N64 spawned 1518 / 208, 219 / 222; PS2 spawned 1069 / 86, 92 / 85; SNES spawned 2770 / 1118, 3059 / 135; the menu opening
+403 / 414, 390 / 156; the NES page 844 / 235, 251 / 147; the PS2 page 3840 / 3592, 3731 / 967; the N64 page 999 / 56, 59 /
+35. With both, one or two frames of about a second are still left in a first run, the render thread busy as a new pipeline
+is made; which pipeline is not known. Untried: `shader_baker/enabled` in the export preset (off in all of ours).
+
+**The pipeline cache is written once 3 MB of new pipelines have come together, or on a clean quit**
+(`rendering/rendering_device/pipeline_cache/save_chunk_size_mb`): a headset app that is killed loses what it had not
+written and compiles it again. The probe quits by itself at the end; do not `force-stop` a run you will compare.
+
+**Godot's own script profiler answers "which function" with no editor**: run with `-d --ignore-error-breaks`, put
+`EngineDebugger.profiler_enable(&"scripts", true)` and `false` round the code, and the `false` prints every function's
+self time, total and calls, added up. Native time counts as the calling function's own. Hold the model's files first
+(`SpawnAssets.acquire`), or a probe that frees each copy measures the file being read again.

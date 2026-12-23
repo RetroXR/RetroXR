@@ -21,6 +21,14 @@ static var counts := {"readbacks": 0, "disk_hits": 0, "disk_writes": 0}
 ## "mesh id:surface" -> [WeakRef mesh, PackedVector3Array verts, PackedVector3Array normals, PackedInt32Array indices]
 ## and, once asked for, [4] the float index triples (`triangles`).
 static var _arrays: Dictionary = {}
+## "mesh id:tag" -> [WeakRef mesh, what was worked out] (`answer`).
+static var _answers: Dictionary = {}
+## mesh id -> [WeakRef mesh, the shape every caller shares] (`hull_shape`, `trimesh_shape`; `drop_shapes`).
+static var _hulls: Dictionary = {}
+static var _exact_hulls: Dictionary = {}
+static var _trimeshes: Dictionary = {}
+## mesh id -> TriangleMesh, while a frame asks rays of it (`ray`).
+static var _ray_trees: Dictionary = {}
 static var _build_key := ""
 
 
@@ -122,11 +130,142 @@ static func faces(mesh: Mesh) -> PackedVector3Array:
 	return out
 
 
-## A trimesh collision shape of the mesh, as Mesh.create_trimesh_shape() makes, from the cache.
+## A trimesh collision shape of the mesh, as Mesh.create_trimesh_shape() makes, from the cache. ONE shape for every
+## caller: a remote has 26 keys and a deck a dozen, and each spawn built the physics engine's tree for all of them
+## again. Never change it (its margin, its backface_collision): a caller that must takes a duplicate().
 static func trimesh_shape(mesh: Mesh) -> ConcavePolygonShape3D:
+	var have := _shape_of(_trimeshes, mesh)
+	if have != null:
+		return have as ConcavePolygonShape3D
 	var shape := ConcavePolygonShape3D.new()
 	shape.set_faces(faces(mesh))
+	_keep_shape(_trimeshes, mesh, shape)
 	return shape
+
+
+## The hull Mesh.create_convex_shape(true, `simplify`) gives. Working one out reads the mesh back and, simplified, is a
+## convex decomposition of the whole part, 11 ms on a desktop: every console and remote with a lid did it again on each
+## spawn for a lid that never changes (cover_slots.wear). Its points are kept on disk; shared, as `trimesh_shape` is.
+static func hull_shape(mesh: Mesh, simplify: bool) -> ConvexPolygonShape3D:
+	if mesh == null:
+		return null
+	var into := _hulls if simplify else _exact_hulls
+	var have := _shape_of(into, mesh)
+	if have != null:
+		return have as ConvexPolygonShape3D
+	var points: Variant = answer(mesh, "simple_hull" if simplify else "exact_hull", func() -> Variant:
+		var made := mesh.create_convex_shape(true, simplify)
+		return made.points if made != null else null)
+	if not points is PackedVector3Array:
+		return null
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = points
+	_keep_shape(into, mesh, shape)
+	return shape
+
+
+## What `work` makes of a mesh: worked out once, then kept in memory and on disk under `tag`. For what a script asks of
+## a mesh that never changes (its extent, a hull, a key's outline): GDScript over every vertex, on every spawn, was
+## 6-15 ms of a desktop frame for one console and some five times that on a Quest 3 (2026-12-22). `tag` must name all
+## the answer depends on besides the mesh. The answer is shared: a caller does not change an array it is given.
+static func answer(mesh: Mesh, tag: String, work: Callable) -> Variant:
+	var key := "%d:%s" % [mesh.get_instance_id(), tag]
+	var hit: Array = _answers.get(key, [])
+	if not hit.is_empty() and (hit[0] as WeakRef).get_ref() == mesh:
+		return hit[1]
+	var got: Variant = derived(mesh, tag)
+	if got == null:
+		got = work.call()
+		if got == null:
+			return null
+		keep_derived(mesh, tag, got)
+	_remember(_answers, key, mesh, got, 4096)
+	return got
+
+
+## The box round a mesh's own points once `xf` has placed them, tight (`xf * mesh.get_aabb()` boxes the box's corners).
+## {} positions in, an empty box out.
+static func bounds(mesh: Mesh, xf: Transform3D) -> AABB:
+	if mesh == null:
+		return AABB()
+	# Two copies are placed alike but for the last bits of a float: ask both as one. A power of two for the step, so
+	# that the step itself does not differ.
+	var most := maxf(xf.basis.x.abs()[xf.basis.x.abs().max_axis_index()], maxf(
+		xf.basis.y.abs()[xf.basis.y.abs().max_axis_index()], xf.basis.z.abs()[xf.basis.z.abs().max_axis_index()]))
+	var step := pow(2.0, roundf(log(maxf(most, 1e-9)) / log(2.0)) - 20.0)
+	var at := Transform3D(Basis(xf.basis.x.snappedf(step), xf.basis.y.snappedf(step), xf.basis.z.snappedf(step)),
+		xf.origin.snappedf(maxf(step * mesh.get_aabb().get_longest_axis_size(), 1e-9)))
+	return answer(mesh, "bounds %s" % var_to_str(at), func() -> AABB:
+		var box := AABB()
+		var first := true
+		for s in mesh.get_surface_count():
+			for p: Vector3 in at * vertices(mesh, s):
+				box = AABB(p, Vector3.ZERO) if first else box.expand(p)
+				first = false
+		return box)
+
+
+## Keep `what` for this mesh; past `most` entries, those of meshes that are gone go first.
+static func _remember(into: Dictionary, key: Variant, mesh: Mesh, what: Variant, most: int) -> void:
+	into[key] = [weakref(mesh), what]
+	if into.size() > most:
+		for k: Variant in into.keys():
+			if ((into[k] as Array)[0] as WeakRef).get_ref() == null:
+				into.erase(k)
+
+
+## The shape kept for this mesh in `from`, or null (an id a dead mesh left behind is not this one's).
+static func _shape_of(from: Dictionary, mesh: Mesh) -> Shape3D:
+	var hit: Array = from.get(mesh.get_instance_id(), [])
+	return hit[1] as Shape3D if not hit.is_empty() and (hit[0] as WeakRef).get_ref() == mesh else null
+
+
+## Keep a shape for the next caller, until the scene tree goes: one still held by a static when the physics server is
+## gone crashed the exit (tv_remote's, 2026).
+static func _keep_shape(into: Dictionary, mesh: Mesh, shape: Shape3D) -> void:
+	_remember(into, mesh.get_instance_id(), mesh, shape, 512)
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree != null and not tree.root.tree_exiting.is_connected(drop_shapes):
+		tree.root.tree_exiting.connect(drop_shapes)
+
+
+## Let every kept shape go; the next caller has them made again.
+static func drop_shapes() -> void:
+	for kept: Dictionary in [_hulls, _exact_hulls, _trimeshes]:
+		kept.clear()
+
+
+## Whether a surface was given normals. Asked of its format, not of its arrays (`surface` makes missing ones up).
+static func has_normals(mesh: Mesh, s: int) -> bool:
+	return not mesh is ArrayMesh or (mesh as ArrayMesh).surface_get_format(s) & Mesh.ARRAY_FORMAT_NORMAL != 0
+
+
+## Where a ray from `from` along `dir` (the mesh's own frame) first meets it: {position, normal}, or {} for a miss.
+## Worked out once per mesh and ray, then kept in memory and on disk: whoever asks where a shell's back is asks the
+## same of every copy of it, and testing its triangles one at a time in GDScript was 25 ms of each NES spawned on a
+## desktop (ApplianceMains.back_surface, twice a console).
+static func ray(mesh: Mesh, from: Vector3, dir: Vector3) -> Dictionary:
+	if mesh == null:
+		return {}
+	# The same spot on two copies differs in the last bits of a float: ask both as one ray.
+	var step := maxf(mesh.get_aabb().get_longest_axis_size() * 1e-5, 1e-9)
+	var at := from.snappedf(step)
+	var along := dir.normalized().snappedf(1e-5)
+	return answer(mesh, "ray %s %s" % [var_to_str(at), var_to_str(along)], func() -> Dictionary:
+		var tree := _ray_tree(mesh)
+		return {} if tree == null else tree.intersect_ray(at, along))
+
+
+## The engine's tree of the mesh's triangles, for this frame's rays only: the answers are what is kept.
+static func _ray_tree(mesh: Mesh) -> TriangleMesh:
+	var key := mesh.get_instance_id()
+	if not _ray_trees.has(key):
+		if _ray_trees.is_empty():
+			(func() -> void: _ray_trees.clear()).call_deferred()
+		var tris := faces(mesh)
+		var made := TriangleMesh.new()
+		_ray_trees[key] = made if not tris.is_empty() and made.create_from_faces(tris) else null
+	return _ray_trees[key]
 
 
 ## One surface's arrays without touching the GPU: from memory or from the disk cache. Empty if only a read back
@@ -181,11 +320,25 @@ static func forget(mesh: Mesh) -> void:
 		return
 	for s in mesh.get_surface_count():
 		_arrays.erase("%d:%d" % [mesh.get_instance_id(), s])
+	for kept: Dictionary in [_ray_trees, _hulls, _exact_hulls, _trimeshes]:
+		kept.erase(mesh.get_instance_id())
+	var mine := "%d:" % mesh.get_instance_id()
+	for key: String in _answers.keys():
+		if key.begins_with(mine):
+			_answers.erase(key)
 
 
-## Forget what is in memory and the counts, as a new launch would (the disk cache stays). For the tests.
-static func reset() -> void:
+## Forget what is in memory (the disk cache stays): meshes were replaced in place, by a mod updated while it runs.
+static func forget_all() -> void:
 	_arrays.clear()
+	_answers.clear()
+	_ray_trees.clear()
+	drop_shapes()
+
+
+## Forget what is in memory and the counts, as a new launch would. For the tests.
+static func reset() -> void:
+	forget_all()
 	counts = {"readbacks": 0, "disk_hits": 0, "disk_writes": 0}
 
 

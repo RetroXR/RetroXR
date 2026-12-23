@@ -267,14 +267,17 @@ static func footprint_gate(cap: MeshInstance3D, reach: float = 0.001, hover: flo
 	# `face_axis`: which of the cap's local axes its face looks out along (+); the other two are its footprint.
 	var u := (face_axis + 1) % 3
 	var v := (face_axis + 2) % 3
-	var tris: Array[PackedVector2Array] = []
-	var faces := MeshArraysCache.faces(cap.mesh)    # get_faces(), without its GPU read after the first launch
-	for i in range(0, faces.size(), 3):
-		var a := faces[i]
-		var b := faces[i + 1]
-		var c := faces[i + 2]
-		if absf((b - a).cross(c - a).normalized()[face_axis]) > 0.5:     # the face and its parallels: one outline
-			tris.append(PackedVector2Array([Vector2(a[u], a[v]), Vector2(b[u], b[v]), Vector2(c[u], c[v])]))
+	# Worked out once for a mesh, not for each of a remote's 26 keys on every spawn.
+	var tris: Array = MeshArraysCache.answer(cap.mesh, "footprint %d" % face_axis, func() -> Array:
+		var out := []
+		var faces := MeshArraysCache.faces(cap.mesh)
+		for i in range(0, faces.size(), 3):
+			var a := faces[i]
+			var b := faces[i + 1]
+			var c := faces[i + 2]
+			if absf((b - a).cross(c - a).normalized()[face_axis]) > 0.5:     # the face and its parallels: one outline
+				out.append(PackedVector2Array([Vector2(a[u], a[v]), Vector2(b[u], b[v]), Vector2(c[u], c[v])]))
+		return out)
 	var top: float = cap.mesh.get_aabb().end[face_axis]
 	var bottom: float = cap.mesh.get_aabb().position[face_axis]
 	var offsets: Array[Vector2] = [Vector2.ZERO, Vector2(reach, 0), Vector2(-reach, 0), Vector2(0, reach),
@@ -290,7 +293,7 @@ static func footprint_gate(cap: MeshInstance3D, reach: float = 0.001, hover: flo
 			return false
 		for o in offsets:
 			var q := Vector2(p[u], p[v]) + o
-			for t in tris:
+			for t: PackedVector2Array in tris:
 				if Geometry2D.is_point_in_polygon(q, t):
 					return true
 		return false

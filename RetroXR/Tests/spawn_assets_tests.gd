@@ -1,0 +1,165 @@
+## SpawnAssets: what a thing reads while it is built is named, read and KEPT before it is built (the frozen frame of a
+## spawn on a headset was a script compiled, or a shell read, inside _ready).
+##   lists/  the lists come from the tables the builders read
+##   build/  a thing built after its list is awaited reads no scene, model or script of its own: every file loaded
+##           while it is built is recorded, so a builder that takes a file no list names fails here
+##   kept/   and the next one of it reads nothing either, once the first is gone
+##   godot --headless --path RetroXR res://Tests/spawn_assets_tests.tscn
+extends "res://Tests/test_suite.gd"
+
+const SYSTEM := preload("res://Scenes/Objects/system.tscn")
+const EXPANSION := preload("res://Scenes/Objects/expansion.tscn")
+const TV := preload("res://Scenes/Objects/tv.tscn")
+## What a build must not read for the first time.
+const HEAVY := ["gd", "glb", "scn", "tscn"]
+
+
+## First in line for every file that is really read (one in the cache never gets this far): notes it, and leaves it to
+## the loader whose it is. Asking whether a file exists is not reading it.
+class Recorder extends ResourceFormatLoader:
+	var read: PackedStringArray = []
+
+	func _recognize_path(_path: String, _type: StringName) -> bool:
+		return true
+
+	func _exists(_path: String) -> bool:
+		return false
+
+	func _load(path: String, _original: String, _sub_threads: bool, _cache_mode: int) -> Variant:
+		read.append(path)
+		return ERR_SKIP
+
+	func taken() -> PackedStringArray:
+		var out := PackedStringArray()
+		for path in read:
+			if path.get_extension() in HEAVY and not out.has(path):
+				out.append(path)
+		return out
+
+
+var _recorder := Recorder.new()
+
+
+func _ready() -> void:
+	suite_tag = "spawn_assets"
+	_lists()
+	ResourceLoader.add_resource_format_loader(_recorder, true)
+	_control()
+	await _build("n64", _system.bind("nintendo_64", "n64"), SpawnAssets.of_system("nintendo_64", "n64"))
+	await _build("dreamcast", _system.bind("", "dreamcast"), SpawnAssets.of_system("", "dreamcast"))
+	await _build("fds_ram_adapter", _unit.bind("fds_ram_adapter"), SpawnAssets.of_expansion("fds_ram_adapter"))
+	await _build("nintendo_64dd", _unit.bind("nintendo_64dd"), SpawnAssets.of_expansion("nintendo_64dd"))
+	await _build_tv("retroxr_crt")
+	ResourceLoader.remove_resource_format_loader(_recorder)
+	_finish()
+
+
+func _lists() -> void:
+	for id: String in SystemModelRegistry._ROWS:
+		var row: Dictionary = SystemModelRegistry.row_for(id)
+		var systemid := SystemModelRegistry.platform_of(id)
+		if systemid.is_empty() or not SystemModelRegistry.is_available(id):
+			continue
+		var paths := SpawnAssets.of_system(id, systemid)
+		var body := str(row.get("scene", ""))
+		if body.is_empty():
+			body = str(row.get("script", ""))
+		_ok(paths.has(body) and (row.get("requires", []) as Array).all(func(p: String) -> bool: return paths.has(p)),
+			"lists/%s: its own scene or script and all it requires" % id, str(paths))
+	_eq(SpawnAssets.default_units("n64"), PackedStringArray(["jumper_pak"]), "lists/a new N64 comes with its Jumper Pak")
+	_ok(not SpawnAssets.default_units("dreamcast").is_empty(), "lists/a unit in a socket of its own is found (the modem)")
+	_ok(SpawnAssets.default_units("nes").is_empty(), "lists/a NES comes with nothing")
+	# Every unit the game ships, whatever its row names: some wear a mod's shell and name nothing.
+	var shelled := 0
+	for id: String in ExpansionCatalog.ROWS:
+		var paths := SpawnAssets.of_expansion(id)
+		var want: Array = [ExpansionCatalog.shell_of(id), ExpansionCatalog.panel_of(id)]
+		for level: Array in ExpansionCatalog.shell_lods_of(id):
+			want.append(str(level[0]))
+		want = want.filter(func(p: String) -> bool: return not p.is_empty())
+		if want.is_empty():
+			continue
+		shelled += 1
+		_ok(want.all(func(p: String) -> bool: return paths.has(p)), "lists/%s: its shell, levels and panel" % id, str(paths))
+	_ok(shelled > 0, "lists/some unit ships a shell, or the lines above checked nothing")
+	_ok(SpawnAssets.of_expansion("no_such_unit").is_empty() and SpawnAssets.of_expansion("").is_empty(),
+		"lists/an unknown unit reads nothing")
+	# With a mod's shell on the pak, a new console's list has it; one a save brings back lists its units by themselves.
+	var shell := ExpansionCatalog.shell_of("nintendo_64dd")
+	var refused := ExpansionCatalog.register_mod_shell("jumper_pak", {"shell": shell, "size": Vector3(0.04, 0.03, 0.05)}, "test.spawn_assets")
+	_eq(str(refused), "", "lists/a mod's shell registered for the pak")
+	_ok(SpawnAssets.of_system("nintendo_64", "n64").has(shell), "lists/a new N64 reads its pak's shell ahead")
+	_ok(not SpawnAssets.of_system("nintendo_64", "n64", false).has(shell), "lists/one from a save does not")
+	ExpansionCatalog.drop_mod("test.spawn_assets")
+	_ok(not SpawnAssets.of_system("nintendo_64", "n64").has(shell), "lists/and the mod gone, neither does a new one")
+
+
+## The recorder hears a load that happens, or every "reads nothing" below says nothing.
+func _control() -> void:
+	var path := ExpansionCatalog.shell_of("nintendo_64dd")
+	_recorder.read.clear()
+	var there := ResourceLoader.exists(path)
+	_ok(there and _recorder.taken().is_empty(), "build/control: asking whether a file exists is not reading it")
+	load(path)
+	_ok(not ResourceLoader.has_cached(path) and _recorder.taken().has(path),
+		"build/control: a file read and dropped again at once is heard")
+
+
+func _system(model_id: String, systemid: String) -> Node3D:
+	var sys := SYSTEM.instantiate() as RetroSystem
+	sys.systemid = systemid
+	sys.model_id = model_id
+	return sys
+
+
+func _unit(expansion_id: String) -> Node3D:
+	var unit := EXPANSION.instantiate() as RetroExpansion
+	unit.expansion_id = expansion_id
+	return unit
+
+
+func _build(what: String, make: Callable, paths: PackedStringArray) -> void:
+	await SpawnAssets.acquire(paths, what)
+	_ok(not paths.is_empty() and Array(paths).all(func(p: String) -> bool: return ModelWarmer.is_held(p)),
+		"kept/%s: every file on its list is held" % what)
+	await _raise(what, make)
+
+
+func _build_tv(shell: String) -> void:
+	var scene := RetroTV.shell_scene_path(shell)
+	await SpawnAssets.acquire_tv(scene)
+	var levels := SpawnAssets.tv_levels(scene)
+	_ok(levels.size() == 3 and Array(levels).all(func(p: String) -> bool: return ModelWarmer.is_held(p)),
+		"kept/%s: its three levels are held" % shell, str(levels))
+	await _raise(shell, func() -> Node3D:
+		var tv := TV.instantiate() as RetroTV
+		tv.tv_model = shell
+		return tv)
+
+
+## Build it twice, the first one freed before the second: the first may still take a socket's scene no table names
+## (printed), never a model, a script or a shell; the second takes nothing at all.
+func _raise(what: String, make: Callable) -> void:
+	for turn in 2:
+		var before := get_tree().get_nodes_in_group("spawned")
+		var thing: Node3D = make.call()
+		_recorder.read.clear()
+		add_child(thing)
+		# Its deferred halves too: jacks, labels and what a new one comes with are built after the frame.
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var taken := _recorder.taken()
+		if turn == 0:
+			var heavy := Array(taken).filter(func(p: String) -> bool: return p.get_extension() != "tscn")
+			_ok(heavy.is_empty(), "build/%s: no model, script or shell is read while it is built" % what, str(heavy))
+			if not taken.is_empty():
+				print("[spawn_assets] %s took on its first build: %s" % [what, taken])
+		else:
+			_ok(taken.is_empty(), "kept/%s: a second one reads nothing" % what, str(taken))
+		for node in get_tree().get_nodes_in_group("spawned"):
+			if not before.has(node):
+				node.queue_free()
+		if is_instance_valid(thing):
+			thing.queue_free()
+		await get_tree().process_frame
+		await get_tree().process_frame

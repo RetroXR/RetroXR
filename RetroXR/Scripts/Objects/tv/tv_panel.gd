@@ -215,7 +215,7 @@ func _build_group(kind: String, n: int, at: Transform3D, step: Vector3, poses: A
 				continue
 		var port := _tv.get_node_or_null(node_name) as RcaPort
 		if port == null:
-			var scene := load(str(jack["scene"])) as PackedScene
+			var scene := ModelWarmer.take(str(jack["scene"])) as PackedScene
 			if scene == null:
 				push_warning("[RetroTV] %s: %s did not load; no %s" % [_tv.name, jack["scene"], node_name])
 				continue
@@ -562,7 +562,7 @@ func phones() -> TrsPort:
 func seat_phones(at: Variant) -> void:
 	if not at is Transform3D or is_instance_valid(_phones):
 		return
-	var scene: PackedScene = load("res://Scenes/Objects/cables/trs_port.tscn")
+	var scene: PackedScene = ModelWarmer.take("res://Scenes/Objects/cables/trs_port.tscn")
 	if scene == null:
 		push_warning("[RetroTV] trs_port.tscn did not load; no headphone jack built")
 		return

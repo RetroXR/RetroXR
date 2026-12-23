@@ -151,23 +151,10 @@ static func _cover_basis(out: Vector3) -> Basis:
 ## which copies three per triangle), or its bounds' corners when it has no mesh.
 static func _extent(part: MeshInstance3D, b: Basis) -> Array[Vector3]:
 	var to_b := Transform3D(b.transposed(), Vector3.ZERO) * part.transform
-	var lo := Vector3.INF
-	var hi := -Vector3.INF
-	var any := false
-	if part.mesh != null:
-		for si in part.mesh.get_surface_count():
-			for p: Vector3 in MeshArraysCache.vertices(part.mesh, si):    # no GPU read after the first launch
-				var q := to_b * p
-				lo = lo.min(q)
-				hi = hi.max(q)
-				any = true
-	if not any:
-		var box := part.get_aabb()
-		for i in 8:
-			var q := to_b * box.get_endpoint(i)
-			lo = lo.min(q)
-			hi = hi.max(q)
-	return [lo, hi]
+	var box := MeshArraysCache.bounds(part.mesh, to_b)    # worked out once: no GPU read, no loop on a later spawn
+	if box.size == Vector3.ZERO:
+		box = to_b * part.get_aabb()
+	return [box.position, box.end]
 
 
 ## The part a cover wears (wear()), or null when it wears none.
@@ -196,7 +183,7 @@ static func wear(cover: PortCover, part: MeshInstance3D, out: Vector3) -> void:
 	cover.add_child(shell)
 	# Seated, the pointer finds it by what it draws, not by its box.
 	if part.mesh != null:
-		cover.set_pointer_hull(part.mesh.create_convex_shape(true, true), placed)
+		cover.set_pointer_hull(MeshArraysCache.hull_shape(part.mesh, true), placed)
 
 
 ## The object a node belongs to, for a mod's script deep inside it: the nearest

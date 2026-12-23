@@ -85,7 +85,12 @@ things around it were not handled, and each has one home now:
   compiled (46 ms), against 0.6 ms for the text. A node's script is followed by its
   `extends` line to the game class it ends at (never loading the mod's script); a text
   sub-scene is read, a model is not. It finds its root's role (`RetroController`,
-  `LightGun`) and every `RcaPlug`'s connector, cached by path for the run. A plug class
+  `LightGun`) and every `RcaPlug`'s connector, cached by path for the run (each FILE is read once too, however many leads are
+  built of it). **They are read AHEAD, on a worker, once the packs are mounted** (`read_ahead`, from
+  `load_data_root` and `apply_live`): every read out of a pack opens its .zip again, ~2 ms each on a
+  Quest, and the first tile page did 60 of them. The engine's table of packs must not change while
+  a thread reads through it, so **anything that mounts a pack calls `ConnectorScan.stop_reading()`
+  first** (`mod_tests scan/`). A plug class
   that sets its connector in `_init` (LinkPlug) is asked by making one. Only a binary
   scene falls back to a load, and the mod packer never makes one. `items_for` offers
   a mod's pads and guns on the card of the console they are MADE FOR (the scan's
@@ -286,6 +291,17 @@ now and lives as long as the downloader does. Three sub-tabs: **Browse** (mod.io
 catalogue as tiles), **Packs** (its collections, `mods_packs_page.gd`) and
 **Installed** (what was Options > Mods, moved whole).
 
+- **A page keeps its tiles, and only the page being looked at is drawn** (`ModTileKeeper`,
+  2026-12-22). Every change used to throw all three pages away and make them again: with 50
+  mods installed, one more was 146-329 ms of one frame on a desktop and half a second on a
+  Quest, the menu closed or not. A page now says what it wants shown (`lay`), each tile with
+  a SIGNATURE of everything it draws, and only a tile whose signature changed is made again.
+  **So anything new a tile draws must go into its signature** (`_browse_want`, `_pack_want`,
+  `_installed_sig`), or the tile goes on showing the old thing. A tile starts as an empty
+  shell of its size and is filled when it comes within `MARGIN` of the view. A change to a
+  page nobody can see marks it stale (`_page_changed`) and it is drawn when next shown
+  (`_draw_stale`; the menu tells the page through `on_menu_shown` / `on_menu_hidden`).
+  `mod_browser_tests keeper/`.
 - **Tiles share a row** (`ModTileGrid`, `Scripts/UI/spawn_menu/mod_tile_grid.gd`, on all three
   pages, 2026-12-09): the tile's own width (`TILE_W`) still decides how many fit, so a wider
   menu fits more instead of stretching three, but the row's spare width is shared among
@@ -697,7 +713,13 @@ connected). So `apply_plan()` returns `unload` and `update` beside `live`:
   script's source), and registers the new entry script loaded past the cache
   (`CACHE_MODE_IGNORE_DEEP`). A script that cannot be reloaded -- the engine refuses
   while instances of it live -- marks the op `live_failed`, says so on the record,
-  and the update waits for Restart now.
+  and the update waits for Restart now. **Applied in place, a mesh or a scene is the SAME
+  object with other contents**, so whatever is remembered under it goes stale without a word:
+  `_refresh_cached` ends by dropping `MeshArraysCache` (its bounds, points and shared
+  shapes), `ConnectorScan`, `SpawnAssets`' and `PcmClip`'s answers. A new cache keyed by a
+  resource or a path a mod can replace is dropped there too, and NOT in `_mount_container`:
+  a boot mounts the packs one by one, and clearing at each made the first tile page read
+  every scene again (`mod_browser_tests live/`).
 - **update, a pack** (2026-12-16; packs always waited for a restart before, though
   switching one off and on again was already live): the same mount, once, with every
   member withdrawn first. `_swap_members` keeps the record of a member still carried

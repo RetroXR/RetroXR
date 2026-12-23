@@ -622,13 +622,11 @@ static func _read_label_face_bounds(mesh: Mesh, xf: Transform3D, full: AABB, axi
 	var acc := AABB()
 	var first := true
 	for s in mesh.get_surface_count():
-		var arrays := mesh.surface_get_arrays(s)
-		if arrays.size() <= Mesh.ARRAY_NORMAL:
+		if not MeshArraysCache.has_normals(mesh, s):
 			continue
-		if arrays[Mesh.ARRAY_VERTEX] == null or arrays[Mesh.ARRAY_NORMAL] == null:
-			continue
-		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		var norms: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var arrays := MeshArraysCache.surface(mesh, s)
+		var verts: PackedVector3Array = arrays[1]
+		var norms: PackedVector3Array = arrays[2]
 		if norms.size() != verts.size():
 			continue
 		for i in verts.size():

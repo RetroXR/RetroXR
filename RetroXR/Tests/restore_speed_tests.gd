@@ -3,6 +3,7 @@
 ##   controllers/  XrControllers.all() is what the whole-tree find_children it replaced said
 ##   hooks/        ModHooks' cached class matching agrees with _matches, and follows new watchers
 ##   outline/      a highlight traces its outline the first time it SHOWS, not when it is built
+##   materials/    ModelMaterialFix copies the materials it changes, and no other
 ##   prefetch/     a restore asks for a system's model scene with its GLBs, before any spawn
 ##   godot --headless --path RetroXR res://Tests/restore_speed_tests.tscn
 extends "res://Tests/test_suite.gd"
@@ -16,6 +17,8 @@ func _ready() -> void:
 		_hooks()
 	if _wanted("outline/"):
 		await _outline()
+	if _wanted("materials/"):
+		_materials()
 	if _wanted("prefetch/"):
 		_prefetch()
 	_finish()
@@ -105,16 +108,30 @@ func _outline() -> void:
 	var src := MeshInstance3D.new()
 	src.mesh = BoxMesh.new()
 	body.add_child(src)
+	var unseen := MeshInstance3D.new()
+	unseen.mesh = BoxMesh.new()
+	unseen.visible = false
+	body.add_child(unseen)
 	var hl := PickableHighlight.new()
 	body.add_child(hl)
 	add_child(body)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	var overlay := hl.overlay_of(src)
-	_ok(overlay != null, "outline/a pickable's mesh gets an overlay when it is built")
-	_ok(overlay != null and overlay.mesh == null, "outline/...with no outline traced yet")
+	_ok(hl.get_child_count() == 0, "outline/a pickable that is built makes no overlay node for its meshes")
 	body.highlight_updated.emit(body, true)
-	_ok(overlay != null and overlay.mesh == src.mesh and overlay.visible, "outline/first hover shows the source immediately")
+	_ok(hl.get_child_count() == 1, "outline/...the first hover makes one, and none for a mesh that is not showing",
+		str(hl.get_child_count()))
+	var overlay := hl.overlay_of(src)
+	_ok(hl.get_child_count() == 1 and overlay != null and overlay.mesh == src.mesh and overlay.visible,
+		"outline/first hover shows the source immediately")
+	unseen.visible = true
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_ok(hl.get_child_count() == 2 and hl.overlay_of(unseen).visible, "outline/a mesh that shows while it is lit gets its own")
+	unseen.visible = false
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_ok(not hl.overlay_of(unseen).visible, "outline/...and loses it with the mesh")
 	var refined := await _wait_until(func(): return overlay != null and overlay.mesh != src.mesh and overlay.mesh != null)
 	_ok(refined and overlay.mesh == PickableHighlight._get_outline_mesh(src.mesh),
 		"outline/visible outline switches to the shared smoothed mesh")
@@ -137,6 +154,41 @@ func _outline() -> void:
 	cap.queue_free()
 	holder.queue_free()
 	await get_tree().process_frame
+
+
+func _materials() -> void:
+	var glows := StandardMaterial3D.new()
+	glows.emission_enabled = true
+	glows.metallic = 1.0
+	var lit := StandardMaterial3D.new()
+	lit.emission_enabled = true
+	lit.emission_texture = PlaceholderTexture2D.new()
+	lit.metallic_texture = PlaceholderTexture2D.new()
+	lit.metallic = 1.0
+	var plain := StandardMaterial3D.new()
+	var root := Node3D.new()
+	var parts: Array[MeshInstance3D] = []
+	for m: Material in [glows, lit, plain, ShaderMaterial.new(), glows]:
+		var part := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.material = m
+		part.mesh = box
+		root.add_child(part)
+		parts.append(part)
+	_eq(ModelMaterialFix.strip_emission(root), 2, "materials/the two surfaces that glow with no picture of it")
+	var fixed := parts[0].get_surface_override_material(0) as StandardMaterial3D
+	_ok(fixed != null and not fixed.emission_enabled and fixed.metallic == 1.0 and glows.emission_enabled,
+		"materials/...are fixed on a copy, the model's own left as it was")
+	_ok(fixed != parts[4].get_surface_override_material(0), "materials/...each its own copy")
+	var untouched := true
+	for i in [1, 2, 3]:
+		untouched = untouched and parts[i].get_surface_override_material(0) == null
+	_ok(untouched and lit.emission_enabled, "materials/what needs nothing keeps the model's own material")
+	_eq(ModelMaterialFix.demetal(root), 2, "materials/metal with no map of it")
+	_ok((parts[0].get_active_material(0) as StandardMaterial3D).metallic == 0.0 and glows.metallic == 1.0 and lit.metallic == 1.0
+		and not (parts[0].get_active_material(0) as StandardMaterial3D).emission_enabled, "materials/...is plastic, on top of the first fix")
+	_eq(ModelMaterialFix.demetal(root) + ModelMaterialFix.strip_emission(root), 0, "materials/a second pass finds nothing left")
+	root.free()
 
 
 func _prefetch() -> void:

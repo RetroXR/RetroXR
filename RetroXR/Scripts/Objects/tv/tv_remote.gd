@@ -172,10 +172,6 @@ const BATTERY_COVER := "tv_remote_battery_cover"
 const COVER_OUT := Vector3.DOWN
 const CELL_SCENE := preload("res://Scenes/Objects/batteries/battery_aaa.tscn")
 
-## The shell's convex hull and triangles, made once per remote (1.4 ms). Not static: a
-## shape kept in a static outlives the physics server at quit and crashes the exit.
-var _hull: ConvexPolygonShape3D = null
-var _shell_faces: ConcavePolygonShape3D = null
 ## key node name -> VRButton
 var _key_buttons: Dictionary = {}
 
@@ -259,7 +255,7 @@ func _dress_keys() -> void:
 		_model.adopt_button(btn, key_name, KEY_TRAVEL)
 		var key := _model.part(key_name) as MeshInstance3D
 		key.add_to_group("outline_exclude")
-		shape.shape = key.mesh.create_trimesh_shape()
+		shape.shape = MeshArraysCache.trimesh_shape(key.mesh)
 		shape.transform = Transform3D.IDENTITY
 		var cap := btn.get_node_or_null("ButtonMesh") as MeshInstance3D
 		# Touch reaches the farthest corner of the widest key, and the gate keeps it on this one.
@@ -301,29 +297,31 @@ func _key_gate(tip: Vector3, key_name: String, cap: MeshInstance3D) -> bool:
 ## the window, as the remote does), the laser's the shell's own triangles: both exactly
 ## what is drawn, so the keys standing on the face are the ray's, not the body's.
 func _fit_shapes() -> void:
-	if _hull == null:
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var space := global_transform.affine_inverse()
-		for m: MeshInstance3D in _model.levels[0].find_children("*", "MeshInstance3D", true, false):
-			# The cover is a thing of its own (its PortCover's shapes): off, the bay is open to the ray.
-			if KEY_CELLS.has(String(m.name)) or m.name == "BodyPrint" or m.name == "BatteryCover":
-				continue
-			for s in m.mesh.get_surface_count():
-				st.append_from(m.mesh, s, space * m.global_transform)
-		var shell := st.commit()
-		_hull = shell.create_convex_shape(true, false) as ConvexPolygonShape3D
-		_shell_faces = shell.create_trimesh_shape()
-		print("[TVRemote] shell shapes: hull of %d points, %d triangles for the laser"
-			% [_hull.points.size(), _shell_faces.get_faces().size() / 3])
-	var body := get_node_or_null("CollisionShape3D") as CollisionShape3D
-	if body:
-		body.shape = _hull
-		body.transform = Transform3D.IDENTITY
-	var laser := get_node_or_null("PointerArea/CollisionShape3D") as CollisionShape3D
-	if laser:
-		laser.shape = _shell_faces
-		laser.transform = Transform3D.IDENTITY
+	var parts: Array[MeshInstance3D] = []
+	for m: MeshInstance3D in _model.levels[0].find_children("*", "MeshInstance3D", true, false):
+		# The cover is a thing of its own (its PortCover's shapes): off, the bay is open to the ray.
+		if not (KEY_CELLS.has(String(m.name)) or m.name == "BodyPrint" or m.name == "BatteryCover") and m.mesh != null:
+			parts.append(m)
+	if parts.is_empty():
+		push_warning("[TVRemote] %s: the model has no shell to take a shape from" % name)
+		return
+	# The shapes are the mesh's, shared by every remote and off the disk from the second launch on: merging the shell,
+	# hulling it and reading the merged mesh back was 9 ms of each spawn on a desktop, three waits for the GPU.
+	_fit_shape($CollisionShape3D as CollisionShape3D, parts, func(m: Mesh) -> Shape3D: return MeshArraysCache.hull_shape(m, false))
+	_fit_shape($PointerArea/CollisionShape3D as CollisionShape3D, parts, MeshArraysCache.trimesh_shape)
+
+
+## `at` and, for a shell of several parts, one more beside it each: the shape `make` gives of a part, where it is.
+func _fit_shape(at: CollisionShape3D, parts: Array[MeshInstance3D], make: Callable) -> void:
+	var holder := at.get_parent() as Node3D
+	for i in parts.size():
+		var col := at
+		if i > 0:
+			col = CollisionShape3D.new()
+			col.name = "ShellPart%d" % i
+			holder.add_child(col)
+		col.shape = make.call(parts[i].mesh)
+		col.transform = holder.global_transform.affine_inverse() * parts[i].global_transform
 
 
 ## The battery bay: the model's cover becomes a CoverSlots cover (taken off by hand, laser or mouse, put back,

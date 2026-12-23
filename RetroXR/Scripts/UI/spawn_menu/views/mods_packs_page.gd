@@ -32,6 +32,7 @@ var _search_timer: Timer = null
 var _sort := str(ModioClient.COLLECTION_SORTS[0][1])
 var _status_lbl: Label = null
 var _grid: ModTileGrid = null
+var _tiles: ModTileKeeper = null
 ## Members a pack skipped because they were already coming down another way:
 ## {pack, mod, confirmed}. Once the pack is installed AND the member is, the
 ## member is recorded as the pack's too (tag_pending) -- else removing the pack
@@ -135,7 +136,7 @@ func forget() -> void:
 	_total = 0
 	_open_pack = {}
 	_show(_list)
-	SpawnMenuModsView._clear(_grid)
+	_tiles.clear()
 	_status_lbl.text = ""
 
 
@@ -208,6 +209,7 @@ func _build_list() -> void:
 
 	_grid = _view.make_grid()
 	_list.add_child(_grid)
+	_tiles = ModTileKeeper.new(_grid, _scroll)
 
 	var pager := MenuStyle.hbox(10)
 	pager.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -253,9 +255,13 @@ func _fetch(offset: int) -> void:
 
 
 func _rebuild_grid() -> void:
-	SpawnMenuModsView._clear(_grid)
+	var here := packs_here()
+	var tiles: Array[Dictionary] = []
 	for pack: Dictionary in _packs:
-		_grid.add_child(_tile(pack))
+		var on_device := here.has(int(pack["id"]))
+		tiles.append(ModTileKeeper.want(str(pack["id"]), [pack, on_device, _view.compact],
+			_view._tile_shell, _fill_tile.bind(pack, on_device)))
+	_tiles.lay(tiles)
 	if _packs.is_empty():
 		_status_lbl.text = "No pack on mod.io matches that." \
 			if not _search_edit.text.strip_edges().is_empty() \
@@ -281,19 +287,17 @@ func _update_pager() -> void:
 		control.visible = pages > 1
 
 
-func _tile(pack: Dictionary) -> Button:
+## `here`: something on this device came from it. Which mods it has is not known
+## until the pack is opened, so that is all the tile can say.
+func _fill_tile(tile: Button, pack: Dictionary, here: bool) -> void:
 	var sub := str(pack["author"])
 	if int(pack["file_size"]) > 0:
 		sub += ("  ·  " if not sub.is_empty() else "") + ByteSize.human(int(pack["file_size"]))
-	# The members are not known until the pack is opened, so the tile can only
-	# say whether anything on this device came from it.
-	var here := not installed_from(int(pack["id"])).is_empty()
-	var tile := _view._make_tile(str(pack["name"]), sub,
+	_view._fill_tile(tile, str(pack["name"]), sub,
 		"On this device" if here else "",
 		MenuStyle.COLOR_RECOMMENDED if here else MenuStyle.COLOR_DESC)
 	_view._bind_art(tile, str(pack["logo_small"]))
 	tile.pressed.connect(func() -> void: _open(pack))
-	return tile
 
 
 ## True when a member that is already here is not yet recorded as this pack's.
@@ -312,6 +316,15 @@ static func installed_from(collection_id: int) -> Array[String]:
 	for rec: ModRecord in Mods.all_mods():
 		if ModCollectionPlan.collections_of(Mods.source(rec.id)).has(collection_id):
 			out.append(rec.id)
+	return out
+
+
+## The ids of every pack that brought in a mod installed here (id -> true).
+static func packs_here() -> Dictionary:
+	var out := {}
+	for rec: ModRecord in Mods.all_mods():
+		for id: Variant in ModCollectionPlan.collections_of(Mods.source(rec.id)):
+			out[int(id)] = true
 	return out
 
 

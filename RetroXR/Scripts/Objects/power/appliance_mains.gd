@@ -195,15 +195,15 @@ static func back_surface(host: Node3D, search: Node, xy: Vector2, box: AABB) -> 
 			var bb := xf * mi.get_aabb()
 			if at.x < bb.position.x or at.x > bb.end.x or at.y < bb.position.y or at.y > bb.end.y:
 				continue
-			var faces := mi.mesh.get_faces()
-			for i in range(0, faces.size(), 3):
-				var a := xf * faces[i]
-				var b := xf * faces[i + 1]
-				var c := xf * faces[i + 2]
-				var hit: Variant = Geometry3D.ray_intersects_triangle(start, Vector3.BACK, a, b, c)
-				if hit is Vector3 and (hit as Vector3).z < best:
-					best = (hit as Vector3).z
-					square = absf((b - a).cross(c - a).normalized().z)
+			# In the mesh's own frame, where every copy of the model asks the same (MeshArraysCache keeps the answer).
+			var back := xf.affine_inverse()
+			var hit := MeshArraysCache.ray(mi.mesh, back * start, back.basis * Vector3.BACK)
+			if hit.is_empty():
+				continue
+			var z := (xf * (hit["position"] as Vector3)).z
+			if z < best:
+				best = z
+				square = absf((back.basis.transposed() * (hit["normal"] as Vector3)).normalized().z)
 		if best < INF and square >= SQUARE_TO_RAY:
 			return Vector3(at.x, at.y, best)
 		at = at.lerp(mid, 0.25)

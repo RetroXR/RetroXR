@@ -45,8 +45,49 @@ var _host_curve: CurvedPanel = null
 var _flat_at := Vector3.ZERO
 
 
+## Whose list is showing, of the dropdowns that share this panel, and what hears its choice.
+var _asker: Object = null
+var _answer := Callable()
+
+
 func _ready() -> void:
 	visible = false
+
+
+## The one popout every dropdown on `host` opens its list in: only one is ever open. Each had its own, a SubViewport,
+## an arc mesh and a list apiece, and the spawn menu made 44 of them in the frame after it first opened (67 ms on a
+## desktop, 2026-12-23).
+static func shared_on(host: XRToolsViewport2DIn3D) -> DropdownPanel:
+	var have := host.get_node_or_null("DropdownPopout") as DropdownPanel
+	if have == null or have.is_queued_for_deletion():
+		have = DropdownPanel.new()
+		have.name = "DropdownPopout"
+		host.add_child(have)
+		print("[Dropdown] one list panel for every dropdown on %s" % host.name)
+	return have
+
+
+## `asker` is about to show its list here, and `chosen` takes what is picked from it.
+func take(asker: Object, chosen: Callable) -> void:
+	if _answer.is_valid() and option_chosen.is_connected(_answer):
+		option_chosen.disconnect(_answer)
+	# Another's list starts at its top, not where the last one was scrolled to.
+	if _asker != asker and _ui is DropdownOptions2D:
+		(_ui as DropdownOptions2D).to_top()
+	_asker = asker
+	_answer = chosen
+	option_chosen.connect(chosen)
+
+
+## Whether the list showing is `asker`'s.
+func shows_for(asker: Object) -> bool:
+	return visible and _asker == asker
+
+
+## Put the list away if it is `asker`'s: a dropdown whose options change closes itself, with another's list open here.
+func let_go(asker: Object) -> void:
+	if _asker == asker:
+		hide_panel()
 
 
 ## host        : the Viewport2Din3D the dropdown lives in

@@ -2281,6 +2281,8 @@ func instantiate_objects_async(root: Node, objects: Array) -> Dictionary:
 func _acquire_entry_assets(entry: Variant) -> void:
 	for path: String in _entry_asset_paths(entry):
 		await ModelWarmer.acquire(path)
+	if entry is Dictionary and str((entry as Dictionary).get("type", "")) == "tv":
+		await SpawnAssets.acquire_tv(RetroTV.shell_scene_path(str((entry as Dictionary).get("tv_model", ""))))
 
 
 ## Start every model asset a restore will need loading at ONCE, before the first
@@ -2317,16 +2319,23 @@ func _entry_asset_paths(entry: Variant) -> Array:
 			# A saved bespoke console names a GLB that may still be warming at boot.
 			# Spawning it before it lands would load() it synchronously inside _ready
 			# (6.9 s of frozen frame for the NES on a Quest 3).
-			var row := SystemModelRegistry.resolve(str(rec.get("model_id", "")),
-				SystemIds.canonical(str(rec.get("systemid", ""))))
-			for path: String in row.get("requires", []):
-				out.append(path)
-			# And the model's own scene, which SystemModelRegistry.packed_scene would
-			# otherwise load() on the main thread: 13 of them were 1.06 s of a
-			# 151-object restore. Held, it is a cache hit there.
-			var scene_path := str(row.get("scene", ""))
-			if not scene_path.is_empty() and ResourceLoader.exists(scene_path):
-				out.append(scene_path)
+			# And the model's own scene or script, which SystemModelRegistry.instantiate would
+			# otherwise load() on the main thread: 13 scenes were 1.06 s of a 151-object
+			# restore. Held, it is a cache hit there. The units bolted to it are entries of
+			# their own (below).
+			for path in SpawnAssets.of_system(str(rec.get("model_id", "")),
+					SystemIds.canonical(str(rec.get("systemid", ""))), false):
+				if ResourceLoader.exists(path):
+					out.append(path)
+		"expansion":
+			for path in SpawnAssets.of_expansion(str(rec.get("expansion_id", "")), str(rec.get("model_variant", ""))):
+				if ResourceLoader.exists(path):
+					out.append(path)
+		"tv":
+			# The cabinet's scene; the levels it names are read once that is in (_acquire_entry_assets).
+			var cabinet := RetroTV.shell_scene_path(str(rec.get("tv_model", "")))
+			if not cabinet.is_empty() and ResourceLoader.exists(cabinet):
+				out.append(cabinet)
 		"cartridge":
 			# Same story, a cartridge body: the fields as _apply_media_fields reads them.
 			var cart_systemid := SystemIds.canonical(str(rec.get("cart_systemid", "")))

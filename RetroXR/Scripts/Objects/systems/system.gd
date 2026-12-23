@@ -3852,7 +3852,7 @@ func _build_builtin_ethernet_port() -> void:
 	var link_port := builtin_ethernet_link_port()
 	if link_port < 0 or get_node_or_null("EthernetPort") != null:
 		return
-	var scene := load("res://Scenes/Objects/cables/ethernet_port.tscn") as PackedScene
+	var scene := ModelWarmer.take("res://Scenes/Objects/cables/ethernet_port.tscn") as PackedScene
 	var port := scene.instantiate() as EthernetPort
 	port.name = "EthernetPort"
 	port.link_port = link_port

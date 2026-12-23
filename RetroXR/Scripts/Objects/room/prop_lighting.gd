@@ -160,6 +160,9 @@ var _flush_queued := false
 var _room_lights := {}
 var _unlit := {}
 var _unlit_users := {}
+## Kept materials no geometry in the room wears any more, by key, until _settle_leaving has seen which of them
+## outlived their object.
+var _leaving := {}
 
 
 func _init() -> void:
@@ -273,23 +276,51 @@ func _unlight(g: GeometryInstance3D, material: Material) -> void:
 		_unlit[key].users += 1
 
 
+## A mesh no longer wears its kept materials. One nothing else wears is given back to Godot's lights, but not here:
+## the mesh is usually on its way out of memory, its materials with it, and giving one back BUILDS a shader (an
+## unshaded one nobody ever sees, to make the engine bind its own again). A console taken away did that for every
+## material it kept; where the shaders were not in the cache yet the render thread waited for each to be compiled, and
+## the main thread for it: 4.7 s of frozen picture on a Quest 3 (2026-12-22). The next frame knows which are left.
 func _release_unlit(id: int) -> void:
 	for key in _unlit_users.get(id, []):
-		var entry: Dictionary = _unlit[key]
-		entry.users -= 1
-		if entry.users > 0:
+		_unlit[key].users -= 1
+		if _unlit[key].users <= 0:
+			_leaving[key] = true
+	_unlit_users.erase(id)
+
+
+## Give back the materials that are still there without their object; forget the ones that went with it.
+func _settle_leaving() -> void:
+	if _leaving.is_empty():
+		return
+	var gone := 0
+	var given := 0
+	for key: int in _leaving:
+		var entry: Dictionary = _unlit.get(key, {})
+		# Worn again since: something took it before it was given back.
+		if entry.is_empty() or entry.users > 0:
 			continue
 		var base := entry.source.get_ref() as BaseMaterial3D
-		if base != null:
-			if entry.state == LIVE:
-				# The engine only puts its own shader back when a feature changes, so change one and flush it.
-				base.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-				base.get_rid()
-			if base.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
-				base.shading_mode = entry.mode
-				base.get_rid()
+		if base == null:
+			gone += 1
+		else:
+			_give_back(base, entry)
+			given += 1
 		_unlit.erase(key)
-	_unlit_users.erase(id)
+	_leaving.clear()
+	if given > 0:
+		print("[PropLighting] %d kept materials outlived their object and are back on Godot's lights; %d went with theirs"
+			% [given, gone])
+
+
+func _give_back(base: BaseMaterial3D, entry: Dictionary) -> void:
+	if entry.state == LIVE:
+		# The engine only puts its own shader back when a feature changes, so change one and flush it.
+		base.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		base.get_rid()
+	if base.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
+		base.shading_mode = entry.mode
+		base.get_rid()
 
 
 ## The features scripts switch on a material they keep, as one number. Changing any makes the engine bind its own
@@ -343,6 +374,7 @@ func _draw_native(base: BaseMaterial3D, entry: Dictionary) -> void:
 ## Emission is looked at every frame, after the scripts have run: a lamp that blinked on and off between two slower
 ## looks left its lens black.
 func _process(delta: float) -> void:
+	_settle_leaving()
 	_recheck_in -= delta
 	var full := _recheck_in <= 0.0
 	if full:
@@ -494,6 +526,8 @@ func _exit_tree() -> void:
 	_room_lights.clear()
 	for id in _unlit_users.keys():
 		_release_unlit(id)
+	# The room is over: no next frame of this node's to wait for.
+	_settle_leaving()
 	_pending.clear()
 	_materials.clear()
 

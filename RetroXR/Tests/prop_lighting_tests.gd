@@ -68,8 +68,34 @@ func _ready() -> void:
 	lighting._recheck_native()
 	_ok(not PropLighting.is_live(lens) and lens.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED,
 		"kept/one made see-through falls back to unshaded")
+	# A material that goes with its object is not given back first: that built a shader for each (4.7 s on a Quest).
+	var own := StandardMaterial3D.new()
+	own.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var own_id := own.get_instance_id()
+	var own_mesh := _mesh(null)
+	own_mesh.set_surface_override_material(0, own)
+	mod.add_child(own_mesh)
+	await get_tree().process_frame
+	_ok(lighting._unlit.has(own_id) and own.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED,
+		"kept/a see-through material of the object's own is kept unshaded")
+	mod.remove_child(own_mesh)
+	_ok(own.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED and lighting._leaving.has(own_id),
+		"kept/a mesh leaving the room does not give its material back in that frame")
+	mod.add_child(own_mesh)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_ok(lighting._unlit.has(own_id) and int(lighting._unlit[own_id].users) == 1 and lighting._leaving.is_empty(),
+		"kept/one put straight back in the room stays on the bake")
+	own = null
+	own_mesh.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_ok(not lighting._unlit.has(own_id) and not is_instance_id_valid(own_id) and lighting._leaving.is_empty(),
+		"kept/one that goes with its object is forgotten")
 	mod.free()
-	_ok(lens.shading_mode == BaseMaterial3D.SHADING_MODE_PER_PIXEL, "kept/despawn restores it")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_ok(lens.shading_mode == BaseMaterial3D.SHADING_MODE_PER_PIXEL, "kept/despawn restores one that outlives it")
 	_ok(shared_native.shading_mode == BaseMaterial3D.SHADING_MODE_PER_PIXEL and off.shading_mode == BaseMaterial3D.SHADING_MODE_PER_PIXEL,
 		"room/despawn restores both native materials")
 	_ok(lighting._room_lights.size() == 1, "room/despawn unregisters the late light")

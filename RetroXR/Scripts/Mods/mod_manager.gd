@@ -115,7 +115,13 @@ func load_data_root() -> void:
 		_boot_cost["uids"] / 1000, _boot_cost["entry"] / 1000, _boot_cost["register"] / 1000])
 	_boot_cost = {}
 	_ready_done = true
+	_read_scenes_ahead()
 	mods_ready.emit()
+
+
+## What the spawn menu will ask of every object the mods registered, read before it asks and off the main thread.
+func _read_scenes_ahead() -> void:
+	ConnectorScan.read_ahead(ScenePersistence.mod_object_types().map(ScenePersistence.mod_object_scene))
 
 
 ## Microseconds per boot step, summed over the packs mounted (load_data_root); empty
@@ -341,9 +347,18 @@ func _drop_members(pack_id: String) -> void:
 ## The members of pack `pack_id` loaded from it, sorted by id.
 func members_of(pack_id: String) -> Array[ModRecord]:
 	var out: Array[ModRecord] = []
-	for rec: ModRecord in _mods.values():
-		if rec.pack == pack_id:
-			out.append(rec)
+	# Its manifest names them. Looking through every mod instead was 7-11 ms of each
+	# redraw of the Installed page with 50 packs, which asks this of each of them.
+	var top: ModRecord = _mods.get(pack_id)
+	if top != null and top.manifest != null:
+		for id: String in top.manifest.members:
+			var rec: ModRecord = _mods.get(id)
+			if rec != null and rec.pack == pack_id:
+				out.append(rec)
+	else:
+		for rec: ModRecord in _mods.values():
+			if rec.pack == pack_id:
+				out.append(rec)
 	out.sort_custom(func(a: ModRecord, b: ModRecord) -> bool: return a.id < b.id)
 	return out
 
@@ -839,11 +854,15 @@ func _mount_container(rec: ModRecord) -> bool:
 	# holds the copy in use of a mod a pack already mounted also carries: its
 	# files have to be the ones read.
 	var replace := not manifest.shadowing_claims().is_empty() or _spare_mounted_for(rec.path)
+	ConnectorScan.stop_reading()
 	var t := Time.get_ticks_usec()
 	if not ProjectSettings.load_resource_pack(rec.path, replace):
 		rec.fail("the pack could not be mounted")
 		return false
 	_cost("mount", t)
+	# It may add to the numbered files at a path the game asked about. What was read OUT of a file stands: this
+	# mount changes none that was there (_refresh_cached follows one that does).
+	PcmClip.forget()
 	if not _boot_cost.is_empty():
 		_boot_cost["n"] += 1
 	rec.mounted = true
@@ -945,6 +964,8 @@ func _register(rec: ModRecord, fresh: bool = false) -> void:
 ## instances cannot be recompiled under them.
 static func _refresh_cached(paths: PackedStringArray) -> PackedStringArray:
 	var stale := PackedStringArray()
+	if paths.is_empty():
+		return stale
 	for path: String in paths:
 		if not ResourceLoader.has_cached(path):
 			continue
@@ -962,6 +983,12 @@ static func _refresh_cached(paths: PackedStringArray) -> PackedStringArray:
 				stale.append(path)
 		else:
 			ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_REPLACE)
+	# What was read out of the files as they stood, and what was worked out from a mesh: one replaced in place is the
+	# same object with other geometry, and those answers are kept by object.
+	PcmClip.forget()
+	ConnectorScan.clear_cache()
+	SpawnAssets.forget()
+	MeshArraysCache.forget_all()
 	return stale
 
 
@@ -1032,6 +1059,7 @@ func _update_live(rec: ModRecord, op: Dictionary) -> void:
 			or (info["manifest"] as ModManifest).is_pack() != rec.manifest.is_pack():
 		op["live_failed"] = true
 		return
+	ConnectorScan.stop_reading()
 	if not ProjectSettings.load_resource_pack(staged, true):
 		op["live_failed"] = true
 		return
@@ -1179,6 +1207,12 @@ func release_changes() -> void:
 	if _held_notice:
 		_held_notice = false
 		mods_changed.emit()
+
+
+## Whether a mods_changed is owed once the last caller holding lets go: whoever
+## redraws on it need not redraw now as well.
+func is_holding() -> bool:
+	return _hold > 0
 
 
 func _notify_changed() -> void:
@@ -1348,6 +1382,7 @@ func apply_live() -> Array[ModRecord]:
 	# It caches misses, and a new platform's art can arrive with its pack.
 	SystemIcons.forget()
 	_save_state()
+	_read_scenes_ahead()
 	mods_applied.emit()
 	_notify_changed()
 	return touched

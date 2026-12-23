@@ -840,8 +840,8 @@ func _refresh_controls_platforms() -> void:
 ## visible, it is the Viewport2Din3D node in the world that gets toggled.
 func on_menu_shown() -> void:
 	_sound("open")
-	if _mods_view and _mods_view.is_visible_in_tree():
-		_mods_view.restore_mod_art()
+	if _mods_view:
+		_mods_view.on_menu_shown()
 	if _spawn_view:
 		_spawn_view.on_menu_shown()
 	# Deferred so it lands after the menu has finished appearing rather than in
@@ -857,23 +857,14 @@ func on_menu_hidden() -> void:
 	# The menu's quad is put away, not its controls: the Mods page lets its
 	# pictures go itself.
 	if _mods_view:
-		_mods_view.drop_mod_art()
+		_mods_view.on_menu_hidden()
 
 
-## Every VRDropdown currently in the menu builds its popout now. Cheap after the
-## first time — each one guards on already having built it.
+## The panel every dropdown of the menu opens its list in, made now. Nothing to do after the first time.
 func _prewarm_dropdowns() -> void:
-	for d: Node in _find_dropdowns(self):
-		d.call("prewarm")
-
-
-func _find_dropdowns(node: Node) -> Array[Node]:
-	var out: Array[Node] = []
-	for c: Node in node.get_children():
-		if c is VRDropdown:
-			out.append(c)
-		out.append_array(_find_dropdowns(c))
-	return out
+	var host := get_viewport().get_parent() as XRToolsViewport2DIn3D if is_inside_tree() else null
+	if host != null:
+		DropdownPanel.shared_on(host).prewarm()
 
 
 # ── What is going on ────────────────────────────────────────────────────────

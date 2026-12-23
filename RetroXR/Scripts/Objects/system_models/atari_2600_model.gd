@@ -160,15 +160,8 @@ func _align_switch_box(slider: Node3D, cap_name: String) -> void:
 	var to_panel := panel.inverse()
 	var to_model: Transform3D = global_transform.affine_inverse() * cap.global_transform
 
-	var bounds := AABB()
-	var first := true
-	for s in cap.mesh.get_surface_count():
-		var verts: PackedVector3Array = cap.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]
-		for v in verts:
-			var p: Vector3 = to_panel * (to_model * v)
-			bounds = AABB(p, Vector3.ZERO) if first else bounds.expand(p)
-			first = false
-	if first:
+	var bounds := MeshArraysCache.bounds(cap.mesh, Transform3D(to_panel, Vector3.ZERO) * to_model)
+	if bounds.size == Vector3.ZERO:
 		return
 
 	# No allowance for the throw: set_knob_collision below rides the shape up the

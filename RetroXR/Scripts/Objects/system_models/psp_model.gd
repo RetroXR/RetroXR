@@ -505,14 +505,16 @@ func _mesh_center(mesh: MeshInstance3D) -> Vector3:
 func _axis_normal(mi: MeshInstance3D, ref: Node3D) -> Vector3:
 	if mi.mesh == null or mi.mesh.get_surface_count() == 0:
 		return Vector3.UP
-	var arr: Array = mi.mesh.surface_get_arrays(0)
-	var norms: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
-	if norms.is_empty():
+	if not MeshArraysCache.has_normals(mi.mesh, 0):
 		return Vector3.UP
 	var rel := ref.global_transform.affine_inverse() * mi.global_transform
-	var acc := Vector3.ZERO
-	for nrm in norms:
-		acc += (rel.basis * nrm).normalized()
+	# Summed once for the mesh and then turned, which is the same as turning each (the shell is scaled evenly).
+	var sum: Vector3 = MeshArraysCache.answer(mi.mesh, "normal sum 0", func() -> Vector3:
+		var acc := Vector3.ZERO
+		for nrm: Vector3 in MeshArraysCache.surface(mi.mesh, 0)[2]:
+			acc += nrm.normalized()
+		return acc)
+	var acc := rel.basis.orthonormalized() * sum
 	if acc.length() < 0.001:
 		return Vector3.UP
 	acc = acc.normalized()

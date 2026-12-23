@@ -315,7 +315,7 @@ func is_open() -> bool:
 
 ## Its list is showing as a quad of its own in front of the panel, not in the panel.
 func lists_in_popout() -> bool:
-	return _is_open and is_instance_valid(_popout) and _popout.visible
+	return _is_open and is_instance_valid(_popout) and _popout.shows_for(self)
 
 
 ## A list left open closes when its dropdown goes out of sight: the page it is on is left for
@@ -427,7 +427,7 @@ func _open_panel() -> void:
 func _stow_panel() -> void:
 	_is_open = false
 	if is_instance_valid(_popout):
-		_popout.hide_panel()
+		_popout.let_go(self)
 	_panel.visible = false
 	if not float_panel or _floated_to == null:
 		return
@@ -439,33 +439,15 @@ func _stow_panel() -> void:
 	_floated_to = null
 
 
-## Build the popout ahead of the first tap. Everything it does — instancing the
-## viewport scene, the arc mesh, the option list — otherwise lands in the frame
-## where the user opens a dropdown for the first time.
-func prewarm() -> void:
-	if _ensure_popout() != null:
-		_popout.prewarm()
-
-
-func _ensure_popout() -> DropdownPanel:
-	var host := _host_viewport()
-	if host == null:
-		return null
-	if not is_instance_valid(_popout):
-		_popout = DropdownPanel.new()
-		_popout.name = "DropdownPopout"
-		host.add_child(_popout)
-		_popout.option_chosen.connect(_on_popout_chosen)
-	return _popout
-
-
 ## Open the list as its own quad in front of the host panel. Returns false when
 ## there is no 3D host (flat/desktop mode, or a plain 2D scene), so the caller
 ## falls back to the in-panel list.
 func _open_popout() -> bool:
 	var host := _host_viewport()
-	if _ensure_popout() == null:
+	if host == null:
 		return false
+	_popout = DropdownPanel.shared_on(host)
+	_popout.take(self, _on_popout_chosen)
 
 	# The toggle in the host's own pixels: origin AND size through its transform. The spawn menu
 	# is drawn at twice its logical size, and a rect of the scaled origin with the unscaled size
@@ -525,14 +507,14 @@ func _on_item_pressed(id: Variant) -> void:
 	item_selected.emit(id)
 
 
-## The popout lives on the host viewport, not under this node, so it has to be
-## freed by hand. It was not: every page that rebuilt its dropdowns — a system's
-## detail page rebuilds on every refresh — left each one's popout behind on the
-## menu (a SubViewport, an arc mesh and its collision). _ensure_popout builds
-## it again if this dropdown ever comes back.
+## The popout is the host panel's, shared by every dropdown on it (DropdownPanel.shared_on), so it stays when a page
+## makes its dropdowns again; this one's list goes from it if it was showing.
 func _exit_tree() -> void:
 	if _open_dropdown == self:
 		_open_dropdown = null
 	if is_instance_valid(_popout):
-		_popout.queue_free()
+		if _popout.shows_for(self):
+			_is_open = false
+			_refresh_toggle_arrow()
+		_popout.let_go(self)
 	_popout = null

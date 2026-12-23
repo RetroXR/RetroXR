@@ -21,6 +21,8 @@ extends RefCounted
 static var _cache: Dictionary = {}
 ## Takes being decoded on the worker pool: cache key -> the banks waiting for it.
 static var _pending: Dictionary = {}
+## What `takes` found: prefix -> its files.
+static var _listed: Dictionary = {}
 ## How many decode jobs `load_bank` started (a suite reads it).
 static var stat_jobs := 0
 
@@ -40,6 +42,29 @@ static func load_frames(path: String) -> PackedVector2Array:
 	if not frames.is_empty():
 		_cache[key] = frames
 	return frames
+
+
+## Every numbered take of a sound, `<prefix>_01.wav` counting up until one is missing.
+## Looked for once a launch: each look asks every resource loader about the file, and
+## the 50 a console and its pad look for were 4.6 ms of EVERY spawn on a desktop.
+## ResourceLoader.exists(), never FileAccess.file_exists() -- the latter is false in
+## an exported build, where res:// paths are remapped into the pck.
+static func takes(prefix: String) -> PackedStringArray:
+	if _listed.has(prefix):
+		return _listed[prefix]
+	var out := PackedStringArray()
+	while ResourceLoader.exists("%s_%02d.wav" % [prefix, out.size() + 1]):
+		out.append("%s_%02d.wav" % [prefix, out.size() + 1])
+	if out.is_empty():
+		push_warning("[PcmClip] no %s_NN.wav" % prefix)
+	_listed[prefix] = out
+	return out
+
+
+## A pack was mounted: it may bring takes of its own, so they are looked for, and decoded, again.
+static func forget() -> void:
+	_listed.clear()
+	_cache.clear()
 
 
 ## A bank of takes, returned at once and filled as they are decoded on the worker

@@ -1,6 +1,6 @@
 ## PickableHighlight — add as a child of any XRToolsPickable.
-## Automatically builds outline overlay meshes for every MeshInstance3D direct-child
-## of the parent and manages four visual states:
+## Draws an outline round every mesh under the parent, each from an overlay node made the
+## first time that mesh's outline shows, and manages four visual states:
 ##   - Ray hovering  → white   (highlight_updated signal on parent pickable)
 ##   - Ray held      → yellow  (XRTools ray-grab, plus desktop_hand pickup)
 ##   - Hand held     → blue    (picked_up / dropped signals on parent pickable, XR hand-grab path)
@@ -81,7 +81,7 @@ const OUTLINE_HULL_PRIMER_BENT_SHADER := preload("res://Shaders/outline_hull_pri
 @export_range(0.1, 50.0, 0.1) var fade_end: float = 10.0
 
 var _suppressed := false
-var _overlays: Array[MeshInstance3D] = []
+var _overlays: Array[MeshInstance3D] = []         # null until that source's outline first shows
 var _overlay_sources: Array[MeshInstance3D] = []  # parallel to _overlays
 var _outline_material: ShaderMaterial = null      # shared — all overlays use the same instance
 var _mask_material: ShaderMaterial = null         # stencil footprint pass, next_pass = outline
@@ -187,34 +187,40 @@ func rebuild_overlays() -> void:
 
 	var parent := get_parent()
 	if parent:
-		_collect_overlays(parent)
+		_collect_sources(parent)
+	_overlays.resize(_overlay_sources.size())
 
 
-func _collect_overlays(node: Node) -> void:
-	var parent_inv := (get_parent() as Node3D).global_transform.affine_inverse()
+func _collect_sources(node: Node) -> void:
 	for child in node.get_children():
 		if child == self:
 			continue
 		if child is MeshInstance3D and not child.is_in_group("outline_exclude"):
-			var src := child as MeshInstance3D
-			var overlay := MeshInstance3D.new()
-			# A restored room can contain thousands of these. Leave them empty
-			# until visible, then use the source mesh while its smooth copy builds.
-			overlay.mesh = null
-			overlay.transform = parent_inv * src.global_transform
-			overlay.material_override = _mask_material
-			overlay.visible = false
-			overlay.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			# Its own render layer, so a temporal upscaler's view can leave it to OutlineOverlayView.
-			overlay.layers = OutlineOverlayView.LAYER
-			overlay.extra_cull_margin = 16.0
-			var params: Dictionary = _source_params.get(src.get_instance_id(), {})
-			for param: StringName in params:
-				overlay.set_instance_shader_parameter(param, params[param])
-			add_child(overlay)
-			_overlays.append(overlay)
-			_overlay_sources.append(src)
-		_collect_overlays(child)
+			_overlay_sources.append(child as MeshInstance3D)
+		_collect_sources(child)
+
+
+## The overlay node of source `at`, made now if this is the first its outline is seen. Making one for every mesh as
+## the object was built cost a console 10-22 ms of the frame it was spawned in on a Quest 3 (2026-12-22), and a room
+## of them thousands of nodes, nearly all for parts that never show an outline: the other levels of detail, a module
+## that is not there, a thing nobody points at.
+func _overlay_at(at: int) -> MeshInstance3D:
+	if is_instance_valid(_overlays[at]):
+		return _overlays[at]
+	var src := _overlay_sources[at]
+	var overlay := MeshInstance3D.new()
+	overlay.material_override = _mask_material
+	overlay.visible = false
+	overlay.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Its own render layer, so a temporal upscaler's view can leave it to OutlineOverlayView.
+	overlay.layers = OutlineOverlayView.LAYER
+	overlay.extra_cull_margin = 16.0
+	var params: Dictionary = _source_params.get(src.get_instance_id(), {})
+	for param: StringName in params:
+		overlay.set_instance_shader_parameter(param, params[param])
+	add_child(overlay)
+	_overlays[at] = overlay
+	return overlay
 
 
 ## A per-instance shader parameter for the overlay drawn from `src` (and for every
@@ -233,10 +239,10 @@ func set_source_param(src: MeshInstance3D, param: StringName, value: Variant) ->
 		_overlays[at].set_instance_shader_parameter(param, value)
 
 
-## The overlay drawn from `src`, or null (none yet, or the source is excluded).
+## The overlay `src`'s outline is drawn with, made if it has not shown yet, or null (the source is excluded).
 func overlay_of(src: MeshInstance3D) -> MeshInstance3D:
 	var at := _overlay_sources.find(src)
-	return _overlays[at] if at >= 0 and at < _overlays.size() else null
+	return _overlay_at(at) if at >= 0 else null
 
 
 func _connect_pickup_nodes() -> void:
@@ -370,11 +376,9 @@ func _set_overlays_visible(shown: bool) -> void:
 	if shown:
 		parent_inv = (get_parent() as Node3D).global_transform.affine_inverse()
 	for i in range(_overlays.size()):
-		var overlay := _overlays[i]
-		if not is_instance_valid(overlay):
-			continue
 		if shown and is_instance_valid(_overlay_sources[i]) and _overlay_sources[i].is_visible_in_tree():
 			var src := _overlay_sources[i]
+			var overlay := _overlay_at(i)
 			var was_hidden := not overlay.visible
 			var outline_mesh := _get_outline_mesh(src.mesh)
 			if overlay.mesh != outline_mesh:
@@ -390,25 +394,25 @@ func _set_overlays_visible(shown: bool) -> void:
 				# pose, which is the frame the player sees.
 				overlay.reset_physics_interpolation()
 			overlay.visible = true
-		else:
-			overlay.visible = false
+		elif is_instance_valid(_overlays[i]):
+			_overlays[i].visible = false
 
 
 func _process(_delta: float) -> void:
 	var parent_inv := (get_parent() as Node3D).global_transform.affine_inverse()
 	for i in range(mini(_overlays.size(), _overlay_sources.size())):
-		var overlay := _overlays[i]
-		var src := _overlay_sources[i]
-		if not is_instance_valid(overlay):
-			continue
-		if is_instance_valid(src) and src.is_visible_in_tree():
+		if is_instance_valid(_overlay_sources[i]) and _overlay_sources[i].is_visible_in_tree():
+			var src := _overlay_sources[i]
+			var overlay := _overlay_at(i)
 			var outline_mesh := _get_outline_mesh(src.mesh)
 			if overlay.mesh != outline_mesh:
 				overlay.mesh = outline_mesh
 			overlay.transform = parent_inv * src.global_transform
+			if not overlay.visible:
+				overlay.reset_physics_interpolation()    # shown now for the first time: not slid in from where it was made
 			overlay.visible = true
-		else:
-			overlay.visible = false
+		elif is_instance_valid(_overlays[i]):
+			_overlays[i].visible = false
 
 
 func _set_color(color: Color) -> void:

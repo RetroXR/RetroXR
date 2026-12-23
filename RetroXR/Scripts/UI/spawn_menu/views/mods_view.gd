@@ -200,6 +200,28 @@ var _bar_full := false
 var bar_plan_override: Dictionary = {}
 var _installed_detail: VBoxContainer = null
 var _open_installed := ""
+## The Installed list's parts, top to bottom: what is said over the mods, the packs
+## (_pack_rows), the single mods (_single_tiles), and the files that are no mod.
+var _installed_head: VBoxContainer = null
+var _singles_lbl: Label = null
+var _singles_grid: ModTileGrid = null
+var _installed_rest: VBoxContainer = null
+## What the head and the rest were last drawn for, and the packs listed.
+var _head_sig := 0
+var _rest_sig := 0
+var _listed_packs: Array[String] = []
+
+## The tiles of each page that is a list, kept from one redraw to the next.
+var _browse_tiles: ModTileKeeper = null
+var _pack_rows: ModTileKeeper = null
+var _single_tiles: ModTileKeeper = null
+## Pages, and apply bars, that a change has passed by because nobody could see
+## them: tab -> true. Drawn when they are next shown (_draw_stale).
+var _stale_pages: Dictionary = {}
+var _stale_bars: Dictionary = {}
+## The menu this is a page of is out. Its quad is what is put away, not its
+## controls, so nothing here can tell by itself.
+var _menu_out := true
 
 ## image address -> the TextureRects waiting on it.
 var _art_waiters: Dictionary = {}
@@ -245,8 +267,10 @@ func _build() -> void:
 	_build_installed(_page("Installed"))
 	_tabs.tab_changed.connect(func(_i: int) -> void:
 		scroll_changed.emit(active_scroll())
+		_draw_stale()
 		if _tabs.current_tab == INSTALLED_TAB:
 			_rescan_installed()
+			restore_mod_art()
 		elif _tabs.current_tab == PACKS_TAB and has_consent():
 			_packs_page.ensure_fetched())
 	# A mod may add a tab of its own here (ModApi.register_menu_page).
@@ -275,6 +299,59 @@ func _page(title: String) -> VBoxContainer:
 	_tabs.add_child(page)
 	_pages.append(page)
 	return vbox
+
+
+## Whether the player can see page `tab` now. Outside a scene tree (a suite)
+## there is nobody to ask, and every page is drawn as it is asked for.
+func page_showing(tab: int) -> bool:
+	if not is_inside_tree():
+		return true
+	return _menu_out and is_visible_in_tree() and _tabs != null and _tabs.current_tab == tab
+
+
+## Draw page `tab` for a change: now if it is showing, else when it next is. A
+## download can land with the menu put away, and all three pages were redrawn for
+## it, a quarter of a second in the middle of whatever the player was doing.
+func _page_changed(tab: int) -> void:
+	_stale_pages[tab] = true
+	_draw_stale()
+
+
+## Draw what changed while it could not be seen, on the page showing now.
+func _draw_stale() -> void:
+	for tab: int in _stale_bars.keys():
+		if page_showing(tab):
+			_fill_banner()
+			break
+	for tab: int in _stale_pages.keys():
+		if not page_showing(tab) or not _stale_pages.has(tab):
+			continue
+		_stale_pages.erase(tab)
+		var cost := MenuFrameCosts.begin()
+		match tab:
+			BROWSE_TAB:
+				_sync_install_all_btn()
+				if _browse_detail.visible and not _open_mod.is_empty():
+					_fill_browse_detail()
+				elif _fetched and _browse_list.visible:
+					_rebuild_grid(true)
+			PACKS_TAB:
+				_packs_page.on_mods_changed()
+			INSTALLED_TAB:
+				refresh_installed()
+		MenuFrameCosts.end("mods page %d" % tab, cost)
+
+
+func on_menu_shown() -> void:
+	_menu_out = true
+	if is_visible_in_tree():
+		_draw_stale()
+		restore_mod_art()
+
+
+func on_menu_hidden() -> void:
+	_menu_out = false
+	drop_mod_art()
 
 
 func active_scroll() -> ScrollContainer:
@@ -454,7 +531,7 @@ func _withdraw() -> void:
 	_offset = 0
 	_open_mod = {}
 	_open_review = ""
-	_clear(_grid)
+	_browse_tiles.clear()
 	_packs_page.forget()
 	_declined = true
 	_apply_consent()
@@ -600,6 +677,7 @@ func _build_browse(vbox: VBoxContainer) -> void:
 
 	_grid = make_grid()
 	_browse_list.add_child(_grid)
+	_browse_tiles = ModTileKeeper.new(_grid, _pages[BROWSE_TAB])
 
 	var pager := MenuStyle.hbox(10)
 	pager.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -917,7 +995,7 @@ func _take_page(mods: Array[Dictionary], total: int, offset: int) -> void:
 func _fetch_failed(error: String) -> void:
 	print("[ModsView] fetch failed: %s" % error)
 	if _mods.is_empty():
-		_clear(_grid)
+		_browse_tiles.clear()
 	_status_lbl.text = "mod.io could not be reached: %s" % error if not error.is_empty() \
 		else "mod.io could not be reached."
 	_retry_btn.visible = true
@@ -926,7 +1004,7 @@ func _fetch_failed(error: String) -> void:
 ## Blank tiles where the page will be, while the first answer is on its way: the
 ## page keeps its shape instead of jumping when the tiles arrive.
 func _show_waiting_tiles() -> void:
-	_clear(_grid)
+	_browse_tiles.clear()
 	for i in 6:
 		var blank := Button.new()
 		blank.theme_type_variation = &"Tile"
@@ -955,17 +1033,26 @@ func filter_summary() -> String:
 
 ## `keep_scroll`: redrawn for a change made while the player was looking (an
 ## install, a switch) rather than a new page of results, so it stays where it was.
+## A tile that would come out the same is the same tile (ModTileKeeper).
 func _rebuild_grid(keep_scroll: bool = false) -> void:
 	var scroll := _pages[0]
 	var was := scroll.scroll_vertical
-	for child in _grid.get_children():
-		_grid.remove_child(child)
-		child.queue_free()
-	_art_waiters.clear()
+	var tiles: Array[Dictionary] = []
 	var wanted := PackedStringArray()
 	for mod: Dictionary in _mods:
 		wanted.append(str(mod["logo_small"]))
-		_grid.add_child(_browse_tile(mod))
+		tiles.append(_browse_want(mod))
+	_browse_tiles.lay(tiles)
+	# A picture whose tile went is not wanted any more. One another tile still
+	# waits for is, on this page or the next: that tile is kept, and asks once.
+	for url: String in _art_waiters.keys():
+		var waiting: Array = (_art_waiters[url] as Array).filter(func(holder: Variant) -> bool:
+			return is_instance_valid(holder) and not (holder as Node).is_queued_for_deletion())
+		if waiting.is_empty():
+			_art_waiters.erase(url)
+		else:
+			_art_waiters[url] = waiting
+			wanted.append(url)
 	if art != null:
 		art.cancel_outside(wanted)
 
@@ -1008,20 +1095,25 @@ func _update_pager() -> void:
 	_page_lbl.visible = paged
 
 
-func _browse_tile(mod: Dictionary) -> Button:
+## The tile of one mod on this page as it stands now, for the keeper.
+func _browse_want(mod: Dictionary) -> Dictionary:
+	var key := _job_key(int(mod["id"]))
+	var state := browse_state(mod, downloader != null and downloader.is_queued(key), has_review(key),
+		_manager())
+	return ModTileKeeper.want(key, [mod, state, compact], _tile_shell,
+		_fill_browse_tile.bind(mod, state))
+
+
+func _fill_browse_tile(tile: Button, mod: Dictionary, state: String) -> void:
 	var sub := str(mod["author"])
 	if int(mod["file_size"]) > 0:
 		sub += ("  ·  " if not sub.is_empty() else "") + ByteSize.human(int(mod["file_size"]))
-	var key := _job_key(int(mod["id"]))
-	var busy := downloader != null and downloader.is_queued(key)
-	var state := browse_state(mod, busy, has_review(key), _manager())
-	var tile := _make_tile(str(mod["name"]), sub, state_text(state), _state_color(state),
+	_fill_tile(tile, str(mod["name"]), sub, state_text(state), _state_color(state),
 		_tile_action(mod, state), tile_stats(mod))
-	if busy:
-		set_tile_progress(tile, float(_last_pct.get(key, 0)))
+	if state == "busy":
+		set_tile_progress(tile, float(_last_pct.get(_job_key(int(mod["id"])), 0)))
 	_bind_art(tile, str(mod["logo_small"]))
 	tile.pressed.connect(func() -> void: _open_browse_detail(mod))
-	return tile
 
 
 ## The foot of a Browse tile: how many have downloaded it.
@@ -1065,23 +1157,17 @@ func _tile_action(mod: Dictionary, state: String) -> Button:
 	return btn
 
 
-## Redraw the one Browse tile a download belongs to, in place: rebuilding the grid
-## would throw the page back to its top.
+## Redraw the one Browse tile a download belongs to, in place.
 func _refresh_tile(key: String) -> void:
-	if _grid == null:
+	if _browse_tiles == null or not _browse_tiles.has(key):
 		return
-	for i in _mods.size():
-		if _job_key(int(_mods[i]["id"])) != key:
-			continue
-		if i >= _grid.get_child_count():
+	if not page_showing(BROWSE_TAB):
+		_stale_pages[BROWSE_TAB] = true
+		return
+	for mod: Dictionary in _mods:
+		if _job_key(int(mod["id"])) == key:
+			_browse_tiles.put(_browse_want(mod))
 			return
-		var old := _grid.get_child(i)
-		var tile := _browse_tile(_mods[i])
-		_grid.add_child(tile)
-		_grid.move_child(tile, i)
-		_grid.remove_child(old)
-		old.queue_free()
-		return
 
 
 ## Open the question a parked download is answered in. A pack's member is
@@ -1546,6 +1632,7 @@ func auto_installs() -> bool:
 func _auto_install(key: String) -> void:
 	var id := (review(key)["manifest"] as ModManifest).id
 	_report_install(key, _install_reviewed(key, _manager().mod(id) == null))
+	_refresh_tile(key)
 	if _open_review == key:
 		_close_single_review()
 	else:
@@ -1990,12 +2077,10 @@ var _open_progress: ProgressBar = null
 ## again for it would be a hundred tiles a download.
 func _say_download_pct(key: String, pct: int) -> void:
 	var words := "Downloading %d%%" % pct
-	if _grid != null:
-		for i in mini(_mods.size(), _grid.get_child_count()):
-			if _job_key(int(_mods[i]["id"])) == key:
-				set_tile_badge(_grid.get_child(i) as Control, words)
-				set_tile_progress(_grid.get_child(i) as Control, float(pct))
-				break
+	var tile := _browse_tiles.tile(key) if _browse_tiles != null else null
+	if tile != null:
+		set_tile_badge(tile, words)
+		set_tile_progress(tile, float(pct))
 	if not _open_mod.is_empty() and _job_key(int(_open_mod["id"])) == key and is_instance_valid(_open_state_lbl):
 		_open_state_lbl.text = words
 		if is_instance_valid(_open_progress):
@@ -2054,9 +2139,12 @@ func _on_job_finished(key: String, ok: bool, error: String, result: Dictionary) 
 		Activity.cancelled(_toast_key(key))
 		_refresh_tile(key)
 		return
-	_refresh_tile(key)
-	_sync_install_all_btn.call_deferred()
 	var waiting := ok and bool(result.get("review", false))
+	# One about to be installed below is drawn once, as what it then is.
+	if not (waiting and auto_installs()) or _packs_page.owns(key) or _needed_for.has(key) \
+			or _needs_waiting(key) > 0:
+		_refresh_tile(key)
+	_sync_install_all_btn.call_deferred()
 	if not ok:
 		Activity.fail(_toast_key(key), error)
 	else:
@@ -2121,7 +2209,10 @@ func finish_review(key: String, source: Dictionary, enable: bool) -> Dictionary:
 			_just_installed.append(id)
 		_packs_page.tag_pending()
 	_sync_install_all_btn()
-	_fill_banner()
+	# Held (an install and what it needs, a pack, Install all), the loader says so
+	# once at the end, and the bar is drawn on that.
+	if not _manager().is_holding():
+		_fill_banner()
 	return out
 
 
@@ -2248,8 +2339,12 @@ func _fill_single_review() -> void:
 
 
 func _refresh_open_mod(key: String) -> void:
-	if not _open_mod.is_empty() and _job_key(int(_open_mod["id"])) == key:
+	if _open_mod.is_empty() or _job_key(int(_open_mod["id"])) != key:
+		return
+	if page_showing(BROWSE_TAB):
 		_fill_browse_detail()
+	else:
+		_stale_pages[BROWSE_TAB] = true
 
 
 # ── Installed ─────────────────────────────────────────────────────────────────
@@ -2295,6 +2390,27 @@ func _build_installed(vbox: VBoxContainer) -> void:
 	show_row.add_child(_group_chip)
 	_installed_body = MenuStyle.vbox(10)
 	_installed_list.add_child(_installed_body)
+	# Its parts are made once and redrawn each by itself, so that a change to one
+	# mod touches that mod's row and not fifty.
+	_installed_head = MenuStyle.vbox(10)
+	_installed_body.add_child(_installed_head)
+	var pack_box := MenuStyle.vbox(10)
+	pack_box.name = "Packs"
+	_installed_body.add_child(pack_box)
+	_pack_rows = ModTileKeeper.new(pack_box, _pages[INSTALLED_TAB])
+	_singles_lbl = MenuStyle.label("", 18, MenuStyle.COLOR_TITLE)
+	_installed_body.add_child(_singles_lbl)
+	_singles_grid = make_grid()
+	_installed_body.add_child(_singles_grid)
+	_single_tiles = ModTileKeeper.new(_singles_grid, _pages[INSTALLED_TAB])
+	_installed_rest = MenuStyle.vbox(10)
+	_installed_body.add_child(_installed_rest)
+	_installed_body.add_child(HSeparator.new())
+	_installed_body.add_child(MenuStyle.hint(
+		"A mod runs with the app's full access to your ROMs, saves and network, "
+		+ "so nothing loads until you enable it. Mods from mod.io have been "
+		+ "through its scan; a file you copy in yourself has been through nothing."))
+	_installed_body.add_child(MenuStyle.hint("Folder: " + RomLibrary.default_mods_root()))
 
 	_installed_detail = MenuStyle.vbox(8)
 	_installed_detail.visible = false
@@ -2302,13 +2418,10 @@ func _build_installed(vbox: VBoxContainer) -> void:
 
 
 func _on_mods_changed() -> void:
-	refresh_installed()
-	_sync_install_all_btn()
-	if _browse_detail.visible and not _open_mod.is_empty():
-		_fill_browse_detail()
-	elif _fetched and _browse_list.visible:
-		_rebuild_grid(true)
-	_packs_page.on_mods_changed()
+	for tab: int in [BROWSE_TAB, PACKS_TAB, INSTALLED_TAB]:
+		_stale_pages[tab] = true
+		_stale_bars[tab] = true
+	_draw_stale()
 
 
 ## A pack dropped into the folder since boot shows up when the page does. The
@@ -2323,6 +2436,10 @@ func refresh_installed() -> void:
 	if _installed_list == null:
 		return
 	_fill_banner()
+	if not page_showing(INSTALLED_TAB):
+		_stale_pages[INSTALLED_TAB] = true
+		return
+	_stale_pages.erase(INSTALLED_TAB)
 	if not _open_installed.is_empty() and Mods.mod(_open_installed) == null:
 		_open_installed = ""
 	_installed_list.visible = _open_installed.is_empty()
@@ -2386,9 +2503,40 @@ func set_group_packs(on: bool, remember: bool = true) -> void:
 ## whole width, with the pack's switch) and, opened, the mods it carries. A
 ## search that names one of them opens it and lists only those.
 func _pack_group(rec: ModRecord, search: String) -> VBoxContainer:
-	var id := rec.id
+	var group := _pack_shell(rec.id)
+	_fill_pack_group(group, rec, search)
+	return group
+
+
+## A pack's row as the keeper wants it: everything _fill_pack_group draws.
+func _pack_want(rec: ModRecord, search: String) -> Dictionary:
+	var hits := member_hits(rec, search)
+	var open := _open_groups.has(rec.id) or not hits.is_empty()
+	var members: Array = []
+	if open:
+		for member: String in rec.manifest.members:
+			var used: ModRecord = _manager().mod(member)
+			members.append([member, "" if used == null else used.manifest.name, _member_said(rec, member)])
+	return ModTileKeeper.want(rec.id, [_installed_sig(rec), open, hits, members],
+		_pack_shell.bind(rec.id), _fill_pack_group.bind(rec, search))
+
+
+## Everything the row or tile of an installed mod says about it.
+func _installed_sig(rec: ModRecord) -> Array:
+	return [rec.get_instance_id(), rec.manifest.name, rec.manifest.version, rec.manifest.author,
+		_manager().is_enabled(rec.id), rec.status, rec.removal_staged, rec.update_staged,
+		installed_status_text(rec), update_for(rec).is_empty(), compact]
+
+
+func _pack_shell(id: String) -> VBoxContainer:
 	var group := MenuStyle.vbox(4)
 	group.name = "Group_" + id.replace(".", "_")
+	group.custom_minimum_size = Vector2(0, ROW_H)
+	return group
+
+
+func _fill_pack_group(group: VBoxContainer, rec: ModRecord, search: String) -> void:
+	var id := rec.id
 	var hits := member_hits(rec, search)
 	var open := _open_groups.has(id) or not hits.is_empty()
 	var members: Array = Array(rec.manifest.members)
@@ -2425,7 +2573,7 @@ func _pack_group(rec: ModRecord, search: String) -> VBoxContainer:
 	row.pressed.connect(func() -> void: _open_installed_detail(id))
 	group.add_child(row)
 	if not open:
-		return group
+		return
 
 	var inset := MarginContainer.new()
 	inset.add_theme_constant_override("margin_left", 28)
@@ -2444,14 +2592,13 @@ func _pack_group(rec: ModRecord, search: String) -> VBoxContainer:
 		chip.toggle_mode = false
 		# Only what is NOT simply running with its pack is said: forty "Loaded"s
 		# say nothing.
-		var line := _member_line(rec, member).text.strip_edges().trim_prefix("• ")
+		var line := str(_member_said(rec, member)[0]).strip_edges().trim_prefix("• ")
 		chip.tooltip_text = line
 		if used == null or used.pack != id or used.status == Mods.Status.FAILED \
 				or used.status == Mods.Status.REFUSED:
 			chip.add_theme_color_override("font_color", MenuStyle.COLOR_WARN)
 		chip.pressed.connect(func() -> void: _open_installed_detail(id))
 		flow.add_child(chip)
-	return group
 
 
 ## A mod that is not doing what its switch says: refused, failed, held back by a
@@ -2471,8 +2618,6 @@ static func has_problem(rec: ModRecord) -> bool:
 func _fill_installed_body() -> void:
 	if _installed_body == null:
 		return
-	_clear(_installed_body)
-	_mod_arts.clear()
 	var mods: Array = _manager().all_mods()
 	var unreadable: Array = _manager().unreadable()
 	var bar := _installed_list.get_node_or_null("InstalledBar") as Control
@@ -2495,80 +2640,100 @@ func _fill_installed_body() -> void:
 		chip.text = str(pair[1]) if n == 0 and pair[0] != "all" else "%s (%d)" % [str(pair[1]), n]
 		chip.set_pressed_no_signal(pair[0] == _installed_show)
 
-	if mods.is_empty() and unreadable.is_empty():
-		_installed_body.add_child(MenuStyle.hint(
+	var search := _installed_search.text
+	var packs: Array[Dictionary] = []
+	var singles: Array[Dictionary] = []
+	_listed_packs.clear()
+	for rec: ModRecord in mods:
+		if not installed_shows(rec, _installed_show, search):
+			continue
+		if group_packs and rec.manifest.is_pack() and not rec.manifest.members.is_empty():
+			packs.append(_pack_want(rec, search))
+			_listed_packs.append(rec.id)
+		else:
+			singles.append(ModTileKeeper.want(rec.id, _installed_sig(rec), _tile_shell,
+				_fill_installed_tile.bind(rec)))
+	_fill_installed_head(mods.is_empty() and unreadable.is_empty())
+	var remade := _pack_rows.lay(packs)
+	_singles_lbl.text = "Single mods (%d)" % singles.size()
+	_singles_lbl.visible = not packs.is_empty() and not singles.is_empty()
+	remade += _single_tiles.lay(singles)
+	_singles_grid.visible = not singles.is_empty()
+	(_pack_rows.box() as Control).visible = not packs.is_empty()
+	_fill_installed_rest(packs.is_empty() and singles.is_empty() and not mods.is_empty(), unreadable)
+	if remade > 0:
+		print("[ModsView] installed: %d of %d rows remade" % [remade, packs.size() + singles.size()])
+
+
+## What stands over the installed mods: that there are none, two that replace the
+## same file, Enable all, and the packs' heading. Drawn again only when it says
+## something else.
+func _fill_installed_head(nothing: bool) -> void:
+	# Two mods replacing the same shipped file: only one of them wins, and
+	# which is not something either tile can say.
+	var clashes := ModCollectionPlan.conflicts(installed_claims())
+	var off: Array = _manager().switchable_off()
+	var all_open := _listed_packs.all(func(id: String) -> bool: return _open_groups.has(id))
+	var sig := hash([nothing, clashes, off.size(), _listed_packs.size(), all_open])
+	if sig == _head_sig:
+		return
+	_head_sig = sig
+	_clear(_installed_head)
+	if nothing:
+		_installed_head.add_child(MenuStyle.hint(
 			"No mods installed. Get one from the Browse tab, or drop a .zip or "
 			+ ".pck in the folder below."))
-	else:
-		# Two mods replacing the same shipped file: only one of them wins, and
-		# which is not something either tile can say.
-		for line: String in ModCollectionPlan.conflicts(installed_claims()):
-			var clash := MenuStyle.label("! " + line, 16, MenuStyle.COLOR_WARN)
-			clash.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			_installed_body.add_child(clash)
-		# Every mod that is off and could run, switched on at once. The banner
-		# then offers to apply them, as it does after one switch.
-		var off: Array = _manager().switchable_off()
-		if not off.is_empty():
-			var enable_all := MenuStyle.row_button("Enable all (%d)" % off.size(), 20, 260, 56, false)
-			enable_all.name = "EnableAllButton"
-			enable_all.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-			enable_all.pressed.connect(func() -> void:
-				_manager().enable_all()
-				refresh_installed())
-			_installed_body.add_child(enable_all)
-		var search := _installed_search.text
-		var packs: Array = []
-		var singles: Array = []
-		for rec: ModRecord in mods:
-			if not installed_shows(rec, _installed_show, search):
-				continue
-			if group_packs and rec.manifest.is_pack() and not rec.manifest.members.is_empty():
-				packs.append(rec)
-			else:
-				singles.append(rec)
-		var shown := packs.size() + singles.size()
-		if not packs.is_empty():
-			var head := MenuStyle.hbox(10)
-			_installed_body.add_child(head)
-			var title := MenuStyle.label("Packs (%d)" % packs.size(), 18, MenuStyle.COLOR_TITLE)
-			title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			head.add_child(title)
-			var all_open := packs.all(func(r: ModRecord) -> bool: return _open_groups.has(r.id))
-			var fold := MenuStyle.row_button("Collapse all" if all_open else "Expand all", 16, 150, 42, false)
-			fold.name = "FoldAllButton"
-			fold.theme_type_variation = &"QuietButton"
-			fold.pressed.connect(func() -> void:
-				for r: ModRecord in packs:
-					if all_open:
-						_open_groups.erase(r.id)
-					else:
-						_open_groups[r.id] = true
-				_fill_installed_body())
-			head.add_child(fold)
-			for rec: ModRecord in packs:
-				_installed_body.add_child(_pack_group(rec, search))
-			if not singles.is_empty():
-				_installed_body.add_child(MenuStyle.label("Single mods (%d)" % singles.size(), 18,
-					MenuStyle.COLOR_TITLE))
-		if not singles.is_empty():
-			var grid := make_grid()
-			_installed_body.add_child(grid)
-			for rec: ModRecord in singles:
-				grid.add_child(_installed_tile(rec))
-		if shown == 0 and not mods.is_empty():
-			_installed_body.add_child(MenuStyle.hint("Every installed mod is up to date."
-				if _installed_show == "updates" and _installed_search.text.strip_edges().is_empty()
-				else "No installed mod matches that."))
-		for u: Dictionary in unreadable:
-			_build_unreadable_card(_installed_body, u)
+	for line: String in clashes:
+		var clash := MenuStyle.label("! " + line, 16, MenuStyle.COLOR_WARN)
+		clash.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_installed_head.add_child(clash)
+	# Every mod that is off and could run, switched on at once. The banner
+	# then offers to apply them, as it does after one switch.
+	if not off.is_empty():
+		var enable_all := MenuStyle.row_button("Enable all (%d)" % off.size(), 20, 260, 56, false)
+		enable_all.name = "EnableAllButton"
+		enable_all.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		enable_all.pressed.connect(func() -> void:
+			_manager().enable_all()
+			refresh_installed())
+		_installed_head.add_child(enable_all)
+	if not _listed_packs.is_empty():
+		var head := MenuStyle.hbox(10)
+		_installed_head.add_child(head)
+		var title := MenuStyle.label("Packs (%d)" % _listed_packs.size(), 18, MenuStyle.COLOR_TITLE)
+		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(title)
+		var fold := MenuStyle.row_button("Collapse all" if all_open else "Expand all", 16, 150, 42, false)
+		fold.name = "FoldAllButton"
+		fold.theme_type_variation = &"QuietButton"
+		fold.pressed.connect(func() -> void:
+			for id: String in _listed_packs:
+				if all_open:
+					_open_groups.erase(id)
+				else:
+					_open_groups[id] = true
+			_fill_installed_body())
+		head.add_child(fold)
+	_installed_head.visible = _installed_head.get_child_count() > 0
 
-	_installed_body.add_child(HSeparator.new())
-	_installed_body.add_child(MenuStyle.hint(
-		"A mod runs with the app's full access to your ROMs, saves and network, "
-		+ "so nothing loads until you enable it. Mods from mod.io have been "
-		+ "through its scan; a file you copy in yourself has been through nothing."))
-	_installed_body.add_child(MenuStyle.hint("Folder: " + RomLibrary.default_mods_root()))
+
+## What stands under them: that nothing matched, and the files that are no mod.
+func _fill_installed_rest(no_match: bool, unreadable: Array) -> void:
+	var said := ""
+	if no_match:
+		said = "Every installed mod is up to date." \
+			if _installed_show == "updates" and _installed_search.text.strip_edges().is_empty() \
+			else "No installed mod matches that."
+	var sig := hash([said, unreadable])
+	if sig == _rest_sig:
+		return
+	_rest_sig = sig
+	_clear(_installed_rest)
+	if not said.is_empty():
+		_installed_rest.add_child(MenuStyle.hint(said))
+	for u: Dictionary in unreadable:
+		_build_unreadable_card(_installed_rest, u)
+	_installed_rest.visible = _installed_rest.get_child_count() > 0
 
 
 ## The changes that have not taken effect, and ONE button for all of them.
@@ -2578,9 +2743,26 @@ func _fill_installed_body() -> void:
 ## it carried across. Anything a running pack stands in the way of -- switching
 ## one off, updating or removing it, or a mod that replaces a shipped file --
 ## takes a restart, which the app does itself; that button applies the lot.
+##
+## Each page has the bar. Only the one showing is drawn; another catches up when
+## it is shown (_draw_stale).
 func _fill_banner() -> void:
-	for box: VBoxContainer in [_installed_banner, _browse_banner, _packs_banner]:
-		_fill_banner_into(box)
+	var bars := {BROWSE_TAB: _browse_banner, PACKS_TAB: _packs_banner, INSTALLED_TAB: _installed_banner}
+	var showing: Array[int] = []
+	for tab: int in bars:
+		if page_showing(tab):
+			showing.append(tab)
+			_stale_bars.erase(tab)
+		else:
+			_stale_bars[tab] = true
+	if showing.is_empty():
+		return
+	var cost := MenuFrameCosts.begin()
+	var off := switched_off_new()
+	var plan: Dictionary = _manager().apply_plan() if bar_plan_override.is_empty() else bar_plan_override
+	for tab: int in showing:
+		_fill_banner_into(bars[tab], off, plan)
+	MenuFrameCosts.end("mods bar", cost)
 
 
 ## Mods installed from the browser this session that are still off and could be
@@ -2616,13 +2798,11 @@ func next_step(many: bool = false) -> String:
 	return ""
 
 
-func _fill_banner_into(box: VBoxContainer) -> void:
+func _fill_banner_into(box: VBoxContainer, off: Array[String], plan: Dictionary) -> void:
 	if box == null:
 		return
 	_clear(box)
 	var m := _manager()
-	var off := switched_off_new()
-	var plan: Dictionary = m.apply_plan() if bar_plan_override.is_empty() else bar_plan_override
 	var restart := bool(plan["restart"])
 	box.visible = not off.is_empty() or restart or _plan_is_live(plan)
 	if not box.visible:
@@ -2819,7 +2999,7 @@ func _apply_blocker(restart: bool) -> String:
 	return ""
 
 
-func _installed_tile(rec: ModRecord) -> Button:
+func _fill_installed_tile(tile: Button, rec: ModRecord) -> void:
 	# The version is the line under the name, ahead of who made it.
 	var by := rec.manifest.author if not rec.manifest.author.is_empty() else rec.id
 	var sub := by if rec.manifest.version.is_empty() \
@@ -2831,12 +3011,11 @@ func _installed_tile(rec: ModRecord) -> Button:
 	# than none).
 	var sw := _tile_switch(rec)
 	var newer := update_for(rec)
-	var tile := _make_tile(rec.manifest.name, sub,
+	_fill_tile(tile, rec.manifest.name, sub,
 		"" if newer.is_empty() else "Update available", MenuStyle.COLOR_WARN, sw,
 		installed_status_text(rec), _status_color(rec.status))
 	_mod_art(tile, rec)
 	tile.pressed.connect(func() -> void: _open_installed_detail(id))
-	return tile
 
 
 func _tile_switch(rec: ModRecord) -> VRToggle:
@@ -3080,6 +3259,14 @@ func _fill_installed_detail() -> void:
 ## One line of a pack's detail: a mod it carries, and what it is doing. A copy
 ## another pack's is used in place of says so.
 static func _member_line(pack: ModRecord, member: String) -> Label:
+	var said := _member_said(pack, member)
+	var line := MenuStyle.label(str(said[0]), 15, said[1])
+	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return line
+
+
+## That line's words and color.
+static func _member_said(pack: ModRecord, member: String) -> Array:
 	var used := Mods.mod(member)
 	var text := "    • %s" % member
 	var color := MenuStyle.COLOR_DESC
@@ -3094,9 +3281,7 @@ static func _member_line(pack: ModRecord, member: String) -> Label:
 					or used.status == Mods.Status.REFUSED):
 				text += ": " + used.reason
 				color = MenuStyle.COLOR_BTN_UPD
-	var line := MenuStyle.label(text, 15, color)
-	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	return line
+	return [text, color]
 
 
 func _build_unreadable_card(vbox: VBoxContainer, unreadable: Dictionary) -> void:
@@ -3171,11 +3356,12 @@ func set_compact(on: bool, remember: bool = true) -> void:
 			chip.set_pressed_no_signal(on)
 	_shape_grid(_grid)
 	_shape_grid(_packs_page._grid)
+	_shape_grid(_singles_grid)
 	if _fetched and _grid.get_child_count() > 0:
 		_rebuild_grid(true)
 	_packs_page.redraw_tiles()
-	if _installed_list != null and _open_installed.is_empty():
-		_fill_installed_body()
+	if _installed_list != null:
+		_page_changed(INSTALLED_TAB)
 
 
 ## One tile: a 16:9 picture, a name, a line of small print, and a foot with a
@@ -3188,14 +3374,30 @@ func set_compact(on: bool, remember: bool = true) -> void:
 ## its own press before the tile does.
 func _make_tile(title: String, subtitle: String, badge: String, badge_color: Color,
 		action: Control = null, foot: String = "", foot_color: Color = MenuStyle.COLOR_DESC) -> Button:
-	if compact:
-		return _make_row(title, subtitle, badge, badge_color, action, foot, foot_color)
+	var tile := _tile_shell()
+	_fill_tile(tile, title, subtitle, badge, badge_color, action, foot, foot_color)
+	return tile
+
+
+## A tile with nothing in it, at its own size; a ModTileGrid widens it to fill a row.
+func _tile_shell() -> Button:
+	return _button_shell(Vector2(ROW_W, ROW_H) if compact else Vector2(TILE_W, TILE_H))
+
+
+static func _button_shell(tile_size: Vector2) -> Button:
 	var tile := Button.new()
 	tile.theme_type_variation = &"Tile"
-	# Its own size; a ModTileGrid widens it to fill a row.
-	tile.custom_minimum_size = Vector2(TILE_W, TILE_H)
+	tile.custom_minimum_size = tile_size
 	tile.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	tile.clip_contents = true
+	return tile
+
+
+func _fill_tile(tile: Button, title: String, subtitle: String, badge: String, badge_color: Color,
+		action: Control = null, foot: String = "", foot_color: Color = MenuStyle.COLOR_DESC) -> void:
+	if compact:
+		_fill_row(tile, title, subtitle, badge, badge_color, action, foot, foot_color)
+		return
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -3263,7 +3465,6 @@ func _make_tile(title: String, subtitle: String, badge: String, badge_color: Col
 	# Its own press, not the tile's: a control inside the tile takes the click first.
 	if action != null:
 		row.add_child(action)
-	return tile
 
 
 ## The same tile in the compact view: one row, with the picture small at its
@@ -3272,11 +3473,13 @@ func _make_tile(title: String, subtitle: String, badge: String, badge_color: Col
 ## Foot), so what redraws a tile in place does not care which it is.
 func _make_row(title: String, subtitle: String, badge: String, badge_color: Color,
 		action: Control, foot: String, foot_color: Color) -> Button:
-	var tile := Button.new()
-	tile.theme_type_variation = &"Tile"
-	tile.custom_minimum_size = Vector2(ROW_W, ROW_H)
-	tile.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	tile.clip_contents = true
+	var tile := _button_shell(Vector2(ROW_W, ROW_H))
+	_fill_row(tile, title, subtitle, badge, badge_color, action, foot, foot_color)
+	return tile
+
+
+func _fill_row(tile: Button, title: String, subtitle: String, badge: String, badge_color: Color,
+		action: Control, foot: String, foot_color: Color) -> void:
 	tile.tooltip_text = title
 
 	var margin := MarginContainer.new()
@@ -3345,7 +3548,6 @@ func _make_row(title: String, subtitle: String, badge: String, badge_color: Colo
 	if action != null:
 		action.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(action)
-	return tile
 
 
 ## What a tile's pill says. Empty hides it.
@@ -3427,11 +3629,22 @@ func _mod_art(holder: Control, rec: ModRecord) -> void:
 	_mod_arts[holder] = rec.id
 	var tex := picture_of(rec)
 	if tex == null:
-		tex = Mods.thumbnail_of(rec, func(t: Texture2D) -> void:
-			if is_instance_valid(holder) and t != null:
-				_set_art(holder, t))
+		tex = Mods.thumbnail_of(rec, _on_mod_thumb.bind(rec.id))
 	if tex != null:
 		_set_art(holder, tex)
+
+
+## A thumbnail read off its pack has landed. Asked by mod, not by tile: the tile
+## it was wanted for may have been made again while it was being read, and a
+## callback holding the old one is an error in the log and a tile left blank.
+func _on_mod_thumb(tex: Texture2D, id: String) -> void:
+	if tex == null:
+		return
+	for holder: Variant in _mod_arts.keys():
+		if not is_instance_valid(holder):
+			_mod_arts.erase(holder)
+		elif str(_mod_arts[holder]) == id:
+			_set_art(holder as Control, tex)
 
 
 ## Tile or picture panel -> the mod id it shows.
@@ -3443,6 +3656,7 @@ var _mod_arts: Dictionary = {}
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_VISIBILITY_CHANGED:
 		if is_visible_in_tree():
+			_draw_stale()
 			restore_mod_art()
 		else:
 			drop_mod_art()
@@ -3458,6 +3672,8 @@ func drop_mod_art() -> void:
 
 
 func restore_mod_art() -> void:
+	if not page_showing(INSTALLED_TAB):
+		return
 	for holder: Variant in _mod_arts.keys():
 		if not is_instance_valid(holder):
 			_mod_arts.erase(holder)

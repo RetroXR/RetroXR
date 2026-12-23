@@ -30,6 +30,7 @@ var list_rows := false
 var _panel: PanelContainer = null
 
 var _list: GridContainer = null
+var _scroll: ScrollContainer = null
 var _title_marquee: HoverMarquee = null
 ## What the card is about (a game's name), over the list. Hidden on a dropdown.
 var _title: Label = null
@@ -83,6 +84,7 @@ func _build() -> void:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	MenuStyle.fat_vscroll_bar(scroll, 24, 40)
 	column.add_child(scroll)
+	_scroll = scroll
 
 	_list = GridContainer.new()
 	_list.columns = 1
@@ -166,6 +168,12 @@ func set_options(options: Array, current_id: Variant, font: Font = null,
 		var captured: Variant = entry[1]
 		btn.pressed.connect(func() -> void: _choose(captured))
 		_list.add_child(btn)
+
+
+## Show the list from its first row.
+func to_top() -> void:
+	if _scroll != null:
+		_scroll.scroll_vertical = 0
 
 
 ## Head the card with `text` (a game's name), or with nothing for "".

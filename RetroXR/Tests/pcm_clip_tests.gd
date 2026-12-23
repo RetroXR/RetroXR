@@ -48,3 +48,22 @@ func _run() -> void:
 	_ok(PcmClip.load_frames(TAKES[0]) == direct[0], "frames: the synchronous call reads the same cache")
 	var none := PcmClip.load_bank(PackedStringArray())
 	_ok(none.is_empty() and PcmClip.stat_jobs == jobs + 1, "bank: no paths, no job")
+	_takes()
+
+
+## The numbered takes of a sound: all there are, in order, and looked for once a launch.
+func _takes() -> void:
+	var there := PackedStringArray()
+	for file in ResourceLoader.list_directory("res://Audio/nes/"):
+		if file.begins_with("nes_cart_insert_") and file.ends_with(".wav"):
+			there.append("res://Audio/nes/" + file)
+	there.sort()
+	var found := PcmClip.takes("res://Audio/nes/nes_cart_insert")
+	_ok(found == there and found.size() >= 2, "takes: every numbered file of the sound, in order", "%d of %d" % [found.size(), there.size()])
+	_ok(PcmClip._listed.get("res://Audio/nes/nes_cart_insert") == there, "takes: what was found is kept")
+	# Marked, so that a second look at the disk would show.
+	PcmClip._listed["res://Audio/nes/nes_cart_insert"] = PackedStringArray(["kept"])
+	_ok(PcmClip.takes("res://Audio/nes/nes_cart_insert") == PackedStringArray(["kept"]), "takes: not looked for again")
+	PcmClip.forget()
+	_ok(PcmClip.takes("res://Audio/nes/nes_cart_insert") == there, "takes: looked for again once a pack was mounted")
+	_ok(PcmClip._cache.is_empty(), "takes: ...and decoded again, a pack may replace one")

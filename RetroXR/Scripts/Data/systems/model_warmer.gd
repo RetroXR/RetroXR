@@ -158,6 +158,23 @@ static func hold(path: String, res: Resource) -> void:
 		_held[path] = res
 
 
+## A small file many builds read (a socket's scene, a prompt's glyph): loaded here the first time, held after. A plain
+## load() of one was read from the package again on every spawn once the last thing using it was gone.
+static func take(path: String) -> Resource:
+	if not _held.has(path):
+		hold(path, load(path))
+	return _held.get(path) as Resource
+
+
+## What is held under `path`, or null. Never loads.
+static func held(path: String) -> Resource:
+	return _held.get(path) as Resource
+
+
+static func is_held(path: String) -> bool:
+	return _held.has(path)
+
+
 ## Poll an in-flight load a frame at a time. Any number of callers may await the
 ## same path: whichever resumes first takes the resource and clears the pending
 ## flag, the rest fall out of the loop and read _held.

@@ -25,6 +25,8 @@
 ##   collection/ packs: what installing and removing one comes to
 ##   packqueue/ packs queue behind each other, and are asked about in turn
 ##   packreturn/ a pack's question answered goes back to where the player was
+##   keeper/    a page remakes only the tiles that changed, fills them as they come
+##              near, and is not drawn at all while nobody can see it
 ##   consent/   NOTHING BUT THE TERMS IS ASKED OF MOD.IO BEFORE THE PLAYER AGREES
 ##   bundle/    one upload holding a build per platform, or a wrapped .pck
 ##   review/    a download waits for the player's answer, and for nothing else
@@ -82,6 +84,7 @@ func _ready() -> void:
 	if _want("holes"):     _group_holes()
 	if _want("holes2"):    await _group_holes2()
 	if _want("scroll"):    await _group_scroll()
+	if _want("keeper"):    await _group_keeper()
 	if _want("consent"):   await _group_consent()
 	if _want("bundle"):    _group_bundle()
 	if _want("review"):    _group_review()
@@ -743,13 +746,35 @@ func _group_apply_unload_update() -> void:
 		"live/and its page says so")
 
 	# ── updated while running: the new copy registers, no restart ──
-	_write_zip(root.path_join("t.up.zip"), pack.call("t.up", "1.0.0", "t.up:v1"))
+	# With a model's files held for the next spawn (ModelWarmer), as a player who has spawned it has.
+	var with_files := func(d: Dictionary, version: String, size: float, connector: String) -> Dictionary:
+		d["mods/t.up/helper.gd"] = "extends RefCounted\n\nconst VERSION := \"%s\"\n" % version
+		d["mods/t.up/box.tres"] = "[gd_resource type=\"BoxMesh\" format=3]\n\n[resource]\nsize = Vector3(%s, 1, 1)\n" % size
+		d["mods/t.up/body.tscn"] = "[gd_scene format=3]\n\n[node name=\"Body%s\" type=\"Node3D\"]\n" % version[0]
+		d["mods/t.up/lead.tscn"] = """[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/cables/rca_plug.gd" id="1"]
+
+[node name="Lead" type="RigidBody3D"]
+script = ExtResource("1")
+connector = "%s"
+""" % connector
+		return d
+	_write_zip(root.path_join("t.up.zip"), with_files.call(pack.call("t.up", "1.0.0", "t.up:v1"), "1.0.0", 1.0, "t.up:old"))
 	m.rescan()
 	m.set_enabled("t.up", true)
 	m.apply_live()
 	var up: ModRecord = m.mod("t.up")
 	_ok(up.loaded and _has_tv_shell("t.up:v1"), "live/version 1 runs")
-	var v2 := _write_zip(m.incoming_dir().path_join("dl-up.zip"), pack.call("t.up", "2.0.0", "t.up:v2"))
+	for file: String in ["helper.gd", "box.tres", "body.tscn"]:
+		ModelWarmer.hold("res://mods/t.up/" + file, load("res://mods/t.up/" + file))
+	SpawnAssets._tv_levels["res://mods/t.up/crt.tscn"] = PackedStringArray(["res://mods/t.up/gone.glb"])
+	var box := ModelWarmer.held("res://mods/t.up/box.tres") as Mesh
+	_eq([MeshArraysCache.bounds(box, Transform3D.IDENTITY).size.x, MeshArraysCache.hull_shape(box, false).points.size(),
+		ConnectorScan.of_scene("res://mods/t.up/lead.tscn")["plugs"]], [1.0, 8, PackedStringArray(["t.up:old"])],
+		"live/what is asked of its files is version 1's")
+	var v2 := _write_zip(m.incoming_dir().path_join("dl-up.zip"),
+		with_files.call(pack.call("t.up", "2.0.0", "t.up:v2"), "2.0.0", 3.0, "t.up:new"))
 	m.install(v2, {"modio_id": 77})
 	plan = m.apply_plan()
 	_ok(_ids(plan["update"]) == ["t.up"] and not bool(plan["restart"]),
@@ -758,6 +783,21 @@ func _group_apply_unload_update() -> void:
 	_ok(not _has_tv_shell("t.up:v1") and _has_tv_shell("t.up:v2"),
 		"live/version 2's registrations replace version 1's (its cached entry script reloaded)")
 	_eq(up.manifest.version, "2.0.0", "live/the record is the new version")
+	_ok(SpawnAssets._tv_levels.is_empty(), "live/a cabinet's levels are asked for again")
+	_eq(up.reason, "", "live/held files do not leave parts of it at the old version")
+	_eq(ModelWarmer.held("res://mods/t.up/helper.gd").get("VERSION"), "2.0.0", "live/a held script is version 2's")
+	var body := (ModelWarmer.held("res://mods/t.up/body.tscn") as PackedScene).instantiate()
+	_eq(str(body.name), "Body2", "live/a held scene is version 2's")
+	body.free()
+	box = ModelWarmer.held("res://mods/t.up/box.tres") as Mesh
+	_eq([(box as BoxMesh).size.x, MeshArraysCache.bounds(box, Transform3D.IDENTITY).size.x], [3.0, 3.0],
+		"live/a held mesh is version 2's, and so is what is worked out from it")
+	var reach := 0.0
+	for p: Vector3 in MeshArraysCache.hull_shape(box, false).points:
+		reach = maxf(reach, p.x)
+	_eq(reach, 1.5, "live/and its shared shape")
+	_eq(ConnectorScan.of_scene("res://mods/t.up/lead.tscn")["plugs"], PackedStringArray(["t.up:new"]),
+		"live/and what its lead plugs into")
 	_eq(m.fingerprint().has("t.up@2.0.0"), true, "live/and netplay is told the new version")
 	_ok(not m.changes_waiting() and up.update_staged.is_empty(), "live/nothing waits")
 
@@ -1722,14 +1762,16 @@ func _group_filters() -> void:
 	_ok(view.installed_matches(one, "all", "ONE") and not view.installed_matches(one, "all", "two"),
 		"filters/the search matches a mod's name or id, whatever the case")
 	_ok(not view.installed_matches(one, "problems", ""), "filters/a mod with nothing wrong is no problem")
-	var tile := view._installed_tile(one)
+	var tile := view._tile_shell()
+	view._fill_installed_tile(tile, one)
 	var pill := tile.find_child("State", true, false) as Label
 	_ok(pill != null and pill.text == "Update available" and (tile.find_child("Badge", true, false) as Control).visible,
 		"filters/its tile is marked Update available")
 	var sw := tile.find_child("TileSwitch", true, false) as VRToggle
 	_ok(sw != null and not sw.button_pressed, "filters/an installed tile carries the mod's switch")
 	tile.free()
-	tile = view._installed_tile(two)
+	tile = view._tile_shell()
+	view._fill_installed_tile(tile, two)
 	_ok(not (tile.find_child("Badge", true, false) as Control).visible, "filters/a current mod has no mark")
 	sw = tile.find_child("TileSwitch", true, false) as VRToggle
 	_ok(sw != null and sw.button_pressed, "filters/and its switch shows it is on")
@@ -2403,6 +2445,124 @@ func _group_scroll() -> void:
 	for i in 2:
 		await get_tree().process_frame
 	_eq(scroll.scroll_vertical, 0, "scroll/a new page of results still starts at the top")
+	view.queue_free()
+	await get_tree().process_frame
+
+
+# ── keeper/ ───────────────────────────────────────────────────────────────────
+
+func _group_keeper() -> void:
+	await _group_keeper_tiles()
+	await _group_keeper_pages()
+
+
+## The keeper by itself: forty tiles in a page that shows about five.
+func _group_keeper_tiles() -> void:
+	var scroll := ScrollContainer.new()
+	scroll.size = Vector2(400, 500)
+	add_child(scroll)
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(box)
+	var keeper := ModTileKeeper.new(box, scroll)
+	var shell := func() -> Control:
+		var c := Control.new()
+		c.custom_minimum_size = Vector2(0, 96)
+		return c
+	var fill := func(tile: Control, words: String) -> void:
+		tile.set_meta("said", words)
+	var page := func(says: Dictionary, keys: Array) -> Array[Dictionary]:
+		var out: Array[Dictionary] = []
+		for k: int in keys:
+			var words := str(says.get(k, "as it was"))
+			out.append(ModTileKeeper.want(str(k), [k, words], shell, fill.bind(words)))
+		return out
+	box.add_child(Label.new())
+	_eq(keeper.lay(page.call({}, range(40))), 40, "keeper/a first page is made whole")
+	for i in 3:
+		await get_tree().process_frame
+	_eq(box.get_child_count(), 40, "keeper/...in place of whatever stood there while it was awaited")
+	_ok(keeper.filled >= 5 and keeper.filled < 12 and keeper.tile("0").has_meta("said") and not keeper.tile("39").has_meta("said"),
+		"keeper/only the tiles in view, or near it, have an inside", "%d filled" % keeper.filled)
+	scroll.scroll_vertical = 4000
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_ok(keeper.tile("39").has_meta("said") and not keeper.tile("20").has_meta("said"), "keeper/one gets it as it is scrolled to")
+	var stood: Array = range(40).map(func(k: int) -> Control: return keeper.tile(str(k)))
+	_eq(keeper.lay(page.call({}, range(40))), 0, "keeper/the same page again makes nothing")
+	_eq(keeper.lay(page.call({38: "changed"}, range(40))), 1, "keeper/one tile that changed is one tile made")
+	for i in 2:
+		await get_tree().process_frame
+	_ok(keeper.tile("38") != stood[38] and keeper.tile("38").get_meta("said", "") == "changed" and keeper.tile("38").get_index() == 38
+		and keeper.tile("37") == stood[37], "keeper/...that one, where it stood")
+	var turned := range(1, 40)
+	turned.reverse()
+	_eq(keeper.lay(page.call({38: "changed"}, turned)), 0, "keeper/another order, and one fewer: nothing made")
+	var in_order := box.get_child_count() == 39 and not keeper.has("0")
+	for i in turned.size():
+		in_order = in_order and box.get_child(i) == keeper.tile(str(turned[i]))
+	_ok(in_order, "keeper/...the same tiles, in the order asked for")
+	scroll.queue_free()
+	await get_tree().process_frame
+
+
+## The MODS tab: what a mod landing redraws, by the page the player has open.
+func _group_keeper_pages() -> void:
+	var m := _fresh()
+	var ids: Array[String] = []
+	for i in 6:
+		ids.append("k.m%d" % i)
+		m.install(_stage(m, "dl-%d.zip" % i, _pack(ids[i], "1.0.0")), {"modio_id": 3000 + i, "file_id": 30000 + i})
+	var view := SpawnMenuModsView.create(null)
+	view.auto_install_override = false
+	view.downloader = QueueStub.new()
+	view.reviews.manager = m
+	view.size = Vector2(1100, 4000)
+	add_child(view)
+	view._browse_gate.visible = false
+	view._show_browse(view._browse_list)
+	var mods: Array[Dictionary] = []
+	for i in 6:
+		mods.append(ModioClient.parse_mod(_modio_mod(3000 + i, "K%d" % i, 30000 + i)))
+	view._mods = mods
+	view._total = mods.size()
+	view._fetched = true
+	view._tabs.current_tab = SpawnMenuModsView.INSTALLED_TAB
+	view.refresh_installed()
+	for i in 3:
+		await get_tree().process_frame
+	_ok(view.page_showing(SpawnMenuModsView.INSTALLED_TAB) and not view.page_showing(SpawnMenuModsView.BROWSE_TAB),
+		"keeper/the open page is the one showing")
+	_eq(view._singles_grid.get_child_count(), 6, "keeper/Installed lists the mods")
+	var singles := view._single_tiles
+	var browse := view._browse_tiles
+	var made := singles.made
+	var browse_made := browse.made
+	m.set_enabled(ids[2], true)
+	view._on_mods_changed()
+	_eq(singles.made - made, 1, "keeper/one mod switched on is one row of Installed made again")
+	_eq(browse.made - browse_made, 0, "keeper/...and nothing of Browse, which nobody can see")
+	made = singles.made
+	view._tabs.current_tab = SpawnMenuModsView.BROWSE_TAB
+	await get_tree().process_frame
+	_eq(browse.made - browse_made, 6, "keeper/Browse is drawn as it is opened")
+	browse_made = browse.made
+	# A seventh lands, and one that Browse lists goes, with the menu put away.
+	view.on_menu_hidden()
+	m.install(_stage(m, "dl-7.zip", _pack("k.m7", "1.0.0")), {"modio_id": 3007, "file_id": 30007})
+	m.set_enabled(ids[3], true)
+	m.remove(ids[5])
+	view._on_mods_changed()
+	await get_tree().process_frame
+	_ok(singles.made == made and browse.made == browse_made, "keeper/with the menu put away nothing is drawn",
+		"%d and %d made" % [singles.made - made, browse.made - browse_made])
+	view.on_menu_shown()
+	_eq(browse.made - browse_made, 1, "keeper/out again, Browse makes the tile of the mod that went")
+	_ok(singles.made == made, "keeper/...and Installed still waits")
+	view._tabs.current_tab = SpawnMenuModsView.INSTALLED_TAB
+	await get_tree().process_frame
+	_eq(singles.made - made, 2, "keeper/opened, it makes the new mod's row and the changed one's")
+	_eq(view._singles_grid.get_child_count(), 6, "keeper/...and lists the six there are")
 	view.queue_free()
 	await get_tree().process_frame
 

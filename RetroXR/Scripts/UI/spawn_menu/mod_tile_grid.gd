@@ -84,6 +84,12 @@ func _fit() -> void:
 			_size_tile(child as Control)
 
 
+## A tile whose inside was put in after the grid placed it (ModTileKeeper): its
+## picture takes the height the others have.
+func fit_tile(tile: Control) -> void:
+	_size_tile(tile)
+
+
 func _size_tile(tile: Control) -> void:
 	var each := _each if _each > 0.0 else float(tile_w)
 	var art := roundf(art_h * each / tile_w)

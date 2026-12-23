@@ -120,21 +120,10 @@ func _ready() -> void:
 		_sfx_voices.append(v)
 
 
-## Every `<prefix>_NN.wav` in SFX_DIR, counting up until one is missing.
-## ResourceLoader.exists(), not FileAccess.file_exists() — the latter is false in
-## an exported build, where res:// paths are remapped into the pck.
-## The bank is filled on the worker pool (PcmClip.load_bank): decoding them here
+## Every `<prefix>_NN.wav` in SFX_DIR. The bank is filled on the worker pool (PcmClip.load_bank): decoding them here
 ## was 300 ms of the first pad's _ready on a Quest.
 func _load_variants(prefix: String) -> Array:
-	var paths := PackedStringArray()
-	var i := 1
-	while true:
-		var p := "%s%s_%02d.wav" % [SFX_DIR, prefix, i]
-		if not ResourceLoader.exists(p):
-			break
-		paths.append(p)
-		i += 1
-	return PcmClip.load_bank(paths)
+	return PcmClip.load_bank(PcmClip.takes(SFX_DIR + prefix))
 
 
 func _process(delta: float) -> void:

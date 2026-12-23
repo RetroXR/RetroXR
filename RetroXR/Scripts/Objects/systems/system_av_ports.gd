@@ -66,7 +66,7 @@ func build_phones() -> void:
 	var seat: Dictionary = model.headphone_jack()
 	if seat.is_empty():
 		return
-	var scene: PackedScene = load("res://Scenes/Objects/cables/trs_port.tscn")
+	var scene: PackedScene = ModelWarmer.take("res://Scenes/Objects/cables/trs_port.tscn")
 	if scene == null:
 		push_warning("[RetroSystem] trs_port.tscn did not load; no headphone jack built")
 		return
@@ -106,7 +106,7 @@ func build_ext2() -> void:
 	var seat: Dictionary = model.ext2_socket()
 	if seat.is_empty():
 		return
-	var scene: PackedScene = load("res://Scenes/Objects/cables/ext2_port.tscn")
+	var scene: PackedScene = ModelWarmer.take("res://Scenes/Objects/cables/ext2_port.tscn")
 	if scene == null:
 		push_warning("[RetroSystem] ext2_port.tscn did not load; no EXT.2 socket built")
 		return
@@ -193,7 +193,7 @@ func build() -> void:
 		var path: String = model.av_multi_port_scene()
 		if path.is_empty():
 			path = "res://Scenes/Objects/system_models/wii/wii_av_port.tscn"
-		var multi: PackedScene = load(path)
+		var multi: PackedScene = ModelWarmer.take(path)
 		if multi != null:
 			var port := multi.instantiate() as RcaPort
 			port.name = "AvMultiOut"
@@ -202,7 +202,7 @@ func build() -> void:
 		else:
 			push_warning("[RetroSystem] A/V multi-out scene %s did not load" % path)
 	else:
-		var scene: PackedScene = load("res://Scenes/Objects/cables/rca_port.tscn")
+		var scene: PackedScene = ModelWarmer.take("res://Scenes/Objects/cables/rca_port.tscn")
 		if scene == null:
 			push_warning("[RetroSystem] rca_port.tscn did not load; no A/V sockets built")
 			return
@@ -278,7 +278,7 @@ func build_svideo() -> void:
 	var seat: Dictionary = model.svideo_out_jack()
 	if seat.is_empty():
 		return
-	var scene: PackedScene = load("res://Scenes/Objects/cables/svideo_port.tscn")
+	var scene: PackedScene = ModelWarmer.take("res://Scenes/Objects/cables/svideo_port.tscn")
 	if scene == null:
 		push_warning("[RetroSystem] svideo_port.tscn did not load; no S-VIDEO OUT built")
 		return
@@ -322,7 +322,7 @@ func build_rgb_out() -> void:
 	var seat: Dictionary = model.rgb_out_jack()
 	if seat.is_empty():
 		return
-	var scene: PackedScene = load("res://Scenes/Objects/cables/amiga_rgb_port.tscn")
+	var scene: PackedScene = ModelWarmer.take("res://Scenes/Objects/cables/amiga_rgb_port.tscn")
 	if scene == null:
 		push_warning("[RetroSystem] amiga_rgb_port.tscn did not load; no RGB OUT built")
 		return

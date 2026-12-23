@@ -27,7 +27,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 654
+const EXPECTED_CASES := 660
 
 var _only := ""
 var _dir := ""
@@ -1722,6 +1722,88 @@ script = ExtResource("1")
 """)
 	_eq(ConnectorScan.of_scene(link_lead)["plugs"], PackedStringArray(["link_plug"]),
 		"scan/a plug of a class gets that class's own connector")
+	# A plug's scene named by several leads is read once, and each lead's own setting on it stays that lead's.
+	var plug_scene := """[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/cables/rca_plug.gd" id="1"]
+
+[node name="Plug" type="RigidBody3D"]
+script = ExtResource("1")
+connector = "%s"
+"""
+	var shared := _scene_file("t_shared_plug", plug_scene % "saturn_av_out")
+	var lead_of := """[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="%s" id="1"]
+
+[node name="Lead" type="Node3D"]
+
+[node name="PlugA0" parent="." instance=ExtResource("1")]
+%s"""
+	var plain := _scene_file("t_shared_a", lead_of % [shared, ""])
+	var own := _scene_file("t_shared_b", lead_of % [shared, "connector = \"ps2_av_multi\"\n"])
+	_eq([ConnectorScan.of_scene(own)["plugs"], ConnectorScan.of_scene(plain)["plugs"]],
+		[PackedStringArray(["ps2_av_multi"]), PackedStringArray(["saturn_av_out"])], "scan/two leads built of one plug scene, one with its own connector")
+	_scene_file("t_shared_plug", plug_scene % "link_plug")
+	ConnectorScan.clear_cache()
+	_eq(ConnectorScan.of_scene(plain)["plugs"], PackedStringArray(["link_plug"]), "scan/another file mounted over the plug's is read again")
+	# Read ahead on a worker: the scene, the scene it is built of and the scripts are all in before the menu asks.
+	var pad_script := "user://mod_tests_scenes/t_pad.gd"
+	var plug_script := "user://mod_tests_scenes/t_plug.gd"
+	var plug_code := FileAccess.open(plug_script, FileAccess.WRITE)
+	plug_code.store_string("extends RcaPlug\n")
+	plug_code.close()
+	var pad_code := FileAccess.open(pad_script, FileAccess.WRITE)
+	pad_code.store_string("@tool\r\nextends \"res://Scripts/Objects/controllers/retro_controller.gd\"\r\nextends Node\r\n")
+	pad_code.close()
+	var pad := _scene_file("t_pad", """[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="%s" id="1"]
+[ext_resource type="PackedScene" path="%s" id="2"]
+
+[node name="Pad" type="RigidBody3D"]
+script = ExtResource("1")
+connector = "nes_port"
+
+[node name="Plug" parent="." instance=ExtResource("2")]
+""" % [pad_script, _scene_file("t_holder", """[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="%s" id="1"]
+
+[node name="Holder" type="Node3D"]
+
+[node name="Plug" type="RigidBody3D" parent="."]
+script = ExtResource("1")
+connector = "link_plug"
+""" % plug_script)])
+	ConnectorScan.clear_cache()
+	ConnectorScan.read_ahead([pad, "user://mod_tests_scenes/t_none.scn"])
+	for wait in 500:
+		if ConnectorScan._bases.has(pad_script) and ConnectorScan._bases.has(plug_script):
+			break
+		OS.delay_msec(4)
+	_eq([ConnectorScan._texts.size(), ConnectorScan._bases.has(pad_script), ConnectorScan._bases.has(plug_script)],
+		[2, true, true], "scan/a scene, what it is built of and the scripts of both are read ahead")
+	DirAccess.remove_absolute(pad_script)
+	DirAccess.remove_absolute(plug_script)
+	DirAccess.remove_absolute(pad)
+	var told := ConnectorScan.of_scene(pad)
+	_eq([told["role"], told["plugs"]], [ConnectorScan.ROLE_CONTROLLER, PackedStringArray(["nes_port", "link_plug"])],
+		"scan/and asking opens no file: both are gone, and it is still a pad")
+	# A pack being mounted stops it: nothing is opened after that, whatever was still to come.
+	ConnectorScan.clear_cache()
+	ConnectorScan._lock.lock()
+	ConnectorScan.read_ahead([plain, own])
+	ConnectorScan.stop_reading()
+	ConnectorScan._lock.unlock()
+	OS.delay_msec(60)
+	_eq([ConnectorScan._texts.keys(), ConnectorScan._bases.keys()], [[], []], "scan/reading ahead stops when it is told to")
+	ConnectorScan.read_ahead([plain, own])
+	for wait in 500:
+		if ConnectorScan._texts.size() == 3:
+			break
+		OS.delay_msec(4)
+	_eq(ConnectorScan._texts.size(), 3, "scan/and starts again when it is asked to")
 	# A phono end fits every console with jacks, so it says nothing of which.
 	var phono_lead := _api("t.ph")
 	_ok(phono_lead.register_object("t.ph:cable", _lead_scene("t_ph", Connectors.PHONO)),

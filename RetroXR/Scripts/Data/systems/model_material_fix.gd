@@ -27,20 +27,16 @@ extends RefCounted
 ## emissive texture to shape it. Returns the number of surfaces changed.
 static func strip_emission(root: Node) -> int:
 	return _walk(root, func(m: BaseMaterial3D) -> bool:
-		if not m.emission_enabled or m.emission_texture != null:
-			return false
-		m.emission_enabled = false
-		return true)
+		return m.emission_enabled and m.emission_texture == null,
+		func(m: BaseMaterial3D) -> void: m.emission_enabled = false)
 
 
 ## Drop metallic to `value` on materials with no metallic map — plastic that was
 ## authored (or converted) as a pure metal. Returns surfaces changed.
 static func demetal(root: Node, value: float = 0.0) -> int:
 	return _walk(root, func(m: BaseMaterial3D) -> bool:
-		if m.metallic_texture != null or is_equal_approx(m.metallic, value):
-			return false
-		m.metallic = value
-		return true)
+		return m.metallic_texture == null and not is_equal_approx(m.metallic, value),
+		func(m: BaseMaterial3D) -> void: m.metallic = value)
 
 
 ## Swap the albedo of every surface whose material is named `material_name`
@@ -50,10 +46,8 @@ static func retexture(root: Node, material_name: String, path: String) -> int:
 	if tex == null:
 		return 0
 	return _walk(root, func(m: BaseMaterial3D) -> bool:
-		if m.resource_name != material_name:
-			return false
-		m.albedo_texture = tex
-		return true)
+		return m.resource_name == material_name,
+		func(m: BaseMaterial3D) -> void: m.albedo_texture = tex)
 
 
 ## Turn on alpha cutout for textured decal quads whose texture actually carries
@@ -66,11 +60,10 @@ static func enable_decal_alpha(root: Node) -> int:
 		if m.albedo_texture == null or m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
 			return false
 		var img := m.albedo_texture.get_image()
-		if img == null or img.detect_alpha() == Image.ALPHA_NONE:
-			return false
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-		m.alpha_scissor_threshold = 0.5
-		return true)
+		return img != null and img.detect_alpha() != Image.ALPHA_NONE,
+		func(m: BaseMaterial3D) -> void:
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+			m.alpha_scissor_threshold = 0.5)
 
 
 ## Mirror a decal's UV. Some decal quads are authored facing INTO the shell and
@@ -96,7 +89,9 @@ static func mirror_uv(root: Node, mesh_name: String, axis: String = "v") -> bool
 	return true
 
 
-static func _walk(root: Node, fix: Callable) -> int:
+## `fix` on a copy of every surface material that `wants` it. Asked of the material itself: a copy made
+## to be asked, and thrown away, was 2.9 ms of every PSP put in the room (a desktop's; a Quest's is five times that).
+static func _walk(root: Node, wants: Callable, fix: Callable) -> int:
 	var n := 0
 	for node in root.find_children("*", "MeshInstance3D", true, false):
 		var mi := node as MeshInstance3D
@@ -104,10 +99,10 @@ static func _walk(root: Node, fix: Callable) -> int:
 			continue
 		for i in range(mi.mesh.get_surface_count()):
 			var src: Material = mi.get_active_material(i)
-			if not (src is BaseMaterial3D):
+			if not (src is BaseMaterial3D) or not wants.call(src):
 				continue
 			var dup := (src as BaseMaterial3D).duplicate() as BaseMaterial3D
-			if fix.call(dup):
-				mi.set_surface_override_material(i, dup)
-				n += 1
+			fix.call(dup)
+			mi.set_surface_override_material(i, dup)
+			n += 1
 	return n

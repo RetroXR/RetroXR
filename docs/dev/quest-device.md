@@ -58,7 +58,14 @@ adb shell monkey -p com.xenu.retroxr 1                           # GodotApp isn'
   manifest feature when the OpenXR project setting is on (enabled since b9f1481).
 - If an OS dialog is showing, the launch is **cached** and fires once it clears
   (`adb shell input keyevent KEYCODE_BACK` can dismiss).
-- Cleanup when done: `guardian_pause 0`, broadcast `prox_open`, `am force-stop`.
+- Cleanup when done: `guardian_pause 0`, `am force-stop`, and
+  `adb shell am broadcast -a com.oculus.vrpowermanager.automation_disable`, the one that gives the REAL wear sensor
+  back (2026-12-22): after `prox_open`, `dumpsys vrpowermanager` still says Virtual proximity is on.
+- A permission dialog of the app's own (a fresh install asks for its optional ones) blocks an unattended launch as an
+  OS dialog does: grant or refuse them first with `pm grant` / `pm revoke`.
+- **Closing ANY Godot editor on the PC, a headless `--editor --quit` included, kills the adb server** (editor setting
+  `export/android/shutdown_adb_on_exit`, on by default), so a `logcat` or a wireless connection dies with every compile
+  check. Run neither while something is being measured on the headset, or restart the capture in a loop.
 
 ### Paths on device
 - `user://` = **internal** `/data/user/0/com.xenu.retroxr/files/` — readable/writable via
