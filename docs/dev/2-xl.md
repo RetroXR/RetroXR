@@ -300,7 +300,8 @@ and, from that hook (the robot entering the tree, before `_ready`), calls `robot
 wheel, base body for the battery bay, speaker, lamp nodes and materials), `collision_boxes()`, `phones_seat()`,
 `dc_seat()`, `wheel_at()`, `backpack_seat()`, `label_plate(model, lang)` and the constants the robot reads (`DECK_KEYS`,
 `DOOR_OPEN_DEG`, `SEAT_IN_DOOR`, `SEAT_BASIS`, `WHEEL_R`, `WHEEL_OUT`, `WHEEL_THICK`, `CREAM`, `DC_PLUG`). Key and door
-boxes come from the caps' AABBs, so any mesh works; the base body must stay a hidden `BoxMesh` (BatteryBay cuts it).
+boxes come from the caps' AABBs, so any mesh works; the base body must stay a `BoxMesh` (BatteryBay cuts it), and an
+optional `BATTERY_BAY` constant lays the four D cells out to fit the body (BatteryBay's spec, e.g. two split bays).
 Called after `_ready` it does nothing; without a mod the stand-in stays.
 
 ## The Mego is not built

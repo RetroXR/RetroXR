@@ -332,8 +332,10 @@ func _build_supply() -> PowerInput:
 	var body := _parts.get("base_body") as MeshInstance3D
 	if body != null:
 		var box := body.transform * body.get_aabb()
-		var seats := BatteryBay.build(get_node("Model"), box, BATTERY_BAY, BATTERY_COVER, _body.CREAM, body)
-		print("[2-XL] %s: battery bay built, %d %s seats" % [name, seats, BATTERY_BAY["size"]])
+		# A mod's body may lay its cells out its own way (its BATTERY_BAY); the count and size stay the robot's.
+		var bay: Dictionary = (_body as Script).get_script_constant_map().get("BATTERY_BAY", BATTERY_BAY)
+		var seats := BatteryBay.build(get_node("Model"), box, bay, BATTERY_COVER, _body.CREAM, body)
+		print("[2-XL] %s: battery bay built, %d %s seats" % [name, seats, bay["size"]])
 	var supply := PowerInput.on(self)
 	supply.label = "2-XL (%s)" % name
 	var dc := (load("res://Scenes/Objects/cables/barrel_dc_port.tscn") as PackedScene).instantiate() as DcPort
