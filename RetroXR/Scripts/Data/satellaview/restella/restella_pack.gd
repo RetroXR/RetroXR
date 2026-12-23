@@ -47,7 +47,18 @@ static func safe_name(n: String) -> String:
 	return "rom" if b.is_empty() or b == "." or b == ".." else b
 
 
-## Fetch the pack of `manifest` from RomM entry `rom_id` into `dest_dir/<manifest id>/`.
+## The folder a pack is kept in: `<dest_dir>/<the ROM's name without extension>/`, one game a folder, the layout RomM
+## uses for a multi-file game and RomLibrary lists for the satellaview shelf (SystemInfo folder_content: the folder is
+## the row, the ROM inside the content), with the `.msu` / `.pcm` beside the ROM where Snes9x looks for them.
+## The manifest id when it names no ROM.
+static func pack_dir(dest_dir: String, manifest: Dictionary) -> String:
+	for f: Variant in manifest.get("files", []):
+		if f is Dictionary and not ReStellaStatus.is_companion(f as Dictionary):
+			return dest_dir.path_join(safe_name(str((f as Dictionary).get("name", ""))).get_basename())
+	return dest_dir.path_join(safe_name(str(manifest.get("id", ""))))
+
+
+## Fetch the pack of `manifest` from RomM entry `rom_id` into pack_dir(dest_dir, manifest).
 ## `api`: {"get_json": func(path) -> {"ok": bool, "data": Variant, "error": String},
 ##         "download": func(path, dest_file, limit) -> {"ok": bool, "error": String}} (paths are RomM API paths).
 ## Returns {"ok": bool, "dir", "rom": the ROM's path or "", "fetched": n, "have": n, "missing": [companion names],
@@ -63,7 +74,7 @@ static func fetch(manifest: Dictionary, rom_id: int, dest_dir: String, api: Dict
 			comps.append(f as Dictionary)
 		elif rom_file.is_empty():
 			rom_file = f as Dictionary
-	var res := {"ok": false, "dir": dest_dir.path_join(safe_name(str(manifest.get("id", "")))), "rom": "", "fetched": 0,
+	var res := {"ok": false, "dir": pack_dir(dest_dir, manifest), "rom": "", "fetched": 0,
 		"have": 0, "missing": [], "error": "", "plain": false}
 	if rom_file.is_empty():
 		res["error"] = "the manifest has no ROM"

@@ -748,7 +748,7 @@ func _params(want: Dictionary) -> Dictionary:
 		"verify": bool(want.get("verify", false)), "abort": _abort_box,
 		"horizon": ReStellaRomm.HORIZON, "setting": _setting, "shells": tuned_shells(),
 		"bios_translation": _bios_translation, "patch_dir": _patch_dir(), "made_dir": _made_dir(),
-		"game_dirs": _game_dirs(),
+		"game_dirs": _game_dirs(), "place_dir": _place_dir(),
 		"cover_png": _cover() if bool(want.get("pamphlet", false)) else PackedByteArray(),
 		"language": language_override if not language_override.is_empty() else OS.get_locale_language()}
 
@@ -869,8 +869,8 @@ func _fetch_due(status: Dictionary) -> void:
 
 
 ## Fetch the MSU-1 packs due now (ReStellaRomm.due_packs) from the player's own RomM, each once a session, one batch
-## at a time on the worker pool: the ROM and every companion it holds, checked, into the snes folder's
-## `<programme id>/` (ReStellaPack). Each is a row on the Activity record; a status follows, which finds the pack by
+## at a time on the worker pool: the ROM and every companion it holds, checked, into the satellaview folder's
+## `<ROM name>/` (ReStellaPack.pack_dir: a folder the library lists as one game, companions beside the ROM). Each is a row on the Activity record; a status follows, which finds the pack by
 ## name there. An entry RomM lists no files for falls back to the plain on-demand download of its ROM.
 func _fetch_packs(due: Array) -> void:
 	if due.is_empty() or _packs_busy:
@@ -891,7 +891,7 @@ func _fetch_packs(due: Array) -> void:
 			return
 		base = str(cfg.get("base_url"))
 		headers = PackedStringArray(cfg.call("auth_headers"))
-	var dest := pack_dir_override if not pack_dir_override.is_empty() else RomLibrary.rom_dir_for_system(GAME_SYSTEMID)
+	var dest := pack_dir_override if not pack_dir_override.is_empty() else RomLibrary.rom_dir_for_system(DOWNLOAD_SYSTEMID)
 	for d: Dictionary in todo:
 		_packs_requested[str(d["id"])] = true
 		Activity.begin(_pack_key(str(d["id"])), "download", str((d["manifest"] as Dictionary).get("title", d["id"])),
@@ -988,6 +988,14 @@ func _rom_dirs() -> PackedStringArray:
 	if rom_dirs_override != null:
 		return PackedStringArray(rom_dirs_override)
 	return PackedStringArray([RomLibrary.rom_dir_for_system(DOWNLOAD_SYSTEMID)])
+
+
+## Where reStella puts the games it makes or fetches (standalone translations, MSU-1 packs): the satellaview folder,
+## as RomM files them under its satellaview platform. "" in tests with their own ROM folders (nothing is placed).
+func _place_dir() -> String:
+	if rom_dirs_override != null:
+		return ""
+	return RomLibrary.rom_dir_for_system(DOWNLOAD_SYSTEMID)
 
 
 func _system_dir() -> String:

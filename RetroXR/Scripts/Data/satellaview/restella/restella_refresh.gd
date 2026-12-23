@@ -129,9 +129,9 @@ static func _status(p: Dictionary, b: Dictionary, entries: Array[Dictionary], in
 	if not memo_path.is_empty():
 		AtomicFile.write_text(memo_path, JSON.stringify(memo), "")
 	var made := ReStellaFanPatch.prepare_programmes(ids, b["catalog"], local, patch_dir, made_dir, net)
-	# A standalone translation goes where the library finds the player's Super Famicom games.
+	# A standalone translation goes to the satellaview folder, where RomM files it (place_dir; the snes folder before).
 	ReStellaFanPatch.place_standalone(ids, b["catalog"], local, made_dir,
-		PackedStringArray(p.get("game_dirs", PackedStringArray())))
+		PackedStringArray([str(p.get("place_dir", ""))]))
 
 	var rows: Array = []
 	for pair: Variant in p.get("romm_files", []):

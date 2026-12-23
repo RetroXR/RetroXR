@@ -153,11 +153,14 @@ programme on air or starting within `ReStellaRomm.HORIZON` whose music is missin
 RomM only) and whose ROM the RomM index holds is due as a pack (`ReStellaRomm.due_packs`; its ROM is then dropped from
 the plain `due` list). The service fetches each once a session on the worker: `/api/roms/<id>` for the entry's file
 list, then every file by id (`/api/roms/<id>/content/<name>?file_ids=<n>`, never the entry's zip), into
-`<snes ROM folder>/<programme id>/` under the manifest's names. The ROM is kept only if its content SHA-256 is the
+`<satellaview ROM folder>/<ROM name without extension>/` under the manifest's names (`ReStellaPack.pack_dir`: one
+game a folder, the layout RomM uses for a multi-file game; `SystemInfo` satellaview has `folder_content`, so
+RomLibrary lists the folder as one row and the ROM inside is the content, companions beside it). The ROM is kept only if its content SHA-256 is the
 published one, a companion only with its exact size and SHA-256; a mismatch is deleted, an absent one reported
 missing, a file already right is not fetched again; caps 16 MiB per ROM, 2 GiB per track. An entry with no files of its
 own falls back to the plain ROM download. Requests go only to RommConfig's `base_url` with its auth headers
-(`ReStellaPack.romm_api`); `named_files` also looks in `<dir>/<programme id>/`. Each pack is an Activity row
+(`ReStellaPack.romm_api`); `named_files` also looks in `<snes dir>/<programme id>/`, where older builds kept packs
+(they are not moved: no ledger says they are ours). Each pack is an Activity row
 (`restella:pack:<id>`). Tests drive `fetch` with an injected fake RomM (`FakeRomm`); `romm_api` over a real socket is
 not exercised by a test.
 
@@ -174,6 +177,13 @@ alone is copied beside its tracks under the pack's name ("beside"), never over a
 all with a Bad track (then it boots as it is, silent). Tested in `launch/`; not run in the real emulator.
 
 ## Translation patches: the English BIOS and translations made from your originals
+
+What a file of the satellaview folder is comes from its content (`SatellaviewMedia.kind_of`, memo per path+size+mtime):
+a dump in the BS-X BIOS hash table or carrying the "Satellaview BS-X" header is the shell (spawns as `bsx_cart`), a
+`.bs` or a `.sfc`/`.smc` with a BS header Snes9x accepts (`BsxPack.is_pack_image`) is a Memory Pack, any other
+`.sfc`/`.smc` is a standalone game (a translation, an MSU-1 pack) that spawns and boots as a Super Famicom cartridge
+(systemid `snes`, the snes core). Used by the spawn menu, the thumbnail baker, the shelf rows, the scrape queue,
+`MediaDimensions.cart_size` and the cartridge's pack panel; suite `restella_tests` `media/`.
 
 Port of reStella View f1cb277, d3d4851, a738e66, a028537 (last Go commit ported: 550de74). `ReStellaFanPatch`
 (`restella_fan_patch.gd`) fetches, verifies and applies third-party English patches to the player's OWN files; the
@@ -207,8 +217,10 @@ BPS applier and the header checksum fix are `ReStellaBiosPatch.apply_bps` / `fix
   patch has not arrived says it can be made. Verified in a scratch run on the player's real originals (all 19 catalog
   translations, Dec 2026: BPS on BS dumps, a shared patch, a pack-dump `program_header` title): every result
   hash equals its manifest's. A standalone (`load_mode: rom`/`rom_patched`) translation made this way is then copied
-  loose into the snes ROM folder as `<snes dir>/<manifest ROM name>` (RomLibrary lists only that folder's top level
-  for the Super Famicom; its MSU-1 music is looked for beside it; `ReStellaFanPatch.place_standalone`). Idempotent; a file of another
+  loose into the satellaview ROM folder as `<satellaview dir>/<manifest ROM name>`, where RomM files such games under
+  its satellaview platform (SatellaviewMedia spawns it as a Super Famicom cartridge; its MSU-1 music is looked for
+  beside it; `ReStellaFanPatch.place_standalone`). Copies an older build placed in the snes folder are moved there
+  (`migrate_placed`: only ledger entries that still hash to what we placed, never over a file at the new path). Idempotent; a file of another
   hash at that path is the player's and is never overwritten. Each copy is listed in
   `user://restella/translated/placed.json`; when no manifest of the synced catalog publishes that result any more the
   copy is removed, only if it still hashes to what was placed.

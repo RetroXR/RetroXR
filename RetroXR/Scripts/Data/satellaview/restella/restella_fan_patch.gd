@@ -263,7 +263,8 @@ const PLACED_FILE := "placed.json"
 
 
 ## Where a standalone translation is placed for the library: `<game dir>/<the manifest's ROM name>`, loose in the
-## snes ROM folder (RomLibrary lists only its top level for the Super Famicom; ReStellaRefresh.named_files looks there).
+## satellaview ROM folder, as RomM files such games under its satellaview platform (RomLibrary lists it; SatellaviewMedia
+## tells it from the BS-X shell and the packs and spawns it as a Super Famicom cartridge).
 static func placed_path(game_dir: String, rom_name: String) -> String:
 	return game_dir.path_join(ReStellaPack.safe_name(rom_name))
 
@@ -284,7 +285,8 @@ static func _save_placed(made_dir: String, placed: Dictionary) -> void:
 ## Makes the standalone translations reachable like the player's other Super Famicom games (Go launches its cache
 ## copy itself; RetroXR plays what the library lists): for each programme of `ids` that runs by itself (`load_mode`
 ## rom / rom_patched) and whose ROM was made here (in `made_dir`, see prepare_programmes), a copy is placed at
-## placed_path in the first of `game_dirs`. Idempotent: a copy already there is kept; a file of another hash at that
+## placed_path in the first of `game_dirs` (the satellaview folder; copies an older build left elsewhere are moved
+## there first, migrate_placed). Idempotent: a copy already there is kept; a file of another hash at that
 ## path is the player's and is never overwritten (the made copy is then left where it is). Each copy is recorded in the
 ## ledger, and `local` (updated in place) then points at the placed copy, so it is the one played and its MSU-1
 ## companions are looked for beside it. Then withdraw. Returns {programme id: placed path} for the copies in place.
@@ -296,6 +298,7 @@ static func place_standalone(ids: PackedStringArray, catalog: Dictionary, local:
 	var by_hash: Dictionary = local.get("by_hash", {})
 	var root := made_dir.simplify_path().trim_suffix("/") + "/"
 	if not game_dirs.is_empty() and not game_dirs[0].is_empty():
+		migrate_placed(placed, game_dirs[0])
 		for id: String in ids:
 			var m: Dictionary = catalog.get(id, {})
 			if not ["rom", "rom_patched"].has(str(m.get("load_mode", ""))) or not m.get("patches", []) is Array:
@@ -312,12 +315,12 @@ static func place_standalone(ids: PackedStringArray, catalog: Dictionary, local:
 				if src.simplify_path() == dest.simplify_path():
 					out[id] = dest
 					continue
-				if not src.simplify_path().begins_with(root) or not str((hit as Dictionary).get("member", "")).is_empty():
-					continue
 				if FileAccess.file_exists(dest):
 					if ReStellaBiosPatch.sha256(FileAccess.get_file_as_bytes(dest)) != sha:
 						placed.erase(dest)
 						continue
+				elif not src.simplify_path().begins_with(root) or not str((hit as Dictionary).get("member", "")).is_empty():
+					continue
 				else:
 					var bytes := FileAccess.get_file_as_bytes(src)
 					if ReStellaBiosPatch.sha256(bytes) != sha:
@@ -333,6 +336,36 @@ static func place_standalone(ids: PackedStringArray, catalog: Dictionary, local:
 	withdraw_placed(catalog, placed)
 	if placed != before:
 		_save_placed(made_dir, placed)
+	return out
+
+
+## Moves the copies the ledger `placed` (updated in place) lists outside `home` -- where an older RetroXR placed them,
+## the snes ROM folder -- to `home` under the same name, so the satellaview folder holds them like RomM's platform does.
+## Only a file that still hashes to what we placed moves (anything else is the player's now and is forgotten, never
+## touched). A file already at the new path is never overwritten: with our hash our old copy is just removed, with
+## another the old copy stays where it is. Returns the new paths.
+static func migrate_placed(placed: Dictionary, home: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	var here := home.simplify_path()
+	for old: String in placed.keys():
+		if old.get_base_dir().simplify_path() == here:
+			continue
+		var sha := str(placed[old])
+		if not FileAccess.file_exists(old) or ReStellaBiosPatch.sha256(FileAccess.get_file_as_bytes(old)) != sha:
+			placed.erase(old)
+			continue
+		var dest := placed_path(here, old.get_file())
+		if FileAccess.file_exists(dest):
+			if ReStellaBiosPatch.sha256(FileAccess.get_file_as_bytes(dest)) != sha:
+				continue
+			DirAccess.remove_absolute(old)
+		else:
+			DirAccess.make_dir_recursive_absolute(here)
+			if DirAccess.rename_absolute(old, dest) != OK:
+				continue
+			placed[dest] = sha
+			out.append(dest)
+		placed.erase(old)
 	return out
 
 
