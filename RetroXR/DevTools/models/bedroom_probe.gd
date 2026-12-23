@@ -69,6 +69,12 @@ const STILLS: Array = [
 	# The street from the room's far side, steep through the window: where its proxies' parallax shows.
 	["window_side", Vector3(1.20, 1.25, -0.60), Vector3(-1.10, 1.45, -2.60), 50.0],
 	["blind_close", Vector3(-0.55, 1.20, -1.55), Vector3(-1.35, 1.55, -2.20), 40.0],
+	# The street far to the left and to the right, from beside the glass: the ends of its ground.
+	["street_left", Vector3(-0.35, 1.45, -1.95), Vector3(-6.0, 1.10, -4.40), 62.0],
+	["street_right", Vector3(-1.45, 1.45, -1.95), Vector3(4.2, 1.10, -4.40), 62.0],
+	# SunDust: toward the window from inside the room, and across the beam from beside it.
+	["dust", Vector3(-1.10, 1.35, 1.30), Vector3(-0.95, 1.05, -2.10), 62.0],
+	["dust_side", Vector3(1.10, 1.35, -0.50), Vector3(-1.30, 0.85, -0.60), 62.0],
 	["tv_corner", Vector3(0.10, 1.60, 0.05), Vector3(2.00, 0.75, 1.60), 58.0],
 	["bookcases", Vector3(-0.55, 1.05, -0.35), Vector3(-2.40, 0.35, -1.30), 55.0],
 	["wardrobe", Vector3(-1.40, 1.60, -0.60), Vector3(0.55, 1.20, 2.10), 66.0],
@@ -239,6 +245,18 @@ func _do_stills() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--door-sweep="):
 			sweep = int(arg.get_slice("=", 1))
+	# `--clip=N`: N frames of each framing from a still camera, for what moves by itself (the dust). Run it with
+	# `--fixed-fps 48`: a frame is saved every second one, so the clip plays at 24.
+	# `--time=0..1` sets the time of day first, `--blinds=<drop>,<tilt>` the blinds.
+	var clip := 0
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--clip="):
+			clip = int(arg.get_slice("=", 1))
+		elif arg.begins_with("--time="):
+			(get_tree().root.find_child("TimeOfDay", true, false) as TimeOfDay).apply_now(float(arg.get_slice("=", 1)))
+		elif arg.begins_with("--blinds="):
+			var at := arg.get_slice("=", 1).split_floats(",")
+			(get_tree().root.find_child("Blinds", true, false) as WindowBlinds).apply_state(at[0], at[1])
 	for shot in STILLS:
 		if not only.is_empty() and not only.has(shot[0]):
 			continue
@@ -264,6 +282,11 @@ func _do_stills() -> void:
 			var at: Vector3 = (knobs[0] as Node3D).global_position
 			_cam.global_position = at + Vector3(0.25, 0.12, -0.32)
 			_cam.look_at(at, Vector3.UP)
+		if clip > 0:
+			for i in clip:
+				await _save("%s/%s_%04d.png" % [out_dir, shot[0], i])
+			print("[probe] clip %s: %d frames" % [shot[0], clip])
+			continue
 		if OS.get_cmdline_user_args().has("--bench"):
 			var vp := _sv.get_viewport_rid()
 			RenderingServer.viewport_set_measure_render_time(vp, true)

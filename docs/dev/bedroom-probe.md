@@ -40,6 +40,25 @@ saves `closet_000.png`… as the door turns 0 -> 95 deg, for an mp4 of the swing
 prefs) and renders through the ROOT viewport, the only one the tracer and its DLSS denoiser run on, so run it at
 `--resolution 1000x750`; each still waits until the tracer's frames are final. `--out=<dir>` writes elsewhere.
 
+**What moves by itself** (`--clip=N`): N frames of each `--stills=` framing from a still camera, saved
+`<shot>_0000.png` on. Run it with `--fixed-fps 48` and encode at 24. `--time=0..1` sets the time of day first and
+`--blinds=<drop>,<tilt>` the blinds.
+
+### Dust in the window's sunlight (2026-12-22)
+
+`SunDust` (`Scripts/Objects/room/sun_dust.gd`, `Shaders/sun_dust.gdshader`; the scene's `SunDust` node) is 600 specks in
+one additive draw. The vertex shader drifts, turns and lights them, so nothing runs per frame. A speck is lit only
+inside `WindowSun`'s cone AND on a line from it through the window's hole below the blind (what comes between level
+slats is `WindowBlinds.slat_leak()`); one out of the light collapses to a point and covers no pixel. Dust throws light
+on, so it is brightest looking toward the window. `WindowBlinds.daylight_changed` tells it about the blinds and the time
+of day; from blue hour on, or behind shut slats, it is hidden. A speck is never drawn under 1.4 px of radius (smaller
+ones shimmer) and is dimmed for what that adds.
+
+`window_z`, `opening` and `box` are measured off this room's window: `sun_dust_tests` checks them against the scene's sun
+and blinds. There is no haze on purpose: a visible shaft is blended fill over half the view. Look:
+`bedroom_probe --stills=dust,dust_side`. **OWED: its GPU cost on a Quest** (a sweep step `{"label": "dust", "hide": ["SunDust"]}`)
+and how it looks in a headset.
+
 **Overwriting a texture in place needs a reimport.** A game run keeps serving the
 cached `.ctex`, so two successive recolours of the bed's atlas appeared to do
 nothing at all. Run `--editor --quit` between the overwrite and the render.

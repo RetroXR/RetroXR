@@ -30,6 +30,8 @@ const PARTS_PATH := "res://imported-assets/bedroom/blinds.glb"
 
 
 signal drop_changed(drop: float)
+## The daylight the blinds let in was worked out again: they moved, the slats turned, or the time of day did.
+signal daylight_changed
 
 
 ## Window opening the blinds cover, in this node's local space.
@@ -348,6 +350,7 @@ func _apply() -> void:
 	# blind that still fluttered would read as a stack of loose vinyl.
 	if _slat_mat != null:
 		_slat_mat.set_shader_parameter("sway_amplitude", sway_amplitude * drop)
+	daylight_changed.emit()
 
 
 ## Replace the daylight BASE these three energies are scaled from.
@@ -404,8 +407,18 @@ func _set_drop(v: float) -> void:
 ## Fraction of the window still open, for anything that wants to dim with the
 ## blinds — the sun spot does.
 func openness() -> float:
+	return (1.0 - drop) + drop * slat_leak()
+
+
+## What comes between the hanging slats, as a fraction of a bare window: `level_leak` with them level, none shut.
+func slat_leak() -> float:
 	var c := cos(deg_to_rad(max_tilt_deg) * tilt)
-	return (1.0 - drop) + drop * level_leak * c * c
+	return level_leak * c * c
+
+
+## Where the bottom rail hangs, in the world: the window is bare below it.
+func bottom_position() -> Vector3:
+	return _bottom.global_position if _bottom != null else global_position
 
 
 ## The wand turned under a hand: tilt follows it, and the room hears about it a few times a second rather than

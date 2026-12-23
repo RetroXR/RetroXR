@@ -46,6 +46,7 @@
 [ext_resource type="Script" path="res://Scripts/Objects/room/ceiling_fan_motor.gd" id="92_fanmotor"]
 [ext_resource type="Texture2D" path="res://imported-assets/bedroom/window_dust.png" id="91_window_dust"]
 [ext_resource type="Script" path="res://Scripts/Objects/room/vr_door.gd" id="93_vrdoor"]
+[ext_resource type="Script" path="res://Scripts/Objects/room/sun_dust.gd" id="94_sundust"]
 
 [sub_resource type="ProceduralSkyMaterial" id="Sky_dusk"]
 sky_top_color = Color(0.06, 0.11, 0.3, 1)
@@ -1022,6 +1023,11 @@ light_cull_mask = 513
 spot_range = 12.0
 spot_angle = 11.0
 spot_angle_attenuation = 0.55
+
+[node name="SunDust" type="Node3D" parent="."]
+script = ExtResource("94_sundust")
+sun_path = NodePath("../WindowSun")
+blinds_path = NodePath("../Furniture/Blinds")
 
 [node name="TimeOfDay" type="Node3D" parent="." unique_id=952941760]
 script = ExtResource("50_timeofday")
