@@ -35,7 +35,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 717
+const EXPECTED_CASES := 718
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -597,12 +597,22 @@ func _snapshot_cases() -> void:
 	_ok(bool(r["offline"]) and (r["fetched"] as Array).is_empty() and (r["failed"] as Dictionary).has(CACHE.CATALOG),
 		"snapshot/a file failing mid-deploy: nothing of the new set is committed, the client goes on offline", str(r))
 	_eq(int(CACHE.load_doc(dir, "schedules/2026-W51.json")["revision"]), 1, "snapshot/the cached week is the old good one")
+	# Go e55718c (never replace the loaded schedule with a failed or poorer load) needs nothing more here: the town and
+	# the status are built from the cache, which a failed refresh no longer touches.
+	var on_air := func(at: int) -> Array:
+		var bun: Dictionary = CACHE.bundle(dir, at)
+		return SCHED.resolve(at, bun["weeks"], bun["fallback"])["entries"].filter(
+			func(e: Dictionary) -> bool: return int(e["s"]) <= at and at < int(e["e"])).map(
+			func(e: Dictionary) -> String: return str(e["content_id"]))
+	var before: Array = on_air.call(MONDAY_W51 + 30)
 	# The catalog answers again, but the old one, which does not know "Two": an inconsistent set.
 	st.docs[CACHE.CATALOG] = _station_docs()[CACHE.CATALOG]
 	r = SYNC.run(dir, now + 60 + CACHE.RETRY_AFTER, st.fetch, true)
 	_ok(bool(r["offline"]) and str((r["failed"] as Dictionary).get(CACHE.CATALOG, "")).contains("c_two"),
 		"snapshot/a programme on air that the catalog does not know keeps the set out of the cache", str(r))
 	_eq(int(CACHE.load_doc(dir, "schedules/2026-W51.json")["revision"]), 1, "snapshot/still the old week")
+	_eq([before, on_air.call(MONDAY_W51 + 30)], [["c_one"], ["c_one"]],
+		"snapshot/after failed and inconsistent refreshes the loaded schedule is the same as before (Go e55718c)")
 	# A file still waiting out its backoff keeps the set incomplete too.
 	st.docs.erase(CACHE.STATION)
 	SYNC.run(dir, now + 60 + 2 * CACHE.RETRY_AFTER, st.fetch, true)
