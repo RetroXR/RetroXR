@@ -76,13 +76,21 @@ const COLOR_HILITE          := Color(0.62, 0.10, 0.22, 0.7)
 # decks this drives. Built into the _glyphs string map in _ready so layouts can
 # name glyphs by key.
 
-## Desktop mode: lock to the camera lower-right pointing straight ahead
-## (FPS-style, same as the LightGun — read by desktop_pickup.gd). Drop with
-## Shift+click while snapped.
-var desktop_fps_snap: bool = true
-
 ## What its menu (ObjectOptionsPanel) is titled.
 var display_name := "TV Remote"
+
+## Desktop mode: it is held and turned as any object is (the ray's scroll, the middle-drag turn,
+## the caught hold), not FPS-snapped to a corner of the view: what this remote is, is a handset
+## you pick up and point, not a weapon you carry. Shift+click on it therefore is not an inspect
+## gesture, and a plain click on it while held is its own (see desktop_shift_drop).
+var desktop_fps_snap: bool = false
+
+## Shift + click while held is the drop, because a plain click is the remote's own: it presses the
+## key the light is on (as a held console's face is worked with the mouse). Read by
+## desktop_pickup.gd and by HeldHint, which draws the row that says so.
+var desktop_shift_drop: bool:
+	get:
+		return _desktop_held and not _on_desktop_ray()
 
 ## Height of the drop hint above the remote, in metres. Clear of the button
 ## grid, which floats at FLOAT_HEIGHT.
@@ -195,6 +203,17 @@ const KEY_SIDE_COST := 3.0
 ## laser still works. Queried by function_pickup._handoff_eligible.
 func wants_ray_handoff() -> bool:
 	return false
+
+
+## Whether the remote is held on the desktop's RAY (caught on it, not in the hand).
+## Read by desktop_shift_drop: on the ray a plain click is the remote's own (it
+## presses the lit key), and in the hand it is the drop.
+func _on_desktop_ray() -> bool:
+	var by := get_picked_up_by()
+	if by == null or not by.is_in_group("desktop_hand"):
+		return false
+	var pickup := by.get_parent()
+	return pickup != null and pickup.has_method("on_ray") and bool(pickup.call("on_ray"))
 
 
 func _ready() -> void:
@@ -1343,10 +1362,23 @@ func _move_grid(dcol: int, drow: int) -> void:
 		_refresh_highlight()
 
 
-## Desktop: arrow keys move the highlight, Enter activates (left-click is already
-## taken by desktop_pickup's drop).
+## Desktop: arrow keys walk the light, Enter holds the lit key down; a plain left
+## click does the same, which is why the drop is Shift+click (desktop_shift_drop).
+## Walking the floating grid instead, the arrows and Enter walk and press it.
 func _unhandled_input(event: InputEvent) -> void:
 	if not _desktop_held:
+		return
+	if event is InputEventMouseButton:
+		var mouse := event as InputEventMouseButton
+		# Shift+click is the drop (desktop_pickup reads desktop_shift_drop), and on the
+		# ray the remote is not in the hand: there a click is not this one's.
+		if mouse.button_index != MOUSE_BUTTON_LEFT or mouse.shift_pressed or _on_desktop_ray():
+			return
+		if mouse.pressed:
+			key_press_down()
+		else:
+			key_press_up()
+		get_viewport().set_input_as_handled()
 		return
 	var key := event as InputEventKey
 	if key == null or key.echo:
