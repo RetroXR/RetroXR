@@ -385,7 +385,7 @@ func set_spawn_default(token: String, variant: String) -> void:
 	save_prefs()
 
 
-## How a handheld system is held, set on its page in SPAWN > Systems: turned a
+## How a handheld system is held, set on a handheld's own options panel (System tab): turned a
 ## quarter clockwise or counter-clockwise for games played upright. Keyed by
 ## canonical systemid; a system not listed is held regular.
 const HOLD_REGULAR := "regular"

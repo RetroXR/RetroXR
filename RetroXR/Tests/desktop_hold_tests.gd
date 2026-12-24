@@ -22,6 +22,7 @@ func _ready() -> void:
 	await _desktop_action()
 	_turning()
 	_held_turned()
+	await _hold_row()
 	_screens()
 	_rules()
 	await _inspect()
@@ -403,7 +404,7 @@ func _turning() -> void:
 	pickup.free()
 
 
-## A handheld's Hold (SPAWN > Systems): turned a quarter, its top edge goes to the side the
+## A handheld's Hold (its System tab): turned a quarter, its top edge goes to the side the
 ## turn names, in the VR grip and in the desktop hand, and the hands take the new side edges.
 func _held_turned() -> void:
 	_ok(_near(AppPrefs.hold_turn(AppPrefs.HOLD_REGULAR), 0.0), "held turned/regular is no turn")
@@ -433,6 +434,32 @@ func _held_turned() -> void:
 		_ok((-b.z).is_equal_approx(Vector3(side, 0, 0)), "held turned/%s: in the desktop hand too" % hold, str(-b.z))
 		_ok(_near(b.y.dot((-at).normalized()), 1.0), "held turned/%s: the screen still faces the eye" % hold)
 	model.free()
+
+
+## Hold is on the options panel's System tab, on a handheld alone.
+func _hold_row() -> void:
+	var ui := preload("res://Scenes/UI/core_options_2d.tscn").instantiate() as CoreOptions2D
+	add_child(ui)
+	await get_tree().process_frame
+	var drop := ui.find_child("HandheldHoldPick", true, false) as VRDropdown
+	_ok(drop != null, "hold row/the panel has one")
+	if drop == null:
+		ui.queue_free()
+		return
+	var at: Node = drop
+	while at != null and at.name != &"System":
+		at = at.get_parent()
+	_ok(at != null, "hold row/on the System tab")
+	var got: Array = []
+	ui.hold_changed.connect(func(hold: String) -> void: got.append(hold))
+	ui.populate_hold("")
+	_ok(not drop.visible, "hold row/hidden on a machine that is not a handheld")
+	ui.populate_hold(AppPrefs.HOLD_CCW)
+	_ok(drop.visible and drop._toggle.text.contains("Counter"), "hold row/shows a handheld's own", drop._toggle.text)
+	_ok(got.is_empty(), "hold row/filling it in changes nothing")
+	drop.item_selected.emit(AppPrefs.HOLD_CW)
+	_ok(got == [AppPrefs.HOLD_CW], "hold row/a pick is passed on", str(got))
+	ui.queue_free()
 
 
 func _bounds() -> void:

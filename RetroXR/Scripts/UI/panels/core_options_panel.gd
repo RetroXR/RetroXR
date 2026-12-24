@@ -117,6 +117,7 @@ func _ensure_ui_connected() -> void:
 	ui.ignore_gravity_toggled.connect(_on_ignore_gravity_toggled)
 	ui.f11_to_game_toggled.connect(_on_f11_to_game_toggled)
 	ui.screen_glow_toggled.connect(_on_screen_glow_toggled)
+	ui.hold_changed.connect(_on_hold_changed)
 	ui.screen_param_changed.connect(_on_screen_param_changed)
 	ui.cabinet_art_toggled.connect(_on_cabinet_art_toggled)
 	ui.attract_override_changed.connect(_on_attract_override_changed)
@@ -158,6 +159,7 @@ func _populate() -> void:
 	ui.populate_mouse(PhysicalMouse.offered_for(_system), PhysicalMouse.sockets_for(_system),
 		PhysicalMouse.socket_on(_system))
 	_populate_coin_entries(ui)
+	ui.populate_hold(_system.get_handheld_hold())
 	ui.populate_screen_glow(_system.get_screen_glow())
 	ui.populate_screen_settings(_system.get_screen_settings_title(),
 		_system.get_screen_param_specs(), _system.get_screen_params())
@@ -388,6 +390,12 @@ func _on_ignore_gravity_toggled(enabled: bool) -> void:
 func _on_screen_glow_toggled(enabled: bool) -> void:
 	if _system and is_instance_valid(_system):
 		_system.set_screen_glow(enabled)
+
+
+## System-tab dropdown: a handheld held regular, or turned a quarter for upright games.
+func _on_hold_changed(hold: String) -> void:
+	if _system and is_instance_valid(_system):
+		_system.set_handheld_hold(hold)
 
 
 ## Screen-tab row moved (LCD / Monitor): applied live to this machine's screen. Cosmetic and local,

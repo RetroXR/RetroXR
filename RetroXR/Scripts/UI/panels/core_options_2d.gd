@@ -38,6 +38,8 @@ signal ignore_gravity_toggled(enabled: bool)
 signal f11_to_game_toggled(enabled: bool)
 ## System-tab toggle: a reflective-LCD handheld's screen lights itself.
 signal screen_glow_toggled(enabled: bool)
+## System-tab dropdown: how a handheld is held (AppPrefs.HOLDS).
+signal hold_changed(hold: String)
 ## Screen-tab row moved: one of the screen look's settings (RetroSystem.set_screen_param).
 signal screen_param_changed(key: String, value: Variant)
 ## System-tab toggle (cabinets): wear the game's scraped art on the marquee and sides.
@@ -110,6 +112,7 @@ var _video_out_check: VRToggle = null
 var _f11_row: Control = null
 var _f11_check: VRToggle = null
 var _ignore_grav_check: VRToggle = null
+var _hold_drop: VRDropdown = null
 var _screen_glow_row: Control = null
 var _screen_glow_check: VRToggle = null
 var _cabinet_art_row: HBoxContainer = null
@@ -483,6 +486,18 @@ func _build_ui() -> void:
 	f11_note.add_theme_font_size_override("font_size", 14)
 	f11_note.modulate = Color(1, 1, 1, 0.7)
 	f11_box.add_child(f11_note)
+
+	# Only on a handheld (populate_hold): turned a quarter for games played upright.
+	_hold_drop = VRDropdown.create("Hold", [
+		["Regular", AppPrefs.HOLD_REGULAR],
+		["90° Clockwise", AppPrefs.HOLD_CW],
+		["90° Counter-clockwise", AppPrefs.HOLD_CCW],
+	], AppPrefs.HOLD_REGULAR, 1, Vector2(300, 48), 18)
+	_hold_drop.name = "HandheldHoldPick"
+	_hold_drop.visible = false
+	_hold_drop.item_selected.connect(func(id: Variant) -> void:
+		hold_changed.emit(str(id)))
+	sys_rows.add_child(_hold_drop)
 
 	# Only on a handheld whose real LCD had no light (populate_screen_glow): off,
 	# it is lit by the room as the real one was; on, it glows like a backlight.
@@ -1259,6 +1274,16 @@ func populate_system(video_out: bool, show_video_out: bool, ignore_grav: bool,
 		_attract_mode = maxi(attract_mode, 0)
 		_attract_button.text = _attract_text(_attract_mode)
 	_suppress_signal = false
+
+
+## The System tab's "Hold" row: `hold` is RetroSystem.get_handheld_hold(), "" hiding
+## the row for a machine that is not a handheld.
+func populate_hold(hold: String) -> void:
+	if _hold_drop == null:
+		return
+	_hold_drop.visible = not hold.is_empty()
+	if not hold.is_empty():
+		_hold_drop.select_id(hold)
 
 
 ## The System tab's "Self-Lit Screen" row: `state` is RetroSystem.get_screen_glow(),

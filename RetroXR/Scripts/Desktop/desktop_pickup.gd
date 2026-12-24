@@ -731,7 +731,7 @@ func _catch() -> void:
 	if not facing.is_empty():
 		var at := _hand_point()
 		_hand_cam_basis = screen_hold_basis(at, facing["normal"], facing["up"])
-		# A handheld held turned for upright games (its Hold, SPAWN > Systems).
+		# A handheld held turned for upright games (its Hold, on its System tab).
 		var device := TvFullscreen.device_from_node(_held_object)
 		if device is RetroSystem:
 			var turn := (device as RetroSystem).hold_turn()

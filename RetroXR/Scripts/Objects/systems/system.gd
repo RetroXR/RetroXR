@@ -1044,7 +1044,7 @@ func wants_ray_handoff() -> bool:
 func grip_anchor(is_left: bool) -> Variant:
 	if _model == null or not _model.has_method("get_grip_anchor"):
 		return null
-	# Held turned for upright games (the system's Hold, SPAWN > Systems).
+	# Held turned for upright games (its Hold, on the System tab).
 	var turn := hold_turn()
 	if turn != 0.0:
 		if _model.has_method("get_turned_grip_anchor"):
@@ -1060,6 +1060,22 @@ func hold_turn() -> float:
 	if _model == null or not _model.is_handheld():
 		return 0.0
 	return AppPrefs.hold_turn(AppPrefs.handheld_hold(systemid))
+
+
+## The System tab's Hold (AppPrefs.HOLDS); "" for a machine that is not a handheld.
+func get_handheld_hold() -> String:
+	if _model == null or not _model.is_handheld():
+		return ""
+	return AppPrefs.handheld_hold(systemid)
+
+
+## Kept for every handheld of this system, and taken up the next time one is picked up.
+func set_handheld_hold(hold: String) -> void:
+	if get_handheld_hold().is_empty():
+		print("[System] %s is not a handheld, Hold %s ignored" % [name, hold])
+		return
+	print("[System] %s Hold %s -> %s" % [systemid, get_handheld_hold(), hold])
+	AppPrefs.set_handheld_hold(systemid, hold)
 
 
 ## Where the options panel goes, in world space, when the hardware wants it somewhere other
