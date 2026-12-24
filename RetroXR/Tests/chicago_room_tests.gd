@@ -326,6 +326,7 @@ func _rooms() -> void:
 		if n is SpotLight3D and (n as Light3D).visible:
 			lit[str(n.get_meta("group"))] = true
 	_ok(lit.has("room") and not lit.has("bed"), "rooms/the hidden room's lamps are off", str(lit.keys()))
+	_eq(_holes_by_the_door(set_node, -1.0), 0, "rooms/no gap in the living room's floor at the shut door")
 	# carried through: put down in the bedroom since, it goes at the next look
 	(things["sofa"] as Node3D).position = Vector3(6, 0, 1)
 	set_node.call("_hide_things")
@@ -348,6 +349,7 @@ func _rooms() -> void:
 	_ok(part.call("bed_floor") and not part.call("floor") and not part.call("glass") and not part.call("EntryDoor")
 		and not part.call("KitchenFridgeDoor") and not part.call("KitchenDrawerLeft")
 		and shown.call("bed") and not shown.call("sofa"), "rooms/in the bedroom, door shut: the living room is not drawn")
+	_eq(_holes_by_the_door(set_node, 1.0), 0, "rooms/no gap in the bedroom's floor at the shut door")
 	var env: Environment = set_node.get("_env")
 	var amb := env.ambient_light_energy
 	get_tree().call_group("chicago_bedroom", "set_lit", false)
@@ -373,6 +375,35 @@ func _rooms() -> void:
 		"%.2f %.2f" % [irr.decode_half(0), irr.decode_half(8)])
 	room.queue_free()
 	await get_tree().process_frame
+
+
+## Looks down at the floor by the shut bedroom door from `side` (-1 the living room, 1 the bedroom), standing and
+## crouched, and counts the looks that meet nothing drawn: through each of those the player sees the city, 37 floors
+## down. The leaf clears the floor by 13 mm, so a low look goes on under it.
+func _holes_by_the_door(set_node: Node3D, side: float) -> int:
+	var door := set_node.get_node("BedroomDoor") as Node3D
+	var solid: Array = []
+	for n: Node in set_node.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.is_visible_in_tree() and mi.mesh != null and (door.is_ancestor_of(mi) or mi.name in ["floor", "wall", "trim", "bed_floor", "bed_wall", "bed_trim"]):
+			solid.append([mi.global_transform.affine_inverse(), mi.mesh.generate_triangle_mesh()])
+	_ok(solid.size() >= 4, "rooms/...the floor, the walls and the door are there to look at", str(solid.size()))
+	var at := door.global_position
+	var holes := 0
+	for eye: Vector3 in [Vector3(side * 0.6, 1.6, 0.0), Vector3(side * 1.2, 0.3, 0.1)]:
+		for i in 85:
+			var to := Vector3(side * (0.12 - 0.005 * i), 0.0, 0.03)
+			var from := at + eye
+			var end := from + (at + to - from) * 1.2
+			var met := false
+			for m: Array in solid:
+				var inv: Transform3D = m[0]
+				if not (m[1] as TriangleMesh).intersect_segment(inv * from, inv * end).is_empty():
+					met = true
+					break
+			if not met:
+				holes += 1
+	return holes
 
 
 # --- kitchen/ -------------------------------------------------------------------

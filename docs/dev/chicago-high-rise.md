@@ -49,6 +49,12 @@ half second. Only what the set hid does it show again. It is this player's pictu
 are heard, nothing is saved or sent. A camera OBJECT left in the hidden room (an EyeToy, a Game Boy Camera) films an
 empty one.
 
+**The two floors part under the LEAF, not at the middle of the wall** (2026-12-24, `params.BED_FLOOR_SPLIT`). The game's
+interior door hangs its leaf 37-72 mm toward its front; parted at mid-wall, the 37 mm up to the leaf belonged to the
+hidden bedroom, and a player looking down at the shut door saw the city 37 floors below. The leaf also clears the floor
+by 13 mm, so each room's floor goes on 0.35 m under the other's, 3 mm lower (`BED_FLOOR_LAP`): a low look under the
+door meets a floor too. `chicago_room_tests` `rooms/no gap` looks down at the shut door from both sides.
+
 A lamp knows its side of the wall three ways: on a desktop the shell reads only lamps with its own room's tag
 (`ROOM_LIGHT_SPECULAR`, `BED_LIGHT_SPECULAR`), and three shadow-only boxes (`divider`) stop a lamp on what the player
 brought; on a headset a lamp's `prop_box` meta and `prop_volume_zones()` (the bedroom's own ambient) do it in

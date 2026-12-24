@@ -270,10 +270,10 @@
   "both": "lightmaps/lightmap_both.png"
  },
  "lightmap_range": {
-  "off": 0.3154,
-  "room": 1.1354,
-  "balcony": 1.9923,
-  "both": 2.2147
+  "off": 0.3146,
+  "room": 1.1353,
+  "balcony": 1.9252,
+  "both": 2.1796
  },
  "reflect_tex": {
   "off": "lightmaps/reflect_off.png",
@@ -1670,7 +1670,7 @@
   },
   "lightmap_range": {
    "off": 0.25,
-   "bed": 1.2402
+   "bed": 1.2416
   },
   "reflect_tex": {
    "off": "lightmaps/reflect_bed_off.png",
