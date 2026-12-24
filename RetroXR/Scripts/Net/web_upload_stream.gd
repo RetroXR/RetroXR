@@ -257,22 +257,23 @@ static func safe_subpath(rel_name: String) -> String:
 
 ## Index of `needle` in `haystack` at or after `from`, or -1.
 ##
-## The reader calls this on every incoming chunk, so it stays a plain scan rather
-## than anything cleverer: the needles are a boundary line, a few dozen bytes at
-## most, and a needle longer than the haystack must answer -1 rather than read
-## past the end.
+## Every byte of an upload goes through here, so the walk is the engine's own
+## PackedByteArray.find, stopping only where the needle's first byte is. A loop in
+## GDScript over each byte held a whole core for as long as an upload ran, and a
+## Quest gives the app three: a GameCube playing meanwhile crawled (2026-12-24).
+## A needle longer than the haystack is the normal case and must answer -1.
 static func find_bytes(haystack: PackedByteArray, needle: PackedByteArray,
 		from: int = 0) -> int:
-	var hs := haystack.size()
 	var ns := needle.size()
-	if ns == 0 or hs < ns:
+	var last := haystack.size() - ns
+	if ns == 0 or from > last:
 		return -1
-	for i in range(from, hs - ns + 1):
-		var ok := true
-		for j in range(ns):
-			if haystack[i + j] != needle[j]:
-				ok = false
-				break
-		if ok:
-			return i
+	var at := haystack.find(needle[0], from)
+	while at != -1 and at <= last:
+		var j := 1
+		while j < ns and haystack[at + j] == needle[j]:
+			j += 1
+		if j == ns:
+			return at
+		at = haystack.find(needle[0], at + 1)
 	return -1

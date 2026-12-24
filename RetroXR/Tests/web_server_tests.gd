@@ -318,6 +318,55 @@ func _test_find_bytes() -> void:
 	# than what has arrived so far is the normal case, not an edge one.
 	_eq(WebUploadStream.find_bytes("ab".to_utf8_buffer(), "abc".to_utf8_buffer()),
 		-1, "parse/a needle longer than the haystack is -1")
+	_eq(WebUploadStream.find_bytes("xxabc".to_utf8_buffer(), "abc".to_utf8_buffer()),
+		2, "parse/a needle at the very end is found")
+	_eq(WebUploadStream.find_bytes("aaab".to_utf8_buffer(), "aab".to_utf8_buffer()),
+		1, "parse/a false start that overlaps the needle does not hide it")
+	_eq(WebUploadStream.find_bytes("xxab".to_utf8_buffer(), "abc".to_utf8_buffer()),
+		-1, "parse/a needle cut off by the end is -1")
+
+	# The same answers as the plain scan, on data thick with false starts.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1
+	var differ := 0
+	for i in 2000:
+		var h := PackedByteArray()
+		for k in rng.randi_range(0, 40):
+			h.append(rng.randi_range(0, 1))
+		var n := PackedByteArray()
+		for k in rng.randi_range(1, 6):
+			n.append(rng.randi_range(0, 1))
+		var from := rng.randi_range(0, 5)
+		if WebUploadStream.find_bytes(h, n, from) != _plain_find(h, n, from):
+			differ += 1
+	_eq(differ, 0, "parse/the scan answers as a plain one does")
+
+	# An upload is searched whole, and a scan in GDScript held one of a Quest's
+	# three cores for as long as it ran. A ratio, so a slow machine cannot fail it.
+	var data := PackedByteArray()
+	data.resize(1 << 20)
+	for i in range(0, data.size(), 4):
+		data.encode_u32(i, rng.randi())
+	var term := ("\r\n--" + BOUNDARY).to_utf8_buffer()
+	var t0 := Time.get_ticks_usec()
+	_plain_find(data, term, 0)
+	var t1 := Time.get_ticks_usec()
+	WebUploadStream.find_bytes(data, term)
+	var t2 := Time.get_ticks_usec()
+	print("[web] 1 MiB scanned in %d us, a plain scan %d us" % [t2 - t1, t1 - t0])
+	_ok((t2 - t1) * 5 < t1 - t0, "parse/a chunk is not walked byte by byte in GDScript")
+
+
+func _plain_find(hay: PackedByteArray, needle: PackedByteArray, from: int) -> int:
+	for i in range(from, hay.size() - needle.size() + 1):
+		var ok := true
+		for j in needle.size():
+			if hay[i + j] != needle[j]:
+				ok = false
+				break
+		if ok:
+			return i
+	return -1
 
 
 # ── Upload staging ────────────────────────────────────────────────────────────

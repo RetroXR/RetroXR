@@ -108,6 +108,10 @@ adb shell monkey -p com.xenu.retroxr 1                           # GodotApp isn'
     meets the permission, and the server used to ignore that and show a `0700` folder
     as an empty one that merely could not be written. That is the folder a third-party
     file manager makes, and the "my ROMs are not there" report.
+  - **An upload used to slow whatever was playing** (2026-12-24): `WebUploadStream.find_bytes` walked
+    every byte in GDScript, a full core of the three (3-5) the app gets, and Dolphin's CPU thread
+    waited about 90% of the time. It is `PackedByteArray.find` now (1 MiB: 317 ms to 2 ms on a desktop).
+    What a thread waits for a core is the second figure of `/proc/<pid>/task/<tid>/schedstat` (`run-as`).
   - **MTP (Windows Explorer's "Quest 3") and the Web File Manager both leave files the
     app's own**; only `adb push` makes `shell` files. To put files on the device from a
     PC without that, upload through the server: `adb forward tcp:18080 tcp:8080`,
