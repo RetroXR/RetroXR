@@ -678,7 +678,10 @@ An open spawn menu or object menu is never covered by the room: `MenuOnTop`
 - **It is `z_clip_scale` (0.1), not `no_depth_test`**: only the depth-buffer value moves, so the
   menu keeps its place in each eye, and its panel, cards, grip and bin still sort among
   themselves. `depth_draw_mode` goes to ALWAYS with it, or nearer glass drawn later blends over.
-- **One state for every open menu**, or two of them sort wrongly with each other. Lasers and EMPTY
+- **Each open menu has a state of its own** (`is_on_top(panel)`; it was one for all until
+  2026-12-24, and an object's menu left open in a wall kept the spawn menu flat for eleven
+  minutes). One standing IN FRONT of a menu that is over the room goes over it too, or the farther
+  one would be drawn on it. Lasers and EMPTY
   hands are scaled too; a hand holding something is not. A hand's shared material is copied,
   never altered.
 - **Its shaders are kept** (`MenuOnTop.prepare`, called as the menu is built; 2026-12-24). Both
@@ -688,14 +691,15 @@ An open spawn menu or object menu is never covered by the room: `MenuOnTop`
   later is held from its first use. The menu's dropdown panel is built with the menu for the same
   reason. `menu_on_top_probe -- --time` fails on any covered opening that compiles something a
   frame waits for.
-- **Live 3D tiles go flat while it is on** (`_hidden_reason`): the obstacle would show through
+- **Live 3D tiles go flat while THEIR menu is over the room** (`_hidden_reason`): the obstacle would show through
   their holes.
-- **The laser meets the menu first**: menu bodies gain physics layer 26 (`MenuOnTop`) meanwhile;
+- **The laser meets the menu first**: the bodies of EVERY open menu gain physics layer 26 (`MenuOnTop`) meanwhile;
   `function_pointer.gd` (LOCAL PATCH), `InteractionResolver` and the wheel ray ask it before the
   room. A new pointer path must go through `MenuOnTop.pointer_mask` or `menu_hit`.
 - Limits: in stereo the eyes see the menu BEHIND what it is drawn over (pull it closer by its
   grip); a thing with no collision does not set it off; an object menu left open behind a wall
-  shows through it; a held thing is drawn over while it is on.
+  shows through it; a held thing is drawn over while it is on; an empty hand BEHIND a menu that is
+  not over the room shows through it while another one is.
 
 `menu_on_top_tests`; `DevTools/room/menu_on_top_probe` (windowed, Forward+ and
 `--rendering-method mobile`; each leg has the option off as its control). OWED: a headset (stereo

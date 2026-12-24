@@ -2,7 +2,7 @@
 ##
 ## The spawn menu and the object menus stand at a real place in the room, so whatever
 ## was nearer (a console, a cabinet, a wall) hid them and took the laser meant for
-## them. While something stands between the eye and an open menu, every open menu is
+## them. While something stands between the eye and an open menu, that menu is
 ## drawn over the room and the laser meets it first. With nothing in the way nothing
 ## is changed at all: lifted tiles, hands and held things sort as they always did.
 ##
@@ -11,7 +11,10 @@
 ## eye does not change, so it keeps its own distance in a headset. Not no_depth_test:
 ## the panel, its cards, its grip and its buttons must still sort among themselves.
 ##
-## One state for all of them, or two open menus would sort wrongly with each other. The
+## Each menu has a state of its own (is_on_top): one behind a wall left the spawn menu,
+## with nothing in its way, flat for as long as both were open. A menu standing in FRONT
+## of one that is over the room goes over it too, or the farther one would be drawn on
+## it. A laser meets the nearest open menu, over the room or not. The
 ## lasers and an EMPTY hand get the same scale, to stay in front of the menu they work.
 ## A hand holding something does not: its fingers would show through what it holds.
 ##
@@ -47,10 +50,12 @@ const WAS := &"menu_on_top_was"
 const SKIP := &"menu_on_top_skip"
 ## On a material whose two shaders are kept.
 const KEPT := &"menu_on_top_kept"
-## Told through on_menu_on_top(on) when the state changes.
+## Told through on_menu_on_top(on) when any menu's state changes; `on`: some menu is over
+## the room. Which one is is_on_top()'s to say.
 const GROUP := &"menu_on_top_listener"
 
-static var _engaged := false
+## The menus over the room: instance id -> seconds since something was last in its way.
+static var _over: Dictionary = {}
 static var _watched: Array[XRToolsViewport2DIn3D] = []
 static var _node: MenuOnTop = null
 ## The kinds of material kept: _kind_of() -> true. Their hidden copies are _node's children.
@@ -59,13 +64,21 @@ static var _kept: Dictionary = {}
 static var ignored := Callable()
 
 var _since_look := 0.0
-var _clear_for := 0.0
 ## Hand meshes wearing a scaled copy of a material shared with other hands: mesh -> [slot, original].
 var _hand_swaps: Dictionary = {}
 
 
+## Some open menu is over the room.
 static func is_engaged() -> bool:
-	return _engaged
+	return not _over.is_empty()
+
+
+## `panel` is, or the menu it is a card of. Another menu being so does not make it.
+static func is_on_top(panel: XRToolsViewport2DIn3D) -> bool:
+	if not is_instance_valid(panel) or _over.is_empty():
+		return false
+	var menu := _menu_of(panel)
+	return menu != null and _over.has(menu.get_instance_id())
 
 
 ## `panel` has just been shown and placed. Looked at now, so its first frame is right.
@@ -108,8 +121,8 @@ static func prepare(panel: XRToolsViewport2DIn3D) -> void:
 
 ## A card has just been shown on a menu: dress it now, not at the next look.
 static func refresh() -> void:
-	if _engaged and is_instance_valid(_node):
-		_node._dress_all(true)
+	if is_engaged() and is_instance_valid(_node):
+		_node._dress_all()
 
 
 ## The mask a pointer casts with along `from` -> `to`: the menus' own while they are on
@@ -121,7 +134,7 @@ static func pointer_mask(space: PhysicsDirectSpaceState3D, from: Vector3, to: Ve
 
 ## Where the ray meets a menu that is on top, or {}.
 static func menu_hit(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, areas := true) -> Dictionary:
-	if not _engaged or space == null:
+	if not is_engaged() or space == null:
 		return {}
 	var query := PhysicsRayQueryParameters3D.create(from, to, LAYER)
 	query.collide_with_areas = areas
@@ -133,7 +146,7 @@ func _init() -> void:
 
 
 func _exit_tree() -> void:
-	_set_engaged(false, "")
+	_set_over({}, "")
 	_watched.clear()
 	_kept.clear()
 
@@ -149,30 +162,47 @@ func _look(elapsed: float) -> void:
 	_since_look = 0.0
 	_prune()
 	if _watched.is_empty():
-		_set_engaged(false, "no menu open")
+		_set_over({}, "no menu open")
 		set_physics_process(false)
 		return
 	if not AppPrefs.menus_on_top:
-		_set_engaged(false, "switched off in Options")
+		_set_over({}, "switched off in Options")
 		return
-	var why := ""
+	var over: Dictionary = {}
+	var why := PackedStringArray()
+	# Every menu looked at: which are covered, and which menus stand in front of which.
+	var in_front: Dictionary = {}
+	var queue: Array[XRToolsViewport2DIn3D] = []
 	for panel: XRToolsViewport2DIn3D in _watched:
-		var cover := cover_of(panel, panel.get_viewport().get_camera_3d())
+		var way := _in_the_way(panel, panel.get_viewport().get_camera_3d())
+		in_front[panel] = way["menus"]
+		var cover := way["cover"] as Node3D
 		if cover != null:
-			why = "%s stands in front of %s" % [cover.get_path(), panel.get_parent().name]
-			break
-	if not why.is_empty():
-		_clear_for = 0.0
-		if _engaged:
-			_dress_all(true)
+			over[panel.get_instance_id()] = 0.0
+			queue.append(panel)
+			if not is_on_top(panel):
+				why.append("%s stands in front of %s" % [cover.get_path(), panel.get_parent().name])
+	while not queue.is_empty():
+		var panel: XRToolsViewport2DIn3D = queue.pop_back()
+		for nearer: XRToolsViewport2DIn3D in in_front[panel]:
+			if over.has(nearer.get_instance_id()):
+				continue
+			over[nearer.get_instance_id()] = 0.0
+			queue.append(nearer)
+			if not is_on_top(nearer):
+				why.append("%s stands in front of %s, which is over the room" % [
+					nearer.get_parent().name, panel.get_parent().name])
+	# One whose way has just cleared stays a moment. It holds no other one up.
+	for panel: XRToolsViewport2DIn3D in _watched:
+		var id := panel.get_instance_id()
+		if not _over.has(id) or over.has(id):
+			continue
+		var clear_for: float = _over[id] + elapsed
+		if clear_for < RELEASE_S:
+			over[id] = clear_for
 		else:
-			_set_engaged(true, why)
-	elif _engaged:
-		_clear_for += elapsed
-		if _clear_for >= RELEASE_S:
-			_set_engaged(false, "nothing in the way")
-		else:
-			_dress_all(true)
+			why.append("nothing in the way of %s" % panel.get_parent().name)
+	_set_over(over, "; ".join(why))
 
 
 func _prune() -> void:
@@ -185,31 +215,55 @@ func _prune() -> void:
 		if panel.is_inside_tree() and panel.is_visible_in_tree():
 			kept.append(panel)
 		else:
-			_dress(panel, false)
+			_dress(panel, false, false)
 	_watched = kept
 
 
-func _set_engaged(on: bool, why: String) -> void:
-	if on == _engaged:
+func _set_over(over: Dictionary, why: String) -> void:
+	var changed := over.size() != _over.size() or not over.has_all(_over.keys())
+	var was := is_engaged()
+	_over = over
+	if was or is_engaged():
+		_dress_all()
+	if not changed:
 		return
-	_engaged = on
-	_clear_for = 0.0
-	print("[MenuOnTop] %s: %s" % ["over the room" if on else "back in the room", why])
-	_dress_all(on)
+	var names := PackedStringArray()
+	for panel: XRToolsViewport2DIn3D in _open():
+		if is_on_top(panel):
+			names.append(panel.get_parent().name)
+	print("[MenuOnTop] %s: %s" % ["over the room (%s)" % ", ".join(names) if is_engaged() else "back in the room",
+		why if not why.is_empty() else "a menu closed"])
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree != null:
-		tree.call_group(GROUP, &"on_menu_on_top", on)
+		tree.call_group(GROUP, &"on_menu_on_top", is_engaged())
+
+
+## The watched menus that are still there.
+static func _open() -> Array[XRToolsViewport2DIn3D]:
+	var out: Array[XRToolsViewport2DIn3D] = []
+	for entry: Variant in _watched:
+		if is_instance_valid(entry):
+			out.append(entry as XRToolsViewport2DIn3D)
+	return out
 
 
 # ── What is in the way ────────────────────────────────────────────────────────
 
 ## The first body between `camera` and the panel, or null.
 static func cover_of(panel: XRToolsViewport2DIn3D, camera: Camera3D) -> Node3D:
+	return _in_the_way(panel, camera)["cover"]
+
+
+## What stands between `camera` and the panel: "cover", the first body of the room or
+## null, and "menus", the other open menus.
+static func _in_the_way(panel: XRToolsViewport2DIn3D, camera: Camera3D) -> Dictionary:
+	var menus: Array[XRToolsViewport2DIn3D] = []
+	var out := {"cover": null, "menus": menus}
 	if camera == null or not panel.is_inside_tree():
-		return null
+		return out
 	var space := panel.get_world_3d().direct_space_state
 	if space == null:
-		return null
+		return out
 	var eye := camera.global_position
 	var points := PackedVector3Array([Vector3.ZERO])
 	var half := panel.screen_size * 0.5
@@ -231,8 +285,24 @@ static func cover_of(panel: XRToolsViewport2DIn3D, camera: Camera3D) -> Node3D:
 	var extra: Variant = ignored.call() if ignored.is_valid() else null
 	for hit: Dictionary in space.intersect_shape(query, 64):
 		var body := hit["collider"] as Node3D
-		if body != null and _counts(body, extra as Node if is_instance_valid(extra) else null):
-			return body
+		if body == null:
+			continue
+		var menu := _menu_of(body)
+		if menu != null:
+			if menu != panel and not menus.has(menu) and body.is_visible_in_tree():
+				menus.append(menu)
+		elif out["cover"] == null and _counts(body, extra as Node if is_instance_valid(extra) else null):
+			out["cover"] = body
+	return out
+
+
+## The open menu `body` is a part of (its page, a card, a grip), or null.
+static func _menu_of(body: Node) -> XRToolsViewport2DIn3D:
+	var node := body
+	while node != null:
+		if node is XRToolsViewport2DIn3D and _watched.has(node):
+			return node as XRToolsViewport2DIn3D
+		node = node.get_parent()
 	return null
 
 
@@ -255,16 +325,17 @@ static func _counts(body: Node3D, extra: Node) -> bool:
 
 # ── Dressing ──────────────────────────────────────────────────────────────────
 
-func _dress_all(on: bool) -> void:
-	for entry: Variant in _watched:
-		if is_instance_valid(entry):
-			_dress(entry as Node, on)
-	_dress_hands(on)
+func _dress_all() -> void:
+	for panel: XRToolsViewport2DIn3D in _open():
+		_dress(panel, is_on_top(panel), is_engaged())
+	_dress_hands(is_engaged())
 
 
 ## Every mesh and body of a menu, its cards, grips and bin with it. Its page (a
-## SubViewport) is not in the room.
-static func _dress(node: Node, on: bool) -> void:
+## SubViewport) is not in the room. `on`: drawn over the room. `aimed`: on the menus' own
+## layer, which every open menu is while one is over the room, or a laser would go through
+## a nearer menu to that one.
+static func _dress(node: Node, on: bool, aimed: bool) -> void:
 	if node is SubViewport or node.has_meta(SKIP):
 		return
 	if node is MeshInstance3D:
@@ -275,11 +346,11 @@ static func _dress(node: Node, on: bool) -> void:
 	elif node is CollisionObject3D:
 		var body := node as CollisionObject3D
 		var layer := body.collision_layer
-		layer = layer | LAYER if on and layer & POINTABLE else layer & ~LAYER
+		layer = layer | LAYER if aimed and layer & POINTABLE else layer & ~LAYER
 		if layer != body.collision_layer:
 			body.collision_layer = layer
 	for child: Node in node.get_children():
-		_dress(child, on)
+		_dress(child, on, aimed)
 
 
 static func _materials_of(mesh: MeshInstance3D) -> Array[BaseMaterial3D]:

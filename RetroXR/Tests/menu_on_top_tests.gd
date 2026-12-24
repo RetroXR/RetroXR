@@ -28,6 +28,7 @@ func _ready() -> void:
 	await _engage_cases()
 	await _dress_cases()
 	await _pointer_cases()
+	await _two_menu_cases()
 	await _option_cases()
 	AppPrefs.menus_on_top = pref
 	_finish()
@@ -238,6 +239,7 @@ func _dress_cases() -> void:
 	var card_mesh := card.screen().get_node("Screen") as MeshInstance3D
 	var card_mat := card_mesh.get_surface_override_material(0) as BaseMaterial3D
 	_ok(card_mat.use_z_clip_scale, "dress/a card opened on it is over the room at once")
+	_ok(MenuOnTop.is_on_top(card.screen()), "dress/and answers so, for the 3D choices standing on it")
 	card.free()
 
 	box.free()
@@ -289,6 +291,62 @@ func _pointer_cases() -> void:
 	_ok(_pointer.last_target == box, "pointer/with the menu shut the laser meets the thing again",
 		str(_pointer.last_target))
 	box.free()
+
+
+## Two menus open: something in the way of one says nothing about the other (2026-12-24: an
+## object's menu in a wall left the spawn menu's 3D tiles flat for eleven minutes).
+func _two_menu_cases() -> void:
+	var other := PANEL.instantiate() as XRToolsViewport2DIn3D
+	other.update_mode = XRToolsViewport2DIn3D.UpdateMode.UPDATE_ONCE
+	other.screen_size = Vector2(0.4, 0.3)
+	other.position = EYE + Vector3(2.0, 0.0, -0.9)
+	add_child(other)
+	var stage := MenuTileStage.new()
+	stage._host = _panel
+	stage._list = Control.new()
+	add_child(stage._list)
+	var page := _panel.get_node("StaticBody3D") as StaticBody3D
+	var other_page := other.get_node("StaticBody3D") as StaticBody3D
+	_panel.visible = true
+	MenuOnTop.watch(_panel)
+	MenuOnTop.watch(other)
+	var box := _box(EYE + Vector3(1.1, 0, -0.5), Vector3(0.1, 0.3, 0.1))
+	await _ticks(12)
+	_ok(MenuOnTop.is_on_top(other) and not MenuOnTop.is_on_top(_panel), "two/only the covered one goes over the room")
+	_eq(_screen_state(), _screen_was, "two/the other is not touched")
+	_ok(stage._hidden_reason() != "this menu is drawn over the room", "two/and keeps its 3D tiles", stage._hidden_reason())
+	_ok(page.collision_layer & MenuOnTop.LAYER and other_page.collision_layer & MenuOnTop.LAYER,
+		"two/a laser may meet either")
+
+	# The covered one straight behind the other: the nearer must not be drawn over by it.
+	other.position = EYE + Vector3(0.3, 0.0, -1.6)
+	box.position = EYE + Vector3(0.25, 0.0, -1.3)
+	await _ticks(40)
+	_ok(MenuOnTop.cover_of(_panel, _camera) == null and MenuOnTop.cover_of(other, _camera) == box,
+		"two/the thing stands between them")
+	_ok(MenuOnTop.is_on_top(other) and MenuOnTop.is_on_top(_panel), "two/the one in front goes over the room with it")
+	_ok(_screen_material().use_z_clip_scale, "two/and is drawn so")
+	_ok(stage._hidden_reason() == "this menu is drawn over the room", "two/so its 3D tiles go flat", stage._hidden_reason())
+	_ok(_pointer.last_target == page, "two/the laser meets the nearer one", str(_pointer.last_target))
+
+	box.position.x = -3.0
+	await _ticks(50)
+	_ok(not MenuOnTop.is_engaged(), "two/neither holds the other up once the way is clear")
+	_eq(_screen_state(), _screen_was, "two/the nearer one is put back")
+	_ok(not page.collision_layer & MenuOnTop.LAYER, "two/and off the menus' layer")
+
+	# The covered one closed, the thing still there.
+	box.position = EYE + Vector3(0.25, 0.0, -1.3)
+	await _ticks(12)
+	other.visible = false
+	await _ticks(40)
+	_ok(not MenuOnTop.is_on_top(_panel) and not MenuOnTop.is_engaged(), "two/over for both when the covered one closes")
+	stage._list.free()
+	stage.free()
+	other.free()
+	box.free()
+	_panel.visible = false
+	await _ticks(12)
 
 
 func _option_cases() -> void:

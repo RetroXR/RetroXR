@@ -4,12 +4,15 @@
 ## twice from the same place: "off" (the option switched off, the control: the menu must be
 ## COVERED) and "on" (it must be whole). The thing's own part of the picture is compared, so a
 ## leg where the two look the same says FAIL. WINDOWED (headless draws nothing), and with a
-## scratch APPDATA / XDG_DATA_HOME, as it runs a real room:
+## scratch APPDATA / XDG_DATA_HOME, as it runs a real room, and a scratch USERPROFILE / HOME, or
+## the data root's own server settings are read and the servers asked:
 ##
-##     APPDATA=<scratch> "$godot" --path RetroXR --resolution 1280x720 \
+##     APPDATA=<scratch> USERPROFILE=<scratch> "$godot" --path RetroXR --resolution 1280x720 \
 ##         res://DevTools/room/menu_on_top_probe.tscn -- --no-mods --out=<dir>
 ##
 ## `--rendering-method mobile` before the scene is the Quest's renderer.
+##
+## `--only=things` / `--only=menus` runs half of it (two at once: a minute each).
 ##
 ## `--time` takes no photos: it opens the menu again and again, covered and not, option on and
 ## off, and FAILS if a covered opening compiles a pipeline. Run it with an empty scratch
@@ -56,6 +59,21 @@ func _ready() -> void:
 		print("[ontop] RESULT: %s" % ("FAIL" if _failed else "PASS"))
 		get_tree().quit(1 if _failed else 0)
 		return
+	var only := ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--only="):
+			only = a.trim_prefix("--only=")
+	if only != "menus":
+		await _things()
+	if only != "things":
+		await _object_menu()
+		await _two_menus()
+	print("[ontop] RESULT: %s" % ("FAIL" if _failed else "PASS"))
+	get_tree().quit(1 if _failed else 0)
+
+
+## The spawn menu, with nothing and then each thing in its way.
+func _things() -> void:
 	await _spawn_menu("clear", null, false)
 	var wall := _slab(Vector3(0.5, 0.9, 0.05), Color(0.75, 0.55, 0.4))
 	await _spawn_menu("wall", _place(wall, Vector3(-0.3, 0.0, -0.6)), true)
@@ -63,9 +81,6 @@ func _ready() -> void:
 	await _spawn_menu("glass", _place(glass, Vector3(0.1, 0.0, -0.6)), true)
 	await _spawn_menu("console", _place(_console(), Vector3(0.1, -0.1, -0.5)), true)
 	await _spawn_menu("console_hand_card", _place(_console(), Vector3(0.1, -0.1, -0.5)), true, true)
-	await _object_menu()
-	print("[ontop] RESULT: %s" % ("FAIL" if _failed else "PASS"))
-	get_tree().quit(1 if _failed else 0)
 
 
 func _process(_delta: float) -> void:
@@ -229,6 +244,47 @@ func _object_menu() -> void:
 		await get_tree().create_timer(1.5).timeout
 		shots.append(await _shoot("object_menu_%s" % ["on" if on else "off"]))
 	_compare("object_menu", shots, slab)
+
+
+## The spawn menu with its way clear, and a console's menu beside it behind a slab: only that
+## one goes over the room, and the spawn menu's 3D tiles stay.
+func _two_menus() -> void:
+	AppPrefs.menus_on_top = true
+	for body: Node in get_children():
+		if body is StaticBody3D or body is XRToolsPickable:
+			(body as Node3D).global_position.y -= 50.0
+	_menu.call("_show_menu")
+	var spawn := _menu.get("_viewport_node") as XRToolsViewport2DIn3D
+	await get_tree().create_timer(1.0).timeout
+	var other: XRToolsViewport2DIn3D = null
+	for entry: XRToolsViewport2DIn3D in MenuOnTop._open():
+		if entry != spawn:
+			other = entry
+	if other == null:
+		_failed = true
+		print("[ontop] FAIL two_menus: the console's menu is not open")
+		return
+	# Stood aside of the spawn menu, both in the picture.
+	var panel := other.get_parent() as Node3D
+	panel.set_process(false)
+	panel.set_physics_process(false)
+	spawn.global_transform = _cam.global_transform * Transform3D(Basis.IDENTITY, Vector3(-0.1, 0.0, -1.3))
+	panel.global_transform = _cam.global_transform * Transform3D(Basis.IDENTITY, Vector3(0.95, 0.0, -1.3))
+	var slab := _place(_slab(Vector3(0.12, 0.12, 0.04), Color(0.75, 0.55, 0.4)), Vector3(0.6, 0.0, -0.75))
+	(spawn.get_scene_instance().call("spawn_view"))._systems_browser.open_system("nes")
+	await get_tree().create_timer(6.0).timeout
+	await _shoot("two_menus")
+	var tiles := 0
+	for stage: Node in spawn.find_children("*", "MenuTileStage", true, false):
+		for held: Dictionary in (stage as MenuTileStage)._things.values():
+			var thing: Variant = held.get("thing")
+			if is_instance_valid(thing) and (thing as Node3D).is_visible_in_tree():
+				tiles += 1
+	var ok := MenuOnTop.is_on_top(other) and not MenuOnTop.is_on_top(spawn) and tiles > 0
+	_failed = _failed or not ok
+	print("[ontop] %s two_menus: the console's over the room %s, the spawn menu %s, %d of its 3D tiles standing" % [
+		"ok  " if ok else "FAIL", MenuOnTop.is_on_top(other), MenuOnTop.is_on_top(spawn), tiles])
+	slab.queue_free()
 
 
 func _shoot(shot: String) -> Image:

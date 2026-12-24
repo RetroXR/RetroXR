@@ -765,6 +765,10 @@ func _hidden_reason() -> String:
 		return "no list"
 	if not _list.is_visible_in_tree():
 		return "list not visible"
+	# The menu is drawn over something nearer than itself; what stands behind its
+	# holes is not, so through them that something would be seen.
+	if MenuOnTop.is_on_top(_host):
+		return "this menu is drawn over the room"
 	if not enabled():
 		return "live 3D off"
 	# From behind the panel there is no tile to look through, only the things
@@ -774,10 +778,6 @@ func _hidden_reason() -> String:
 		return "the camera is behind the panel"
 	if covered.is_valid() and bool(covered.call()):
 		return "covered"
-	# The menu is drawn over something nearer than itself; what stands behind its
-	# holes is not, so through them that something would be seen.
-	if MenuOnTop.is_engaged():
-		return "the menu is drawn over the room"
 	return ""
 
 
