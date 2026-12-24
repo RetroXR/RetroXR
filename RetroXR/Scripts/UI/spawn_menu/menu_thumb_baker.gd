@@ -1882,8 +1882,9 @@ func _load_copy(path: String, shipped: bool) -> Node3D:
 	var began := Time.get_ticks_msec()
 	var box := {}
 	# Handed back on this thread (call_deferred): the box is never touched by two at once.
-	var land := func(made: Node3D, steps: String) -> void:
+	var land := func(made: Node3D, steps: String, shapes_left: bool) -> void:
 		box["copy"] = made
+		box["shapes_left"] = shapes_left
 		box["steps"] = steps
 		box["done"] = true
 		last_copy_frame = Engine.get_process_frames()
@@ -1895,13 +1896,16 @@ func _load_copy(path: String, shipped: bool) -> Node3D:
 		var t2 := Time.get_ticks_usec()
 		if made != null:
 			ready_copy(made)
-		var steps := "waited %.0f ms for a thread, read %.0f, made %.0f, readied %.0f" % [
-			t0 / 1000.0 - began, (t1 - t0) / 1000.0, (t2 - t1) / 1000.0, (Time.get_ticks_usec() - t2) / 1000.0]
+		var t3 := Time.get_ticks_usec()
+		var shapes_left := made != null and prepare_shaders(made, false)
+		var steps := "waited %.0f ms for a thread, read %.0f, made %.0f, readied %.0f, its shaders %.0f" % [
+			t0 / 1000.0 - began, (t1 - t0) / 1000.0, (t2 - t1) / 1000.0, (t3 - t2) / 1000.0,
+			(Time.get_ticks_usec() - t3) / 1000.0]
 		# High priority: Godot runs low-priority tasks on at most 30% of the pool
 		# (worker_thread_pool.cpp), which on a Quest's four threads is ONE, so the
 		# copy_slots() read at once took turns there. How many run is copy_slots()'s
 		# to say (two of four on a Quest), not the pool's.
-		land.call_deferred(made, steps), true, "menu thing copy read")
+		land.call_deferred(made, steps, shapes_left), true, "menu thing copy read")
 	while not box.has("done"):
 		await get_tree().process_frame
 	var twin := box.get("copy") as Node3D
@@ -1912,6 +1916,18 @@ func _load_copy(path: String, shipped: bool) -> Node3D:
 		print("[Thumbs] the copy %s would not load: deleted, the thing is built" % path)
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 		return null
+	# Its boxes and cylinders: made on a worker, they reach the renderer with this
+	# frame's commands, and only then can be asked about.
+	if bool(box.get("shapes_left", false)):
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var shapes := {}
+		var shapes_done := func() -> void: shapes["done"] = true
+		BackgroundTask.start(func() -> void:
+			prepare_shaders(twin, true)
+			shapes_done.call_deferred(), true, "menu thing copy shapes")
+		while not shapes.has("done"):
+			await get_tree().process_frame
 	# One line a page (_take_copy's summary), not one a copy: a debug build flushes
 	# the log at every print (flush_stdout_on_print.debug), ~15 ms a line on a desk,
 	# which was most of what each tile seemed to cost (2026-11-29).
@@ -1938,6 +1954,57 @@ static func ready_copy(copy: Node3D) -> void:
 		drawn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	copy.set_meta(META_COPY_BOX, visual_box(copy))
 	copy.set_meta(META_COPY, true)
+
+
+## Compile what `root` is drawn with, and wait for it: on a WORKER only. Loading a
+## mesh compiles the pipelines of its own materials, and not of one an object puts
+## over them (material_override, a surface's override): that was first asked for in
+## the frame that drew it, and a lit one is 0.9-1.0 s of a Quest's shader compiler
+## the first time ever (performance.md, "The freeze of ~1 s"). mesh_prepare_materials
+## is RetroXR's own engine's; another engine compiles at the first draw as before.
+##
+## The things loaded from a file, or with `shapes` the PrimitiveMeshes instead: one
+## of those made on a worker is not in the renderer until the frame's commands have
+## run, so it is asked about in a second go. Returns whether there are any left.
+static func prepare_shaders(root: Node3D, shapes: bool) -> bool:
+	if not RenderingServer.has_method(&"mesh_prepare_materials"):
+		return false
+	var shapes_left := false
+	var nodes: Array[Node] = [root]
+	nodes.append_array(root.find_children("*", "GeometryInstance3D", true, false))
+	for node: Node in nodes:
+		var drawn := node as GeometryInstance3D
+		if drawn == null:
+			continue
+		var single := drawn as MeshInstance3D
+		var many := drawn as MultiMeshInstance3D
+		var mesh: Mesh = null
+		if single != null:
+			mesh = single.mesh
+		elif many != null and many.multimesh != null:
+			mesh = many.multimesh.mesh
+		if mesh == null:
+			continue
+		if (mesh is PrimitiveMesh) != shapes:
+			if not shapes:
+				mesh.get_rid()  # Builds it, for the second go.
+				shapes_left = true
+			continue
+		var worn: Array[RID] = []
+		var over: Array[RID] = []
+		for i in mesh.get_surface_count():
+			var material := drawn.material_override
+			if material == null and single != null:
+				material = single.get_surface_override_material(i)
+			if material == null:
+				material = mesh.surface_get_material(i)
+			worn.append(material.get_rid() if material != null else RID())
+			if drawn.material_overlay != null:
+				over.append(drawn.material_overlay.get_rid())
+		RenderingServer.call(&"mesh_prepare_materials", mesh.get_rid(), worn)
+		if not over.is_empty():
+			RenderingServer.call(&"mesh_prepare_materials", mesh.get_rid(), over)
+	return shapes_left
 
 
 ## Save what `thing` draws, as it stands now, for every later build of it.

@@ -2282,7 +2282,17 @@ renderer takes the object in (`PIPELINE_SOURCE_SURFACE`), and the same frame dra
 asked for it 150 ms earlier, for another mesh, and the draw waited out the rest. It is a cost of an EMPTY pipeline cache:
 with the file moved aside, 330 pipelines took over 100 ms and all three freezes came; the next launch had none of either
 (worst frame 46 ms). So it is a new install's, or that of an update that changes the shaders. The PC's freeze on
-arcade's first visit was not traced. Not fixed yet.
+arcade's first visit was not traced.
+
+**Fixed (2026-12-24), once the engine moves:** `MenuThumbBaker.prepare_shaders` has the worker that read a copy compile
+what its objects wear and wait, through `RenderingServer.mesh_prepare_materials`, a new call on engine branch `retroxr-4.8`.
+An engine without it (`has_method`) draws as before, freeze and all. A `PrimitiveMesh` made on a worker reaches the
+renderer only with the frame's commands, so those go in a second job two frames later. With an empty cache, worst frame
+while filling, before -> after: nes 896 -> 127 ms, ps2 960 -> 46, n64 46 -> 46, wiiu 1003 -> 45; with the cache there,
+no freeze either way and a page fills as fast (14 copies 998 -> 1095 ms, one run each). The price is the first time ever:
+wiiu's 11 copies took 2.5 s to come in, not 0.5, their flat pictures standing meanwhile. Left over with an empty cache:
+0.1-0.17 s frames of the menu's own unshaded shaders (`menu_tile_box`, `tile_cameo`), and a thing BUILT for a tile
+(no copy yet) is not prepared.
 
 **What a games page holds in texture memory (2026-12-05).** The "426 MiB on the page" above is
 the whole process's (the room, every model, the menu, 295 mods): 415 MiB before any games page
