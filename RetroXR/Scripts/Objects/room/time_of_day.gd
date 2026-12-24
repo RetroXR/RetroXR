@@ -280,10 +280,12 @@ func set_time(t: float) -> void:
 	time_changed.emit(time)
 
 
-## Apply immediately, ignoring the throttle. For a restore, which happens once.
+## Apply immediately, ignoring the throttle. For a restore or another player's lever, which happen once.
+## Announced as the lever's moves are: the street outside the window hears of the time only by the signal.
 func apply_now(t: float) -> void:
 	time = clampf(t, 0.0, 1.0)
 	_apply()
+	time_changed.emit(time)
 
 
 # --- Throttle ------------------------------------------------------------------

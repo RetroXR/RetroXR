@@ -255,7 +255,6 @@ func _do_stills() -> void:
 		elif arg.begins_with("--time="):
 			var tod := get_tree().root.find_child("TimeOfDay", true, false) as TimeOfDay
 			tod.apply_now(float(arg.get_slice("=", 1)))
-			tod.time_changed.emit(tod.time)      # apply_now says nothing, and the street outside listens
 			await _outside_follows()
 		elif arg.begins_with("--blinds="):
 			var at := arg.get_slice("=", 1).split_floats(",")

@@ -1167,11 +1167,15 @@ func _test_blinds_and_time() -> void:
 	# The load path must move them, not just read them back.
 	blinds.apply_state(1.0, 0.0)
 	clock.net_set_time(0.9)
+	var heard: Array[float] = []
+	clock.time_changed.connect(func(t: float) -> void: heard.append(t))
 	sp._restore_blinds(self, b_recs)
 	sp._restore_clocks(self, t_recs)
 	_ok(absf(blinds.drop - 0.5) < 0.001 and absf(blinds.tilt + 0.4) < 0.001,
 		"blinds/saved blinds come back as left")
 	_ok(absf(clock.time - 0.3) < 0.001, "blinds/the saved time comes back")
+	# The street outside follows the signal alone: a restore or another player's lever left it at the old time.
+	_ok(heard.size() == 1 and absf(heard[0] - 0.3) < 0.001, "blinds/a time set for the player is announced", str(heard))
 
 	# A pull still easing when the load lands must not finish over the restore.
 	blinds.pull_step()
