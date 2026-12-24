@@ -2403,7 +2403,28 @@ Quest 3, caches emptied before each run, worst frame in ms: shipped engine (one 
 N64 spawned 1518 / 208, 219 / 222; PS2 spawned 1069 / 86, 92 / 85; SNES spawned 2770 / 1118, 3059 / 135; the menu opening
 403 / 414, 390 / 156; the NES page 844 / 235, 251 / 147; the PS2 page 3840 / 3592, 3731 / 967; the N64 page 999 / 56, 59 /
 35. With both, one or two frames of about a second are still left in a first run, the render thread busy as a new pipeline
-is made; which pipeline is not known. Untried: `shader_baker/enabled` in the export preset (off in all of ours).
+is made; which pipeline is not known.
+
+**`shader_baker/enabled` does not help (measured 2026-12-24): leave it off.** The same app exported with it and with the 383
+baked files taken out again, Quest 3, engine `c601d0bcc2`, caches emptied. Worst frame in ms, without (two runs) / with (one):
+NES page 151, 153 / 154; PS2 page 1033, 987 / 958; N64 spawned 212, 222 / 208; PS2 spawned 88, 86 / 85; the menu opening 166,
+169 / 177. The start is no shorter either (81-82 s to entering the room, all three). Two reasons:
+
+- It covers 34 of the 230 shader files that run compiles. The other 196 are nearly all `SceneForwardMobileShaderRD`, most likely
+  the materials made in code and in mod packs, which no export sees. The 34 were used: the baked app compiled none of them.
+- It bakes SPIR-V only. The driver still builds each pipeline on the headset, and the one-second frame is that: its line
+  reads "2 draw pipelines, 2 special pipelines" with the render thread busy for 954-983 ms, with the baker and without.
+  A second one like it came during the NES console's spawns in four of six runs (both apps): the render thread busy for
+  544-720 ms while the menu's pictures were being made. What it waited for is not known.
+
+It costs 45 MB of app (676.5 -> 721.8 MB packed) and no export time worth naming. Traps for anyone who tries again: with
+`--headless` it does nothing and says nothing (it needs a windowed editor with `--rendering-method mobile --rendering-driver
+vulkan`); the editor must be the headset's engine commit, as the cache's key holds the engine's hash; and a WINDOWED editor on
+the checkout rewrites `.import` files (roughness and normal map detection, 21 of them) and their textures.
+
+One launch in seven of that test crashed on the render thread, 42 s after entering the room: `Adreno-GSL
+<gsl_syncobj_base_get> bad refcount`, then a null pointer in `vkWaitForFences` < `RenderingDevice::_stall_for_frame`. It had
+the baker on, but so had three launches that did not crash. Cause unknown.
 
 **The pipeline cache is written once 3 MB of new pipelines have come together, or on a clean quit**
 (`rendering/rendering_device/pipeline_cache/save_chunk_size_mb`): a headset app that is killed loses what it had not
