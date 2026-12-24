@@ -94,6 +94,12 @@ adb shell monkey -p com.xenu.retroxr 1                           # GodotApp isn'
     it, and a `0700` folder hides everything in it. The likely reason is that `/sdcard`
     is reached through the FUSE daemon, which is in 1078, so the GROUP bits are what
     count; that is an inference, the three outcomes are measured.
+    **And not always:** on a Quest 3 on 2026-12-24 a `drwxrws--- shell` folder made the same way
+    (`roms/nes`, in a test app's tree) refused the app outright, `Permission denied` on a look at the ROM in
+    it. What differs is not known, so never count on either. Until that day such a ROM closed the whole app:
+    `std::filesystem::is_regular_file(path)` throws there, on the emulation thread. libretro-godot asks through
+    `Utf8Path.hpp`'s `CheckReadableFile`/`IsRegularFile`/`MayHoldFile` now, which never throw, and the player
+    reads "RetroXR is not allowed to read the game file."
   - **What the Web File Manager says about each** (`WebFileServer.access_problem`, red):
     a file it cannot change is `read_only` (every `adb push`), a folder it cannot LIST
     is `locked` ("RetroXR cannot see inside this folder, so nothing in it shows up").

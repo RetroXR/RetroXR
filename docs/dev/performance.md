@@ -1810,8 +1810,11 @@ could not show it; comparing each with full detail (`max_lod_override` 0) did. T
 11.3 MB of them on a Quest. **`texture_import_tests` `uvless/` finds the next one by itself**: it reads
 every shader with its includes, and every scene that puts one that never reads `UV` in a material. It
 reads scenes, not code: a texture handed to such a shader from a script still needs its line in
-`NEVER_STREAMED`. OWED: what the sharp walls and carpet cost a Quest's GPU (every bedroom number in this
-section was taken with the blurred ones).
+`NEVER_STREAMED`. **The sharp ones cost a Quest 3 nothing that can be measured** (2026-12-24, eye buffer 1.25, 2x MSAA,
+foveation 3, GPU level 4; the blurred copies swapped in and out within one launch, two launches): 4.48 ms of GPU
+against 4.47 standing still, 3.95 against 3.93 turning, no late frame in 96 s of either; a capture of each shows the
+swap took. Plaster, carpet and wood only: nothing in that room wears the cardboard. The other bedroom numbers in
+this section were taken with the blurred ones.
 
 Same Chicago room, the player's data, Load Objects in Background OFF, each boot counted only once it
 logged `loaded 11 objects` (a first 4.8 boot, its shader cache cold, had not finished its room at
@@ -1866,7 +1869,10 @@ a level lower close up (`c64_console_power.png`, a boombox's grille), with no di
 **Against full detail, on a PC (2026-12-24):** 344 models with streamed textures (88 from mods) at 20 cm from three sides:
 none differs, where the low-detail control shows in 229 of the 1032 views. An NES running a game in the bedroom,
 ten views: only what moves differs (the game's picture, the leaves outside, the dust). A thing suddenly 22 cm away is sharp in
-under 50 ms with either method. OWED: a console running a game on a Quest, and a look in the headset.
+under 50 ms with either method. **An NES running a game in the bedroom on a Quest 3** (2026-12-24, the
+same settings, the room almost bare: table, TV, NES, pad, lead; two launches): the core at its 60 a second, the room at 72, no late
+frame in 120 s with the game on (2 in 80 s before it), GPU 4.44-4.53 ms standing still against 4.40-4.46 before the
+power came on. OWED: a look in the headset, a furnished room, and a core that draws with the GPU.
 
 **VMA block size** (engine `retroxr-4.7.2` + `preferredLargeHeapBlockSize = 64 MiB`, the one-line
 `_initialize_allocator` change; normal build as the control), two boots each:
