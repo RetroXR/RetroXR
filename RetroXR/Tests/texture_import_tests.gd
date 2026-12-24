@@ -100,9 +100,87 @@ func _ready() -> void:
 	_ok(no_mobile.is_empty(), "...and an ETC2 or ASTC file for the Quest", _list(no_mobile))
 	_ok(normals.is_empty(), "every normal map imports as a normal map", _list(normals))
 
+	_uvless()
 	_thumbs()
 	_icons()
 	_finish()
+
+
+## A shader that works out its own texture coordinates and never reads UV is not heard by
+## streaming, so whatever it draws stays at its smallest mip (the bedroom's walls, carpet and
+## tables did, 2026-12-04 to 12-24). Found by reading every shader and every scene that sets one
+## up in a material, so a new one needs no line in NEVER_STREAMED.
+func _uvless() -> void:
+	var deaf: Array[String] = []
+	var shaders: Array[String] = []
+	_files("res://Shaders", ["gdshader"], shaders)
+	var uv := RegEx.create_from_string("(?<![\\w.])UV\\b")
+	var sampler := RegEx.create_from_string("uniform\\s+(\\w+\\s+)?sampler2D")
+	for path: String in shaders:
+		var code := _shader_code(path, {})
+		if code.contains("shader_type spatial") and sampler.search(code) != null \
+				and uv.search(code) == null and not code.contains("STREAMING_LOD"):
+			deaf.append(path)
+	_ok("res://Shaders/pbr_surface.gdshader" in deaf, "uvless/ the scan finds the room surfaces' shader (%d found)" % deaf.size())
+
+	var scenes: Array[String] = []
+	_files("res://Scenes", ["tscn", "tres"], scenes)
+	_files(ROOT, ["tscn", "tres"], scenes)
+	var resource := RegEx.create_from_string("\\[ext_resource type=\"(Texture2D|Shader)\"[^\\n]*path=\"([^\"]+)\"[^\\n]* id=\"([^\"]+)\"")
+	var used := RegEx.create_from_string("(?m)^(shader|shader_parameter/\\w+) = ExtResource\\(\"([^\"]+)\"\\)")
+	var drawn := {}
+	for path: String in scenes:
+		var text := FileAccess.get_file_as_string(path)
+		var names := {}
+		for m: RegExMatch in resource.search_all(text):
+			names[m.get_string(3)] = m.get_string(2)
+		if not names.values().any(func(n: String) -> bool: return n in deaf):
+			continue
+		for block: String in text.split("\n["):
+			var textures: Array[String] = []
+			var by_deaf := false
+			for m: RegExMatch in used.search_all(block):
+				var target := str(names.get(m.get_string(2), ""))
+				if m.get_string(1) == "shader":
+					by_deaf = target in deaf
+				else:
+					textures.append(target)
+			if by_deaf:
+				for t: String in textures:
+					drawn[t] = path.get_file()
+	_ok(drawn.size() >= 13, "uvless/ found the textures such shaders draw (%d)" % drawn.size())
+	var stuck: Array[String] = []
+	for t: String in drawn:
+		var cfg := ConfigFile.new()
+		if cfg.load(t + ".import") == OK and str(cfg.get_value("remap", "importer", "")) == STREAMED:
+			stuck.append("%s (%s)" % [t, drawn[t]])
+	_ok(stuck.is_empty(), "uvless/ none of them streams (it would stay blurry)", _list(stuck))
+
+
+## A shader's code with its includes in place and its comments out.
+func _shader_code(path: String, seen: Dictionary) -> String:
+	if seen.has(path) or not FileAccess.file_exists(path):
+		return ""
+	seen[path] = true
+	var code := RegEx.create_from_string("(?<!:)//[^\\n]*").sub(FileAccess.get_file_as_string(path), "", true)
+	code = RegEx.create_from_string("(?s)/\\*.*?\\*/").sub(code, "", true)
+	for m: RegExMatch in RegEx.create_from_string("#include\\s+\"([^\"]+)\"").search_all(code):
+		var inner := m.get_string(1)
+		if not inner.begins_with("res://"):
+			inner = path.get_base_dir().path_join(inner).simplify_path()
+		code += _shader_code(inner, seen)
+	return code
+
+
+func _files(dir_path: String, extensions: Array[String], out: Array[String]) -> void:
+	var dir := DirAccess.open(dir_path)
+	if dir == null:
+		return
+	for f: String in dir.get_files():
+		if f.get_extension() in extensions:
+			out.append(dir_path.path_join(f))
+	for d: String in dir.get_directories():
+		_files(dir_path.path_join(d), extensions, out)
 
 
 func _thumbs() -> void:

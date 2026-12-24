@@ -1801,7 +1801,17 @@ that way for a day: its twelve `bg`/`fg` photos, two leaf masks and the TV mask 
 the model textures, and the window showed a pale blue wash with only the 3D proxies (post, mailbox,
 bike) keeping a shape. They are plain again and `texture_import_tests` refuses a streamed one under
 `bedroom/street/` (`NEVER_STREAMED`); `bedroom_probe --stills=window --empty-room` is the picture.
-Any new shader that samples without `UV` needs its textures added there.
+
+**The bedroom's walls, carpet and wooden table and the cardboard storage box shipped that way for three weeks**
+(2026-12-04 to 12-24, v0.17.0 to v0.19.1): `pbr_surface*.gdshader` works its coordinates out from the
+position (`shell_uv()`), so their 13 textures (Carpet016, Plaster001, Wood066, Cardboard004) stood at an
+eighth of their size with either way of picking the level. Comparing the two ways with each other
+could not show it; comparing each with full detail (`max_lod_override` 0) did. They are on the plain importer now,
+11.3 MB of them on a Quest. **`texture_import_tests` `uvless/` finds the next one by itself**: it reads
+every shader with its includes, and every scene that puts one that never reads `UV` in a material. It
+reads scenes, not code: a texture handed to such a shader from a script still needs its line in
+`NEVER_STREAMED`. OWED: what the sharp walls and carpet cost a Quest's GPU (every bedroom number in this
+section was taken with the blurred ones).
 
 Same Chicago room, the player's data, Load Objects in Background OFF, each boot counted only once it
 logged `loaded 11 objects` (a first 4.8 boot, its shader cache cold, had not finished its room at
@@ -1852,8 +1862,11 @@ Same settings as above, furnished rooms (24-25 consoles from mods in the arcade 
 An empty arcade gains nothing and an empty Chicago 0.1 / 0.3 ms: only a streamed material wrote. Sharpness, on a PC (the two
 methods' chosen levels side by side, 16 views of the furnished arcade and Chicago and a close-up of each of their 24
 consoles, `stream_est_probe` in a test worktree): the same level for 84-100% of the textures in a view; a few small ones
-a level lower close up (`c64_console_power.png`, a boombox's grille), with no difference to be seen. OWED: a console
-running a game, and a look in the headset.
+a level lower close up (`c64_console_power.png`, a boombox's grille), with no difference to be seen.
+**Against full detail, on a PC (2026-12-24):** 344 models with streamed textures (88 from mods) at 20 cm from three sides:
+none differs, where the low-detail control shows in 229 of the 1032 views. An NES running a game in the bedroom,
+ten views: only what moves differs (the game's picture, the leaves outside, the dust). A thing suddenly 22 cm away is sharp in
+under 50 ms with either method. OWED: a console running a game on a Quest, and a look in the headset.
 
 **VMA block size** (engine `retroxr-4.7.2` + `preferredLargeHeapBlockSize = 64 MiB`, the one-line
 `_initialize_allocator` change; normal build as the control), two boots each:
