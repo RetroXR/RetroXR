@@ -2511,3 +2511,9 @@ GPU ms a frame, App + TimeWarp of VrApi, MSAA 2x, High foveation, a TV and a GBA
   and 11.02 before, the text in the middle about as clear. Toward the view's edges it is rougher, from the foveation.
 - OWED: a real game core and a real video on a layer (the runs used test pictures), a player's own hands and laser on
   one, a three-monitor cabinet and the rifle's eyepiece on a headset, the detailed handhelds' lids and lenses, a Quest 2.
+
+**The rooms' color curve in half precision** (`Shaders/starlight/tonemap.gdshaderinc`, same day): -0.31 ms a frame in
+Chicago, -0.16 in the Starlight, at 1.25x; the bedroom does not use it. At most 0.64 of a 1/255 step from the old one in
+sixteen-bit arithmetic, 0.21 in the darks; two pairs of headset photos differ by a median of 0.13-0.20 of a step. A
+shorter last step (a polynomial for the sRGB decode) saved ~0.1 ms more and moved the darks by half a step: not taken.
+It pays only with the engine's `respv-inlined-decorations`; without it the same code cost +1.18 ms.
