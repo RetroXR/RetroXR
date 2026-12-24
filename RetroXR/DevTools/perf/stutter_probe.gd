@@ -25,7 +25,7 @@
 ## It installs mods, so it runs only where the data root holds probe_home.txt: a
 ## scratch home, or a headset's probe package (feature `stutterprobe`, preset
 ## "Quest stutter probe", com.xenu.retroxr.stutter). There the legs come from
-## stutter_probe.json in the data root ({"legs": "mods", "late_ms": 21}).
+## stutter_probe.json in the data root ({"legs": "clicks", "pages": "GAMES,CONTROLS", "visits": 2, "late_ms": 21}).
 ## Prints [stutter] lines, leaves them in user://stutter.txt, and quits.
 extends Node
 
@@ -294,6 +294,8 @@ func _run() -> void:
 			legs = str((said as Dictionary).get("legs", legs))
 			_late_ms = float((said as Dictionary).get("late_ms", 0.0))
 			_only_spawns = str((said as Dictionary).get("spawns", "")).split(",", false)
+			_only_pages = str((said as Dictionary).get("pages", "")).split(",", false)
+			_visits = int((said as Dictionary).get("visits", _visits))
 			if bool((said as Dictionary).get("main_loads", false)):
 				_watch_loads()
 	for arg in OS.get_cmdline_user_args():

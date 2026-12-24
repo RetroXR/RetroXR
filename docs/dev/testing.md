@@ -500,7 +500,9 @@ thread and by whom), `--scripts` (each page's opening frame, and each
 spawn, by function; needs the engine's `-d --ignore-error-breaks`).
 **Give it a scratch home** (`APPDATA` / `USERPROFILE`): it installs mods and spawns into the room it opens. One run is
 noisy: a second spawn's worst frame moves by 10 ms and more, so compare several. On a Quest it is the export preset
-"Quest stutter probe", a package of its own beside the real app. Results: performance.md, "Hitches as an object is
+"Quest stutter probe", a package of its own beside the real app. Its legs, pages and visits come from
+`stutter_probe.json`, which must stay world-readable (0644: at 0660 the app sees no file and runs its default legs), and a
+run leaves a permission dialog behind that blocks the next launch until its task is removed (`am stack remove`). Results: performance.md, "Hitches as an object is
 spawned, and in the MODS tab".
 
 ### Menu under load — `perf/download_ui_probe`

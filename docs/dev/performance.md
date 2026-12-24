@@ -2245,7 +2245,27 @@ The worst frame of a second visit went from 65-185 ms to 31-47 (17-22 for CONTRO
 the landing: laying out the list and binding its 30 tiles, 12-20 ms, and 60 the first time, when
 the tiles are built. Not the menu's list, and NOT fixed: the render thread blocks for up to 1 s
 now and then as arcade's page is first opened (938 ms before; 1,058 and 1,087 in one run after,
-none in the next), seen while 3D tiles with no saved copy were being built. Not measured on a Quest.
+none in the next), seen while 3D tiles with no saved copy were being built.
+
+**The same route on a Quest 3 (2026-12-24)**, 53 mods, debug build, 72 Hz, eye 1.25x, MSAA 2x, GPU/CPU level 4, the
+desktop's library indexes copied in; two launches of each, the same app with only the eight scripts swapped. The
+click's own call, then the worst frame of the 0.8 s after it, in ms:
+
+| | first visit: before | after | second visit: before | after |
+|---|---|---|---|---|
+| nes | 85, 82 / 321, 320 | 46, 40 / 210, 206 | 113, 117 / 128, 140 | 42, 42 / 71, 71 |
+| gba | 147, 143 / 167, 168 | 43, 42 / 98, 91 | 130, 125 / 153, 142 | 40, 40 / 58, 61 |
+| psx | 325, 304 / 348, 324 | 57, 50 / 167, 108 | 255, 258 / 278, 278 | 50, 50 / 69, 67 |
+| arcade | 807, 800 / 834, 822 | 134, 126 / 162, 148 | 687, 676 / 709, 695 | 106, 109 / 115, 126 |
+| CONTROLS | 11, 9 / 41, 43 | 6, 6 / 41, 31 | 7, 8 / 29, 30 | 3, 2 / 15, 15 |
+
+Still over a frame there: a page's first landing (`list layout`, 45-150 ms, the tiles being built), what the click still
+does itself (`games page rows`: 13-28 ms, 60-96 for arcade), the menu's first opening (126-156) and every "back" (28).
+
+**The freeze of ~1 s is on the Quest too, in the tile pages** (`--legs=tiles`: ps2 976-987 ms and wiiu 923-932 in both
+launches, nes 932 in one; the render thread busy all the while, on wiiu with no pipeline compiled). **It is NOT the
+pipeline cache's save**: with the cache file emptied and its writes timed, no write fell in the ps2 or wiiu page's
+filling, and the two that fell in a timed stretch had worst frames of 29 and 32 ms. Cause still unknown.
 
 **What a games page holds in texture memory (2026-12-05).** The "426 MiB on the page" above is
 the whole process's (the room, every model, the menu, 295 mods): 415 MiB before any games page
