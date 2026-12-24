@@ -9,8 +9,8 @@ RetroXR's client follows the same protocol rules as the reference clients (the G
 
 What the player sees: the Satellaview unit's menu gains a **BIOS section** (the BS-X BIOS and every ROM the current
 schedule needs, each Verified / Found, not verified / Missing), a **RomM row** when a RomM server is configured, the
-**programme guide** (a book on the Satellaview card of the spawn menu), and a **one-line warning** when the schedule
-needs ROMs they have not got. RetroXR's Satellaview has no bezels (the Go client draws them; here the BS-X runs on the
+**programme guide** (a book on the Satellaview card of the spawn menu), and a **short note at power-on** naming the
+programmes on air they cannot receive. RetroXR's Satellaview has no bezels (the Go client draws them; here the BS-X runs on the
 room's own TV).
 
 ## Where things are
@@ -440,9 +440,18 @@ RommDownloader, a real BS-X boot after the wait and the MSU-1 pack leg at power-
 ## The boot warning
 
 When a tuned Satellaview's console switches on (the face's POWER lamp edge), `program_started` shows, once a
-session, exactly `ReStellaStatus.WARNING_TEXT`: "Some ROMs required for this schedule are missing. The program will
-still start, but some content may be unavailable." as an Activity note (WARN, 10 s), with no list. A FOUND file and a
-RomM-served one count as present. The program starts either way; nothing is blocked.
+session, an Activity note (WARN, 10 s, key `restella:missing`) about the programmes **on air at that moment** only,
+from the status that follows the power-on fetch (`ReStellaStatus.boot_warning`). Never the week's schedule: upcoming
+programmes come down on demand and only their download rows (`romm:dl:<id>`) show them.
+
+- Missing on air, not on the player's RomM: "Not in your ROMs, so it can't be received now: A, B." (at most 3 titles,
+  then "and N more"); with no RomM configured it adds "Connect RomM to fetch it from your own server."
+- On air only on RomM: silent while downloads are On demand (its download row says it); with them Off it is named too,
+  plus "Set RomM to On demand on the Satellaview card to fetch it."
+- Nothing missing on air: no note. A FOUND file counts as present. The program starts either way; nothing is blocked.
+
+The Go client has no power-on note (its Home tab shows a SETUP block and "Connect RomM in Settings to fetch what is
+missing"), so the wording is ours; the RomM hint follows Go's.
 
 ## The programme guide (pamphlet)
 

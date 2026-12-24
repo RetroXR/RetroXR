@@ -387,8 +387,9 @@ func bsx_rom_id() -> int:
 
 # ── the boot warning ─────────────────────────────────────────────────────────
 
-## A tuned Satellaview's console was switched on: the program starts. Once a session, and with no list, the player
-## is told if the schedule needs ROMs they have not got. The program starts either way.
+## A tuned Satellaview's console was switched on: the program starts. Once a session, the player is told which
+## programmes ON AIR they cannot receive (ReStellaStatus.boot_warning: after the power-on fetch, never the week's
+## list; upcoming ones being fetched show only as their download rows). The program starts either way.
 func program_started() -> void:
 	if _warned or not is_tuned():
 		return
@@ -785,6 +786,7 @@ func _params(want: Dictionary) -> Dictionary:
 		"rom_dirs": _rom_dirs(), "system_dir": _system_dir(), "romm_files": _romm_files(),
 		"memo_path": memo_path if not memo_path.is_empty() else MEMO_PATH, "pamphlet_path": the_pamphlet_path(),
 		"companion_memo_path": companion_memo_path if not companion_memo_path.is_empty() else COMPANION_MEMO,
+		"romm_configured": _romm_configured(),
 		"verify": bool(want.get("verify", false)), "abort": _abort_box,
 		"horizon": ReStellaRomm.HORIZON, "setting": _setting, "shells": tuned_shells(),
 		"bios_translation": _bios_translation, "patch_dir": _patch_dir(), "made_dir": _made_dir(),

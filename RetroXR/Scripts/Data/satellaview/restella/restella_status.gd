@@ -26,7 +26,8 @@ const BIOS_HEADER_AT := 0x7FC0
 const BIOS_TITLE := "Satellaview BS-X"
 const BIOS_FILE := "BS-X.bin"
 
-const WARNING_TEXT := "Some ROMs required for this schedule are missing. The program will still start, but some content may be unavailable."
+## How many on-air titles the power-on note names before "and N more".
+const WARNING_NAMES := 3
 
 
 static func state_name(s: State) -> String:
@@ -216,13 +217,40 @@ static func summary(results: Array[Dictionary]) -> Dictionary:
 	return out
 
 
-## The one line the boot shows when programmes are missing, with no list. Empty when nothing is. A FOUND file
-## counts as present: the program starts and plays it.
-static func boot_warning(results: Array[Dictionary]) -> String:
+## The note the power-on shows, about the programmes ON AIR at `now` only (never the whole week: upcoming ones come
+## down on demand and have their own Activity rows). Empty when every one on air is here. A FOUND file counts as
+## present (the program plays it). A programme only on the player's RomM is silent while `armed` (its download row
+## says it); with downloads off it is named too, with the hint to switch them on. `entries` are resolved schedule
+## entries (keys `content_id`, `s`, `e`). `romm_configured`: a RomM server is set up (the card has its row).
+static func boot_warning(results: Array[Dictionary], entries: Array[Dictionary], now: int, armed: bool,
+		romm_configured: bool) -> String:
+	var on_air := {}
+	for e: Dictionary in entries:
+		if int(e.get("s", 0)) <= now and now < int(e.get("e", 0)):
+			on_air[str(e.get("content_id", ""))] = true
+	var names: PackedStringArray = []
+	var on_romm := false
 	for r: Dictionary in results:
-		if int(r["state"]) == State.MISSING and int(r["origin"]) != Origin.ROMM:
-			return WARNING_TEXT
-	return ""
+		if not on_air.has(str(r["id"])) or (int(r["state"]) != State.MISSING and int(r["origin"]) != Origin.ROMM):
+			continue
+		var only_romm := int(r["origin"]) == Origin.ROMM
+		if only_romm and armed:
+			continue
+		on_romm = on_romm or only_romm
+		if not names.has(str(r["title"])):
+			names.append(str(r["title"]))
+	if names.is_empty():
+		return ""
+	var shown := names.slice(0, WARNING_NAMES)
+	var list := ", ".join(shown)
+	if names.size() > shown.size():
+		list += " and %d more" % (names.size() - shown.size())
+	var text := "Not in your ROMs, so it can't be received now: %s." % list
+	if not romm_configured:
+		text += " Connect RomM to fetch it from your own server."
+	elif on_romm:
+		text += " Set RomM to On demand on the Satellaview card to fetch it."
+	return text
 
 
 ## The word the BIOS section shows for a state.

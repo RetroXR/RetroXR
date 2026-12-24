@@ -211,7 +211,8 @@ static func _status(p: Dictionary, b: Dictionary, entries: Array[Dictionary], in
 	for rid: int in due:
 		due_rows[rid] = ReStellaRomm.row_by_id(idx, rid)
 	return {"bios": bios, "results": results, "summary": ReStellaStatus.summary(results),
-		"warning": ReStellaStatus.boot_warning(results), "info": info,
+		"warning": ReStellaStatus.boot_warning(results, entries, now, armed, bool(p.get("romm_configured", false))),
+		"info": info,
 		"rows": ReStellaStatus.panel_rows(bios, results, info), "romm_count": ReStellaRomm.romm_count(results),
 		"bsx_rom_id": ReStellaRomm.bsx_rom_id(idx, bios_sha1), "due": due, "due_now": due_now, "due_rows": due_rows,
 		"due_packs": packs, "packs_now": packs_now, "pack_rows": pack_rows,

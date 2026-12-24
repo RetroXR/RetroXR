@@ -36,7 +36,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 838
+const EXPECTED_CASES := 845
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -272,11 +272,29 @@ func _status_cases() -> void:
 		"gone": _manifest("gone", "Nowhere", _rom(13)), "remote": m_romm}, local, {sha1: 77})
 	var s: Dictionary = STATUS.summary(results)
 	_eq([s["verified"], s["found"], s["missing"], s["total"]], [2, 1, 1, 4], "status/summary counts each verdict")
-	_eq(STATUS.boot_warning(results), "Some ROMs required for this schedule are missing. The program will still start, but some content may be unavailable.",
-		"status/the boot line is the one sentence, with no list")
-	_ok(not STATUS.boot_warning(results).contains("Nowhere"), "status/the boot line names no ROM")
+	var air: Array[Dictionary] = [{"content_id": "have", "s": 0, "e": 100}, {"content_id": "gone", "s": 0, "e": 100},
+		{"content_id": "remote", "s": 0, "e": 100}, {"content_id": "diff", "s": 0, "e": 100}]
+	_eq(STATUS.boot_warning(results, air, 50, true, true), "Not in your ROMs, so it can't be received now: Nowhere.",
+		"status/the boot note names the programme on air that is missing")
+	_eq(STATUS.boot_warning(results, air, 150, true, true), "", "status/nothing on air missing: no note (never the week)")
+	var later: Array[Dictionary] = [{"content_id": "gone", "s": 200, "e": 300}]
+	_eq(STATUS.boot_warning(results, later, 50, false, false), "", "status/a missing programme still to come says nothing")
+	_ok(not STATUS.boot_warning(results, air, 50, true, true).contains("Remote"),
+		"status/on demand: one on air only on RomM is left to its download row")
+	_eq(STATUS.boot_warning(results, air, 50, false, true),
+		"Not in your ROMs, so it can't be received now: Nowhere, Remote. Set RomM to On demand on the Satellaview card to fetch it.",
+		"status/downloads off: the RomM one is named, with the hint to switch them on")
+	_ok(STATUS.boot_warning(results, air, 50, false, false).ends_with("Connect RomM to fetch it from your own server."),
+		"status/no RomM: the hint says to connect it")
+	var many: Array[Dictionary] = []
+	var many_air: Array[Dictionary] = []
+	for i in 5:
+		many.append({"id": "m%d" % i, "title": "T%d" % i, "state": STATUS.State.MISSING, "origin": STATUS.Origin.NONE})
+		many_air.append({"content_id": "m%d" % i, "s": 0, "e": 100})
+	_eq(STATUS.boot_warning(many, many_air, 50, true, true), "Not in your ROMs, so it can't be received now: T0, T1, T2 and 2 more.",
+		"status/a long list is cut short")
 	var only_ok: Array[Dictionary] = [ok_r, diff_r, rr]
-	_eq(STATUS.boot_warning(only_ok), "", "status/nothing missing: no warning (found and RomM-served count as present)")
+	_eq(STATUS.boot_warning(only_ok, air, 50, true, true), "", "status/nothing missing: no warning (found and RomM-served count as present)")
 	var plan: Dictionary = STATUS.plan(results)
 	_eq(plan["romm"], [77], "status/plan: RomM-held programmes are on-demand downloads")
 	_eq((plan["describe"] as Array).size(), 1, "status/plan: the rest is described, never located")
@@ -823,7 +841,7 @@ func _refresh_cases() -> void:
 	_ok(bool((r["sync"] as Dictionary).get("ok", false)), "refresh/tuned: the cache is refreshed", str(r["sync"]))
 	var status: Dictionary = r["status"]
 	_eq([int(status["summary"]["verified"]), int(status["summary"]["missing"])], [1, 1], "refresh/one programme verified, one missing")
-	_eq(str(status["warning"]), STATUS.WARNING_TEXT, "refresh/the boot warning is the one sentence")
+	_eq(str(status["warning"]), "", "refresh/the boot note ignores a missing programme that is not on air yet")
 	_eq(int((status["bios"] as Dictionary)["state"]), STATUS.State.MISSING, "refresh/no BIOS: Missing")
 	_ok(bool((r["pamphlet"] as Dictionary).get("ok", false)) and FileAccess.file_exists(str(p["pamphlet_path"])), "refresh/the pamphlet is written")
 	_ok(FileAccess.file_exists(str(p["memo_path"])), "refresh/the hash memo is kept")
@@ -855,6 +873,16 @@ func _refresh_cases() -> void:
 	_eq(REFRESH.run(p, st.fetch)["status"]["due_now"], [77] as Array[int], "refresh/once on air it is due now")
 	p["now"] = T_2026_W51
 	_eq(int((r["status"]["due_rows"] as Dictionary)[77]["id"]), 77, "refresh/with the catalog row the downloader needs")
+	p["now"] = T_2026_W51 + 700
+	p["armed"] = false
+	p["romm_configured"] = true
+	_eq(str(REFRESH.run(p, st.fetch)["status"]["warning"]),
+		"Not in your ROMs, so it can't be received now: Gone. Set RomM to On demand on the Satellaview card to fetch it.",
+		"refresh/downloads off: the programme on air only on RomM is named, with the hint")
+	p["armed"] = true
+	_eq(str(REFRESH.run(p, st.fetch)["status"]["warning"]), "", "refresh/on demand: it is left to its download row")
+	p["now"] = T_2026_W51
+	p.erase("romm_configured")
 	_ok(not r.has("x") and (r["pamphlet"] as Dictionary).is_empty(), "refresh/a step not asked for is not run")
 
 	# No cache at all, not tuned: the guide says nothing was received yet.
@@ -910,10 +938,12 @@ func _service_cases() -> void:
 	_ok(await _wait_until(func() -> bool: return heard[0] >= 2), "service/tuning in refreshes")
 	_eq(st.asked[0], CACHE.INDEX, "service/and the refresh asked the station")
 	_eq(int(Activity.job(SERVICE.ACTIVITY_KEY).get("state", -1)), ActivityLog.State.DONE, "service/the refresh is a finished job on the Activity record")
-	_eq(str(svc.status()["warning"]), STATUS.WARNING_TEXT, "service/the schedule needs a ROM the player has not got")
+	_eq(str(svc.status()["warning"]), "Not in your ROMs, so it can't be received now: Gone. Connect RomM to fetch it from your own server.",
+		"service/the programme on air the player has not got is named")
 
 	svc.program_started()
-	_eq(str(Activity.current_note().get("text", "")), STATUS.WARNING_TEXT, "service/the console starting shows the one-line warning")
+	_eq(str(Activity.current_note().get("text", "")), "Not in your ROMs, so it can't be received now: Gone. Connect RomM to fetch it from your own server.",
+		"service/the console starting shows the note")
 	Activity.clear_note(SERVICE.WARNING_KEY)
 	svc.program_started()
 	_ok(Activity.current_note().is_empty() or str(Activity.current_note().get("key", "")) != SERVICE.WARNING_KEY, "service/once a session, not at every power-on")
@@ -1681,7 +1711,8 @@ func _msu_cases() -> void:
 	_eq(r["audio_missing"], ["Game-1.pcm", "Game.msu"], "msu/a missing track, and one of the wrong size, are missing")
 	_eq(int(r["state"]), STATUS.State.VERIFIED, "msu/the pack still plays, without its music")
 	_ok(STATUS.pack_note(r).contains("MSU-1 music incomplete: 2 file(s) missing next to the ROM"), "msu/and the panel says so")
-	_eq(STATUS.boot_warning([r] as Array[Dictionary]), "", "msu/missing music is not a missing ROM: no boot warning")
+	_eq(STATUS.boot_warning([r] as Array[Dictionary], [{"content_id": str(r["id"]), "s": 0, "e": 9}] as Array[Dictionary], 1,
+		false, false), "", "msu/missing music is not a missing ROM: no boot warning")
 
 	_write(games.path_join("Game-1.pcm"), _rom(1, 10))
 	_write(games.path_join("Game.msu"), _rom(3, 5))
