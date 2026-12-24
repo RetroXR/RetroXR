@@ -2537,3 +2537,43 @@ Chicago, -0.16 in the Starlight, at 1.25x; the bedroom does not use it. At most 
 sixteen-bit arithmetic, 0.21 in the darks; two pairs of headset photos differ by a median of 0.13-0.20 of a step. A
 shorter last step (a polynomial for the sRGB decode) saved ~0.1 ms more and moved the darks by half a step: not taken.
 It pays only with the engine's `respv-inlined-decorations`; without it the same code cost +1.18 ms.
+
+## The loading screen while the game is stuck (Quest 3, 2026-12-24)
+
+A restore holds the main thread or the render thread for up to seconds at a time, and nothing the game draws moves while
+either is held. Chicago under the card ran at 1 / 10 / 51 / 47 / 62 / 20 / 58 fps, second by second. Spreading the work
+thinner is one job per thing that is slow; the card needs none of it to be done.
+
+- **The card is on a headset layer of its own, drawn by a thread of its own** (`LoadingCardLayer`): an
+  `OpenXRCompositionLayerQuad` with an ANDROID SURFACE, painted with `android.graphics` through `JavaClassWrapper`
+  (`LoadingCardCanvas`). The headset puts the last picture into every frame it shows, whatever the game does. Measured
+  with a test app on a Quest 3: through 3 s of a held main thread, 3 s of a held render thread and ten stalls of 0.4 s, a
+  new picture every 20-34 ms, while the app itself drew 0, 1 and 10 frames.
+- **`LoadingCardArt` draws it, and `LoadingPanel`'s own nodes say where everything stands** (`layout_of`): move a label in
+  `loading_panel.tscn` and both cards have it moved. `DevTools/room/loading_card_probe` (windowed) photographs the two
+  side by side; they differ by a mean of 1.6 of 255, the robot's frame and the sheen's place.
+- The card in the room stands in until the first picture is up, and for good where there is no layer (off a headset, no
+  surface in 300 frames, a surface that stops taking pictures). A FAILED load is shown in the room: a layer has no depth
+  and covers the menu the player needs then.
+- **What the card says is handed over with every change, not once a frame**: the main thread may be held from the next
+  line on. One layer serves the rig's panel and the overlay's, so a room change goes from one to the other without a blink.
+- **The card is placed, and stands still.** It used to swim after the head, and stopped dead with every held frame. It is
+  placed again after the head has been 40 degrees from it for 0.35 s, on a recenter, and when tracking first comes.
+- Java from a script: methods are matched by the NUMBER of arguments and a number fits int, long and float alike, so use
+  the ones with a single form (`setARGB`, not `setColor`); Godot's own method of a name wins (`Rect.set` is never
+  reached); the engine's fallback font is a woff2, which Android does not read.
+- `vrsprobe.cfg` `"no_loading_card_layer": true` is the control arm. Logs: `[LoadingCard]` (up after how long, alpha or
+  not, the longest wait for a picture).
+- OWED: `LoadingCardCanvas` itself on a headset (the test app drew plain shapes, opaque): its alpha, colors and fonts, and
+  how the card feels to a person turning their head through a stall.
+
+**The room's props are lit before the card comes down** (`RuntimePropVolume`). From the bedroom to Chicago the volume
+took 7903 ms once, 253 ms another time. It was an ordinary job in the worker pool, and a Quest (four threads) gives those
+ONE thread, first come first served, so most of that was probably a wait; nothing in the log said so. The card came down on six seconds of 9-25 fps. The state being shown is a
+high-priority job now, one being built ahead no longer holds it up, and a card that is up stays (owner `prop_light`)
+until what is on the props was built from the lights as they stand after the restore; 10 s at the most. OWED: a room switch on a headset with this in.
+
+**A background job that waits or runs over half a second is logged by name**, with what was ahead of it, as in
+`[BackgroundTask] slow: 'RuntimePropVolume' (low priority) waited 7650 ms, ran 250 ms; 3 job(s) were ahead of it: ...`.
+Every pool job goes through `BackgroundTask` for that (`start`, or `add` where the caller waits on the id), with a name.
+`[ModelWarmer] slow:` says it of a threaded load, which takes the same thread. What the 7.9 s were is still to be read there.

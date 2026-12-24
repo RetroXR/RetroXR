@@ -419,6 +419,9 @@ func _read_vrs_overrides() -> void:
 	if cfg.has("no_shadow_merge"):
 		ShadowMerge.enabled = not bool(cfg["no_shadow_merge"])
 		print("[VRSProbe] shadow merge %s" % ("off" if bool(cfg["no_shadow_merge"]) else "on"))
+	if cfg.has("no_loading_card_layer"):
+		LoadingCardLayer.enabled = not bool(cfg["no_loading_card_layer"])
+		print("[VRSProbe] loading card on a layer of its own %s" % ("on" if LoadingCardLayer.enabled else "off"))
 	if cfg.has("no_runtime_volume"):
 		runtime_volume_enabled = not bool(cfg["no_runtime_volume"])
 		print("[VRSProbe] runtime prop volume %s" % ("on" if runtime_volume_enabled else "off"))

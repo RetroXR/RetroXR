@@ -18,7 +18,7 @@ extends "res://Tests/test_suite.gd"
 ## them, so that hangs rather than fails. The panel's own rendering is a question
 ## for Tools/loading_screen_probe.tscn, which has a display.
 
-const GROUPS := ["refcount", "aggregate", "status", "failure", "panel", "netplay"]
+const GROUPS := ["refcount", "aggregate", "status", "failure", "panel", "place", "card", "layer", "netplay"]
 
 var _only := ""
 
@@ -44,6 +44,12 @@ func _ready() -> void:
 		await _test_failure()
 	if _want("panel"):
 		_test_panel()
+	if _want("place"):
+		await _test_place()
+	if _want("card"):
+		_test_card()
+	if _want("layer"):
+		await _test_layer()
 	if _want("netplay"):
 		await _test_netplay()
 	_clear()
@@ -256,6 +262,332 @@ func _test_panel() -> void:
 	other.free()
 	cam.free()
 	origin.free()
+
+
+# ── The headset's card ────────────────────────────────────────────────────────
+
+const PANEL := preload("res://Scenes/UI/loading_panel.tscn")
+
+
+## A panel as a headset has it, on a player's origin. The caller frees the origin.
+func _headset_panel(origin: Node3D) -> LoadingPanel:
+	LoadingPanel.force_3d = true
+	var panel: LoadingPanel = PANEL.instantiate()
+	origin.add_child(panel)
+	panel.attach_to(origin.get_node("Camera") as XRCamera3D, origin)
+	return panel
+
+
+func _player() -> Node3D:
+	var origin := Node3D.new()
+	add_child(origin)
+	var cam := XRCamera3D.new()
+	cam.name = "Camera"
+	cam.position = Vector3(0.2, 1.6, 0.1)
+	origin.add_child(cam)
+	return origin
+
+
+func _yaw(panel: LoadingPanel) -> float:
+	return rad_to_deg((panel.get_node("Screen") as Node3D).global_rotation.y)
+
+
+## A card that follows the head stops with every frame the load holds up; one that stands still does not.
+func _test_place() -> void:
+	var origin := _player()
+	var cam := origin.get_node("Camera") as XRCamera3D
+	cam.rotation_degrees.y = 30.0
+	var panel := _headset_panel(origin)
+	panel.set_process(false)
+	_close(_yaw(panel), 30.0, "place/the card goes up in front of the player", 0.1)
+	cam.rotation_degrees.y = 50.0
+	cam.position.x += 0.1
+	for i in 40:
+		panel._follow_player(0.05)
+	_close(_yaw(panel), 30.0, "place/and stands still while the head turns 20 degrees", 0.1)
+	_close(panel.global_position.x, 0.2, "place/or moves")
+	origin.rotation_degrees.y = 90.0
+	origin.position = Vector3(5, 1, 0)
+	panel._follow_player(0.05)
+	_close(_yaw(panel), 120.0, "place/it goes with the player when the player is moved", 0.1)
+	_close(panel.global_position.y, 1.0, "place/up as well as round")
+	cam.rotation_degrees.y = 85.0
+	panel._follow_player(0.1)
+	_close(_yaw(panel), 120.0, "place/a glance 55 degrees away does not bring it round", 0.1)
+	for i in 4:
+		panel._follow_player(0.1)
+	_close(_yaw(panel), 175.0, "place/staying there does, all at once", 0.1)
+	cam.rotation_degrees.y = 100.0
+	panel._place_again()
+	panel._follow_player(0.01)
+	_close(absf(_yaw(panel)), 170.0, "place/a recentered view has it placed again", 0.1)
+
+	# Before the headset knows where the head is, anything it says is wrong.
+	var head := XRPositionalTracker.new()
+	head.name = &"head"
+	head.type = XRServer.TRACKER_HEAD
+	XRServer.add_tracker(head)
+	panel._place_again()
+	panel._follow_player(0.01)
+	_ok(not panel._placed, "place/it is not settled before the head is tracked")
+	head.set_pose(&"default", Transform3D(Basis(Vector3.UP, deg_to_rad(-20.0)), Vector3(0, 1.7, 0)), Vector3.ZERO,
+		Vector3.ZERO, XRPose.XR_TRACKING_CONFIDENCE_HIGH)
+	await get_tree().process_frame
+	panel._follow_player(0.01)
+	_ok(panel._placed, "place/and is once it is")
+	XRServer.remove_tracker(head)
+	origin.free()
+	LoadingPanel.force_3d = false
+
+
+## Writes down what LoadingCardArt draws.
+class Paper extends RefCounted:
+	var boxes: Array[Dictionary] = []
+	var said := {}
+	var pictures: Array[Dictionary] = []
+
+	func plate(_key: String, draw: Callable) -> void:
+		draw.call()
+
+	func box(rect: Rect2, radius: float, color: Color) -> void:
+		boxes.append({"rect": rect, "radius": radius, "color": color})
+
+	func words(text: String, x: float, middle: float, size: float, _color: Color) -> void:
+		said[text] = {"x": x, "middle": middle, "size": size}
+
+	func width_of(text: String, size: float) -> float:
+		return text.length() * size * 0.5
+
+	func picture(path: String, from: Rect2i, to: Rect2, _smooth: bool) -> void:
+		pictures.append({"path": path, "from": from, "to": to})
+
+
+func _painted(state: Dictionary, now: int) -> Paper:
+	var paper := Paper.new()
+	LoadingCardArt.paint(paper, state, now)
+	return paper
+
+
+## The layer's card is the room's card: the same words in the same places, and moving with nobody to move it.
+func _test_card() -> void:
+	var origin := _player()
+	var panel := _headset_panel(origin)
+	panel.set_title("LOADING  CHICAGO HIGH-RISE")
+	panel.set_status("RESTORING OBJECTS")
+	panel.set_progress(0.5)
+	panel.set_detail(PackedStringArray(["ROW ONE"]))
+	_eq(LoadingCardArt.PIXEL_M, LoadingPanel.CARD_PIXEL_M, "card/a pixel of the picture is a pixel of the card")
+	var state := panel._card_state()
+	var t0 := int(state["up_ms"])
+	var a := _painted(state, t0)
+	for text in ["Chicago High-rise", "50%", "ROW ONE", "R E T R O   X R"]:
+		_ok(a.said.has(text), "card/says '%s'" % text, str(a.said.keys()))
+	var title: Dictionary = a.said.get("Chicago High-rise", {"x": 0.0, "size": 0.0, "middle": 0.0})
+	_close(float(title["x"]) * 2.0 + 17 * float(title["size"]) * 0.5, LoadingCardArt.SIZE_PX.x, "card/in the middle", 0.01)
+	var label := panel.get_node("Screen/TitleLabel") as Label3D
+	_close(LoadingCardArt.TOP_M - float(title["middle"]) * LoadingCardArt.PIXEL_M, label.position.y, "card/at the label's height")
+	var paper := Rect2(Vector2.ZERO, LoadingCardArt.SIZE_PX)
+	var outside := 0
+	for b in a.boxes:
+		outside += 0 if paper.encloses(b["rect"]) else 1
+	for p in a.pictures:
+		outside += 0 if paper.encloses(p["to"]) else 1
+	_eq(outside, 0, "card/all of it is on the picture")
+	var card: Rect2 = state["layout"]["card"]
+	var shade := 0.0
+	for b in a.boxes:
+		if (b["rect"] as Rect2).size.x > card.size.x + 0.5:
+			shade += (1.0 - shade) * (b["color"] as Color).a
+	_close(shade, 0.55, "card/the shadow is as dark at the card's edge as the room's card has it", 0.02)
+	var bar: Rect2 = state["layout"]["bar"]
+	var fill: Color = state["tones"]["fill"]
+	var filled := a.boxes.filter(func(b: Dictionary) -> bool: return b["color"] == fill)
+	_ok(filled.size() == 1 and is_equal_approx((filled[0]["rect"] as Rect2).size.x, bar.size.x * 0.5), "card/the bar is half full",
+		str(filled))
+	_ok(a.pictures.size() == 2, "card/the logo and the robot are on it", str(a.pictures))
+
+	# Nothing said again, only the clock.
+	var xs := {}
+	var frames := {}
+	var sheens := {}
+	for i in 30:
+		var later := _painted(state, t0 + i * 200)
+		for text: String in later.said:
+			if text.begins_with("RESTORING OBJECTS"):
+				xs[text] = later.said[text]["x"]
+		frames[(later.pictures.back()["from"] as Rect2i).position.x] = true
+		sheens[str(later.boxes.back()["rect"])] = true
+	_eq(xs.size(), 4, "card/the dots walk with the state unchanged")
+	_eq(xs.values().max(), xs.values().min(), "card/and do not move the words")
+	_ok(frames.size() > 1, "card/the robot moves", str(frames.size()))
+	_ok(sheens.size() > 5, "card/and the bar's sheen", str(sheens.size()))
+
+	panel.set_detail(PackedStringArray())
+	var short: Rect2 = panel._card_state()["layout"]["card"]
+	_close(card.size.y - short.size.y, 44.0, "card/without a detail it is a row shorter", 0.01)
+	_close(short.position.y, card.position.y, "card/from the foot", 0.01)
+	origin.free()
+	LoadingPanel.force_3d = false
+
+
+## The headset, as far as the layer needs one: a surface after a few frames, and a canvas that counts.
+class FakeHeadset extends RefCounted:
+	var has_surface := true
+	var layers: Array[Node3D] = []
+	var canvas := FakeCanvas.new()
+
+	func make_layer() -> Node3D:
+		var layer := Node3D.new()
+		layers.append(layer)
+		return layer
+
+	func surface_of(_layer: Node3D) -> Object:
+		return RefCounted.new() if has_surface else null
+
+	func make_canvas() -> Object:
+		return canvas
+
+
+class FakeCanvas extends RefCounted:
+	var lock := Mutex.new()
+	var opaque := false
+	var behind := Color.BLACK
+	var why_not := ""
+	var _posts := 0
+	var _said := PackedStringArray()
+	var _saying := PackedStringArray()
+
+	func start(_surface: Object, _font: FontFile) -> String:
+		return why_not
+
+	func begin() -> bool:
+		_saying = PackedStringArray()
+		return true
+
+	func end() -> void:
+		lock.lock()
+		_posts += 1
+		_said = _saying
+		lock.unlock()
+
+	func posts() -> int:
+		lock.lock()
+		var n := _posts
+		lock.unlock()
+		return n
+
+	func says(text: String) -> bool:
+		lock.lock()
+		var on := _said
+		lock.unlock()
+		for line in on:
+			if line.begins_with(text):
+				return true
+		return false
+
+	func plate(_key: String, draw: Callable) -> void:
+		draw.call()
+
+	func box(_rect: Rect2, _radius: float, _color: Color) -> void:
+		pass
+
+	func words(text: String, _x: float, _middle: float, _size: float, _color: Color) -> void:
+		_saying.append(text)
+
+	func width_of(text: String, size: float) -> float:
+		return text.length() * size
+
+	func picture(_path: String, _from: Rect2i, _to: Rect2, _smooth: bool) -> void:
+		pass
+
+
+func _new_layer(headset: FakeHeadset) -> void:
+	if is_instance_valid(LoadingCardLayer._shared):
+		LoadingCardLayer._shared.free()
+	LoadingCardLayer.stand_in = headset
+
+
+func _until(what: Callable, seconds := 6.0) -> bool:
+	var deadline := Time.get_ticks_msec() + int(seconds * 1000.0)
+	while not bool(what.call()):
+		if Time.get_ticks_msec() > deadline:
+			return false
+		await get_tree().process_frame
+	return true
+
+
+func _test_layer() -> void:
+	var headset := FakeHeadset.new()
+	_new_layer(headset)
+	var origin := _player()
+	var panel := _headset_panel(origin)
+	var screen := panel.get_node("Screen") as Node3D
+	_ok(screen.visible, "layer/the card in the room stands in until the layer has a picture")
+	_ok(await _until(func() -> bool: return not screen.visible), "layer/and is hidden once it has")
+	_ok(headset.canvas.posts() > 0 and headset.layers.size() == 1, "layer/which it was")
+	var layer := headset.layers[0]
+	_ok(layer.visible and layer.get_parent() == origin, "layer/the layer stands in the player's origin")
+	_ok(layer.global_position.distance_to(screen.global_transform * LoadingCardArt.middle_m()) < 0.001,
+		"layer/where the card in the room stands", str(layer.global_position))
+
+	# The main thread is held from the line after the words change.
+	panel.set_status("RESTORING OBJECTS")
+	var before := headset.canvas.posts()
+	OS.delay_msec(500)
+	_ok(headset.canvas.posts() - before >= 4, "layer/it goes on being drawn while the main thread is held",
+		"%d pictures in 500 ms" % (headset.canvas.posts() - before))
+	_ok(headset.canvas.says("RESTORING OBJECTS"), "layer/with the last thing said before that")
+
+	# A room change: one panel goes and another comes, in one frame.
+	panel.free()
+	var next := _headset_panel(origin)
+	_ok(not (next.get_node("Screen") as Node3D).visible, "layer/the next panel has the picture at once")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_ok(headset.layers.size() == 1 and layer.visible, "layer/on the same layer, which was not hidden")
+
+	next.show_load_error("BROKEN")
+	_ok((next.get_node("Screen") as Node3D).visible, "layer/a failed load is shown in the room, behind the menu")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_ok(not layer.visible, "layer/and the layer is gone")
+	next.reset()
+	next.set_progress(0.1)
+	_ok(layer.visible and not (next.get_node("Screen") as Node3D).visible, "layer/a retry has it again")
+	next.visible = false
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_ok(not layer.visible, "layer/a panel that steps aside takes it down")
+	next.free()
+	var layer_id := layer.get_instance_id()
+	_ok(await _until(func() -> bool: return not is_instance_id_valid(layer_id)), "layer/unused, it is given back")
+	_ok(LoadingCardLayer._shared._thread == null, "layer/with its thread ended")
+
+	# The origin it stands in is freed under it.
+	var again := _headset_panel(origin)
+	_ok(await _until(func() -> bool: return not (again.get_node("Screen") as Node3D).visible), "layer/it comes back for the next load")
+	_eq(headset.layers.size(), 2, "layer/as a new one")
+	origin.free()
+	_ok(LoadingCardLayer._shared._thread == null, "layer/freed with its origin, its thread was ended first")
+
+	# No surface, or no canvas: the card in the room, for good.
+	for why in ["no surface", "no canvas"]:
+		var poor := FakeHeadset.new()
+		poor.has_surface = why != "no surface"
+		poor.canvas.why_not = "a reason" if why == "no canvas" else ""
+		_new_layer(poor)
+		origin = _player()
+		panel = _headset_panel(origin)
+		var cards := LoadingCardLayer._shared
+		_ok(await _until(func() -> bool: return not cards._why_not.is_empty(), 15.0), "layer/%s is given up on" % why)
+		await get_tree().process_frame
+		_ok((panel.get_node("Screen") as Node3D).visible, "layer/%s leaves the card in the room" % why)
+		origin.free()
+
+	LoadingCardLayer._shared.free()
+	LoadingCardLayer.stand_in = null
+	LoadingPanel.force_3d = false
+	_ok(LoadingCardLayer.shared() == null, "layer/off a headset there is none")
 
 
 # ── Netplay ───────────────────────────────────────────────────────────────────

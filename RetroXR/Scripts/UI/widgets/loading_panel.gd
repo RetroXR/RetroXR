@@ -7,11 +7,16 @@
 ## gap — the room visible, its contents still arriving — is the whole reason this
 ## exists.
 ##
-## Two things move independently and the split is deliberate. `Screen` is
-## yaw-smoothed so a deliberate turn brings the panel round without copying every
-## twitch. `Curtain` is parented straight to the camera and so is FULLY
-## head-locked: a yaw-smoothed curtain lags a head turn and shows a sliver of the
-## room it is supposed to be hiding.
+## Two things move independently and the split is deliberate. `Screen` is PLACED in
+## front of the player and stays there until they have turned well away from it: a
+## card that swims after the head stops dead with every frame the load holds up, and
+## one that stands still has nothing to stop. `Curtain` is parented straight to the
+## camera and so is FULLY head-locked: anything that lags a head turn shows a sliver
+## of the room it is supposed to be hiding.
+##
+## Where the headset can, the card itself is shown on a layer of its own, which goes on
+## moving while the game is stuck (LoadingCardLayer); `Screen` is then hidden, and is
+## still what says where everything on the card stands.
 ##
 ## On a DESKTOP (not in a headset) the same screen is a flat 2D one: a CanvasLayer over the
 ## picture, centred, with its own curtain, instead of a quad standing in the world with
@@ -22,8 +27,10 @@ class_name LoadingPanel
 extends Node3D
 
 
-## Fast enough to follow a deliberate turn, slow enough to ignore small movements.
-const FOLLOW_RATE := 6.0
+## The card is placed again once the head has been turned this far from it for this long: past the card's own edge
+## (20 degrees), and not for a glance.
+const PLACE_AGAIN_DEG := 40.0
+const PLACE_AGAIN_S := 0.35
 
 ## Resolved by _ensure() rather than @onready, because a caller can reach this
 ## panel before its _ready has run. A node added to a parent that is not itself
@@ -52,6 +59,14 @@ var _last_percent: int = -1
 var _last_status_rendered: String = ""
 var _load_failed: bool = false
 var _following: bool = false
+## Where the card stands, in the player's origin, and whether that has been settled.
+var _place := Transform3D.IDENTITY
+var _placed: bool = false
+var _away_s: float = 0.0
+## Where everything is on the card, for the layer's picture. Empty when something has moved.
+var _card_layout: Dictionary = {}
+## When the card last went up, on the clock the layer's thread reads.
+var _up_ms: int = 0
 
 # The flat 2D screen of a desktop run. Built only there (see _use_2d).
 const LAYER_2D := 130
@@ -139,9 +154,13 @@ func _ready() -> void:
 	visibility_changed.connect(_sync_layer_visibility)
 	visibility_changed.connect(func() -> void:
 		if visible:
-			_restart_gamer())
+			_restart_gamer()
+		_refresh_card())
 	if _following:
-		_follow_player(0.0, true)
+		_follow_player(0.0)
+	var xr := XRServer.find_interface("OpenXR")
+	if xr != null and xr.has_signal(&"pose_recentered"):
+		xr.connect(&"pose_recentered", _place_again)
 	_apply_progress()
 
 
@@ -151,6 +170,7 @@ func _process(delta: float) -> void:
 		_follow_player(delta)
 	_update_status_label()
 	_update_gamer()
+	_refresh_card()
 	if _layer != null and _layer.visible:
 		_fit_2d()
 		_place_gamer_2d()
@@ -159,23 +179,23 @@ func _process(delta: float) -> void:
 
 ## Track the player's head without touching the scene tree. This is what
 ## LoadingRig uses: there the panel stands in an empty world behind the rig's own
-## dark WorldEnvironment, so nothing can show past the curtain and the yaw
-## smoothing is free to lag.
+## dark WorldEnvironment, so nothing can show past the curtain.
 func follow(camera: XRCamera3D, origin: Node3D) -> void:
 	if not is_instance_valid(camera):
 		return
 	_player_camera = camera
 	_player_origin = origin
 	_following = true
+	_place_again()
 	if is_inside_tree():
-		_follow_player(0.0, true)
+		_follow_player(0.0)
+		_refresh_card()
 
 
 ## Same, plus the curtain is reparented onto the camera so it is FULLY
 ## head-locked — the PerfHud pattern, where plain parenting costs nothing per
 ## frame and cannot lag. Only LoadingOverlay uses this, and only because it
-## covers a room that is really there: a yaw-smoothed curtain lags a head turn
-## and shows a sliver of the room it is meant to be hiding.
+## covers a room that is really there.
 ##
 ## detach() must be called before this node dies, or the curtain is left behind
 ## on a camera that outlives it. _exit_tree does that.
@@ -193,6 +213,7 @@ func attach_to(camera: XRCamera3D, origin: Node3D) -> void:
 ## to reclaim it. Without this, a panel freed while attached leaves a 44x30 quad
 ## welded to the player's face for the rest of the session.
 func _exit_tree() -> void:
+	LoadingCardLayer.let_go(self)
 	detach()
 
 
@@ -211,20 +232,77 @@ func detach() -> void:
 	_following = false
 
 
-func _follow_player(delta: float, snap: bool = false) -> void:
+func _follow_player(delta: float) -> void:
 	_ensure()
 	if not is_instance_valid(_player_camera) or _screen == null:
 		return
-	var here := _player_camera.global_position
-	here.y = _player_origin.global_position.y if is_instance_valid(_player_origin) else 0.0
-	global_position = here
-	var target_yaw := _player_camera.global_rotation.y
-	if snap:
-		_screen.global_rotation.y = target_yaw
+	var base := Transform3D.IDENTITY
+	if is_instance_valid(_player_origin):
+		base = _player_origin.global_transform
+	var head := base.affine_inverse() * _player_camera.global_transform
+	var yaw := head.basis.get_euler().y
+	var away := absf(angle_difference(_place.basis.get_euler().y, yaw))
+	_away_s = _away_s + delta if away > deg_to_rad(PLACE_AGAIN_DEG) else 0.0
+	if not _placed or _away_s > PLACE_AGAIN_S:
+		if _placed:
+			print("[LoadingCard] placed again, the head is %d degrees from it" % roundi(rad_to_deg(away)))
+		_place = Transform3D(Basis(Vector3.UP, yaw), Vector3(head.origin.x, 0.0, head.origin.z))
+		# Until the headset knows where the head is, the card goes with whatever it says.
+		_placed = _head_is_tracked()
+		_away_s = 0.0
+	var at := base * _place
+	global_position = at.origin
+	_screen.global_rotation = Vector3(0.0, at.basis.get_euler().y, 0.0)
+
+
+func _place_again() -> void:
+	_placed = false
+
+
+static func _head_is_tracked() -> bool:
+	var tracker := XRServer.get_tracker(&"head") as XRPositionalTracker
+	if tracker == null:
+		return true
+	var pose := tracker.get_pose(&"default")
+	return pose != null and pose.has_tracking_data
+
+
+# ── The card on a layer of its own ────────────────────────────────────────────
+
+## Hand the layer what the card says now, and hide the card in the room while the layer is showing it. Called with
+## every change and not once a frame: the main thread may be held from the very next line on.
+func _refresh_card() -> void:
+	if _screen == null or _layer != null or not is_inside_tree():
+		return
+	var layered := false
+	# A layer covers the menu, and a load that failed needs the menu.
+	if is_visible_in_tree() and not _load_failed and is_instance_valid(_player_origin) and _player_origin.is_inside_tree():
+		var cards := LoadingCardLayer.shared()
+		if cards != null:
+			layered = cards.hold(self, _player_origin,
+				_player_origin.global_transform.affine_inverse() * _screen.global_transform, _card_state())
 	else:
-		# lerp_angle cannot overshoot the way a fixed angular step can.
-		var weight := 1.0 - exp(-FOLLOW_RATE * delta)
-		_screen.global_rotation.y = lerp_angle(_screen.global_rotation.y, target_yaw, weight)
+		LoadingCardLayer.let_go(self)
+	_screen.visible = not layered
+
+
+## What LoadingCardArt draws. A new Dictionary each time and nothing in it changed later: another thread reads it.
+func _card_state() -> Dictionary:
+	if _card_layout.is_empty():
+		_card_layout = LoadingCardArt.layout_of(_screen)
+	return {
+		"layout": _card_layout, "tones": _tones, "font": _font_file(), "logo": LOGO, "gamer": _gamer, "up_ms": _up_ms,
+		"title": _title_label.text, "status": _status_text, "percent": _percent_label.text,
+		"detail": _detail_label.text, "progress": _progress,
+	}
+
+
+## The file the menu's font is, or null when it is not one.
+static func _font_file() -> FontFile:
+	var font := ui_font()
+	while font is FontVariation:
+		font = (font as FontVariation).base_font
+	return font as FontFile
 
 
 ## The menu theme in use, laid over the screen: its curtain, card, text and bar
@@ -303,6 +381,7 @@ func set_title(title: String) -> void:
 		_title_label.text = title
 	if _c_title != null:
 		_c_title.text = title
+	_refresh_card()
 
 
 ## Say what is happening in words, instead of the band derived from progress.
@@ -315,6 +394,7 @@ func set_status(text: String) -> void:
 	else:
 		_status_text = _status_override
 	_update_status_label()
+	_refresh_card()
 
 
 ## Extra rows under the bar — a netplay transfer's phase and byte counts. Empty
@@ -327,6 +407,7 @@ func set_detail(rows: PackedStringArray) -> void:
 	if _c_detail != null:
 		_c_detail.text = _detail_label.text
 	_fit_detail(not rows.is_empty())
+	_refresh_card()
 
 
 ## No detail: its row is taken out, so the card does not stand taller at the foot
@@ -351,6 +432,7 @@ func _fit_detail(shown: bool) -> void:
 	mat.set_shader_parameter("card_size", Vector2(CARD_WIDTH_M, height))
 	card.position.y = CARD_Y if shown else CARD_Y + DETAIL_ROW_M * 0.5
 	_place_gamer_3d(card.position.y + height * 0.5)
+	_card_layout = {}
 
 
 func set_progress(value: float) -> void:
@@ -360,6 +442,7 @@ func set_progress(value: float) -> void:
 	# reports can briefly move backwards. A loading bar must never do the same.
 	_progress = maxf(_progress, clampf(value, 0.0, 1.0))
 	_apply_progress()
+	_refresh_card()
 
 
 func _apply_progress() -> void:
@@ -406,6 +489,7 @@ func show_load_error(message: String = "RETRY OR CHOOSE ANOTHER ROOM") -> void:
 	_progress_material.set_shader_parameter("failed", true)
 	_progress_material.set_shader_parameter("progress", 1.0)
 	_update_status_label()
+	_refresh_card()
 
 
 ## Back to a fresh screen, so one panel instance can serve a second show without
@@ -674,6 +758,7 @@ func _gamer_frame() -> int:
 
 
 func _restart_gamer() -> void:
+	_up_ms = Time.get_ticks_msec()
 	_gamer_t0 = _animation_time
 	_gamer_last_frame = -1
 
