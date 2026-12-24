@@ -36,7 +36,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 845
+const EXPECTED_CASES := 853
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -884,6 +884,25 @@ func _refresh_cases() -> void:
 	p["now"] = T_2026_W51
 	p.erase("romm_configured")
 	_ok(not r.has("x") and (r["pamphlet"] as Dictionary).is_empty(), "refresh/a step not asked for is not run")
+	_eq((r["status"]["due_expect"] as Dictionary).get(77, {}), {"title": "Gone", "sha256": PackedStringArray([_sha(gone)])},
+		"refresh/each due download carries the programme and the hash its file must have")
+	# A RomM entry named for one programme whose file is another's (the player's rom 16465): matched by the FILE's hash.
+	var fuyu := _manifest("fuyu", "Sutte Hakkun - 98 Fuyu Event Version", _rom(51))
+	var event := _manifest("event", "Sutte Hakkun - Event Version", _rom(52))
+	var ridx := ROMM.index_rows([{"id": 16465, "name": "Sutte Hakkun - 98 Fuyu Event Version",
+		"sha1_hash": LOCAL.digest(_rom(52), HashingContext.HASH_SHA1)},
+		{"id": 16462, "name": "Sutte Hakkun - 98 Fuyu Event Version", "sha1_hash": LOCAL.digest(_rom(51), HashingContext.HASH_SHA1)}])
+	var ex: Dictionary = ROMM.expected_files(ridx, [16465, 16462, 5], {"fuyu": fuyu, "event": event})
+	_eq([str((ex[16465] as Dictionary)["title"]), str((ex[16462] as Dictionary)["title"]), ex.has(5)],
+		["Sutte Hakkun - Event Version", "Sutte Hakkun - 98 Fuyu Event Version", false],
+		"romm verify: each id expects the programme its file's hash names, not the server's title")
+	var vdir := _tmp_dir()
+	_write(vdir.path_join("a.sfc"), _rom(52))
+	_eq([ROMM.download_matches(vdir.path_join("a.sfc"), (ex[16465] as Dictionary)["sha256"]),
+		ROMM.download_matches(vdir.path_join("a.sfc"), (ex[16462] as Dictionary)["sha256"]),
+		ROMM.download_matches(vdir.path_join("a.sfc"), PackedStringArray())], [true, false, true],
+		"romm verify: the file is checked by content hash (nothing to check accepts)")
+	_rm(vdir)
 
 	# No cache at all, not tuned: the guide says nothing was received yet.
 	var empty := _tmp_dir()
@@ -1336,13 +1355,27 @@ func _boot_rom_cases(svc: Node, st: FakeStation) -> void:
 	_ok(waited.is_empty() and RECEIVE.fetching_roms(svc._boot_watch), "boot/rom: past the 3 seconds it still waits for it")
 	dl.download_progress.emit(77, 50, 100)
 	_eq(float((svc._boot_watch["roms"] as Dictionary).get(SERVICE._dl_key(77), -1.0)), 0.5, "boot/rom: the screen follows its download")
-	dl.download_finished.emit(77, true, "/x", "")
+	var got_path: String = _tmp_dir().path_join("Gone.sfc")
+	_write(got_path, _rom(42))
+	dl.download_finished.emit(77, true, got_path, "")
 	_ok(await _wait_until(func() -> bool: return not waited.is_empty()), "boot/rom: arrived and read: the machine boots")
 	_ok(not waited.is_empty() and bool(waited[0]["settled"]) and not bool(waited[0]["cancelled"]),
 		"boot/rom: settled by the status that came after it")
 	_eq(dl.asked, [77, 78] as Array[int], "boot/rom: then the programme airing later is asked, in the background")
 	_eq([int(Activity.job(SERVICE._dl_key(77)).get("state", -1)), int(Activity.job(SERVICE._dl_key(78)).get("state", -1))],
 		[ActivityLog.State.DONE, ActivityLog.State.QUEUED], "boot/rom: both are rows on the Activity record, done and waiting")
+	_ok(FileAccess.file_exists(got_path), "boot/rom: the file whose hash is the programme's is kept")
+	_eq(str(Activity.job(SERVICE._dl_key(78)).get("title", "")), "Later",
+		"boot/rom: the row is named for the programme, from the catalog")
+	# RomM's entry holds another file than the programme (rom 16465 on the player's server): it is not kept.
+	var wrong_path: String = got_path.get_base_dir().path_join("Later.sfc")
+	_write(wrong_path, _rom(44))
+	dl.download_finished.emit(78, true, wrong_path, "")
+	_ok(not FileAccess.file_exists(wrong_path), "romm verify: a download whose content hash is not the programme's is removed")
+	_eq(int(Activity.job(SERVICE._dl_key(78)).get("state", -1)), ActivityLog.State.FAILED,
+		"romm verify: and its Activity row says it failed")
+	_ok(svc._requested.has(78), "romm verify: it is not asked again this session")
+	_rm(got_path.get_base_dir())
 	svc._fetch_due(svc._status)
 	_eq(dl.asked.size(), 2, "boot/rom: one background download at a time")
 	# RomM too slow: the bounded wait ends and the machine boots on what is there.

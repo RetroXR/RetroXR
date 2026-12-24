@@ -210,11 +210,15 @@ static func _status(p: Dictionary, b: Dictionary, entries: Array[Dictionary], in
 		pack_rows[int(pk["rom_id"])] = ReStellaRomm.row_by_id(idx, int(pk["rom_id"]))
 	for rid: int in due:
 		due_rows[rid] = ReStellaRomm.row_by_id(idx, rid)
+	var expect_ids: Array = due.duplicate()
+	expect_ids.append_array(pack_rows.keys())
+	var due_expect := ReStellaRomm.expected_files(idx, expect_ids, b["catalog"])
 	return {"bios": bios, "results": results, "summary": ReStellaStatus.summary(results),
 		"warning": ReStellaStatus.boot_warning(results, entries, now, armed, bool(p.get("romm_configured", false))),
 		"info": info,
 		"rows": ReStellaStatus.panel_rows(bios, results, info), "romm_count": ReStellaRomm.romm_count(results),
 		"bsx_rom_id": ReStellaRomm.bsx_rom_id(idx, bios_sha1), "due": due, "due_now": due_now, "due_rows": due_rows,
+		"due_expect": due_expect,
 		"due_packs": packs, "packs_now": packs_now, "pack_rows": pack_rows,
 		"shells": found, "carts": carts, "cart_default": cart_default,
 		"companions_pending": ReStellaCompanions.pending(results), "verified_pass": bool(p.get("verify", false))}

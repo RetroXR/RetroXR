@@ -89,6 +89,14 @@ of what is on air now or starts within 2 h, each asked of the EXISTING `RommDown
 SPAWN tab's Activity rows (`romm:dl:<id>`). A downloaded file is local the next status. Nothing is fetched from
 anywhere but the player's own RomM server, and never the whole catalogue at once.
 
+A RomM entry's NAME is never trusted (on the player's server rom 16465 is titled "Sutte Hakkun - 98 Fuyu Event
+Version" but its only file is the plain "Event Version", sha1 6b0f69…; the real 98 Fuyu is rom 16462). Each due id
+carries what it must be (`ReStellaRomm.expected_files`, status `due_expect`: the catalog programme whose ROM has that
+row's SHA-1, else CRC32 + size, and its SHA-256): the Activity row and the log name that programme, and when the
+download ends the file is kept only if its content SHA-256 is one of those (`ReStellaRomm.download_matches`, ZIPs read,
+copier header stripped). A mismatch is deleted, its row fails with "Your RomM's file is a different ROM, not this
+programme: removed", and it is not asked again that session.
+
 ## Two schedules: World and Japan
 
 The station publishes the same timeline twice (`schedules/world/`, `schedules/jp/`; the unprefixed paths are the Japanese

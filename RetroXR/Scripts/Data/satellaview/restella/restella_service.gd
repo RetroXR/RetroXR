@@ -98,6 +98,9 @@ var _packs_busy := false
 var downloader_override: Object = null
 ## The plain downloads asked for and not ended yet ({rom id: true}): the background one waits while any is.
 var _inflight := {}
+## {rom id: {"title", "sha256": [..]}} of each on-demand download asked (ReStellaRomm.expected_files): the programme it
+## is for, and the content hashes the file must have to be kept.
+var _expect := {}
 ## The ROMs on air ended during a power-on wait: the next status job tells the wait it has settled.
 var _boot_settle_due := false
 ## A ROM arrived while a town runs: once the status that reads it lands, the running town is offered it live.
@@ -783,10 +786,10 @@ func _params(want: Dictionary) -> Dictionary:
 		"patches": bool(want.get("patches", false)) and tuned,
 		"status": bool(want.get("status", false)) or bool(want.get("sync", false)),
 		"pamphlet": bool(want.get("pamphlet", false)), "tuned": tuned, "armed": _armed and _romm_configured(),
+		"romm_configured": _romm_configured(),
 		"rom_dirs": _rom_dirs(), "system_dir": _system_dir(), "romm_files": _romm_files(),
 		"memo_path": memo_path if not memo_path.is_empty() else MEMO_PATH, "pamphlet_path": the_pamphlet_path(),
 		"companion_memo_path": companion_memo_path if not companion_memo_path.is_empty() else COMPANION_MEMO,
-		"romm_configured": _romm_configured(),
 		"verify": bool(want.get("verify", false)), "abort": _abort_box,
 		"horizon": ReStellaRomm.HORIZON, "setting": _setting, "shells": tuned_shells(),
 		"bios_translation": _bios_translation, "patch_dir": _patch_dir(), "made_dir": _made_dir(),
@@ -941,16 +944,19 @@ func _fetch_due(status: Dictionary) -> void:
 	_hook_downloader(dl)
 	var booting := not _boot_watch.is_empty()
 	var rows: Dictionary = status.get("due_rows", {})
+	var expect: Dictionary = status.get("due_expect", {})
 	for id: int in pick_downloads(due_now, due, _requested, booting, _downloads_busy(dl)):
 		var row: Dictionary = rows.get(id, {})
 		if row.is_empty():
 			continue
 		_requested[id] = true
 		_inflight[id] = true
+		_expect[id] = expect.get(id, {})
 		var on_air := due_now.has(id)
-		print("[ReStella] on demand from RomM%s: %s (rom %d)" % ["" if on_air else " (in the background)",
-			str(row.get("name", row.get("fs_name", ""))), id])
-		Activity.queue(_dl_key(id), "download", str(row.get("name", row.get("fs_name", "ROM"))),
+		var label := dl_label(row, _expect[id])
+		print("[ReStella] on demand from RomM%s: %s (rom %d, RomM calls it %s)" % [
+			"" if on_air else " (in the background)", label, id, str(row.get("name", row.get("fs_name", "")))])
+		Activity.queue(_dl_key(id), "download", label,
 			{"group": "romm:dl", "detail": "Waiting: reStella View airs it %s" % ("now" if on_air else "soon")})
 		dl.call("enqueue", row, DOWNLOAD_SYSTEMID)
 	if booting:
@@ -1029,7 +1035,8 @@ func _packs_done(results: Array) -> void:
 			Activity.fail(key, str(r.get("error", "the pack could not be fetched")))
 			_packs_requested.erase(str(r["id"]))
 	if not plain.is_empty():
-		_fetch_due({"due": plain, "due_now": plain, "due_rows": _status.get("pack_rows", {})})
+		_fetch_due({"due": plain, "due_now": plain, "due_rows": _status.get("pack_rows", {}),
+			"due_expect": _status.get("due_expect", {})})
 	packs_fetched.emit(results)
 	_queue({"status": true})
 
@@ -1098,6 +1105,16 @@ static func _dl_key(rom_id: int) -> String:
 	return "romm:dl:%d" % rom_id
 
 
+## The Activity label of an on-demand download: the programme's title from the station's catalog, never the RomM
+## entry's name (which can be another game's: see ReStellaRomm.expected_files); the RomM name only when no programme
+## is known for it.
+static func dl_label(row: Dictionary, expect: Dictionary) -> String:
+	var title := str(expect.get("title", ""))
+	if not title.is_empty():
+		return title
+	return str(row.get("name", row.get("fs_name", "ROM")))
+
+
 func _hook_downloader(dl: Node) -> void:
 	if _downloader_hooked:
 		return
@@ -1109,7 +1126,9 @@ func _hook_downloader(dl: Node) -> void:
 
 func _on_dl_started(rom_id: int, label: String, _total: int) -> void:
 	if _requested.has(rom_id):
-		Activity.begin(_dl_key(rom_id), "download", label, {"group": "romm:dl", "detail": "Downloading", "progress": 0.0})
+		var title := str((_expect.get(rom_id, {}) as Dictionary).get("title", ""))
+		Activity.begin(_dl_key(rom_id), "download", title if not title.is_empty() else label,
+			{"group": "romm:dl", "detail": "Downloading", "progress": 0.0})
 
 
 func _on_dl_progress(rom_id: int, received: int, total: int) -> void:
@@ -1120,13 +1139,26 @@ func _on_dl_progress(rom_id: int, received: int, total: int) -> void:
 			ReStellaReceive.note_rom_progress(_boot_watch, _dl_key(rom_id), f)
 
 
-func _on_dl_finished(rom_id: int, ok: bool, _path: String, error: String) -> void:
+func _on_dl_finished(rom_id: int, ok: bool, path: String, error: String) -> void:
 	if not _requested.has(rom_id):
 		# One of the player's own: a background download that waited for it may go now.
 		if not _status.is_empty():
 			_fetch_due.call_deferred(_status)
 		return
 	_inflight.erase(rom_id)
+	var expect: Dictionary = _expect.get(rom_id, {})
+	_expect.erase(rom_id)
+	# Kept only if it IS the programme: RomM's entry may hold another file than its name says. A wrong one is deleted
+	# (it was written for this request only) and stays requested, so it is not fetched again this session.
+	if ok and not path.is_empty() and not ReStellaRomm.download_matches(path, PackedStringArray(expect.get("sha256", []))):
+		push_warning("[ReStella] RomM rom %d is not %s (its file has another content hash): removed %s" % [
+			rom_id, str(expect.get("title", "")), path])
+		DirAccess.remove_absolute(path)
+		_rom_ended(_dl_key(rom_id), false)
+		Activity.fail(_dl_key(rom_id), "Your RomM's file is a different ROM, not this programme: removed")
+		if not _boot_watch.is_empty():
+			_queue({"status": true})
+		return
 	_rom_ended(_dl_key(rom_id), ok)
 	if ok:
 		Activity.done(_dl_key(rom_id), "downloaded for reStella View")

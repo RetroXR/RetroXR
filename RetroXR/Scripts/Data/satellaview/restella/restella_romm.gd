@@ -71,6 +71,51 @@ static func match_map(catalog: Dictionary, ids: PackedStringArray, idx: Dictiona
 	return out
 
 
+## What a RomM download must turn out to be: {rom id: {"title", "sha256": [..]}} for each id in `ids`, from the
+## catalog manifests whose ROM file is the one that row was matched by (same SHA-1, else CRC32 + size, as
+## row_for_file). The server's NAME is never trusted (a RomM entry can carry another title than its file: rom 16465
+## "Sutte Hakkun - 98 Fuyu Event Version" holds the plain Event Version), and the file is kept as a programme only if
+## its content hash is one of these (download_matches). An id no manifest names gets no entry (nothing to check).
+static func expected_files(idx: Dictionary, ids: Array, catalog: Dictionary) -> Dictionary:
+	var out := {}
+	for v: Variant in ids:
+		var rid := int(v)
+		var row := row_by_id(idx, rid)
+		if row.is_empty():
+			continue
+		var sha1 := str(row.get("sha1_hash", "")).to_lower()
+		var crc := "%s|%d" % [str(row.get("crc_hash", "")).to_lower(), int(row.get("fs_size_bytes", 0))]
+		var titles: PackedStringArray = []
+		var hashes: PackedStringArray = []
+		for m: Variant in catalog.values():
+			if not m is Dictionary:
+				continue
+			for f: Variant in (m as Dictionary).get("files", []):
+				if not f is Dictionary or ReStellaStatus.is_companion(f as Dictionary):
+					continue
+				var fd: Dictionary = f
+				var same := (not sha1.is_empty() and str(fd.get("sha1", "")).to_lower() == sha1) or (sha1.is_empty()
+					and "%s|%d" % [str(fd.get("crc32", "")).to_lower(), int(fd.get("size", 0))] == crc)
+				if same and not str(fd.get("sha256", "")).is_empty():
+					hashes.append(str(fd["sha256"]).to_lower())
+					titles.append(str((m as Dictionary).get("title", "")))
+		if not hashes.is_empty():
+			out[rid] = {"title": titles[0], "sha256": hashes}
+	return out
+
+
+## True when the downloaded file (a ROM, or a ZIP holding one) has one of `sha256s` as its content hash
+## (ReStellaLocal's identity: copier header stripped, ZIP members read). An empty list accepts anything.
+static func download_matches(path: String, sha256s: PackedStringArray) -> bool:
+	if sha256s.is_empty():
+		return true
+	var hits: Dictionary = ReStellaLocal.scan(PackedStringArray(), null, PackedStringArray([path]))["by_hash"]
+	for sha: String in sha256s:
+		if hits.has(sha.to_lower()):
+			return true
+	return false
+
+
 ## The RomM row of a rom id, from the index, or {}.
 static func row_by_id(idx: Dictionary, rom_id: int) -> Dictionary:
 	for row: Dictionary in (idx.get("sha1", {}) as Dictionary).values():
