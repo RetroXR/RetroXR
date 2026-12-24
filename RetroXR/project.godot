@@ -1145,6 +1145,7 @@ common/physics_interpolation=true
 [rendering]
 
 textures/streaming/enabled=true
+textures/streaming/estimate_on_cpu=true
 textures/vram_compression/import_etc2_astc=true
 textures/vram_compression/compress_with_gpu=false
 reflections/reflection_atlas/reflection_count=4

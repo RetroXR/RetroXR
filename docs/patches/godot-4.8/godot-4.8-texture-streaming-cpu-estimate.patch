@@ -1,0 +1,639 @@
+From cee62fb05f6046c2fea458dbbd41baa0c68d4e61 Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Wed, 23 Dec 2026 18:55:33 -0500
+Subject: [PATCH] Texture streaming: estimate the mip levels on the CPU in
+ Forward Mobile
+
+Streaming learns which mip levels to load from a storage buffer that every
+fragment of a streamed material writes to. On a Quest 3 that write costs about
+1 ms of GPU time a frame.
+
+With rendering/textures/streaming/estimate_on_cpu (off by default) the renderer
+works the level out itself, from how densely a surface is UV mapped (measured
+once, as the mesh is added) and how far away the instance is. Those materials
+no longer write, and the buffer is not read back when nothing wrote to it.
+Multimeshes, triplanar materials and shaders that write UV in a way it cannot
+follow keep reporting from their shader.
+
+RetroXR's bedroom on a Quest 3, 72 Hz: 7.1 -> 6.1 ms of GPU standing still,
+5.9 -> 4.9 ms turning, with the same video memory and as few late frames.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ doc/classes/ProjectSettings.xml               |   4 +
+ .../texture_streaming/texture_streaming.cpp   | 116 +++++++++++++----
+ modules/texture_streaming/texture_streaming.h |  14 ++
+ .../forward_mobile/render_forward_mobile.cpp  |  32 ++++-
+ .../forward_mobile/render_forward_mobile.h    |   1 +
+ .../scene_shader_forward_mobile.cpp           |  26 ++++
+ .../scene_shader_forward_mobile.h             |   8 ++
+ .../renderer_rd/storage_rd/mesh_storage.cpp   | 123 ++++++++++++++++++
+ .../renderer_rd/storage_rd/mesh_storage.h     |  11 ++
+ 9 files changed, 305 insertions(+), 30 deletions(-)
+
+diff --git a/doc/classes/ProjectSettings.xml b/doc/classes/ProjectSettings.xml
+index 297077ddc8..1d30fb07ad 100644
+--- a/doc/classes/ProjectSettings.xml
++++ b/doc/classes/ProjectSettings.xml
+@@ -3543,6 +3543,10 @@
+ 		<member name="rendering/textures/streaming/enabled" type="bool" setter="" getter="" default="false">
+ 			If [code]true[/code], enables texture streaming. This system dynamically loads and unloads texture mipmaps based on visibility, reducing VRAM usage. Useful for projects with many large textures.
+ 		</member>
++		<member name="rendering/textures/streaming/estimate_on_cpu" type="bool" setter="" getter="" default="false">
++			If [code]true[/code], the texture detail a surface needs is estimated on the CPU, from its distance and from how densely its mesh is UV mapped, instead of being reported by every fragment that is drawn. This removes a storage buffer write from the fragment shader, which is slow on tile-based GPUs, but may load more detail than is seen: the estimate does not know what is hidden behind something else or seen at a grazing angle. Materials it cannot be made for, such as those with triplanar mapping or with a custom shader that writes [code]UV[/code], keep reporting from their shader.
++			[b]Note:[/b] Only used by the Mobile renderer.
++		</member>
+ 		<member name="rendering/textures/streaming/inactivity_decay_rate_ms" type="int" setter="" getter="" default="5000">
+ 			The time (in milliseconds) per mipmap level of quality decay for textures that are no longer visible. When a streamed texture is not requested by the feedback system (e.g., it's off-screen or occluded), its resolution will gradually decrease by one mipmap level for each interval of this duration.
+ 			For example, with the default value of [code]5000[/code] ms, a texture that hasn't been visible for 10 seconds will have its quality reduced by 2 mipmap levels.
+diff --git a/modules/texture_streaming/texture_streaming.cpp b/modules/texture_streaming/texture_streaming.cpp
+index 3c26b8b79d..04b3adbd37 100644
+--- a/modules/texture_streaming/texture_streaming.cpp
++++ b/modules/texture_streaming/texture_streaming.cpp
+@@ -241,6 +241,9 @@ void TextureStreaming::register_project_settings() {
+ 	// Inactivity decay: time per mip level of decay in milliseconds.
+ 	// The first decay happens after one rate period. Set to 0 to disable decay.
+ 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/textures/streaming/inactivity_decay_rate_ms", PROPERTY_HINT_RANGE, "0,60000,100,or_greater"), 5000);
++
++	// Where the mip levels a material needs are worked out: in its shader, for each fragment, or from its meshes and distance.
++	GLOBAL_DEF("rendering/textures/streaming/estimate_on_cpu", false);
+ }
+ 
+ TextureStreaming::TextureStreaming() {
+@@ -254,6 +257,7 @@ TextureStreaming::TextureStreaming() {
+ 	setting_budget_mb = GLOBAL_GET("rendering/textures/streaming/memory_budget_mb");
+ 	setting_budget_enabled = GLOBAL_GET("rendering/textures/streaming/memory_budget_enabled");
+ 	setting_inactivity_decay_rate_ms = GLOBAL_GET("rendering/textures/streaming/inactivity_decay_rate_ms");
++	setting_estimate_on_cpu = GLOBAL_GET("rendering/textures/streaming/estimate_on_cpu");
+ 
+ 	ProjectSettings::get_singleton()->connect("settings_changed", callable_mp(this, &TextureStreaming::_on_settings_changed));
+ 
+@@ -280,6 +284,7 @@ void TextureStreaming::_on_settings_changed() {
+ 	setting_budget_mb = GLOBAL_GET("rendering/textures/streaming/memory_budget_mb");
+ 	setting_budget_enabled = GLOBAL_GET("rendering/textures/streaming/memory_budget_enabled");
+ 	setting_inactivity_decay_rate_ms = GLOBAL_GET("rendering/textures/streaming/inactivity_decay_rate_ms");
++	setting_estimate_on_cpu = GLOBAL_GET("rendering/textures/streaming/estimate_on_cpu");
+ }
+ 
+ void TextureStreaming::_start_streaming() {
+@@ -395,6 +400,16 @@ void TextureStreaming::_feedback_frame_done_callback_render_thread() {
+ 		return;
+ 	}
+ 
++	if (setting_estimate_on_cpu || !material_estimates.is_empty()) {
++		// The shaders that still report are read back below, and the levels are fitted once their answer is in.
++		command_queue.push_internal("_process_material_estimates", this, &TextureStreaming::_process_material_estimates, material_estimates, current_ticks, !shader_feedback_used);
++		material_estimates = Vector<MaterialEstimate>();
++		if (!shader_feedback_used) {
++			feedback_buffer_last_submit_ticks = current_ticks;
++			return;
++		}
++	}
++
+ 	if (current_feedback_buffer.is_null()) {
+ 		WARN_PRINT("TextureStreaming _feedback_frame_done_callback called with invalid feedback buffer RID.");
+ 		return;
+@@ -415,6 +430,7 @@ void TextureStreaming::_feedback_frame_done_callback_render_thread() {
+ 
+ 	// Swap to the next buffer
+ 	current_feedback_buffer = next_buffer;
++	shader_feedback_used = false;
+ }
+ 
+ RID TextureStreaming::feedback_buffer_get_uniform_rid() {
+@@ -474,6 +490,7 @@ uint32_t TextureStreaming::feedback_buffer_material_index(RID p_material) {
+ 		}
+ 
+ 		_buffer->rid_map[index] = p_material;
++		shader_feedback_used = true;
+ 
+ 		return index;
+ 	}
+@@ -481,6 +498,28 @@ uint32_t TextureStreaming::feedback_buffer_material_index(RID p_material) {
+ 	return UINT32_MAX;
+ }
+ 
++// The other way for a material to be heard: the renderer knows how large the material's texture is on a mesh and how far
++// away that is, and no fragment has to write anything.
++void TextureStreaming::feedback_estimate(RID p_material, float p_footprint) {
++	ERR_NOT_ON_RENDER_THREAD;
++	MaterialInfo *info = material_info_owner.get_or_null(p_material);
++	if (!info) {
++		return;
++	}
++
++	if (info->estimate_index < uint32_t(material_estimates.size()) && material_estimates[info->estimate_index].material == p_material) {
++		if (p_footprint < material_estimates[info->estimate_index].footprint) {
++			material_estimates.write[info->estimate_index].footprint = p_footprint;
++		}
++	} else {
++		info->estimate_index = material_estimates.size();
++		MaterialEstimate estimate;
++		estimate.material = p_material;
++		estimate.footprint = p_footprint;
++		material_estimates.push_back(estimate);
++	}
++}
++
+ void TextureStreaming::_feedback_handle_data(const PackedByteArray &p_array, RID p_buffer) {
+ 	if (TextureStreaming::get_singleton() == nullptr) {
+ 		return;
+@@ -497,6 +536,54 @@ void TextureStreaming::_feedback_handle_data(const PackedByteArray &p_array, RID
+ 	command_queue.push_internal("_process_material_feedback_buffer", this, &TextureStreaming::_process_material_feedback_buffer, mb, current_ticks);
+ }
+ 
++// Asks for the mip levels a material's textures need for this many UV units across a pixel. material_mutex must be held.
++void TextureStreaming::_material_request_footprint(const MaterialInfo &p_info, float p_footprint, uint64_t p_ticks_msec) {
++	const Vector<RID> &textures = p_info.textures;
++	for (RID texture_rid : textures) {
++		StreamingState *state = streaming_info_owner.get_or_null(texture_rid);
++
++		// If the texture has been deleted but the material hasn't updated the list of textures yet, skip it.
++		if (!state || state->removing.load(std::memory_order_relaxed)) {
++			continue;
++		}
++
++		// Determine required mip level based on smoothed UV length and texture size.
++		// For rectangular textures, use the smaller dimension to avoid undersampling.
++		float min_dim = MIN(float(state->width), float(state->height));
++		float texel_coverage = p_footprint * min_dim;
++
++		// Guard against invalid values that would cause undefined behavior in log2.
++		// If texel_coverage is <= 0, request highest quality (mip 0).
++		int required_mip = (texel_coverage > 0.0f) ? int(Math::floor(Math::log2(texel_coverage))) : 0;
++
++		// Clamp to valid mip range for this texture.
++		uint8_t clamped_mip = uint8_t(CLAMP(required_mip, 0, int(state->get_mip_count()) - 1));
++
++		// Update feedback if this is a better (lower) mip level than previously recorded
++		// Lower mip = higher quality needed
++		if (clamped_mip < state->feedback_mip) {
++			state->requested_tick_msec = p_ticks_msec;
++			state->feedback_mip = clamped_mip;
++		}
++	}
++}
++
++void TextureStreaming::_process_material_estimates(const Vector<MaterialEstimate> &p_estimates, uint64_t p_ticks_msec, bool p_fit) {
++	{
++		MutexLock lock(material_mutex);
++		for (const MaterialEstimate &estimate : p_estimates) {
++			const MaterialInfo *info = material_info_owner.get_or_null(estimate.material);
++			if (info) {
++				_material_request_footprint(*info, estimate.footprint, p_ticks_msec);
++			}
++		}
++	}
++
++	if (p_fit) {
++		_feedback_buffer_process(p_ticks_msec);
++	}
++}
++
+ void TextureStreaming::_process_material_feedback_buffer(MaterialFeedbackBuffer *p_mb, uint64_t p_ticks_msec) {
+ 	uint32_t *data_ptr = (uint32_t *)p_mb->data.ptrw();
+ 	ERR_FAIL_NULL(data_ptr);
+@@ -524,34 +611,7 @@ void TextureStreaming::_process_material_feedback_buffer(MaterialFeedbackBuffer
+ 				continue;
+ 			}
+ 
+-			const Vector<RID> &textures = info->textures;
+-			for (RID texture_rid : textures) {
+-				StreamingState *state = streaming_info_owner.get_or_null(texture_rid);
+-
+-				// If the texture has been deleted but the material hasn't updated the list of textures yet, skip it.
+-				if (!state || state->removing.load(std::memory_order_relaxed)) {
+-					continue;
+-				}
+-
+-				// Determine required mip level based on smoothed UV length and texture size.
+-				// For rectangular textures, use the smaller dimension to avoid undersampling.
+-				float min_dim = MIN(float(state->width), float(state->height));
+-				float texel_coverage = min_uv_len * min_dim;
+-
+-				// Guard against invalid values that would cause undefined behavior in log2.
+-				// If texel_coverage is <= 0, request highest quality (mip 0).
+-				int required_mip = (texel_coverage > 0.0f) ? int(Math::floor(Math::log2(texel_coverage))) : 0;
+-
+-				// Clamp to valid mip range for this texture.
+-				uint8_t clamped_mip = uint8_t(CLAMP(required_mip, 0, int(state->get_mip_count()) - 1));
+-
+-				// Update feedback if this is a better (lower) mip level than previously recorded
+-				// Lower mip = higher quality needed
+-				if (clamped_mip < state->feedback_mip) {
+-					state->requested_tick_msec = p_ticks_msec;
+-					state->feedback_mip = clamped_mip;
+-				}
+-			}
++			_material_request_footprint(*info, min_uv_len, p_ticks_msec);
+ 		}
+ 	}
+ 
+diff --git a/modules/texture_streaming/texture_streaming.h b/modules/texture_streaming/texture_streaming.h
+index 53a8ce031d..8e905305ad 100644
+--- a/modules/texture_streaming/texture_streaming.h
++++ b/modules/texture_streaming/texture_streaming.h
+@@ -410,9 +410,18 @@ private:
+ 
+ 	struct MaterialInfo {
+ 		Vector<RID> textures;
++		uint32_t estimate_index = UINT32_MAX; // Render thread only: its place in material_estimates, if it has one.
+ 	};
+ 	RID_IndexedOwner<MaterialInfo> material_info_owner;
+ 
++	// The UV footprints worked out on the CPU since the last submission, one for each material. Render thread only.
++	struct MaterialEstimate {
++		RID material;
++		float footprint = 0.0f; // UV units across a pixel, the smallest of all the surfaces that show the material.
++	};
++	Vector<MaterialEstimate> material_estimates;
++	bool shader_feedback_used = false; // Whether a material was drawn whose shader writes to the current feedback buffer.
++
+ 	// Settings
+ 	bool setting_streaming_is_enabled = true;
+ 	uint32_t setting_budget_mb = 512;
+@@ -421,6 +430,7 @@ private:
+ 	uint8_t setting_max_lod = 3; // Worst quality mip level - 3 ≈ 128px for 8K texture
+ 	uint32_t setting_max_ops_per_second = 500; // 60 fps would be ~8 ops/frame
+ 	uint64_t setting_inactivity_decay_rate_ms = 5000; // Time per mip level of decay (ms)
++	bool setting_estimate_on_cpu = false;
+ 	uint32_t setting_budget_mb_override = UINT32_MAX;
+ 	uint8_t setting_min_lod_override = UINT8_MAX;
+ 	uint8_t setting_max_lod_override = UINT8_MAX;
+@@ -605,6 +615,8 @@ private:
+ 	void _texture_remove_impl(CompletionVoid *p_completion, RID p_rid);
+ 
+ 	void _process_material_feedback_buffer(MaterialFeedbackBuffer *p_mb, uint64_t p_ticks_msec);
++	void _process_material_estimates(const Vector<MaterialEstimate> &p_estimates, uint64_t p_ticks_msec, bool p_fit);
++	void _material_request_footprint(const MaterialInfo &p_info, float p_footprint, uint64_t p_ticks_msec);
+ 
+ 	void _render_thread_specific_initialization();
+ 
+@@ -626,6 +638,8 @@ public:
+ 
+ 	// Feedback Buffer API
+ 	uint32_t feedback_buffer_material_index(RID p_material);
++	bool is_estimating() const { return setting_estimate_on_cpu && initialized.load(std::memory_order_relaxed); }
++	void feedback_estimate(RID p_material, float p_footprint);
+ 	RID feedback_buffer_get_uniform_rid();
+ 
+ 	// Texture API - safe from any thread
+diff --git a/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp b/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp
+index 179d47cd59..23f772f020 100644
+--- a/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp
++++ b/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp
+@@ -2307,7 +2307,7 @@ void RenderForwardMobile::_fill_instance_data(RenderListType p_render_list, uint
+ 
+ 		uint32_t material_feedback_index = UINT32_MAX;
+ #ifdef MODULE_TEXTURE_STREAMING_ENABLED
+-		if (surface->material->material_feedback_rid.is_valid()) {
++		if (surface->material->material_feedback_rid.is_valid() && !surface->streaming_estimated) {
+ 			material_feedback_index = TextureStreaming::get_singleton()->feedback_buffer_material_index(surface->material->material_feedback_rid);
+ 		}
+ #endif
+@@ -2361,6 +2361,18 @@ void RenderForwardMobile::_fill_render_list(RenderListType p_render_list, const
+ 		}
+ 	}
+ 
++#ifdef MODULE_TEXTURE_STREAMING_ENABLED
++	// The size of a pixel one meter away, for estimating which mip levels streamed textures need. 0 is do not estimate.
++	float streaming_pixel_size = 0.0;
++	const bool streaming_pass = p_render_list == RENDER_LIST_OPAQUE && p_pass_mode == PASS_MODE_COLOR && p_render_data->render_buffers.is_valid() && p_render_data->reflection_probe.is_null();
++	if (streaming_pass && TextureStreaming::get_singleton()->is_estimating()) {
++		// A view's own projection: the combined one of several views is wider than what any of them shows.
++		const Projection &projection = p_render_data->scene_data->view_projection[0];
++		const Size2i size = p_render_data->render_buffers->get_internal_size();
++		streaming_pixel_size = MIN(2.0 / (Math::abs(projection.columns[0][0]) * size.x), 2.0 / (Math::abs(projection.columns[1][1]) * size.y));
++	}
++#endif
++
+ 	//fill list
+ 
+ 	for (int i = 0; i < (int)p_render_data->instances->size(); i++) {
+@@ -2450,6 +2462,22 @@ void RenderForwardMobile::_fill_render_list(RenderListType p_render_list, const
+ 			surf->sort.uses_lightmap = 0;
+ 			surf->sort.uses_lightmap_specular = 0;
+ 
++#ifdef MODULE_TEXTURE_STREAMING_ENABLED
++			if (streaming_pass) {
++				surf->streaming_estimated = false;
++				// The instances of a multimesh have scales of their own, which are not known here.
++				if (streaming_pixel_size > 0.0 && inst->data->base_type == RSE::INSTANCE_MESH && surf->material->material_feedback_rid.is_valid() && surf->material->streaming_uv_scale > 0.0) {
++					const float uv_density = mesh_storage->mesh_surface_get_uv_density(surf->surface);
++					if (uv_density >= 0.0) {
++						// UV units across a pixel, on the nearest part of the instance and seen face on.
++						const float uv_per_meter = uv_density * surf->material->streaming_uv_scale / MAX(inst->lod_model_scale, (float)CMP_EPSILON);
++						TextureStreaming::get_singleton()->feedback_estimate(surf->material->material_feedback_rid, uv_per_meter * lod_distance * streaming_pixel_size);
++						surf->streaming_estimated = true;
++					}
++				}
++			}
++#endif
++
+ 			// LOD
+ 
+ 			if (p_render_data->scene_data->screen_mesh_lod_threshold > 0.0 && mesh_storage->mesh_surface_has_lod(surf->surface)) {
+@@ -2628,7 +2656,7 @@ void RenderForwardMobile::_render_list_template(RenderingDevice::DrawListID p_dr
+ 		pipeline_specialization.multimesh_format_2d = bool(inst->flags_cache & INSTANCE_DATA_FLAG_MULTIMESH_FORMAT_2D);
+ 		pipeline_specialization.multimesh_has_color = bool(inst->flags_cache & INSTANCE_DATA_FLAG_MULTIMESH_HAS_COLOR);
+ 		pipeline_specialization.multimesh_has_custom_data = bool(inst->flags_cache & INSTANCE_DATA_FLAG_MULTIMESH_HAS_CUSTOM_DATA);
+-		pipeline_specialization.material_feedback = p_params->use_material_feedback && surf->material->material_feedback_rid.is_valid();
++		pipeline_specialization.material_feedback = p_params->use_material_feedback && surf->material->material_feedback_rid.is_valid() && !surf->streaming_estimated;
+ 
+ 		SceneState::PushConstant push_constant;
+ 		push_constant.base_index = i + p_params->element_offset;
+diff --git a/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.h b/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.h
+index cf1adad217..9d331601d0 100644
+--- a/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.h
++++ b/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.h
+@@ -545,6 +545,7 @@ protected:
+ 		RSE::PrimitiveType primitive = RSE::PRIMITIVE_MAX;
+ 		uint32_t flags = 0;
+ 		uint32_t surface_index = 0;
++		bool streaming_estimated = false; // The mip level it needs was worked out here, so its shader need not report it.
+ 
+ 		void *surface = nullptr;
+ 		RID material_uniform_set;
+diff --git a/servers/rendering/renderer_rd/forward_mobile/scene_shader_forward_mobile.cpp b/servers/rendering/renderer_rd/forward_mobile/scene_shader_forward_mobile.cpp
+index ff40bb5eab..c6551a2c92 100644
+--- a/servers/rendering/renderer_rd/forward_mobile/scene_shader_forward_mobile.cpp
++++ b/servers/rendering/renderer_rd/forward_mobile/scene_shader_forward_mobile.cpp
+@@ -80,6 +80,9 @@ void SceneShaderForwardMobile::ShaderData::set_code(const String &p_code) {
+ 	uses_sss = false;
+ 	uses_transmittance = false;
+ 	uses_time = false;
++	uses_uv = false;
++	writes_uv = false;
++	writes_streaming_lod = false;
+ 	writes_modelview_or_projection = false;
+ 	uses_world_coordinates = false;
+ 	uses_particle_trails = false;
+@@ -134,6 +137,7 @@ void SceneShaderForwardMobile::ShaderData::set_code(const String &p_code) {
+ 
+ 	actions.usage_flag_pointers["DISCARD"] = &uses_discard;
+ 	actions.usage_flag_pointers["TIME"] = &uses_time;
++	actions.usage_flag_pointers["UV"] = &uses_uv;
+ 	actions.usage_flag_pointers["ROUGHNESS"] = &uses_roughness;
+ 	actions.usage_flag_pointers["NORMAL"] = &uses_normal;
+ 	actions.usage_flag_pointers["NORMAL_MAP"] = &uses_normal_map;
+@@ -150,6 +154,8 @@ void SceneShaderForwardMobile::ShaderData::set_code(const String &p_code) {
+ 	actions.write_flag_pointers["MODELVIEW_MATRIX"] = &writes_modelview_or_projection;
+ 	actions.write_flag_pointers["PROJECTION_MATRIX"] = &writes_modelview_or_projection;
+ 	actions.write_flag_pointers["VERTEX"] = &uses_vertex;
++	actions.write_flag_pointers["UV"] = &writes_uv;
++	actions.write_flag_pointers["STREAMING_LOD"] = &writes_streaming_lod;
+ 	actions.write_flag_pointers["TANGENT"] = &writes_tangent;
+ 	actions.write_flag_pointers["BINORMAL"] = &writes_tangent;
+ 
+@@ -543,7 +549,27 @@ void SceneShaderForwardMobile::MaterialData::set_next_pass(RID p_pass) {
+ 	next_pass = p_pass;
+ }
+ 
++void SceneShaderForwardMobile::MaterialData::_update_streaming_uv_scale(const HashMap<StringName, Variant> &p_parameters) {
++	streaming_uv_scale = 0.0;
++	if (!shader_data->uses_uv || shader_data->writes_streaming_lod) {
++		return;
++	}
++	if (!shader_data->writes_uv) {
++		streaming_uv_scale = 1.0;
++		return;
++	}
++
++	// The shaders of BaseMaterial3D scale and offset the UVs, always by these names. A shader that writes them in any
++	// other way keeps reporting what it samples.
++	const Variant *uv1_scale = p_parameters.getptr(SNAME("uv1_scale"));
++	if (uv1_scale && uv1_scale->get_type() == Variant::VECTOR3 && shader_data->uniforms.has(SNAME("uv1_offset"))) {
++		const Vector3 scale = Vector3(*uv1_scale).abs();
++		streaming_uv_scale = MIN(scale.x, scale.y);
++	}
++}
++
+ bool SceneShaderForwardMobile::MaterialData::update_parameters(const HashMap<StringName, Variant> &p_parameters, bool p_uniform_dirty, bool p_textures_dirty) {
++	_update_streaming_uv_scale(p_parameters);
+ 	if (shader_data->version.is_valid()) {
+ 		RID base_shader = SceneShaderForwardMobile::singleton->shader.version_get_shader(shader_data->version, (SceneShaderForwardMobile::singleton->use_fp16 ? SHADER_VERSION_MAX * 2 : 0));
+ 		MutexLock lock(SceneShaderForwardMobile::singleton_mutex);
+diff --git a/servers/rendering/renderer_rd/forward_mobile/scene_shader_forward_mobile.h b/servers/rendering/renderer_rd/forward_mobile/scene_shader_forward_mobile.h
+index fc45fddbdd..7afe5ec210 100644
+--- a/servers/rendering/renderer_rd/forward_mobile/scene_shader_forward_mobile.h
++++ b/servers/rendering/renderer_rd/forward_mobile/scene_shader_forward_mobile.h
+@@ -277,6 +277,9 @@ public:
+ 		bool uses_normal_texture = false;
+ 		bool uses_screen_texture_mipmaps = false;
+ 		bool uses_time = false;
++		bool uses_uv = false;
++		bool writes_uv = false;
++		bool writes_streaming_lod = false;
+ 		bool uses_vertex_time = false;
+ 		bool uses_fragment_time = false;
+ 		bool writes_modelview_or_projection = false;
+@@ -340,10 +343,15 @@ public:
+ 		uint32_t index = 0;
+ 		RID next_pass;
+ 		uint8_t priority;
++		// What the shader multiplies the mesh's UVs by. 0 when only the shader itself can tell how it samples.
++		float streaming_uv_scale = 0.0;
+ 		virtual void set_render_priority(int p_priority);
+ 		virtual void set_next_pass(RID p_pass);
+ 		virtual bool update_parameters(const HashMap<StringName, Variant> &p_parameters, bool p_uniform_dirty, bool p_textures_dirty);
+ 		virtual ~MaterialData();
++
++	private:
++		void _update_streaming_uv_scale(const HashMap<StringName, Variant> &p_parameters);
+ 	};
+ 
+ 	SelfList<ShaderData>::List shader_list;
+diff --git a/servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp b/servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp
+index 8577ffb718..eeb964a088 100644
+--- a/servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp
++++ b/servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp
+@@ -30,6 +30,7 @@
+ 
+ #include "mesh_storage.h"
+ 
++#include "core/config/project_settings.h"
+ #include "servers/rendering/renderer_viewport.h"
+ #include "servers/rendering/rendering_server.h"
+ #include "servers/rendering/rendering_server_types.h"
+@@ -260,6 +261,122 @@ void MeshStorage::mesh_set_blend_shape_count(RID p_mesh, int p_blend_shape_count
+ }
+ 
+ /// Returns stride
++#ifdef MODULE_TEXTURE_STREAMING_ENABLED
++// Texture streaming can work out the mip level a surface needs from this and its distance, with no help from the GPU.
++// Returns the density that all but a tenth of the surface's area reaches, so that a few stretched triangles do not
++// decide it, or a negative number for a surface it cannot be told for.
++float MeshStorage::_surface_compute_uv_density(const RenderingServerTypes::SurfaceData &p_surface) {
++	const uint64_t format = p_surface.format;
++	if (p_surface.primitive != RSE::PRIMITIVE_TRIANGLES || !(format & RSE::ARRAY_FORMAT_VERTEX) || !(format & RSE::ARRAY_FORMAT_TEX_UV) || (format & RSE::ARRAY_FLAG_USE_2D_VERTICES) || p_surface.vertex_data.is_empty() || p_surface.attribute_data.is_empty()) {
++		return -1.0f;
++	}
++
++	const uint32_t element_count = p_surface.index_count > 0 ? p_surface.index_count : p_surface.vertex_count;
++	const uint32_t triangle_count = element_count / 3;
++	if (triangle_count == 0) {
++		return -1.0f;
++	}
++
++	uint32_t offsets[RSE::ARRAY_MAX];
++	uint32_t vertex_stride = 0;
++	uint32_t normal_stride = 0;
++	uint32_t attribute_stride = 0;
++	uint32_t skin_stride = 0;
++	RS::get_singleton()->mesh_surface_make_offsets_from_format(format, p_surface.vertex_count, p_surface.index_count, offsets, vertex_stride, normal_stride, attribute_stride, skin_stride);
++
++	const uint8_t *vertices = p_surface.vertex_data.ptr() + offsets[RSE::ARRAY_VERTEX];
++	const uint8_t *uvs = p_surface.attribute_data.ptr() + offsets[RSE::ARRAY_TEX_UV];
++	const uint8_t *indices = p_surface.index_count > 0 ? p_surface.index_data.ptr() : nullptr;
++	const bool index_16 = p_surface.vertex_count <= 65536;
++	const bool compressed = format & RSE::ARRAY_FLAG_COMPRESS_ATTRIBUTES;
++
++	const Vector3 position_scale = p_surface.aabb.size / 65535.0;
++	Vector2 uv_scale = Vector2(1.0, 1.0) / 65535.0;
++	if (!p_surface.uv_scale.is_zero_approx()) {
++		uv_scale *= Vector2(p_surface.uv_scale.x, p_surface.uv_scale.y);
++	}
++
++	// Area for each half octave of density. The first bucket also holds what has no density: a triangle that covers no
++	// UVs shows a single texel and is sampled at full resolution.
++	constexpr int BUCKETS = 64;
++	constexpr float BUCKETS_PER_OCTAVE = 2.0f;
++	constexpr float MIN_LOG2 = -12.0f;
++	float area_in_bucket[BUCKETS] = {};
++	float total_area = 0.0f;
++
++	// A thousand triangles tell it as well as a million do.
++	constexpr uint32_t MAX_SAMPLES = 1024;
++	const uint32_t step = MAX(1u, triangle_count / MAX_SAMPLES);
++
++	for (uint32_t i = 0; i < triangle_count; i += step) {
++		Vector3 position[3];
++		Vector2 uv[3];
++		for (uint32_t j = 0; j < 3; j++) {
++			uint32_t index = i * 3 + j;
++			if (indices) {
++				index = index_16 ? reinterpret_cast<const uint16_t *>(indices)[index] : reinterpret_cast<const uint32_t *>(indices)[index];
++			}
++			if (unlikely(index >= p_surface.vertex_count)) {
++				return -1.0f;
++			}
++			if (compressed) {
++				const uint16_t *v = reinterpret_cast<const uint16_t *>(vertices + index * vertex_stride);
++				position[j] = Vector3(v[0], v[1], v[2]) * position_scale;
++				const uint16_t *t = reinterpret_cast<const uint16_t *>(uvs + index * attribute_stride);
++				uv[j] = Vector2(t[0], t[1]) * uv_scale;
++			} else {
++				const float *v = reinterpret_cast<const float *>(vertices + index * vertex_stride);
++				position[j] = Vector3(v[0], v[1], v[2]);
++				const float *t = reinterpret_cast<const float *>(uvs + index * attribute_stride);
++				uv[j] = Vector2(t[0], t[1]);
++			}
++		}
++
++		const Vector3 edge_1 = position[1] - position[0];
++		const Vector3 edge_2 = position[2] - position[0];
++		const float length_1 = edge_1.length();
++		const float double_area = edge_1.cross(edge_2).length();
++		if (length_1 <= 0.0f || double_area <= 0.0f) {
++			continue;
++		}
++
++		// How the UVs change along two perpendicular directions in the triangle's plane.
++		const Vector2 uv_x = (uv[1] - uv[0]) / length_1;
++		const Vector2 uv_y = ((uv[2] - uv[0]) - uv_x * (edge_1.dot(edge_2) / length_1)) * (length_1 / double_area);
++
++		// The squared densities along the directions they change least and most in. The least decides, as far as
++		// anisotropic filtering goes: the same rule as streaming_footprint_sq() in scene_forward_streaming_inc.glsl.
++		const float xx = uv_x.length_squared();
++		const float yy = uv_y.length_squared();
++		const float xy = uv_x.dot(uv_y);
++		const float root = Math::sqrt((xx - yy) * (xx - yy) + 4.0f * xy * xy);
++		const float least = 0.5f * (xx + yy - root);
++		const float most = 0.5f * (xx + yy + root);
++		const float density_sq = MAX(least, most / (16.0f * 16.0f));
++
++		int bucket = 0;
++		if (density_sq > 0.0f && Math::is_finite(density_sq)) {
++			bucket = CLAMP(int(Math::floor((0.5f * Math::log2(density_sq) - MIN_LOG2) * BUCKETS_PER_OCTAVE)), 0, BUCKETS - 1);
++		}
++		area_in_bucket[bucket] += double_area;
++		total_area += double_area;
++	}
++
++	if (total_area <= 0.0f) {
++		return -1.0f;
++	}
++
++	float area = 0.0f;
++	for (int i = 0; i < BUCKETS; i++) {
++		area += area_in_bucket[i];
++		if (area >= total_area * 0.1f) {
++			return i == 0 ? 0.0f : Math::pow(2.0f, MIN_LOG2 + float(i) / BUCKETS_PER_OCTAVE);
++		}
++	}
++	return -1.0f;
++}
++#endif // MODULE_TEXTURE_STREAMING_ENABLED
++
+ void MeshStorage::mesh_add_surface(RID p_mesh, const RenderingServerTypes::SurfaceData &p_surface) {
+ 	Mesh *mesh = mesh_owner.get_or_null(p_mesh);
+ 	ERR_FAIL_NULL(mesh);
+@@ -444,6 +561,12 @@ void MeshStorage::mesh_add_surface(RID p_mesh, const RenderingServerTypes::Surfa
+ 
+ 	s->uv_scale = new_surface.uv_scale;
+ 
++#ifdef MODULE_TEXTURE_STREAMING_ENABLED
++	if (GLOBAL_GET_CACHED(bool, "rendering/textures/streaming/enabled")) {
++		s->uv_density = _surface_compute_uv_density(new_surface);
++	}
++#endif
++
+ 	if (mesh->blend_shape_count > 0) {
+ 		s->blend_shape_buffer = RD::get_singleton()->storage_buffer_create(new_surface.blend_shape_data.size(), new_surface.blend_shape_data);
+ 		s->blend_shape_buffer_size = new_surface.blend_shape_data.size();
+diff --git a/servers/rendering/renderer_rd/storage_rd/mesh_storage.h b/servers/rendering/renderer_rd/storage_rd/mesh_storage.h
+index 7d161772cb..f7518a8766 100644
+--- a/servers/rendering/renderer_rd/storage_rd/mesh_storage.h
++++ b/servers/rendering/renderer_rd/storage_rd/mesh_storage.h
+@@ -33,6 +33,7 @@
+ #include "core/templates/local_vector.h"
+ #include "core/templates/rid_owner.h"
+ #include "core/templates/self_list.h"
++#include "modules/modules_enabled.gen.h" // IWYU pragma: keep. For texture_streaming.
+ #include "servers/rendering/renderer_compositor.h"
+ #include "servers/rendering/renderer_rd/shaders/skeleton.glsl.gen.h"
+ #include "servers/rendering/rendering_server_globals.h"
+@@ -136,6 +137,9 @@ private:
+ 
+ 			Vector4 uv_scale;
+ 
++			// UV units per meter where the UVs lie most thinly, in mesh space. Negative when it is not known.
++			float uv_density = -1.0;
++
+ 			RID blend_shape_buffer;
+ 			uint32_t blend_shape_buffer_size = 0;
+ 
+@@ -213,6 +217,9 @@ private:
+ 	RD::VertexFormatID _mesh_surface_generate_vertex_format(uint64_t p_surface_format, uint64_t p_input_mask, bool p_instanced_surface, bool p_input_motion_vectors, bool p_point_size_emulated, uint32_t &r_position_stride);
+ 	void _mesh_surface_generate_version_for_input_mask(Mesh::Surface::Version &v, Mesh::Surface *s, uint64_t p_input_mask, bool p_input_motion_vectors, bool p_point_size_emulated, MeshInstance::Surface *mis = nullptr, uint32_t p_current_buffer = 0, uint32_t p_previous_buffer = 0);
+ 	void _mesh_surface_clear(Mesh *p_mesh, int p_surface);
++#ifdef MODULE_TEXTURE_STREAMING_ENABLED
++	static float _surface_compute_uv_density(const RenderingServerTypes::SurfaceData &p_surface);
++#endif
+ 
+ 	void _mesh_instance_clear(MeshInstance *mi);
+ 	void _mesh_instance_add_surface(MeshInstance *mi, Mesh *mesh, uint32_t p_surface);
+@@ -478,6 +485,10 @@ public:
+ 		return s->format;
+ 	}
+ 
++	_FORCE_INLINE_ float mesh_surface_get_uv_density(void *p_surface) const {
++		return reinterpret_cast<const Mesh::Surface *>(p_surface)->uv_density;
++	}
++
+ 	_FORCE_INLINE_ Vector4 mesh_surface_get_uv_scale(void *p_surface) {
+ 		Mesh::Surface *s = reinterpret_cast<Mesh::Surface *>(p_surface);
+ 		return s->uv_scale;
+-- 
+2.55.0.windows.3
+

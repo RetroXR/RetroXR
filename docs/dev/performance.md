@@ -1795,6 +1795,7 @@ A streamed texture's `get_image()` reads its full-size level from disk.
 **What decides it is UV, not "a room's own shader"**: the mobile scene shader writes feedback only
 where the shader uses `UV` (`scene_forward_mobile.glsl`, `UV_USED` or `STREAMING_LOD_USED`), so a
 texture sampled at coordinates computed any other way streams to its smallest mip and stays there.
+(The CPU estimate, below, reads the mesh's UVs, so the rule is the same.)
 The bedroom's street (`street_projection.gdshaderinc` projects its panoramas from `VERTEX`) shipped
 that way for a day: its twelve `bg`/`fg` photos, two leaf masks and the TV mask were swept in with
 the model textures, and the window showed a pale blue wash with only the 3D proxies (post, mailbox,
@@ -1826,7 +1827,7 @@ texture's sharpness after it streams up is unverified).
 write per fragment, not the texture loading. Furnished bedroom, eye 1.4x, MSAA 2x, foveation 3, levels held, welcome
 page put away, autosave off, the view held still and then turned 70 degrees to and fro:
 
-| | streaming on (shipped) | materials taking turns (not shipped) | streaming off |
+| | streaming on (as shipped then) | materials taking turns (not shipped) | streaming off |
 |---|---:|---:|---:|
 | GPU, still / turning | 7.0 / 5.8 ms | 6.2 / 4.9 ms | 6.1 / 4.8 ms |
 | Godot video memory | ~620 MB | ~615 MB | 883 MB |
@@ -1836,8 +1837,23 @@ page put away, autosave off, the view held still and then turned 70 degrees to a
 never shipped it): a material in view wrote its feedback in one window of eight. It saved ~0.8 ms and added a late
 frame about every 17 s of turning, where the shipped engine has one about every 70 s; why is not known. The first launch
 of that engine had 10 more in 46 s (not in the table), most likely its shader caches being made again. No frame of any
-took over 19.4 ms. What would remove the write altogether is working the level out on the CPU, from an object's
-distance and its mesh's UV density, as Unity does.
+took over 19.4 ms.
+
+**The level is worked out on the CPU since 2026-12-23** (`rendering/textures/streaming/estimate_on_cpu`, engine
+`cee62fb05f`), from an object's distance and its mesh's UV density, as Unity does, so nothing is written per fragment.
+Same settings as above, furnished rooms (24-25 consoles from mods in the arcade and Chicago), the two methods in turn:
+
+| | feedback, GPU still / turning | CPU estimate | late frames | Godot video memory |
+|---|---:|---:|---:|---:|
+| bedroom | 7.1 / 5.9 ms | 6.1 / 4.9 ms | 9 in 490 s -> 9 in 446 s | 613-618 -> 607-613 MB |
+| Chicago | 7.44 / 6.50 ms | 6.01 / 5.50 ms | 13 -> 7 in 184 s | ~702 -> ~697 MB |
+| arcade | 10.59 / 8.96 ms | 10.13 / 8.53 ms | 111 -> 42 in 184 s | ~710 -> ~690 MB |
+
+An empty arcade gains nothing and an empty Chicago 0.1 / 0.3 ms: only a streamed material wrote. Sharpness, on a PC (the two
+methods' chosen levels side by side, 16 views of the furnished arcade and Chicago and a close-up of each of their 24
+consoles, `stream_est_probe` in a test worktree): the same level for 84-100% of the textures in a view; a few small ones
+a level lower close up (`c64_console_power.png`, a boombox's grille), with no difference to be seen. OWED: a console
+running a game, and a look in the headset.
 
 **VMA block size** (engine `retroxr-4.7.2` + `preferredLargeHeapBlockSize = 64 MiB`, the one-line
 `_initialize_allocator` change; normal build as the control), two boots each:

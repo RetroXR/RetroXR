@@ -5,8 +5,8 @@ Moved verbatim out of `CLAUDE.md` on 2026-09-18; `CLAUDE.md` keeps the summary a
 ### Godot 4.8 (2026-12-04): the engine every build ships now
 
 The project moved to 4.8 on 2026-12-04. The engine is upstream 4.8-stable (`6b1d9928da`, merged 2026-12-11; RC 3,
-`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 33 commits in `docs/patches/godot-4.8/series`, on
-branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`c601d0bcc2`, the 33rd patch on the 4.8-stable merge `a76bd8e473`). Everything
+`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 34 commits in `docs/patches/godot-4.8/series`, on
+branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`cee62fb05f`, the 34th patch on the 4.8-stable merge `a76bd8e473`; `1ff9cf4aac` and its revert `8f40a583c7` before it come to nothing). Everything
 below about the 4.7.2 patches still describes what each one does; how the 4.8 set differs:
 
 - **Carried over unchanged** (12): the discardable scene buffers and their subsampled twins, every clear
@@ -73,6 +73,12 @@ below about the 4.7.2 patches still describes what each one does; how the 4.8 se
   its finished jobs piling up to `cMaxPhysicsJobs`. From an eighth of that on, new jobs are left to the stepping thread
   (`performance.md`, "Freezes with the shader caches empty"). Both on a Quest 3 with the caches emptied: a full bedroom
   loaded at MSAA off, 2x and 4x (debug template) and once with the release template, then once more with warm caches.
+  And `texture-streaming-cpu-estimate` (2026-12-23, the 34th): `rendering/textures/streaming/estimate_on_cpu`, off by
+  default and ON in RetroXR's `project.godot`, Forward Mobile only. Streaming learned the level to load from a storage
+  buffer every fragment of a streamed material wrote to; now `MeshStorage` measures each surface's UV density once, as
+  it is added, and the renderer works the level out from that, the instance's scale and its distance. Multimeshes,
+  triplanar materials and a shader that writes `UV` in a way it cannot follow (`SceneShaderForwardMobile`) still
+  report from the shader. Numbers and what was looked at: `performance.md`, "What streaming's feedback costs".
   And `dependency-release-unhook` (2026-12-16, the 28th): a RELEASE build aborted on quit with a visual node
   leaked past the scene tree (`double free or corruption (!prev)`, the Linux AppImage with a full room; very likely
   the Windows teardown deaths `SceneManager.restart_app` describes). `RenderingServerDefault::_finish` deletes the
