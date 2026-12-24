@@ -2284,7 +2284,7 @@ with the file moved aside, 330 pipelines took over 100 ms and all three freezes 
 (worst frame 46 ms). So it is a new install's, or that of an update that changes the shaders. The PC's freeze on
 arcade's first visit was not traced.
 
-**Fixed (2026-12-24), once the engine moves:** `MenuThumbBaker.prepare_shaders` has the worker that read a copy compile
+**Fixed (2026-12-24, engine `9a64e184a3`):** `MenuThumbBaker.prepare_shaders` has the worker that read a copy compile
 what its objects wear and wait, through `RenderingServer.mesh_prepare_materials`, a new call on engine branch `retroxr-4.8`.
 An engine without it (`has_method`) draws as before, freeze and all. A `PrimitiveMesh` made on a worker reaches the
 renderer only with the frame's commands, so those go in a second job two frames later. With an empty cache, worst frame

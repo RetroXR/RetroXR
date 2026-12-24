@@ -1,0 +1,275 @@
+From 9a64e184a37241863c1e87ededbfe2dbe0629aa7 Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Thu, 24 Dec 2026 15:16:58 -0500
+Subject: [PATCH] RenderingServer: compile a mesh's pipelines for the materials
+ worn over it
+
+Loading a mesh on a thread compiles the pipelines of its own materials there.
+One set on an instance (a material override, a surface's override) was first
+asked for in the frame that drew it, and the draw waited for its compile.
+mesh_prepare_materials(mesh, materials) compiles them on the calling thread's
+time instead, and returns once they are ready.
+
+RetroXR on a Quest 3 with an empty pipeline cache: three freezes of 0.9-1.0 s,
+one lit material each, as the menu's 3D tiles came in; none with this.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ doc/classes/RenderingServer.xml               |  9 +++++++
+ drivers/gles3/rasterizer_scene_gles3.h        |  2 +-
+ .../rendering/dummy/rasterizer_scene_dummy.h  |  2 +-
+ .../render_forward_clustered.cpp              |  7 +++++-
+ .../render_forward_clustered.h                |  2 +-
+ .../forward_mobile/render_forward_mobile.cpp  |  7 +++++-
+ .../forward_mobile/render_forward_mobile.h    |  2 +-
+ servers/rendering/renderer_scene_cull.cpp     |  4 ++--
+ servers/rendering/renderer_scene_cull.h       |  2 +-
+ servers/rendering/renderer_scene_render.h     |  2 +-
+ servers/rendering/rendering_method.h          |  2 +-
+ servers/rendering/rendering_server.cpp        |  1 +
+ servers/rendering/rendering_server.h          |  1 +
+ servers/rendering/rendering_server_default.h  | 24 ++++++++++++++++++-
+ 14 files changed, 55 insertions(+), 12 deletions(-)
+
+diff --git a/doc/classes/RenderingServer.xml b/doc/classes/RenderingServer.xml
+index f373a64a7a..b8adc9d365 100644
+--- a/doc/classes/RenderingServer.xml
++++ b/doc/classes/RenderingServer.xml
+@@ -2557,6 +2557,15 @@
+ 				Returns a mesh's number of surfaces.
+ 			</description>
+ 		</method>
++		<method name="mesh_prepare_materials">
++			<return type="void" />
++			<param index="0" name="mesh" type="RID" />
++			<param index="1" name="materials" type="RID[]" />
++			<description>
++				Compiles the pipelines needed to draw each surface of [param mesh] with the material at the same index of [param materials], and returns once they are ready. Loading a mesh does this for its own materials only: one set on an instance (see [member GeometryInstance3D.material_override] and [method MeshInstance3D.set_surface_override_material]) is otherwise compiled when the instance is first drawn, which can stall the frame. An invalid [RID] skips its surface.
++				[b]Note:[/b] Call this from a thread other than the main thread, as it blocks its caller. Called from the rendering thread, it only starts the compilation.
++			</description>
++		</method>
+ 		<method name="mesh_set_blend_shape_mode">
+ 			<return type="void" />
+ 			<param index="0" name="mesh" type="RID" />
+diff --git a/drivers/gles3/rasterizer_scene_gles3.h b/drivers/gles3/rasterizer_scene_gles3.h
+index f0fa8d1820..73bf2f9ca3 100644
+--- a/drivers/gles3/rasterizer_scene_gles3.h
++++ b/drivers/gles3/rasterizer_scene_gles3.h
+@@ -900,7 +900,7 @@ public:
+ 
+ 	/* PIPELINES */
+ 
+-	virtual void mesh_generate_pipelines(RID p_mesh, bool p_background_compilation) override {}
++	virtual void mesh_generate_pipelines(RID p_mesh, bool p_background_compilation, const Vector<RID> &p_materials = Vector<RID>()) override {}
+ 	virtual uint32_t get_pipeline_compilations(RSE::PipelineSource p_source) override { return 0; }
+ 
+ 	/* SDFGI UPDATE */
+diff --git a/servers/rendering/dummy/rasterizer_scene_dummy.h b/servers/rendering/dummy/rasterizer_scene_dummy.h
+index 80f6481196..879dace0bd 100644
+--- a/servers/rendering/dummy/rasterizer_scene_dummy.h
++++ b/servers/rendering/dummy/rasterizer_scene_dummy.h
+@@ -105,7 +105,7 @@ public:
+ 
+ 	/* PIPELINES */
+ 
+-	virtual void mesh_generate_pipelines(RID p_mesh, bool p_background_compilation) override {}
++	virtual void mesh_generate_pipelines(RID p_mesh, bool p_background_compilation, const Vector<RID> &p_materials = Vector<RID>()) override {}
+ 	virtual uint32_t get_pipeline_compilations(RSE::PipelineSource p_source) override { return 0; }
+ 
+ 	/* SDFGI UPDATE */
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
+index 028f18de6b..a986944853 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
+@@ -5112,13 +5112,18 @@ uint32_t RenderForwardClustered::geometry_instance_get_pair_mask() {
+ 	return (1 << RSE::INSTANCE_VOXEL_GI);
+ }
+ 
+-void RenderForwardClustered::mesh_generate_pipelines(RID p_mesh, bool p_background_compilation) {
++void RenderForwardClustered::mesh_generate_pipelines(RID p_mesh, bool p_background_compilation, const Vector<RID> &p_materials) {
+ 	RendererRD::MaterialStorage *material_storage = RendererRD::MaterialStorage::get_singleton();
+ 	RendererRD::MeshStorage *mesh_storage = RendererRD::MeshStorage::get_singleton();
+ 	RID shadow_mesh = mesh_storage->mesh_get_shadow_mesh(p_mesh);
+ 	uint32_t surface_count = 0;
+ 	const RID *materials = mesh_storage->mesh_get_surface_count_and_materials(p_mesh, surface_count);
+ 	Vector<ShaderPipelinePair> pipeline_pairs;
++	// The materials an instance puts over the mesh's own, by surface; the mesh's own when none are given.
++	if (!p_materials.is_empty()) {
++		surface_count = MIN(surface_count, uint32_t(p_materials.size()));
++		materials = p_materials.ptr();
++	}
+ 	for (uint32_t i = 0; i < surface_count; i++) {
+ 		if (materials[i].is_null()) {
+ 			continue;
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h
+index aff29be18d..2ecc5cde1d 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h
++++ b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h
+@@ -857,7 +857,7 @@ public:
+ 
+ 	/* PIPELINES */
+ 
+-	virtual void mesh_generate_pipelines(RID p_mesh, bool p_background_compilation) override;
++	virtual void mesh_generate_pipelines(RID p_mesh, bool p_background_compilation, const Vector<RID> &p_materials = Vector<RID>()) override;
+ 	virtual uint32_t get_pipeline_compilations(RSE::PipelineSource p_source) override;
+ 
+ 	/* SHADER LIBRARY */
+diff --git a/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp b/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp
+index b974987c6b..0ca6ee25a7 100644
+--- a/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp
++++ b/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp
+@@ -445,7 +445,7 @@ void RenderForwardMobile::setup_render_buffer_data(Ref<RenderSceneBuffersRD> p_r
+ 	p_render_buffers->set_custom_data(RB_SCOPE_MOBILE, data);
+ }
+ 
+-void RenderForwardMobile::mesh_generate_pipelines(RID p_mesh, bool p_background_compilation) {
++void RenderForwardMobile::mesh_generate_pipelines(RID p_mesh, bool p_background_compilation, const Vector<RID> &p_materials) {
+ 	RendererRD::MaterialStorage *material_storage = RendererRD::MaterialStorage::get_singleton();
+ 	RendererRD::MeshStorage *mesh_storage = RendererRD::MeshStorage::get_singleton();
+ 	RID shadow_mesh = mesh_storage->mesh_get_shadow_mesh(p_mesh);
+@@ -453,6 +453,11 @@ void RenderForwardMobile::mesh_generate_pipelines(RID p_mesh, bool p_background_
+ 	const RID *materials = mesh_storage->mesh_get_surface_count_and_materials(p_mesh, surface_count);
+ 	Vector<ShaderPipelinePair> pipeline_pairs;
+ 	const GlobalPipelineData required = global_pipeline_data_required; // The render thread may change it meanwhile.
++	// The materials an instance puts over the mesh's own, by surface; the mesh's own when none are given.
++	if (!p_materials.is_empty()) {
++		surface_count = MIN(surface_count, uint32_t(p_materials.size()));
++		materials = p_materials.ptr();
++	}
+ 	for (uint32_t i = 0; i < surface_count; i++) {
+ 		if (materials[i].is_null()) {
+ 			continue;
+diff --git a/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.h b/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.h
+index 2c7e37ee39..5b17893b56 100644
+--- a/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.h
++++ b/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.h
+@@ -774,7 +774,7 @@ public:
+ 
+ 	/* PIPELINES */
+ 
+-	virtual void mesh_generate_pipelines(RID p_mesh, bool p_background_compilation) override;
++	virtual void mesh_generate_pipelines(RID p_mesh, bool p_background_compilation, const Vector<RID> &p_materials = Vector<RID>()) override;
+ 	virtual uint32_t get_pipeline_compilations(RSE::PipelineSource p_source) override;
+ 
+ 	/* SHADER LIBRARY */
+diff --git a/servers/rendering/renderer_scene_cull.cpp b/servers/rendering/renderer_scene_cull.cpp
+index 1b887997a6..58b9a31c77 100644
+--- a/servers/rendering/renderer_scene_cull.cpp
++++ b/servers/rendering/renderer_scene_cull.cpp
+@@ -1616,8 +1616,8 @@ Variant RendererSceneCull::instance_geometry_get_shader_parameter_default_value(
+ 	return instance->instance_uniforms.get_default(p_parameter);
+ }
+ 
+-void RendererSceneCull::mesh_generate_pipelines(RID p_mesh, bool p_background_compilation) {
+-	scene_render->mesh_generate_pipelines(p_mesh, p_background_compilation);
++void RendererSceneCull::mesh_generate_pipelines(RID p_mesh, bool p_background_compilation, const Vector<RID> &p_materials) {
++	scene_render->mesh_generate_pipelines(p_mesh, p_background_compilation, p_materials);
+ }
+ 
+ uint32_t RendererSceneCull::get_pipeline_compilations(RSE::PipelineSource p_source) {
+diff --git a/servers/rendering/renderer_scene_cull.h b/servers/rendering/renderer_scene_cull.h
+index 7d33f931d0..4fd16b590c 100644
+--- a/servers/rendering/renderer_scene_cull.h
++++ b/servers/rendering/renderer_scene_cull.h
+@@ -1073,7 +1073,7 @@ public:
+ 	virtual Variant instance_geometry_get_shader_parameter(RID p_instance, const StringName &p_parameter) const;
+ 	virtual Variant instance_geometry_get_shader_parameter_default_value(RID p_instance, const StringName &p_parameter) const;
+ 
+-	virtual void mesh_generate_pipelines(RID p_mesh, bool p_background_compilation);
++	virtual void mesh_generate_pipelines(RID p_mesh, bool p_background_compilation, const Vector<RID> &p_materials = Vector<RID>());
+ 	virtual uint32_t get_pipeline_compilations(RSE::PipelineSource p_source);
+ 
+ 	_FORCE_INLINE_ void _update_instance(Instance *p_instance) const;
+diff --git a/servers/rendering/renderer_scene_render.h b/servers/rendering/renderer_scene_render.h
+index 3afde4eb4e..cacc6d14e2 100644
+--- a/servers/rendering/renderer_scene_render.h
++++ b/servers/rendering/renderer_scene_render.h
+@@ -62,7 +62,7 @@ public:
+ 
+ 	/* PIPELINES */
+ 
+-	virtual void mesh_generate_pipelines(RID p_mesh, bool p_background_compilation) = 0;
++	virtual void mesh_generate_pipelines(RID p_mesh, bool p_background_compilation, const Vector<RID> &p_materials = Vector<RID>()) = 0;
+ 	virtual uint32_t get_pipeline_compilations(RSE::PipelineSource p_source) = 0;
+ 
+ 	/* SDFGI UPDATE */
+diff --git a/servers/rendering/rendering_method.h b/servers/rendering/rendering_method.h
+index a236d11d08..f497cdb089 100644
+--- a/servers/rendering/rendering_method.h
++++ b/servers/rendering/rendering_method.h
+@@ -128,7 +128,7 @@ public:
+ 
+ 	/* PIPELINES */
+ 
+-	virtual void mesh_generate_pipelines(RID p_mesh, bool p_background_compilation) = 0;
++	virtual void mesh_generate_pipelines(RID p_mesh, bool p_background_compilation, const Vector<RID> &p_materials = Vector<RID>()) = 0;
+ 	virtual uint32_t get_pipeline_compilations(RSE::PipelineSource p_source) = 0;
+ 
+ 	/* SKY API */
+diff --git a/servers/rendering/rendering_server.cpp b/servers/rendering/rendering_server.cpp
+index 9883103dfd..a70761a4ca 100644
+--- a/servers/rendering/rendering_server.cpp
++++ b/servers/rendering/rendering_server.cpp
+@@ -2361,6 +2361,7 @@ void RenderingServer::_bind_methods() {
+ 	/* MESH API */
+ 
+ 	ClassDB::bind_method(D_METHOD("mesh_create_from_surfaces", "surfaces", "blend_shape_count"), &RenderingServer::_mesh_create_from_surfaces, DEFVAL(0));
++	ClassDB::bind_method(D_METHOD("mesh_prepare_materials", "mesh", "materials"), &RenderingServer::mesh_prepare_materials);
+ 	ClassDB::bind_method(D_METHOD("mesh_create"), &RenderingServer::mesh_create);
+ 	ClassDB::bind_method(D_METHOD("mesh_surface_get_format_offset", "format", "vertex_count", "array_index"), &RenderingServer::mesh_surface_get_format_offset);
+ 	ClassDB::bind_method(D_METHOD("mesh_surface_get_format_vertex_stride", "format", "vertex_count"), &RenderingServer::mesh_surface_get_format_vertex_stride);
+diff --git a/servers/rendering/rendering_server.h b/servers/rendering/rendering_server.h
+index d2491d2cea..3c2d48a190 100644
+--- a/servers/rendering/rendering_server.h
++++ b/servers/rendering/rendering_server.h
+@@ -195,6 +195,7 @@ public:
+ 	/* MESH API */
+ 
+ 	virtual RID mesh_create_from_surfaces(const Vector<RenderingServerTypes::SurfaceData> &p_surfaces, int p_blend_shape_count = 0) = 0;
++	virtual void mesh_prepare_materials(RID p_mesh, const TypedArray<RID> &p_materials) = 0;
+ 	virtual RID mesh_create() = 0;
+ 
+ 	virtual void mesh_set_blend_shape_count(RID p_mesh, int p_blend_shape_count) = 0;
+diff --git a/servers/rendering/rendering_server_default.h b/servers/rendering/rendering_server_default.h
+index fa6b91a954..13a329bcb7 100644
+--- a/servers/rendering/rendering_server_default.h
++++ b/servers/rendering/rendering_server_default.h
+@@ -385,12 +385,34 @@ public:
+ 			for (int i = 0; i < p_surfaces.size(); i++) {
+ 				command_queue.push(RSG::mesh_storage, &RendererMeshStorage::mesh_add_surface, mesh, p_surfaces[i]);
+ 			}
+-			command_queue.push(RSG::scene, &RenderingMethod::mesh_generate_pipelines, mesh, true);
++			command_queue.push(RSG::scene, &RenderingMethod::mesh_generate_pipelines, mesh, true, Vector<RID>());
+ 		}
+ 
+ 		return mesh;
+ 	}
+ 
++	virtual void mesh_prepare_materials(RID p_mesh, const TypedArray<RID> &p_materials) override {
++		Vector<RID> materials;
++		materials.resize(p_materials.size());
++		RID *materials_ptrw = materials.ptrw();
++		for (int i = 0; i < p_materials.size(); i++) {
++			materials_ptrw[i] = p_materials[i];
++		}
++		if (materials.is_empty()) {
++			return;
++		}
++
++		bool using_server_thread = Thread::get_caller_id() == server_thread;
++		if (using_server_thread || RSG::rasterizer->can_create_resources_async()) {
++			if (using_server_thread) {
++				command_queue.flush_if_pending();
++			}
++			RSG::scene->mesh_generate_pipelines(p_mesh, using_server_thread, materials);
++		} else {
++			command_queue.push(RSG::scene, &RenderingMethod::mesh_generate_pipelines, p_mesh, true, materials);
++		}
++	}
++
+ 	FUNC2(mesh_set_blend_shape_count, RID, int)
+ 
+ 	FUNCRIDSPLIT(mesh)
+-- 
+2.55.0.windows.3
+

@@ -39,3 +39,4 @@ godot-4.8-xr-acquire-before-frame-begin.patch
 godot-4.8-respv-inlined-decorations.patch
 godot-4.8-xr-swapchain-shrink-foveation.patch
 godot-4.8-xr-layer-mipmaps-world-scale.patch
+godot-4.8-mesh-prepare-materials.patch
