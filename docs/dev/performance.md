@@ -2271,7 +2271,18 @@ does itself (`games page rows`: 13-28 ms, 60-96 for arcade), the menu's first op
 **The freeze of ~1 s is on the Quest too, in the tile pages** (`--legs=tiles`: ps2 976-987 ms and wiiu 923-932 in both
 launches, nes 932 in one; the render thread busy all the while, on wiiu with no pipeline compiled). **It is NOT the
 pipeline cache's save**: with the cache file emptied and its writes timed, no write fell in the ps2 or wiiu page's
-filling, and the two that fell in a timed stretch had worst frames of 29 and 32 ms. Cause still unknown.
+filling, and the two that fell in a timed stretch had worst frames of 29 and 32 ms.
+
+**Cause (2026-12-24, an engine that logs each pipeline's request, compile and wait): the draw waits for ONE lit material's
+ubershader pipeline, which the Adreno driver takes 0.9-1.0 s to compile.** An unshaded one takes 0.1-0.15 s. Three waits,
+three freezes: nes 887 ms of an 896 ms frame, ps2 944 of 960 (`xenu.ilinkhub`'s `clear_plastic`), wiiu 995 of 1003.
+A worker that loads a mesh asks for its pipelines and waits for them (`mesh_generate_pipelines`), but only for the
+materials IN THE MESH. One set on the OBJECT (`material_override`, a surface override) is first asked for when the
+renderer takes the object in (`PIPELINE_SOURCE_SURFACE`), and the same frame draws it (ps2, wiiu). On nes a worker had
+asked for it 150 ms earlier, for another mesh, and the draw waited out the rest. It is a cost of an EMPTY pipeline cache:
+with the file moved aside, 330 pipelines took over 100 ms and all three freezes came; the next launch had none of either
+(worst frame 46 ms). So it is a new install's, or that of an update that changes the shaders. The PC's freeze on
+arcade's first visit was not traced. Not fixed yet.
 
 **What a games page holds in texture memory (2026-12-05).** The "426 MiB on the page" above is
 the whole process's (the room, every model, the menu, 295 mods): 415 MiB before any games page
