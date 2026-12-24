@@ -1,0 +1,185 @@
+extends "res://Tests/test_suite.gd"
+## ScreenLayer without a headset: its sums, which pictures it refuses, who sees what, and
+## that a handheld draws itself differently only while it is on a layer. What the headset
+## shows is DevTools' and a person's to judge.
+
+const GBA := "res://Scenes/Objects/system_models/game_boy_advance.tscn"
+
+
+class FakeHost extends Node3D:
+	var picture: Texture2D = null
+	var on_tv := false
+
+	func get_video_texture() -> Texture2D:
+		return picture
+
+	func picture_on_tv() -> bool:
+		return on_tv
+
+
+func _ready() -> void:
+	suite_tag = "screen_layer"
+	_sums()
+	_eyes()
+	_corners()
+	_masks()
+	_setting()
+	await _handheld()
+	_finish()
+
+
+func _sums() -> void:
+	var per := Vector2(656.0, 656.0)  # a Quest 3's recommended size
+	var gba := ScreenLayer.pixels_for(Vector2(0.061, 0.041), 0.45, per, 2.0)
+	_ok(absi(gba.x - 178) <= 4 and absi(gba.y - 120) <= 4, "sums/a GBA's picture is twice the room's pixels at 45 cm", str(gba))
+	_ok(gba.x % 4 == 0 and gba.y % 4 == 0, "sums/every smaller copy is whole pixels", str(gba))
+	_eq(ScreenLayer.pixels_for(Vector2(0.122, 0.082), 0.9, per, 2.0), gba, "sums/twice as large and twice as far is the same picture")
+	_sums_window()
+	var wall := ScreenLayer.pixels_for(Vector2(4.0, 2.0), 1.0, per, 2.0)
+	_ok(wall.x <= ScreenLayer.LONGEST_SIDE + 3 and absf(wall.x / float(wall.y) - 2.0) < 0.01, "sums/a huge screen is held to a limit, its shape kept", str(wall))
+
+	var eye := Transform3D.IDENTITY  # looking along -Z
+	var size := Vector2(0.4, 0.3)
+	var facing := Basis()
+	var near := ScreenLayer.looks(eye, Transform3D(facing, Vector3(0, 0, -1)), size)
+	var far := ScreenLayer.looks(eye, Transform3D(facing, Vector3(0, 0, -3)), size)
+	_ok(near > far * 2.5 and far > 0.0, "looks/a nearer screen looks larger", "%f %f" % [near, far])
+	_eq(ScreenLayer.looks(eye, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, -1)), size), 0.0, "looks/the back of a screen is nothing to show")
+	var aside := ScreenLayer.looks(eye, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, 1)), size)
+	_ok(aside > 0.0 and aside < near, "looks/one behind the player counts for less, not nothing", str(aside))
+
+
+func _eyes() -> void:
+	_ok(ScreenLayer.same_for_both_eyes(StandardMaterial3D.new()), "eyes/a plain material")
+	_ok(ScreenLayer.same_for_both_eyes(_wearing("res://Shaders/crt_effect_mobile.gdshader")), "eyes/a television's")
+	_ok(not ScreenLayer.same_for_both_eyes(_wearing("res://Shaders/vb_stereo.gdshader")), "eyes/a Virtual Boy's is one for each eye")
+	var window := _wearing("res://Shaders/screen_window_mobile.gdshader")
+	_ok(ScreenLayer.same_for_both_eyes(window), "eyes/a DS screen")
+	window.set_shader_parameter("eye_shift", 0.5)
+	_ok(not ScreenLayer.same_for_both_eyes(window), "eyes/a 3DS's upper screen is one for each eye")
+	window.set_shader_parameter("stereo_mode", 1)
+	_ok(ScreenLayer.same_for_both_eyes(window), "eyes/a 3DS with its depth switched off")
+
+
+## The player's Screen Eye Buffer: what it does to a layer, and its row's choices.
+func _setting() -> void:
+	var was: float = QualityManager.screen_buffer_scale
+	var per := Vector2(656.0, 656.0)
+	var one := ScreenLayer.pixels_for(Vector2(0.4, 0.3), 1.0, per, 1.0)
+	var two := ScreenLayer.pixels_for(Vector2(0.4, 0.3), 1.0, per, 2.0)
+	_ok(absi(two.x - one.x * 2) <= 4 and absi(two.y - one.y * 2) <= 4, "setting/200% is twice 100% each way", "%s %s" % [one, two])
+	var glass := MeshInstance3D.new()
+	glass.mesh = QuadMesh.new()
+	glass.set_surface_override_material(0, StandardMaterial3D.new())
+	add_child(glass)
+	var tv := ScreenLayer.Offer.new()
+	tv.mesh = glass
+	tv.showing = func() -> bool: return true
+	QualityManager.screen_buffer_scale = 1.5
+	_ok(ScreenLayer._wants(tv), "setting/a screen that is on wants a layer")
+	QualityManager.screen_buffer_scale = 0.0
+	_ok(not ScreenLayer._wants(tv), "setting/off leaves the screens in the room")
+	QualityManager.screen_buffer_scale = was
+	glass.queue_free()
+	_eq(SpawnMenuGraphicsView._percents([1.0, 1.5, 2.0], 1.5), [["100%", 1.0], ["150%", 1.5], ["200%", 2.0]], "setting/the row's choices")
+	_eq(SpawnMenuGraphicsView._percents([1.0, 1.25], 1.229), [["100%", 1.0], ["123%", 1.229], ["125%", 1.25]], "setting/an older saved size keeps a name in the row")
+	_eq(SpawnMenuGraphicsView._percents([1.0, 1.5], 0.0).size(), 2, "setting/off is not one of the sizes")
+
+
+func _corners() -> void:
+	_eq(ScreenLayer.corners_of(StandardMaterial3D.new()), Vector3.ZERO, "corners/a flat panel is square")
+	var tube := _wearing("res://Shaders/crt_effect_mobile.gdshader")
+	_ok(ScreenLayer.corners_of(tube).is_equal_approx(Vector3(0.04, 0.0, 1.0)), "corners/a tube's own default", str(ScreenLayer.corners_of(tube)))
+	tube.set_shader_parameter("crt_corner_radius", 0.1)
+	tube.set_shader_parameter("crt_curvature", 0.2)
+	_ok(ScreenLayer.corners_of(tube).is_equal_approx(Vector3(0.1, 0.2, 1.0)), "corners/as the player set them", str(ScreenLayer.corners_of(tube)))
+	tube.set_shader_parameter("crt_enabled", false)
+	_eq(ScreenLayer.corners_of(tube), Vector3.ZERO, "corners/square with the tube off, as its shader draws it")
+	var names: Array = (load("res://Shaders/screen_layer_hole.gdshader") as Shader).get_shader_uniform_list().map(func(u: Dictionary) -> String: return u["name"])
+	_ok(names.has("rounded") and names.has("crt_corner_radius") and names.has("crt_curvature"), "corners/the hole is told all of it", str(names))
+
+
+func _masks() -> void:
+	var cam := Camera3D.new()
+	_ok(cam.cull_mask & ScreenLayer.EYE_ONLY == 0, "masks/no other camera sees a hole")
+	var eye := ScreenLayer.eye_mask(cam.cull_mask)
+	_ok(eye & ScreenCastLight.SCREEN_LAYER == 0 and eye & ScreenLayer.EYE_ONLY != 0 and eye & 1 != 0, "masks/the player sees the hole and not the screen behind it")
+	_eq(ScreenLayer.room_mask(eye), cam.cull_mask, "masks/a save's picture sees the screens again")
+	_eq(ScreenLayer.room_mask(cam.cull_mask), cam.cull_mask, "masks/and is left alone when no layer is in use")
+	cam.free()
+	_eq(ScreenLayer.GLASS_PRIORITY, TvDisplay.GLASS_RENDER_PRIORITY, "masks/the hole is drawn when the glass is")
+	var glow := ScreenCastLight.new()
+	add_child(glow)
+	var kept := not ScreenCastLight.screens_on_own_layer() or glow.light_cull_mask & (ScreenCastLight.SCREEN_LAYER | ScreenLayer.EYE_ONLY) == 0
+	_ok(kept, "masks/a screen's own glow does not light it")
+	glow.queue_free()
+
+
+func _handheld() -> void:
+	var host := FakeHost.new()
+	add_child(host)
+	var model := (load(GBA) as PackedScene).instantiate() as RetroSystemModelHandheld
+	host.add_child(model)
+	await get_tree().process_frame
+	var screen: MeshInstance3D = model.get("_screen")
+	_ok(screen != null, "handheld/the GBA has a screen")
+	_ok(not model.call("_screen_showing", screen), "handheld/no layer while it is off")
+	host.picture = ImageTexture.create_from_image(Image.create(240, 160, false, Image.FORMAT_RGB8))
+	_ok(model.call("_screen_showing", screen), "handheld/one while it plays")
+	host.on_tv = true
+	_ok(not model.call("_screen_showing", screen), "handheld/none while a television has the picture")
+	host.on_tv = false
+
+	model.call("_update_screen")
+	_ok(screen.get_surface_override_material(0) is StandardMaterial3D, "handheld/drawn in the room it is point-sampled")
+	# On a layer, with no headset to make one: the bookkeeping alone.
+	var node := ScreenLayer.new()
+	ScreenLayer._node = node
+	var offer := ScreenLayer.Offer.new()
+	offer.mesh = screen
+	offer.layers = 512 | ScreenLayer.EYE_ONLY
+	var slot := ScreenLayer.Slot.new()
+	slot.offer = offer
+	node._slots.append(slot)
+	screen.layers = 512
+	_ok(ScreenLayer.carries(screen), "handheld/known to be on a layer")
+	model.call("_update_screen")
+	var mat := screen.get_surface_override_material(0) as ShaderMaterial
+	_ok(mat != null and mat.shader.resource_path.contains("screen_area") and mat.get_shader_parameter("source_tex") == host.picture,
+		"handheld/on a layer every pixel counts by its area")
+	node._take_down(slot, "the test is over")
+	_eq(screen.layers, 512 | ScreenLayer.EYE_ONLY, "handheld/taken down, the player sees the screen itself again")
+	model.call("_update_screen")
+	_ok(screen.get_surface_override_material(0) is StandardMaterial3D, "handheld/and it is drawn as before")
+	ScreenLayer._node = null
+	node.free()
+	host.queue_free()
+	await get_tree().process_frame
+
+
+func _wearing(path: String) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load(path)
+	return m
+
+
+## The glass's edges come out on the edges of what the layer shows, wherever it is seen from.
+func _sums_window() -> void:
+	for px: Vector2i in [Vector2i(208, 136), Vector2i(136, 208)]:
+		var glass := Vector2(0.061, 0.041)
+		var shown := ScreenLayer.cover(glass, px)
+		_ok(is_equal_approx(shown.x / shown.y, float(px.x) / px.y), "sums/a layer has the shape of its pixels %s" % px)
+		_ok(shown.x >= glass.x - 0.00001 and shown.y >= glass.y - 0.00001, "sums/and covers the glass %s" % px)
+		for from: Vector3 in [Vector3(0, 0, 0.45), Vector3(0.3, -0.2, 0.5), Vector3(0.1, 0.1, 0.001)]:
+			var w := ScreenLayer.window_from(from, shown, 0.004)
+			var view := Projection.create_frustum_aspect(w[3], float(px.x) / px.y, w[4], w[1], w[2], false)
+			var worst := 0.0
+			for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+				var at := Vector3(corner.x * shown.x * 0.5, corner.y * shown.y * 0.5, 0.0) - (w[0] as Vector3)
+				var clip := view * Vector4(at.x, at.y, at.z, 1.0)
+				worst = maxf(worst, (Vector2(clip.x, clip.y) / clip.w).distance_to(corner))
+			_ok(worst < 0.001, "sums/seen from %s its corners stay put %s (%.5f)" % [from, px, worst])
+
+
+## An open menu: its hole takes what the panel's own material says, and its layer is as large
+## as the panel, not as the box round its bend.

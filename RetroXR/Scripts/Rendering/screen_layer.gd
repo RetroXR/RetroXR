@@ -1,0 +1,447 @@
+## ScreenLayer — a screen's picture on a headset layer of its own.
+##
+## A picture drawn as part of the room is sampled twice: once into the eye image and once
+## more by the headset. On a layer the headset samples it once, at
+## QualityManager.screen_buffer_scale times the pixels the room would have had there, so small text on a GBA stays readable while the room
+## itself is drawn at a lower size.
+##
+## How: the layer lies BEHIND the room's picture and shows through a hole in it
+## (screen_layer_hole.gdshader) drawn on the glass, so hands, cabinets and lasers in front
+## of the screen cover it as they always did. The layer's picture is the glass itself, seen
+## by a flat camera standing in the same room: whatever material the screen wears, the
+## room's light on it and the room's tonemap are all as they were. Nothing else changes for
+## the screen's owner, who goes on painting the same mesh.
+##
+## An open menu stays in the room: a layer for it was measured at 2.5 ms, and what it needed
+## was letters made at the size they are drawn at (MenuStyle.fine_text).
+##
+## Who sees what: a screen is on ScreenCastLight.SCREEN_LAYER and EYE_ONLY. Once a layer is
+## in use the player's camera looks at EYE_ONLY and no longer at SCREEN_LAYER, and a screen
+## on a layer gives up EYE_ONLY to its hole. Every other camera goes on seeing the screen.
+##
+## A layer costs a Quest 3 about 0.15 ms, so MOST of them are up at once: the screens that
+## are on and look the largest. Needs RetroXR's engine (OpenXRCompositionLayer.mipmap_count);
+## without it, off a headset, or for a picture that differs per eye, the screen is drawn in
+## the room.
+class_name ScreenLayer
+extends Node
+
+## Render layer 22: only the player's camera looks at it (a camera's default mask stops at 20).
+const EYE_ONLY := 1 << 21
+## Sizes the picture is kept in, each half the last. The headset picks between them, which
+## is what keeps a screen seen from across the room from shimmering.
+const COPIES := 3
+const MOST := 4
+## How far away a screen is held or watched at its nearest: its layer is sized for that.
+const NEAR_HANDHELD := 0.45
+const NEAR_SET := 1.0
+const LONGEST_SIDE := 2048
+## TvDisplay.GLASS_RENDER_PRIORITY, restated: naming that class here loads half the game from
+## a script the first autoloads need, and left MenuTheme half loaded (screen_layer_tests).
+const GLASS_PRIORITY := -100
+const LOOK_S := 0.25
+## A screen that has a layer keeps it unless another looks this much larger.
+const KEEP := 1.4
+## Frames a new layer is drawn before the hole opens on it.
+const SETTLE_FRAMES := 3
+const HOLE := preload("res://Shaders/screen_layer_hole.gdshader")
+
+## The switch (tests and measurements).
+static var enabled := true
+static var _offers: Array[Offer] = []
+static var _node: ScreenLayer = null
+## Shader -> how it treats the two eyes (_eyes_of).
+static var _eyes := {}
+## Shader -> whether it can round its corners (corners_of).
+static var _rounds := {}
+
+var _slots: Array[Slot] = []
+var _since_look := LOOK_S
+var _said := ""
+
+
+class Offer:
+	var mesh: MeshInstance3D
+	var near_m: float
+	var showing: Callable
+	var layers := 0
+
+
+class Slot:
+	## The player's Screen Eye Buffer when it was made.
+	var density := 0.0
+	var offer: Offer
+	var mesh_was: Mesh
+	var box: AABB
+	var view: SubViewport
+	var camera: Camera3D
+	var layer: Node3D
+	var hole: MeshInstance3D
+	var cut: ShaderMaterial
+	var corners := Vector3.INF
+	var drawn := 0
+	var size := Vector2.ZERO
+
+
+# ── For the screens ───────────────────────────────────────────────────────────
+
+## Let this screen have a layer whenever `showing` answers true. Once is enough: a freed
+## mesh is forgotten.
+static func offer(mesh: MeshInstance3D, near_m: float, showing: Callable) -> void:
+	if mesh == null or not can_run():
+		return
+	for o in _offers:
+		if o.mesh == mesh:
+			o.near_m = near_m
+			o.showing = showing
+			return
+	var o := Offer.new()
+	o.mesh = mesh
+	o.near_m = near_m
+	o.showing = showing
+	_offers.append(o)
+	if not is_instance_valid(_node):
+		_node = ScreenLayer.new()
+		_node.name = "ScreenLayer"
+		(Engine.get_main_loop() as SceneTree).root.add_child.call_deferred(_node)
+
+
+## Whether this screen is on a layer now, for an owner that draws it differently there.
+static func carries(mesh: MeshInstance3D) -> bool:
+	if not is_instance_valid(_node):
+		return false
+	for s in _node._slots:
+		if s.offer.mesh == mesh:
+			return true
+	return false
+
+
+## Whether this build and headset can show a screen on a layer at all.
+static func can_run() -> bool:
+	return ScreenCastLight.screens_on_own_layer() and engine_ready()
+
+
+## RetroXR's engine: smaller copies of a layer, and layers placed by the room's scale.
+static func engine_ready() -> bool:
+	for p in ClassDB.class_get_property_list(&"OpenXRCompositionLayer", true):
+		if p["name"] == "mipmap_count":
+			return true
+	return false
+
+
+## A camera's mask that is a copy of the player's, made to see the screens themselves.
+static func room_mask(eye_mask: int) -> int:
+	if eye_mask & EYE_ONLY == 0:
+		return eye_mask
+	return (eye_mask & ~EYE_ONLY) | ScreenCastLight.SCREEN_LAYER
+
+
+static func eye_mask(room: int) -> int:
+	return (room & ~ScreenCastLight.SCREEN_LAYER) | EYE_ONLY
+
+
+# ── Sums, apart so a test can hold them ───────────────────────────────────────
+
+## The picture's size for a glass of `size_m` watched from `near_m`, at `density` times the
+## `per_radian` room pixels to a radian. Even at every smaller copy.
+static func pixels_for(size_m: Vector2, near_m: float, per_radian: Vector2, density: float) -> Vector2i:
+	var px := size_m / maxf(near_m, 0.05) * per_radian * density
+	px *= minf(1.0, LONGEST_SIDE / maxf(maxf(px.x, px.y), 1.0))
+	var step := 1 << (COPIES - 1)
+	return Vector2i(maxi(ceili(px.x / step), 4) * step, maxi(ceili(px.y / step), 4) * step)
+
+
+## How large a screen looks from `eye` (radians across its longer side), 0 from behind it.
+## Out of view counts for less, not for nothing: a glance away must not rebuild a layer.
+static func looks(eye: Transform3D, glass: Transform3D, size_m: Vector2) -> float:
+	var to := glass.origin - eye.origin
+	var dist := maxf(to.length(), 0.05)
+	var dir := to / dist
+	if glass.basis.z.normalized().dot(-dir) < 0.05:
+		return 0.0
+	var angle := maxf(size_m.x, size_m.y) / dist
+	return angle if dir.dot(-eye.basis.z.normalized()) > 0.4 else angle * 0.25
+
+
+## `size` with as much added at the sides, or above and below, as gives it the shape of `px`:
+## what the layer shows. Its pixels are rounded, and the headset has not as many to the
+## degree across as up, so a layer the size of the glass itself drew its picture 3% narrow.
+static func cover(size: Vector2, px: Vector2i) -> Vector2:
+	var shape := float(px.x) / float(maxi(px.y, 1))
+	return Vector2(size.y * shape, size.y) if size.x <= size.y * shape else Vector2(size.x, size.x / shape)
+
+
+## The off-center view of a glass from `from` (in its own frame, metres from its middle, +Z in
+## front): [where the camera stands, near, far, size, frustum_offset]. The rectangle it draws
+## is the glass's own at its middle depth, wherever it is seen from.
+static func window_from(from: Vector3, size: Vector2, deep: float) -> Array:
+	var away := maxf(from.z, deep * 0.5 + 0.05)
+	var near := away - deep * 0.5 - 0.01
+	var by := near / away
+	return [Vector3(from.x, from.y, away), near, away + deep * 0.5 + 0.01, size.y * by, Vector2(-from.x, -from.y) * by]
+
+
+## Whether both eyes see the same picture on this material: a layer has one.
+static func same_for_both_eyes(mat: Material) -> bool:
+	var sm := mat as ShaderMaterial
+	if sm == null or sm.shader == null:
+		return true
+	match _eyes_of(sm.shader):
+		0:
+			return true
+		1:
+			var shift: Variant = sm.get_shader_parameter("eye_shift")
+			var mode: Variant = sm.get_shader_parameter("stereo_mode")
+			return shift == null or is_zero_approx(float(shift)) or (mode != null and int(mode) != 0)
+	return false
+
+
+## How a screen's shader rounds its glass: x its corner radius, y its curvature, z 1 when it
+## rounds at all.
+static func corners_of(mat: Material) -> Vector3:
+	var sm := mat as ShaderMaterial
+	if sm == null or sm.shader == null:
+		return Vector3.ZERO
+	if not _rounds.has(sm.shader):
+		var has := false
+		for u in sm.shader.get_shader_uniform_list():
+			has = has or u["name"] == "crt_corner_radius"
+		_rounds[sm.shader] = has
+	if not _rounds[sm.shader] or not bool(_param(sm, "crt_enabled", true)):
+		return Vector3.ZERO
+	return Vector3(float(_param(sm, "crt_corner_radius", 0.04)), float(_param(sm, "crt_curvature", 0.0)), 1.0)
+
+
+## `fallback` is the shader's own default, for the headless renderer, which knows none.
+static func _param(sm: ShaderMaterial, key: String, fallback: Variant) -> Variant:
+	var v: Variant = sm.get_shader_parameter(key)
+	if v == null:
+		v = RenderingServer.shader_get_parameter_default(sm.shader.get_rid(), key)
+	return v if v != null else fallback
+
+
+## 0: no difference. 1: screen_window, by its eye_shift. 2: always different.
+static func _eyes_of(shader: Shader) -> int:
+	if not _eyes.has(shader):
+		var kind := 0
+		if shader.code.contains("screen_window_surface.gdshaderinc"):
+			kind = 1
+		elif shader.code.contains("VIEW_INDEX"):
+			kind = 2
+		_eyes[shader] = kind
+	return _eyes[shader]
+
+
+# ── The layers ────────────────────────────────────────────────────────────────
+
+func _init() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	# After everything that moves a screen this frame.
+	process_priority = 1000
+
+
+func _exit_tree() -> void:
+	for s in _slots.duplicate():
+		_take_down(s, "")
+
+
+func _process(delta: float) -> void:
+	var eye := get_viewport().get_camera_3d()
+	if not enabled or eye == null or not eye.get_parent() is XROrigin3D or not get_viewport().use_xr:
+		for s in _slots.duplicate():
+			_take_down(s, "no headset view")
+		return
+	for s in _slots.duplicate():
+		if not is_instance_valid(s.layer) or not _wants(s.offer) or s.offer.mesh.mesh != s.mesh_was:
+			_take_down(s, "")
+		elif s.density != QualityManager.screen_buffer_scale:
+			_take_down(s, "the player changed its size")
+			_since_look = LOOK_S
+	_since_look += delta
+	if _since_look >= LOOK_S:
+		_since_look = 0.0
+		_choose(eye)
+	for s in _slots:
+		_follow(s, eye)
+
+
+static func _wants(o: Offer) -> bool:
+	if not is_instance_valid(o.mesh) or not o.mesh.is_visible_in_tree() or o.mesh.mesh == null:
+		return false
+	if o.mesh.get_viewport() != o.mesh.get_tree().root:
+		return false
+	if QualityManager.screen_buffer_scale <= 0.0:
+		return false
+	if not (o.showing.is_valid() and o.showing.call()):
+		return false
+	var mat := o.mesh.get_surface_override_material(0)
+	return mat != null and same_for_both_eyes(mat)
+
+
+func _choose(eye: Camera3D) -> void:
+	_offers = _offers.filter(func(o: Offer) -> bool: return is_instance_valid(o.mesh))
+	var at := eye.get_global_transform_interpolated()
+	var ranked: Array = []
+	for o in _offers:
+		if not _wants(o):
+			continue
+		var box := o.mesh.mesh.get_aabb()
+		var glass := o.mesh.get_global_transform_interpolated()
+		var score := looks(at, glass * Transform3D(Basis(), box.get_center()), _size_of(glass, box))
+		if carries(o.mesh):
+			score = maxf(score * KEEP, 0.001)
+		if score > 0.0:
+			ranked.append([score, o])
+	ranked.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	ranked.resize(mini(ranked.size(), MOST))
+	var chosen: Array = ranked.map(func(r: Array) -> Offer: return r[1])
+	for s in _slots.duplicate():
+		if not chosen.has(s.offer):
+			_take_down(s, "others look larger")
+	for o: Offer in chosen:
+		if not carries(o.mesh):
+			_put_up(o, eye)
+			break  # one a look: each makes the headset a set of images
+	# Nearest in front, should two overlap.
+	_slots.sort_custom(func(a: Slot, b: Slot) -> bool:
+		return at.origin.distance_squared_to(a.offer.mesh.global_position) > at.origin.distance_squared_to(b.offer.mesh.global_position))
+	for i in _slots.size():
+		var order := i - MOST - 1
+		if int(_slots[i].layer.get("sort_order")) != order:
+			_slots[i].layer.set("sort_order", order)
+
+
+static func _size_of(glass: Transform3D, box: AABB) -> Vector2:
+	var by := glass.basis.get_scale()
+	return Vector2(box.size.x * absf(by.x), box.size.y * absf(by.y))
+
+
+func _put_up(o: Offer, eye: Camera3D) -> void:
+	var from := Time.get_ticks_usec()
+	var s := Slot.new()
+	s.offer = o
+	s.density = QualityManager.screen_buffer_scale
+	s.mesh_was = o.mesh.mesh
+	s.box = o.mesh.mesh.get_aabb()
+	var size := _size_of(o.mesh.get_global_transform_interpolated(), s.box)
+	s.view = SubViewport.new()
+	s.view.name = "Picture"
+	s.view.size = pixels_for(size, o.near_m, _per_radian(), s.density)
+	s.view.transparent_bg = true
+	s.view.msaa_3d = Viewport.MSAA_DISABLED
+	s.view.positional_shadow_atlas_size = 0
+	s.view.gui_disable_input = true
+	s.view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(s.view)
+	s.camera = Camera3D.new()
+	s.camera.projection = Camera3D.PROJECTION_FRUSTUM
+	s.camera.keep_aspect = Camera3D.KEEP_HEIGHT
+	s.camera.near = 0.001
+	s.camera.cull_mask = ScreenCastLight.SCREEN_LAYER
+	s.camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	s.view.add_child(s.camera)
+	s.camera.current = true
+	if not _make_layer(s, eye.get_parent()):
+		push_warning("[ScreenLayer] this headset shows no layers; screens stay in the room")
+		s.layer.queue_free()
+		s.view.queue_free()
+		enabled = false
+		return
+	var hole := ShaderMaterial.new()
+	hole.shader = HOLE
+	hole.render_priority = GLASS_PRIORITY
+	s.hole = MeshInstance3D.new()
+	s.hole.name = "Hole"
+	s.hole.mesh = s.mesh_was
+	s.hole.layers = EYE_ONLY
+	s.hole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	s.hole.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	s.hole.visible = false
+	s.hole.set_surface_override_material(0, hole)
+	s.cut = hole
+	add_child(s.hole)
+	_slots.append(s)
+	print("[ScreenLayer] %s up: %d x %d px for %.0f x %.0f mm, %d of %d, %.1f ms" % [_who(o), s.view.size.x, s.view.size.y,
+		size.x * 1000.0, size.y * 1000.0, _slots.size(), MOST, (Time.get_ticks_usec() - from) / 1000.0])
+
+
+func _make_layer(s: Slot, origin: Node) -> bool:
+	s.layer = ClassDB.instantiate(&"OpenXRCompositionLayerQuad") as Node3D
+	s.layer.name = "ScreenLayerPiece"
+	s.layer.set("sort_order", -1)
+	s.layer.set("mipmap_count", COPIES)
+	origin.add_child(s.layer)
+	s.layer.set("layer_viewport", s.view)
+	return s.layer.call("is_natively_supported")
+
+
+func _take_down(s: Slot, why: String) -> void:
+	_slots.erase(s)
+	if is_instance_valid(s.offer.mesh) and s.offer.layers != 0:
+		s.offer.mesh.layers = s.offer.layers
+	s.offer.layers = 0
+	for n: Node in [s.hole, s.layer, s.view]:
+		if is_instance_valid(n):
+			n.queue_free()
+	print("[ScreenLayer] %s down%s" % [_who(s.offer), "" if why.is_empty() else ": " + why])
+
+
+## The layer, its camera and the hole, all from the one pose the glass is drawn at.
+func _follow(s: Slot, eye: Camera3D) -> void:
+	_place(s, eye)
+	s.drawn += 1
+	if s.drawn == SETTLE_FRAMES:
+		s.offer.layers = s.offer.mesh.layers
+		s.offer.mesh.layers = ScreenCastLight.SCREEN_LAYER
+		s.hole.visible = true
+		var mask := eye_mask(eye.cull_mask)
+		if eye.cull_mask != mask:
+			eye.cull_mask = mask
+
+
+## The camera stands where the player's head is, looking straight at the glass through a
+## window the size of it: the picture is still a flat one, and what the glass does by the
+## angle it is seen at (its sheen, a lit LCD) comes out as it does in the room.
+func _place(s: Slot, eye: Camera3D) -> void:
+	var glass := s.offer.mesh.get_global_transform_interpolated()
+	var size := _size_of(glass, s.box)
+	var flat := glass.basis.orthonormalized()
+	var deep := s.box.size.z * absf(glass.basis.get_scale().z)
+	var middle := glass * s.box.get_center()
+	s.hole.global_transform = glass
+	var shown := cover(size, s.view.size)
+	var window := window_from(flat.inverse() * (eye.global_position - middle), shown, deep)
+	s.camera.global_transform = Transform3D(flat, middle + flat * (window[0] as Vector3))
+	s.camera.near = window[1]
+	s.camera.far = window[2]
+	s.camera.size = window[3]
+	s.camera.frustum_offset = window[4]
+	# A bulging tube's picture is laid a quarter of the way back from its middle's front.
+	s.layer.transform = XRServer.world_origin.affine_inverse() * Transform3D(flat, middle + flat.z * deep * 0.25)
+	if not shown.is_equal_approx(s.size):
+		s.size = shown
+		s.layer.set("quad_size", shown)
+	var corners := corners_of(s.offer.mesh.get_surface_override_material(0))
+	if corners != s.corners:
+		s.corners = corners
+		s.cut.set_shader_parameter("rounded", corners.z > 0.0)
+		s.cut.set_shader_parameter("crt_corner_radius", maxf(corners.x, 0.001))
+		s.cut.set_shader_parameter("crt_curvature", corners.y)
+
+
+## Room pixels to a radian at the headset's own recommended size.
+static func _per_radian() -> Vector2:
+	var xr := XRServer.primary_interface
+	var full := xr.get_render_target_size()
+	var by: Variant = xr.get("render_target_size_multiplier")
+	if by != null and float(by) > 0.0:
+		full /= float(by)
+	var p := xr.get_projection_for_view(0, full.x / full.y, 0.05, 100.0)
+	return Vector2(full.x * p.x.x, full.y * p.y.y) * 0.5
+
+
+static func _who(o: Offer) -> String:
+	if not is_instance_valid(o.mesh):
+		return "a freed screen"
+	var owner_node := o.mesh.owner if o.mesh.owner != null else o.mesh.get_parent()
+	return String(owner_node.name) if owner_node != null else String(o.mesh.name)

@@ -64,6 +64,8 @@ var _lcd_material: ShaderMaterial = null
 ## that replaces _lcd_shader replaces this with its pair.
 var _lcd_shader_lit: Shader = PIXEL_AA_LIT_SHADER
 var _lcd_material_lit: ShaderMaterial = null
+## The raw picture on a layer of its own: lit by itself, lit by the room (_area_material_for).
+var _area_materials: Array[ShaderMaterial] = [null, null]
 ## True for a machine whose real panel was a reflective LCD with no light behind
 ## it: its screen is lit by the room unless the player switches `self_lit` on (the
 ## machine's own menu, System tab). Backlit machines leave it false.
@@ -153,6 +155,7 @@ func _make_screen_light(screen: MeshInstance3D) -> ScreenCastLight:
 	ScreenCastLight.mark_screen(screen)
 	if screen == null:
 		return null
+	ScreenLayer.offer(screen, ScreenLayer.NEAR_HANDHELD, _screen_showing.bind(screen))
 	var light := ScreenCastLight.new()
 	light.name = "ScreenCastLight"
 	# A QuadMesh screen faces its local +Z, but a SpotLight3D emits along its local
@@ -162,6 +165,11 @@ func _make_screen_light(screen: MeshInstance3D) -> ScreenCastLight:
 	screen.add_child(light)
 	light.configure_screen(_physical_screen_size(screen))
 	return light
+
+
+## Whether this panel has the machine's picture on it (for a layer of its own).
+func _screen_showing(_panel: MeshInstance3D) -> bool:
+	return not host_picture_on_tv() and host_picture() != null
 
 
 ## Authored panel dimensions in metres. QuadMesh sizes are physical in these
@@ -289,6 +297,12 @@ func _update_screen() -> void:
 		_was_self_lit = int(lit_itself)
 		print("[Handheld] %s screen self-lit=%s (reflective=%s, switched=%s)" % [name,
 			lit_itself, _reflective_lcd, self_lit])
+	if _lcd_shader == null and ScreenLayer.carries(_screen):
+		# Point-sampled the panel drops columns at a layer's size: see screen_area.gdshaderinc.
+		var exact := _area_material_for(lit_itself, tex)
+		if _screen.get_surface_override_material(0) != exact:
+			_screen.set_surface_override_material(0, exact)
+		return
 	if _lcd_shader == null:
 		var pic := picture_material(tex) if lit_itself else picture_material_lit(tex)
 		if _screen.get_surface_override_material(0) != pic:
@@ -297,6 +311,18 @@ func _update_screen() -> void:
 	var mat := _lcd_material_for(lit_itself, tex)
 	if _screen.get_surface_override_material(0) != mat:
 		_screen.set_surface_override_material(0, mat)
+
+
+## A raw picture's material while the panel is on a layer of its own (ScreenLayer).
+func _area_material_for(lit_itself: bool, tex: Texture2D) -> ShaderMaterial:
+	var at := 0 if lit_itself else 1
+	if _area_materials[at] == null:
+		_area_materials[at] = ShaderMaterial.new()
+		_area_materials[at].shader = load("res://Shaders/screen_area.gdshader" if lit_itself
+			else "res://Shaders/screen_area_lit.gdshader")
+	if _area_materials[at].get_shader_parameter("source_tex") != tex:
+		_area_materials[at].set_shader_parameter("source_tex", tex)
+	return _area_materials[at]
 
 
 ## The panel's LCD material for one lighting, made on first use and fed `tex`.

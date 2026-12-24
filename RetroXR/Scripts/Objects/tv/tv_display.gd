@@ -233,6 +233,11 @@ func play_power_on_anim() -> void:
 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
+## Whether the picture is at its own size, not still opening (a layer is cut to the glass).
+func glass_settled() -> bool:
+	return _poweron_tween == null or not _poweron_tween.is_running()
+
+
 func stop_power_on_anim() -> void:
 	if _poweron_tween:
 		_poweron_tween.kill()

@@ -24,7 +24,7 @@ const QM := preload("res://Scripts/Rendering/quality_manager.gd")
 ## The live autoload's fields this suite moves, put back as found.
 const LIVE_FIELDS := ["msaa_3d", "post_aa", "preset", "shadow_quality", "ao_quality",
 	"frame_cap", "auto_adjust", "glow_enabled", "screen_lights_enabled",
-	"device", "path_tracing", "pt_bounces", "pt_samples", "upscaler", "render_scale"]
+	"device", "path_tracing", "pt_bounces", "pt_samples", "upscaler", "render_scale", "screen_buffer_scale"]
 
 var _only := ""
 var _live: Node = null
@@ -163,6 +163,8 @@ func _group_clamps() -> void:
 	# Under no XR runtime the cap is Engine.max_fps itself.
 	_live.set_frame_cap(60)
 	_eq(Engine.max_fps, 60, "clamps/a frame cap is the engine's max_fps off a headset")
+	_eq(QM.screen_buffer_in_range(0.3), QM.SCREEN_BUFFER_SCALE_MIN, "clamps/a screen eye buffer under its least is its least, not off")
+	_eq(QM.screen_buffer_in_range(-1.0), 0.0, "clamps/and nothing or less is off")
 	_live.set_frame_cap(-30)
 	_ok(_live.frame_cap == 0 and Engine.max_fps == 0, "clamps/a negative frame cap is uncapped")
 
@@ -174,8 +176,16 @@ func _group_persist() -> void:
 	# by a fresh one: the row, the rest of the preset, and that it is Custom.
 	_live.apply_preset(QM.Preset.MEDIUM, false)
 	_live.set_shadow_quality(QM.ShadowQuality.HIGH)
+	_live.set_screen_buffer_scale(0.0)
+	var off := _fresh()
+	off.load_prefs()
+	_eq(off.screen_buffer_scale, 0.0, "persist/the screens' eye buffer switched off comes back off")
+	off.free()
+	_live.set_screen_buffer_scale(1.5)
 	var back := _fresh()
+	_eq(back.screen_buffer_scale, 2.0, "persist/a fresh install draws screens at twice the room's pixels")
 	back.load_prefs()
+	_eq(back.screen_buffer_scale, 1.5, "persist/the screens' eye buffer comes back as it was set")
 	_ok(back.preset == QM.Preset.CUSTOM and back.shadow_quality == QM.ShadowQuality.HIGH
 			and back.msaa_3d == QM.PRESETS[QM.Preset.MEDIUM]["msaa"]
 			and back.post_aa == QM.PRESETS[QM.Preset.MEDIUM]["post_aa"],
@@ -193,7 +203,7 @@ func _group_persist() -> void:
 	var f := FileAccess.open(QM.PREFS_PATH, FileAccess.WRITE)
 	f.store_string(JSON.stringify({
 		"msaa_3d": 99, "post_aa": 7, "preset": 42, "shadow_quality": -3, "ao_quality": 9,
-		"frame_cap": -30, "zoom": 50.0, "render_scale": 9.0, "eye_buffer_scale": 9.0,
+		"frame_cap": -30, "zoom": 50.0, "render_scale": 9.0, "eye_buffer_scale": 9.0, "screen_buffer_scale": 9.0,
 		"display_rate": -5.0, "cpu_level": 10, "gpu_level": -10, "foveation_level": 12,
 		"auto_adjust": 0,
 		"glow_enabled": "yes", "screen_lights_enabled": 0,
@@ -210,8 +220,9 @@ func _group_persist() -> void:
 		"msaa %d post %d preset %d shadows %d ao %d" % [odd.msaa_3d, odd.post_aa, odd.preset,
 			odd.shadow_quality, odd.ao_quality])
 	_ok(odd.frame_cap == 0 and odd.zoom == QM.ZOOM_MAX and odd.display_rate == 0.0
-			and odd.eye_buffer_scale == QM.EYE_BUFFER_SCALE_MAX,
-		"persist/so do the frame cap, zoom, refresh rate and eye buffer")
+			and odd.eye_buffer_scale == QM.EYE_BUFFER_SCALE_MAX
+			and odd.screen_buffer_scale == QM.SCREEN_BUFFER_SCALE_MAX,
+		"persist/so do the frame cap, zoom, refresh rate and both eye buffers")
 	_eq(odd.foveation_level, QM.Foveation.MAX, "persist/and the foveation level")
 	# Forced to 1.0 off Forward+, so a desktop value synced to a headset cannot
 	# bring the broken scaling path back with it.
@@ -254,7 +265,7 @@ func _group_device() -> void:
 
 	var starts := {
 		QM.Device.QUEST_2: 1.0, QM.Device.UNKNOWN: 1.0,
-		QM.Device.QUEST_3: 1.75, QM.Device.QUEST_3S: 1.75,
+		QM.Device.QUEST_3: 1.25, QM.Device.QUEST_3S: 1.25,
 		QM.Device.DESKTOP: QM.EYE_BUFFER_PANEL,
 	}
 	# The Quest 3 and 3S move MSAA off their preset's 4x; everyone else keeps what is set.

@@ -63,7 +63,8 @@ static func screens_on_own_layer() -> bool:
 
 static func mark_screen(mesh: MeshInstance3D) -> void:
 	if mesh != null and screens_on_own_layer():
-		mesh.layers = SCREEN_LAYER
+		# EYE_ONLY: how the player's camera goes on seeing it once ScreenLayer is at work.
+		mesh.layers = SCREEN_LAYER | ScreenLayer.EYE_ONLY
 
 
 func _ready() -> void:
@@ -71,7 +72,7 @@ func _ready() -> void:
 	shadow_enabled = false
 	spot_angle = GLOW_ANGLE_DEG
 	if screens_on_own_layer():
-		light_cull_mask &= ~SCREEN_LAYER
+		light_cull_mask &= ~(SCREEN_LAYER | ScreenLayer.EYE_ONLY)
 	_left_light = _make_region_light("LeftGlow")
 	_right_light = _make_region_light("RightGlow")
 	_refresh_frame = randi() % _refresh_interval()
@@ -186,7 +187,7 @@ func _make_region_light(light_name: String) -> SpotLight3D:
 	light.shadow_enabled = false
 	light.spot_angle = GLOW_ANGLE_DEG
 	if screens_on_own_layer():
-		light.light_cull_mask &= ~SCREEN_LAYER
+		light.light_cull_mask &= ~(SCREEN_LAYER | ScreenLayer.EYE_ONLY)
 	add_child(light)
 	return light
 

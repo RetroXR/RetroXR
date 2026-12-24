@@ -123,6 +123,7 @@ func set_density(d: float) -> void:
 	scale = Vector2(d, d)
 	anchor_right = 1.0 / d
 	anchor_bottom = 1.0 / d
+	MenuStyle.fine_text(self, d)
 	_dress_panel()
 
 

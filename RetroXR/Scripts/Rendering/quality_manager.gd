@@ -146,6 +146,10 @@ const RENDER_SCALE_MAX := 1.5
 ## without enabling the runtime-owned XR_FB profile that lost the Vulkan device.
 const EYE_BUFFER_SCALE_MIN := 0.7
 const EYE_BUFFER_SCALE_MAX := 2.0
+## The same for the screens games and videos play on, which are drawn on headset layers of
+## their own (ScreenLayer): 0 draws them in the room with everything else.
+const SCREEN_BUFFER_SCALE_MIN := 1.0
+const SCREEN_BUFFER_SCALE_MAX := 2.5
 ## Where a saved rate does not say otherwise. The headset takes the rate a heavy
 ## room can hold: at 120 Hz the 8.3 ms budget goes over on both CPU and GPU, and a
 ## missed frame is reprojected and repeated, so the higher rate buys stale frames
@@ -212,14 +216,15 @@ enum Device { UNKNOWN, QUEST_2, QUEST_3, QUEST_3S, DESKTOP }
 ## UNKNOWN takes the conservative row on purpose: an unrecognised headset is far
 ## likelier to be weak than strong, and guessing high is the bug this fixes.
 ## An optional "msaa" (a Viewport.MSAA_*) overrides the boot preset's MSAA and
-## leaves the preset Custom. The Quest 3 and 3S trade MSAA 4x for 2x to buy a 1.75x eye
-## buffer (2026-11-18): supersampling resolves the minified pictures across the
-## room that MSAA cannot, and the governor still steps a heavy room down.
+## leaves the preset Custom. The Quest 3 and 3S keep MSAA at 2x. Their eye buffer was
+## 1.75x (2026-11-18) for the sake of the pictures across the room; those have headset
+## layers of their own now (ScreenLayer), so the room itself is drawn at 1.25x, 2.0-2.3 ms
+## of GPU a frame less (2026-12-24, performance.md "Screens on layers of their own").
 ## An optional "glow" sets the starting glow switch (glow is no preset's knob, so
 ## the preset is left alone). Every headset row starts it OFF (2026-11-18): it is
 ## the only full-frame post-process the mobile backend still runs. UNKNOWN is a
 ## headset too, as only a desktop build is DESKTOP.
-const QUEST_3_EYE_BUFFER := 1.75
+const QUEST_3_EYE_BUFFER := 1.25
 const DEVICE_DEFAULTS := {
 	Device.QUEST_2: {"eye_buffer_scale": 1.0, "glow": false},
 	Device.UNKNOWN: {"eye_buffer_scale": 1.0, "glow": false},
@@ -243,6 +248,7 @@ var shadow_quality: ShadowQuality = ShadowQuality.OFF
 var ao_quality: AOQuality = AOQuality.OFF
 var render_scale: float = 1.0
 var eye_buffer_scale: float = EYE_BUFFER_PANEL
+var screen_buffer_scale: float = 2.0
 ## Requested XR display refresh rate. 0 means the platform default above.
 var display_rate: float = 0.0
 ## Whether the quality governor (quality_governor.gd) may step a room's quality down to hold the display rate.
@@ -1618,6 +1624,18 @@ func set_eye_buffer_scale(scale: float) -> void:
 	save_prefs()
 
 
+## ScreenLayer reads it each frame and makes its layers again at the new size.
+func set_screen_buffer_scale(scale: float) -> void:
+	screen_buffer_scale = screen_buffer_in_range(scale)
+	print("[QualityManager] screen eye buffer %s" % ("off: screens are drawn in the room"
+		if screen_buffer_scale == 0.0 else "x%.2f" % screen_buffer_scale))
+	save_prefs()
+
+
+static func screen_buffer_in_range(scale: float) -> float:
+	return 0.0 if scale <= 0.0 else clampf(scale, SCREEN_BUFFER_SCALE_MIN, SCREEN_BUFFER_SCALE_MAX)
+
+
 ## Resolve which headset this is, once, and cache it in `device`.
 ##
 ## Called from xr_init.gd rather than _ready(): XR_META_headset_id is an OpenXR
@@ -2430,6 +2448,7 @@ func load_prefs() -> void:
 	# the file back must not strip the headset's setting out of it.
 	eye_buffer_scale = clampf(JsonStore.get_float(data, "eye_buffer_scale", eye_buffer_scale),
 		EYE_BUFFER_SCALE_MIN, EYE_BUFFER_SCALE_MAX)
+	screen_buffer_scale = screen_buffer_in_range(JsonStore.get_float(data, "screen_buffer_scale", screen_buffer_scale))
 	# Kept as saved rather than validated here: which rates exist is the runtime's
 	# to say, and effective_display_rate() snaps to the nearest it offers.
 	display_rate = maxf(JsonStore.get_float(data, "display_rate", display_rate), 0.0)
@@ -2474,6 +2493,7 @@ func save_prefs() -> void:
 		"ao_quality": int(ao_quality),
 		"render_scale": render_scale,
 		"eye_buffer_scale": eye_buffer_scale,
+		"screen_buffer_scale": screen_buffer_scale,
 		"display_rate": display_rate,
 		"auto_adjust": auto_adjust,
 		"foveation_level": int(foveation_level),

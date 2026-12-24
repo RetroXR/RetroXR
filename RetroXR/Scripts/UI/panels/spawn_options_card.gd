@@ -45,6 +45,7 @@ func _ready() -> void:
 	_panel.scale = Vector2(UI_SCALE, UI_SCALE)
 	_panel.anchor_right = 1.0 / UI_SCALE
 	_panel.anchor_bottom = 1.0 / UI_SCALE
+	MenuStyle.fine_text(self, UI_SCALE)
 	var plate := MenuStyle.rounded(MenuTheme.color(&"popout"), MenuTheme.metric(&"radius"))
 	plate.border_color = MenuTheme.color(&"popout").lightened(0.16)
 	for side: String in ["border_width_left", "border_width_right", "border_width_top", "border_width_bottom"]:

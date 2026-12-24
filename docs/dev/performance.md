@@ -2468,3 +2468,36 @@ read back through `AsyncTextureRead`. Furnished bedroom, eye 1.4x, MSAA 2x, leve
   180 ms on a worker costs no frames.
 - `Stale` is counted by the second and the first try of any probe phase carried ~4 of its own: compare with a
   phase that does nothing.
+
+## Screens on layers of their own (Quest 3, 2026-12-24)
+
+A picture drawn as part of the room is sampled twice, into the eye image and again by the headset, which is why the eye
+buffer stood at 1.75x: a GBA across the room was unreadable below it. `ScreenLayer` gives each screen that is on a
+headset layer (`OpenXRCompositionLayerQuad`), sampled once, at **Options > Graphics > Screen Eye Buffer** (2x, Off to
+250%), and the room's own default on a Quest 3 / 3S is 1.25x now. A headset with a saved Eye Buffer keeps it.
+
+- **The layer lies BEHIND the room** (`sort_order` < 0) and shows through a hole drawn on the glass
+  (`screen_layer_hole.gdshader`), so hands, lasers, menus and cabinets in front cover it as before. Its picture is the
+  glass itself in a `SubViewport` of the same world, through an off-center camera at the player's head: the screen's
+  material, corners, sheen and the room's light on it are untouched, and its owner goes on painting the same mesh.
+- **A new screen** calls `ScreenCastLight.mark_screen(mesh)` and `ScreenLayer.offer(mesh, near_m, showing)`, `showing`
+  true only while the mesh wears its picture. So far: every TV and every handheld's screens.
+- **It stays in the room** with a picture that differs per eye (Virtual Boy, a 3DS's top screen in 3D), off a headset,
+  without RetroXR's engine, or past `MOST` (4): the ones that look largest win.
+- Three sizes of the picture (`COPIES`) keep it from shimmering at a distance: 5.9 -> 3.5-4.2 shades a pixel for a GBA
+  at 1.5 m as the head moves, 7.7-9.2 in the room at 1.75x.
+
+GPU ms a frame, App + TimeWarp of VrApi, MSAA 2x, High foveation, a TV and a GBA on:
+
+| room | room 1.75x, no layers | room 1.25x, screens 2x | room 1.25x, no layers |
+|---|---:|---:|---:|
+| Chicago | 10.74 | 8.39 | 7.53 |
+| bedroom | 10.91 | 7.50 | 7.76 |
+| arcade | 14.71 (66 fps) | 12.23 (73 fps) | 11.69 |
+
+- The size hardly matters to the cost: in the arcade Off 11.66, 100% 11.85, 150% 11.91, 200% 12.17, 250% 12.32.
+- **The menu is NOT on a layer**: one was built, and cost ~2.5 ms. What it needed was letters made at the size they are
+  drawn at (`MenuStyle.fine_text`, `SubViewport.oversampling_override`): 7.56 ms in Chicago against 10.04 with the layer
+  and 11.02 before, the text in the middle about as clear. Toward the view's edges it is rougher, from the foveation.
+- OWED: a real game core and a real video on a layer (the runs used test pictures), a player's own hands and laser on
+  one, the detailed handhelds' lids and lenses, a Quest 2.

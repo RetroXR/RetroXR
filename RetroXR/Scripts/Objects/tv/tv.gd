@@ -718,6 +718,7 @@ func _ready() -> void:
 		_osd_text_2d, _vol_osd_text_2d)
 	# Off its own cast lights' layer; see ScreenCastLight.SCREEN_LAYER.
 	ScreenCastLight.mark_screen(_screen_mesh)
+	ScreenLayer.offer(_screen_mesh, ScreenLayer.NEAR_SET, func() -> bool: return is_on() and _display.glass_settled())
 	super._ready()
 	# The speaker outputs, before the shell is worn, which re-seats them.
 	_panel.collect_outputs()

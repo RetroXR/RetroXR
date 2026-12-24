@@ -76,6 +76,15 @@ static var MENU_VALUE_SIZE: int = 20
 static var _loaded := false
 
 
+## A page laid out small and drawn `by` times as large has its letters made at that size
+## too: Godot makes them at the size they are laid out at, and stretched they are a blur.
+static func fine_text(page: Control, by: float) -> void:
+	var view := page.get_viewport() as SubViewport if page.is_inside_tree() else null
+	if view != null and not is_equal_approx(view.oversampling_override, by):
+		view.oversampling_override = by
+		print("[Menu] %s: letters made at %.2fx" % [page.name, by])
+
+
 ## Take the palette from the menu theme in use. MenuTheme calls it on every
 ## change of theme; `_static_init` covers the first read.
 static func refresh() -> void:

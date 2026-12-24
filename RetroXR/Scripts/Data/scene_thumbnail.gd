@@ -84,7 +84,8 @@ static func capture(path: String) -> bool:
 	cam.fov = FOV_DEGREES
 	cam.near = 0.05
 	cam.far = maxf(eye.far, 50.0)
-	cam.cull_mask = eye.cull_mask & ~HIDDEN_LAYER
+	# room_mask: this camera must see a screen the player sees through a headset layer.
+	cam.cull_mask = ScreenLayer.room_mask(eye.cull_mask) & ~HIDDEN_LAYER
 	cam.environment = eye.environment
 	cam.attributes = eye.attributes
 	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
