@@ -21,6 +21,10 @@
 ##          The control: a scene whose UID nothing registered does warn, so the
 ##          warnings are watched where they would be heard.
 ##
+##   cache/ what a boot keeps so the next need not walk the packs: an entry is
+##          used only for the container it was read from, never for a path outside
+##          the mod's folder, and a damaged file is no cache at all.
+##
 ## The pack mounted under mount/ stays mounted to the end of the run, as a pack
 ## does (it cannot be taken off). Nothing after it is the worse for that.
 extends "res://Tests/test_suite.gd"
@@ -28,7 +32,7 @@ extends "res://Tests/test_suite.gd"
 ## How many cases this file contains, NOT counting the guard below — it is
 ## checked before it has recorded itself. A case that never ran is not one that
 ## passed: bump this when adding cases.
-const EXPECTED_CASES := 25
+const EXPECTED_CASES := 38
 
 const MANAGER := preload("res://Scripts/Mods/mod_manager.gd")
 const MOD := "t.uids"
@@ -83,6 +87,8 @@ func _ready() -> void:
 		_test_dir()
 	if _want("mount"):
 		_test_mount()
+	if _want("cache"):
+		_test_cache()
 
 	OS.remove_logger(_heard)
 	if _only.is_empty():
@@ -219,6 +225,53 @@ func _shows(scene: PackedScene, prefix: String) -> void:
 		prefix + "and so is the texture")
 	if node != null:
 		node.free()
+
+
+# ── cache ─────────────────────────────────────────────────────────────────────
+
+func _test_cache() -> void:
+	# A mod that is not mounted: a walk of it finds nothing, so a UID that turns up
+	# can only have come from the cache.
+	var id := "t.cached"
+	var kept := ResourceUID.create_id()
+	var path := "res://mods/%s/a.png" % id
+	var cache := {id: {"stamp": "a.zip|1|1", "uids": {kept: path}}}
+	_ok(not ModUids.register_cached(id, "a.zip|1|1", cache), "cache/the same container changes nothing")
+	_eq(ResourceUID.get_id_path(kept) if ResourceUID.has_id(kept) else "", path,
+		"cache/and its UIDs come from the cache")
+
+	var stale := ResourceUID.create_id()
+	cache = {id: {"stamp": "a.zip|1|1", "uids": {stale: path}}}
+	_ok(ModUids.register_cached(id, "a.zip|2|1", cache), "cache/another copy of the pack is read again")
+	_ok(not ResourceUID.has_id(stale), "cache/and what the old one held is not used")
+	_eq(str(cache[id]["stamp"]), "a.zip|2|1", "cache/the entry is the new copy's now")
+
+	var outside := ResourceUID.create_id()
+	cache = {id: {"stamp": "s", "uids": {outside: "res://Scripts/x.gd"}}}
+	_ok(ModUids.register_cached(id, "s", cache) and not ResourceUID.has_id(outside),
+		"cache/a path outside the mod's folder is not believed")
+
+	var file := _dir.path_join("uids.bin")
+	var full := {id: {"stamp": "s", "uids": {kept: path}}}
+	_ok(ModUids.write_cache(file, full), "cache/it is written")
+	_eq(ModUids.read_cache(file), full, "cache/and read back the same")
+	_heard.take("")
+	var bytes := FileAccess.get_file_as_bytes(file)
+	_write_bytes(file, bytes.slice(0, bytes.size() - 5))
+	_eq(ModUids.read_cache(file), {}, "cache/a file cut short is no cache")
+	_write_bytes(file, "something else entirely".to_utf8_buffer())
+	_eq(ModUids.read_cache(file), {}, "cache/nor is some other file")
+	bytes[0] ^= 0xff
+	_write_bytes(file, bytes)
+	_eq(ModUids.read_cache(file), {}, "cache/nor one written in another format")
+	_eq(ModUids.read_cache(_dir.path_join("none.bin")), {}, "cache/nor one that is not there")
+	_eq(", ".join(_heard.take("")), "", "cache/none of which is an error in the log")
+
+
+func _write_bytes(path: String, bytes: PackedByteArray) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_buffer(bytes)
+	f.close()
 
 
 # ── fixtures ──────────────────────────────────────────────────────────────────

@@ -104,7 +104,10 @@ func load_data_root() -> void:
 	_discover()
 	var t2 := Time.get_ticks_usec()
 	_boot_cost = {"mount": 0, "uids": 0, "entry": 0, "register": 0, "n": 0}
+	_uid_cache = ModUids.read_cache(_uid_cache_path())
+	_uid_cache_changed = false
 	_load_enabled()
+	_save_uid_cache()
 	var t3 := Time.get_ticks_usec()
 	# What a boot paid for mods, by step: on a Quest with ~190 packs it was 14 s,
 	# and the line says which step to look at.
@@ -132,6 +135,38 @@ var _boot_cost: Dictionary = {}
 func _cost(step: String, since_usec: int) -> void:
 	if not _boot_cost.is_empty():
 		_boot_cost[step] += Time.get_ticks_usec() - since_usec
+
+
+## The mods' UIDs as the last boot read them (ModUids.register_cached), held for the
+## length of a boot. Apply reads the packs themselves.
+var _uid_cache: Dictionary = {}
+var _uid_cache_changed := false
+## Container path -> its stamp, for the length of a boot.
+var _stamps: Dictionary = {}
+
+
+func _uid_cache_path() -> String:
+	return _state_path().get_basename() + "_uids.bin"
+
+
+## What tells one copy of a container from another without reading it.
+func _container_stamp(path: String) -> String:
+	if not _stamps.has(path):
+		_stamps[path] = "%s|%d|%d" % [path.get_file(), ByteSize.on_disk(path),
+			FileAccess.get_modified_time(path)]
+	return _stamps[path]
+
+
+## Written only when a pack was new or changed, without the mods that are gone.
+func _save_uid_cache() -> void:
+	if _uid_cache_changed:
+		for id: String in _uid_cache.keys():
+			if not _mods.has(id):
+				_uid_cache.erase(id)
+		if not ModUids.write_cache(_uid_cache_path(), _uid_cache):
+			print("[mods] the UID cache could not be written: the next boot reads the packs again")
+	_uid_cache = {}
+	_stamps = {}
 
 
 ## `-- --bake-mods=<folder>` (DevTools/mods/bake_previews): this run has exactly the
@@ -831,7 +866,10 @@ func _mount_and_register(rec: ModRecord) -> void:
 		rec.uids_done = true
 		# Before anything of it loads: its scenes name their textures by UID.
 		var t := Time.get_ticks_usec()
-		ModUids.register(rec.id)
+		if _boot_cost.is_empty():
+			ModUids.register(rec.id)
+		elif ModUids.register_cached(rec.id, _container_stamp(rec.path), _uid_cache):
+			_uid_cache_changed = true
 		_cost("uids", t)
 		# A shipped file it replaces may be in the cache already -- it is, when the
 		# mod is applied live -- and would go on being served from there. Each one

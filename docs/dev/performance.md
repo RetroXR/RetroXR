@@ -2375,6 +2375,19 @@ default). ~5 s building the menu and settling. A second launch with the shader c
 measured the same (42.0 vs 44.3 s): it is not shaders. What this cost the preview bake, and
 what was done about it: mods.md, "A pack is not ready to ship without its menu previews".
 
+**The mods' UIDs are read once per pack, not once per launch (2026-12-24).** `ModUids` opened every `.import` and
+`.uid` of every mod at each boot (57 packs, 2,824 UIDs). A boot now keeps them in `user://mods_uids.bin`
+(`ModUids.register_cached`), an entry used only for a container with the same name, size and modified time; a missing or
+damaged file means the walk, as before. The `uids` figure of the `[mods] boot` line, source run, the same 57 packs:
+1,023 ms -> 25 ms on the second launch, 30 ms with one pack replaced, 1,331 ms with the file cut in half. In the v0.16
+export the walk was 1.5-1.9 s; the export has not been measured with the cache, nor has a Quest. Of what is left of the
+mods' boot, the largest part in an export is compiling their 356 entry scripts (3.3-3.8 s); loading those on threads
+saved almost nothing (5.0-5.2 s against 5.4-5.7).
+
+**Ten seconds of a desktop launch with no headset connected are Meta's OpenXR runtime (2026-12-24).** Measured with an
+empty project too: 10.4 s against 0.2 s with `--xr-mode off`. It is one call, the first one made to the runtime
+(`xrEnumerateInstanceExtensionProperties`), and Godot makes it before any script runs, so no script can avoid it.
+
 ## Hitches as an object is spawned, and in the MODS tab (2026-12-22)
 
 Measured with `DevTools/perf/stutter_probe` (windowed; the "Quest stutter probe" export preset installs beside the
