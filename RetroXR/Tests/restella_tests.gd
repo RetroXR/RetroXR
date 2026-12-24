@@ -1401,6 +1401,9 @@ func _boot_rom_cases(svc: Node, st: FakeStation) -> void:
 	_ok(await _wait_until(func() -> bool: return not waited.is_empty()) and bool(waited[0]["cancelled"]),
 		"boot/rom: power pressed again while it comes: the wait is called off")
 	# An MSU-1 pack on air at power-on: fetched while the screen waits for it; one airing later waits for the boot.
+	# (The ROM download left running by the cancelled boot above is not this case's: a status landing during the
+	# pack fetch would add it to this wait.)
+	svc._inflight.clear()
 	var bw := RECEIVE.new_state()
 	svc._boot_watch = bw
 	var done_packs: Array = []
