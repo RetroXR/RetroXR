@@ -5,8 +5,8 @@ Moved verbatim out of `CLAUDE.md` on 2026-09-18; `CLAUDE.md` keeps the summary a
 ### Godot 4.8 (2026-12-04): the engine every build ships now
 
 The project moved to 4.8 on 2026-12-04. The engine is upstream 4.8-stable (`6b1d9928da`, merged 2026-12-11; RC 3,
-`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 34 commits in `docs/patches/godot-4.8/series`, on
-branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`cee62fb05f`, the 34th patch on the 4.8-stable merge `a76bd8e473`; `1ff9cf4aac` and its revert `8f40a583c7` before it come to nothing). Everything
+`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 41 commits in `docs/patches/godot-4.8/series`, on
+branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`6812915151`, the 41st patch on the 4.8-stable merge `a76bd8e473`; `1ff9cf4aac` and its revert `8f40a583c7` before it come to nothing). Everything
 below about the 4.7.2 patches still describes what each one does; how the 4.8 set differs:
 
 - **Carried over unchanged** (12): the discardable scene buffers and their subsampled twins, every clear
@@ -79,6 +79,26 @@ below about the 4.7.2 patches still describes what each one does; how the 4.8 se
   it is added, and the renderer works the level out from that, the instance's scale and its distance. Multimeshes,
   triplanar materials and a shader that writes `UV` in a way it cannot follow (`SceneShaderForwardMobile`) still
   report from the shader. Numbers and what was looked at: `performance.md`, "What streaming's feedback costs".
+  And seven on 2026-12-24 (the 35th to the 41st), all for the headset's view:
+  - `direct-dither-encoded-steps` and `direct-dither-half-precision`: drawing straight into the sRGB target, the scene
+    shader dithered in LINEAR light, where half of 1/255 near black is six 8-bit steps: grain in dark areas, black not
+    black, and every additive layer lifting what was behind it. The dither is now about one step of the encoded color
+    everywhere (rms against a float render: 2.95 -> 0.49 steps in the bedroom), at 0.08 ms on a Quest 3.
+  - `precompile-override-target-format`: pipelines made ahead of time assumed the renderer's own targets, whose usage
+    flags are in the framebuffer format, so every one made for the headset's swapchain missed and was compiled again as
+    its surface was first drawn (12 of 12 new materials -> 0 at draw time).
+  - `xr-acquire-before-frame-begin`: waiting for the next eye image inside the frame counted as time the frame took, so
+    the runtime started frames earlier, which made the next wait longer. A session late once, after a room's load, stayed
+    two frames behind for good: predicted latency (`Prd` in VrApi) ~70 -> 37 ms in Chicago and the bedroom, no change in
+    the arcade. OWED: one load in the runs with it stalled ~1.4-2.5 s once, most likely the shader caches after an
+    install, not proven.
+  - `respv-inlined-decorations`: re-spirv left stray words behind when it inlined a function with `RelaxedPrecision`
+    results, so a half precision function in a shader made it SLOWER (+1.18 ms; -0.55 with the patch).
+  - `xr-swapchain-shrink-foveation`: a smaller eye buffer was drawn into a part of the swapchain, for which the runtime's
+    density map gives nothing, so turning the size down switched foveation off and cost more than it saved.
+  - `xr-layer-mipmaps-world-scale`: `OpenXRCompositionLayer.mipmap_count`, smaller copies of a layer's picture made in
+    linear light as its viewport is drawn (Vulkan only), and a layer placed and sized by the world scale. `ScreenLayer`
+    looks for that property and leaves every screen in the room without it (performance.md, "Screens on layers of their own").
   And `dependency-release-unhook` (2026-12-16, the 28th): a RELEASE build aborted on quit with a visual node
   leaked past the scene tree (`double free or corruption (!prev)`, the Linux AppImage with a full room; very likely
   the Windows teardown deaths `SceneManager.restart_app` describes). `RenderingServerDefault::_finish` deletes the

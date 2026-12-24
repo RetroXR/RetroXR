@@ -1,0 +1,108 @@
+From 01ac8613362930ba91af02016f2cc6340647712c Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Thu, 24 Dec 2026 09:45:22 -0500
+Subject: [PATCH] OpenXR: get the swapchain images before the frame begins
+
+pre_draw_viewport() waited for the next image after xrBeginFrame. If the
+compositor was still using it, that wait counted as time the frame took, so the
+runtime started frames earlier, which made the next wait longer: a session that
+was late once could stay two frames behind for good.
+
+Take the images just before xrBeginFrame. The first frame, and new swapchains,
+still get theirs in pre_draw_viewport(), and images nothing was drawn to are
+released without being submitted.
+
+RetroXR on a Quest 3 at 72 Hz, predicted latency after loading a room:
+about 70 -> 37 ms in two rooms of three, no change in the third.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ modules/openxr/openxr_api.cpp | 38 ++++++++++++++++++++++++++++-------
+ modules/openxr/openxr_api.h   |  1 +
+ 2 files changed, 32 insertions(+), 7 deletions(-)
+
+diff --git a/modules/openxr/openxr_api.cpp b/modules/openxr/openxr_api.cpp
+index 099b11fd7f..3df41694fa 100644
+--- a/modules/openxr/openxr_api.cpp
++++ b/modules/openxr/openxr_api.cpp
+@@ -2814,6 +2814,21 @@ void OpenXRAPI::free_main_swapchains() {
+ 	render_state.render_region_maximum = Size2i();
+ }
+ 
++bool OpenXRAPI::acquire_main_swapchains() {
++	// Must be called from rendering thread!
++	ERR_NOT_ON_RENDER_THREAD_V(false);
++
++	for (int i = 0; i < OPENXR_SWAPCHAIN_MAX; i++) {
++		if (!render_state.main_swapchains[i].is_image_acquired() && render_state.main_swapchains[i].get_swapchain() != XR_NULL_HANDLE) {
++			if (!render_state.main_swapchains[i].acquire(render_state.should_render)) {
++				return false;
++			}
++		}
++	}
++
++	return true;
++}
++
+ void OpenXRAPI::pre_render() {
+ 	ERR_FAIL_COND(session == XR_NULL_HANDLE);
+ 
+@@ -2830,6 +2845,14 @@ void OpenXRAPI::pre_render() {
+ 	// We should get our frame no from the rendering server, but this will do.
+ 	begin_debug_label_region(String("Session Frame ") + String::num_uint64(++render_state.frame));
+ 
++	// Get our images before the frame starts. If the compositor is still using the next one, waiting for it
++	// inside the frame counts as time the frame took, so the runtime starts frames earlier, which makes the
++	// next wait longer: a session could stay two frames behind for good.
++	// Only if there was an XR viewport last frame, pre_draw_viewport() does this for the first one.
++	if (render_state.has_xr_viewport && render_state.should_render && render_state.view_pose_valid) {
++		acquire_main_swapchains();
++	}
++
+ 	// let's start our frame..
+ 	XrFrameBeginInfo frame_begin_info = {
+ 		XR_TYPE_FRAME_BEGIN_INFO, // type
+@@ -2905,13 +2928,9 @@ bool OpenXRAPI::pre_draw_viewport(RID p_render_target) {
+ 	}
+ 	render_state.render_region_maximum = recommended_size;
+ 
+-	// Acquire our images
+-	for (int i = 0; i < OPENXR_SWAPCHAIN_MAX; i++) {
+-		if (!render_state.main_swapchains[i].is_image_acquired() && render_state.main_swapchains[i].get_swapchain() != XR_NULL_HANDLE) {
+-			if (!render_state.main_swapchains[i].acquire(render_state.should_render)) {
+-				return false;
+-			}
+-		}
++	// Acquire our images, if pre_render() didn't already or if the swapchains are new.
++	if (!acquire_main_swapchains()) {
++		return false;
+ 	}
+ 
+ 	if (fov_ext && fov_ext->is_enabled() && fov_ext->get_foveation_level() > 0 && render_state.main_swapchains[OPENXR_SWAPCHAIN_COLOR].get_density_map().is_valid()) {
+@@ -3028,6 +3047,11 @@ void OpenXRAPI::end_frame() {
+ 	if (render_state.should_render && render_state.view_pose_valid) {
+ 		if (!render_state.has_xr_viewport) {
+ 			print_line("OpenXR: No viewport was marked with use_xr, there is no rendered output!");
++
++			// Images acquired before the frame started were not drawn to, don't submit them.
++			for (int i = 0; i < OPENXR_SWAPCHAIN_MAX; i++) {
++				render_state.main_swapchains[i].release();
++			}
+ 		} else if (!render_state.main_swapchains[OPENXR_SWAPCHAIN_COLOR].is_image_acquired()) {
+ 			print_line("OpenXR: No swapchain could be acquired to render to!");
+ 		}
+diff --git a/modules/openxr/openxr_api.h b/modules/openxr/openxr_api.h
+index 5f757d2442..dfac44d4aa 100644
+--- a/modules/openxr/openxr_api.h
++++ b/modules/openxr/openxr_api.h
+@@ -300,6 +300,7 @@ private:
+ 	bool obtain_swapchain_formats();
+ 	bool create_main_swapchains(const Size2i &p_size);
+ 	void free_main_swapchains();
++	bool acquire_main_swapchains();
+ 	void destroy_session();
+ 
+ 	// action map
+-- 
+2.55.0.windows.3
+

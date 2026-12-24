@@ -1,0 +1,684 @@
+From 681291515155882c63be032641976f8bc5d41a9b Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Thu, 24 Dec 2026 09:45:25 -0500
+Subject: [PATCH] OpenXR: mipmaps for composition layers, and layers follow the
+ world scale
+
+OpenXRCompositionLayer.mipmap_count (1 by default) gives a layer's swapchain
+smaller copies of its picture, made in linear light each time its viewport is
+drawn. Without them a layer shown at less than half its size shimmers as the
+head moves. Vulkan only, other drivers keep one level.
+
+A layer's position and size are in the scene's units and were handed to the
+runtime as meters, so at any other world scale it stood in the wrong place at
+the wrong size.
+
+RetroXR on a Quest 3: the copies cost 0 to 0.17 ms of GPU time for a screen.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../doc_classes/OpenXRCompositionLayer.xml    |  3 +
+ .../openxr_composition_layer_extension.cpp    | 64 ++++++++++++++++--
+ .../openxr_composition_layer_extension.h      | 13 ++++
+ .../extensions/openxr_extension_wrapper.h     |  4 +-
+ .../platform/openxr_d3d12_extension.cpp       |  2 +-
+ .../platform/openxr_d3d12_extension.h         |  2 +-
+ .../platform/openxr_metal_extension.h         |  2 +-
+ .../platform/openxr_metal_extension.mm        |  2 +-
+ .../platform/openxr_opengl_extension.cpp      |  2 +-
+ .../platform/openxr_opengl_extension.h        |  2 +-
+ .../platform/openxr_vulkan_extension.cpp      | 66 ++++++++++++++++++-
+ .../platform/openxr_vulkan_extension.h        | 13 +++-
+ modules/openxr/openxr_api.cpp                 | 14 +++-
+ modules/openxr/openxr_api.h                   |  3 +-
+ .../openxr/scene/openxr_composition_layer.cpp | 19 ++++++
+ .../openxr/scene/openxr_composition_layer.h   |  4 ++
+ .../renderer_rd/effects/copy_effects.cpp      |  4 +-
+ .../renderer_rd/effects/copy_effects.h        |  2 +-
+ 18 files changed, 198 insertions(+), 23 deletions(-)
+
+diff --git a/modules/openxr/doc_classes/OpenXRCompositionLayer.xml b/modules/openxr/doc_classes/OpenXRCompositionLayer.xml
+index 3983b32549..fba1ed1e7a 100644
+--- a/modules/openxr/doc_classes/OpenXRCompositionLayer.xml
++++ b/modules/openxr/doc_classes/OpenXRCompositionLayer.xml
+@@ -53,6 +53,9 @@
+ 		<member name="layer_viewport" type="SubViewport" setter="set_layer_viewport" getter="get_layer_viewport">
+ 			The [SubViewport] to render on the composition layer.
+ 		</member>
++		<member name="mipmap_count" type="int" setter="set_mipmap_count" getter="get_mipmap_count" default="1">
++			How many sizes of the picture the headset gets: the picture itself, then copies each half the size of the one before. With [code]1[/code] there are none, and a layer shown at less than half its size shimmers as the head moves. A copy is made only when the [member layer_viewport] is drawn. Vulkan only.
++		</member>
+ 		<member name="protected_content" type="bool" setter="set_protected_content" getter="is_protected_content" default="false">
+ 			If enabled, the OpenXR swapchain will be created with the [code]XR_SWAPCHAIN_CREATE_PROTECTED_CONTENT_BIT[/code] flag, which will protect its contents from CPU access.
+ 			When used with an Android Surface, this may allow DRM content to be presented, and will only take effect when the Surface is first created; later changes to this property will have no effect.
+diff --git a/modules/openxr/extensions/openxr_composition_layer_extension.cpp b/modules/openxr/extensions/openxr_composition_layer_extension.cpp
+index 6bcff216be..816c0aa50c 100644
+--- a/modules/openxr/extensions/openxr_composition_layer_extension.cpp
++++ b/modules/openxr/extensions/openxr_composition_layer_extension.cpp
+@@ -73,6 +73,7 @@ OPENXR_LAYER_FUNC1_IMPL(set_sort_order, int);
+ OPENXR_LAYER_FUNC1_IMPL(set_alpha_blend, bool);
+ OPENXR_LAYER_FUNC1_IMPL(set_transform, const Transform3D &);
+ OPENXR_LAYER_FUNC1_IMPL(set_protected_content, bool);
++OPENXR_LAYER_FUNC1_IMPL(set_mipmap_count, int);
+ OPENXR_LAYER_FUNC1_IMPL(set_extension_property_values, Dictionary);
+ 
+ OPENXR_LAYER_FUNC1_IMPL(set_min_filter, Filter);
+@@ -153,6 +154,13 @@ void OpenXRCompositionLayerExtension::on_pre_render() {
+ 	}
+ }
+ 
++void OpenXRCompositionLayerExtension::on_post_draw_viewport(RID p_render_target) {
++	// The layers' viewports have been drawn by now, and their images are not handed over before the frame ends.
++	for (CompositionLayer *composition_layer : registered_composition_layers) {
++		composition_layer->generate_mipmaps();
++	}
++}
++
+ int OpenXRCompositionLayerExtension::get_composition_layer_count() {
+ 	return registered_composition_layers.size();
+ }
+@@ -363,8 +371,9 @@ void OpenXRCompositionLayerExtension::CompositionLayer::set_transform(const Tran
+ 
+ 	XrPosef pose = {
+ 		{ (float)quat.x, (float)quat.y, (float)quat.z, (float)quat.w },
+-		{ (float)xf.origin.x, (float)xf.origin.y, (float)xf.origin.z }
++		{ 0.0, 0.0, 0.0 } // Set in apply_world_scale().
+ 	};
++	position = xf.origin;
+ 
+ 	switch (composition_layer.type) {
+ 		case XR_TYPE_COMPOSITION_LAYER_QUAD: {
+@@ -491,12 +500,12 @@ void OpenXRCompositionLayerExtension::CompositionLayer::set_eye_visibility(EyeVi
+ 
+ void OpenXRCompositionLayerExtension::CompositionLayer::set_quad_size(const Size2 &p_size) {
+ 	ERR_FAIL_COND(composition_layer.type != XR_TYPE_COMPOSITION_LAYER_QUAD);
+-	composition_layer_quad.size = { (float)p_size.x, (float)p_size.y };
++	quad_size = p_size;
+ }
+ 
+ void OpenXRCompositionLayerExtension::CompositionLayer::set_cylinder_radius(float p_radius) {
+ 	ERR_FAIL_COND(composition_layer.type != XR_TYPE_COMPOSITION_LAYER_CYLINDER_KHR);
+-	composition_layer_cylinder.radius = p_radius;
++	radius = p_radius;
+ }
+ 
+ void OpenXRCompositionLayerExtension::CompositionLayer::set_cylinder_aspect_ratio(float p_aspect_ratio) {
+@@ -511,7 +520,7 @@ void OpenXRCompositionLayerExtension::CompositionLayer::set_cylinder_central_ang
+ 
+ void OpenXRCompositionLayerExtension::CompositionLayer::set_equirect_radius(float p_radius) {
+ 	ERR_FAIL_COND(composition_layer.type != XR_TYPE_COMPOSITION_LAYER_EQUIRECT2_KHR);
+-	composition_layer_equirect.radius = p_radius;
++	radius = p_radius;
+ }
+ 
+ void OpenXRCompositionLayerExtension::CompositionLayer::set_equirect_central_horizontal_angle(float p_angle) {
+@@ -564,6 +573,7 @@ void OpenXRCompositionLayerExtension::CompositionLayer::on_pre_render() {
+ 				// Render to our XR swapchain image.
+ 				RID rt = rs->viewport_get_render_target(subviewport.viewport);
+ 				RSG::texture_storage->render_target_set_override(rt, get_current_swapchain_texture(), RID(), RID(), RID());
++				subviewport.mipmaps_are_dirty = subviewport.swapchain_mipmap_count > 1;
+ 			}
+ 		}
+ 	}
+@@ -574,6 +584,33 @@ void OpenXRCompositionLayerExtension::CompositionLayer::on_pre_render() {
+ 	}
+ }
+ 
++// The runtime works in meters and the scene in units, which are the same only at a world scale of 1.
++void OpenXRCompositionLayerExtension::CompositionLayer::apply_world_scale() {
++	const double world_scale = XRServer::get_singleton()->get_world_scale();
++	const Vector3 meters = position / world_scale;
++	const XrVector3f xr_position = { (float)meters.x, (float)meters.y, (float)meters.z };
++
++	switch (composition_layer.type) {
++		case XR_TYPE_COMPOSITION_LAYER_QUAD: {
++			composition_layer_quad.pose.position = xr_position;
++			composition_layer_quad.size = { (float)(quad_size.x / world_scale), (float)(quad_size.y / world_scale) };
++		} break;
++
++		case XR_TYPE_COMPOSITION_LAYER_CYLINDER_KHR: {
++			composition_layer_cylinder.pose.position = xr_position;
++			composition_layer_cylinder.radius = radius / world_scale;
++		} break;
++
++		case XR_TYPE_COMPOSITION_LAYER_EQUIRECT2_KHR: {
++			composition_layer_equirect.pose.position = xr_position;
++			composition_layer_equirect.radius = radius / world_scale;
++		} break;
++
++		default: {
++		} break;
++	}
++}
++
+ XrCompositionLayerBaseHeader *OpenXRCompositionLayerExtension::CompositionLayer::get_composition_layer() {
+ 	OpenXRAPI *openxr_api = OpenXRAPI::get_singleton();
+ 	OpenXRCompositionLayerExtension *composition_layer_extension = OpenXRCompositionLayerExtension::get_singleton();
+@@ -616,6 +653,8 @@ XrCompositionLayerBaseHeader *OpenXRCompositionLayerExtension::CompositionLayer:
+ 		}
+ 	}
+ 
++	apply_world_scale();
++
+ 	// Update the layer struct for the swapchain.
+ 	switch (composition_layer.type) {
+ 		case XR_TYPE_COMPOSITION_LAYER_QUAD: {
+@@ -663,6 +702,13 @@ void OpenXRCompositionLayerExtension::CompositionLayer::free() {
+ 	}
+ }
+ 
++void OpenXRCompositionLayerExtension::CompositionLayer::generate_mipmaps() {
++	if (subviewport.mipmaps_are_dirty) {
++		subviewport.mipmaps_are_dirty = false;
++		subviewport.swapchain_info.generate_mipmaps();
++	}
++}
++
+ void OpenXRCompositionLayerExtension::CompositionLayer::update_swapchain_state() {
+ 	OpenXRFBUpdateSwapchainExtension *fb_update_swapchain_ext = OpenXRFBUpdateSwapchainExtension::get_singleton();
+ 	if (!fb_update_swapchain_ext) {
+@@ -722,10 +768,15 @@ bool OpenXRCompositionLayerExtension::CompositionLayer::update_and_acquire_swapc
+ 		return false;
+ 	}
+ 
++	int wanted_mipmap_count = 1;
++	if (mipmap_count > 1 && openxr_api->get_graphics_extension()->supports_swapchain_mipmaps()) {
++		wanted_mipmap_count = MIN(mipmap_count, Image::get_image_required_mipmaps(subviewport.viewport_size.width, subviewport.viewport_size.height, Image::FORMAT_RGBA8) + 1);
++	}
++
+ 	// See if our current swapchain is outdated.
+ 	if (subviewport.swapchain_info.get_swapchain() != XR_NULL_HANDLE) {
+ 		// If this swap chain, or the previous one, were static, then we can't reuse it.
+-		if (swapchain_size == subviewport.viewport_size && !p_static_image && !subviewport.static_image && protected_content == subviewport.swapchain_protected_content) {
++		if (swapchain_size == subviewport.viewport_size && !p_static_image && !subviewport.static_image && protected_content == subviewport.swapchain_protected_content && wanted_mipmap_count == subviewport.swapchain_mipmap_count) {
+ 			// We're all good! Just acquire it.
+ 			// We can ignore should_render here, return will be false.
+ 			bool should_render = true;
+@@ -746,7 +797,7 @@ bool OpenXRCompositionLayerExtension::CompositionLayer::update_and_acquire_swapc
+ 	if (protected_content) {
+ 		create_flags |= XR_SWAPCHAIN_CREATE_PROTECTED_CONTENT_BIT;
+ 	}
+-	if (!subviewport.swapchain_info.create(create_flags, XR_SWAPCHAIN_USAGE_SAMPLED_BIT | XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT | XR_SWAPCHAIN_USAGE_MUTABLE_FORMAT_BIT, swapchain_format, subviewport.viewport_size.width, subviewport.viewport_size.height, sample_count, array_size)) {
++	if (!subviewport.swapchain_info.create(create_flags, XR_SWAPCHAIN_USAGE_SAMPLED_BIT | XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT | XR_SWAPCHAIN_USAGE_MUTABLE_FORMAT_BIT, swapchain_format, subviewport.viewport_size.width, subviewport.viewport_size.height, sample_count, array_size, false, wanted_mipmap_count)) {
+ 		swapchain_size = Size2i();
+ 		return false;
+ 	}
+@@ -761,6 +812,7 @@ bool OpenXRCompositionLayerExtension::CompositionLayer::update_and_acquire_swapc
+ 	swapchain_size = subviewport.viewport_size;
+ 	subviewport.static_image = p_static_image;
+ 	subviewport.swapchain_protected_content = protected_content;
++	subviewport.swapchain_mipmap_count = wanted_mipmap_count;
+ 	return ret;
+ }
+ 
+diff --git a/modules/openxr/extensions/openxr_composition_layer_extension.h b/modules/openxr/extensions/openxr_composition_layer_extension.h
+index 22b12ae7d7..6102e81ae4 100644
+--- a/modules/openxr/extensions/openxr_composition_layer_extension.h
++++ b/modules/openxr/extensions/openxr_composition_layer_extension.h
+@@ -120,6 +120,7 @@ public:
+ 	virtual void on_session_created(const XrSession p_session) override;
+ 	virtual void on_session_destroyed() override;
+ 	virtual void on_pre_render() override;
++	virtual void on_post_draw_viewport(RID p_render_target) override;
+ 
+ 	virtual int get_composition_layer_count() override;
+ 	virtual XrCompositionLayerBaseHeader *get_composition_layer(int p_index) override;
+@@ -149,6 +150,7 @@ public:
+ 	OPENXR_LAYER_FUNC1_DECL(set_alpha_blend, bool);
+ 	OPENXR_LAYER_FUNC1_DECL(set_transform, const Transform3D &);
+ 	OPENXR_LAYER_FUNC1_DECL(set_protected_content, bool);
++	OPENXR_LAYER_FUNC1_DECL(set_mipmap_count, int);
+ 	OPENXR_LAYER_FUNC1_DECL(set_extension_property_values, Dictionary);
+ 
+ 	OPENXR_LAYER_FUNC1_DECL(set_min_filter, Filter);
+@@ -221,6 +223,8 @@ private:
+ 			OpenXRAPI::OpenXRSwapChainInfo swapchain_info;
+ 			bool static_image = false;
+ 			bool swapchain_protected_content = false;
++			int swapchain_mipmap_count = 1;
++			bool mipmaps_are_dirty = false;
+ 		} subviewport;
+ 
+ #ifdef ANDROID_ENABLED
+@@ -235,8 +239,14 @@ private:
+ 
+ 		bool use_android_surface = false;
+ 		bool protected_content = false;
++		int mipmap_count = 1;
+ 		Size2i swapchain_size;
+ 
++		// In the scene's units, made meters each frame: the world scale can change at any time.
++		Vector3 position;
++		Size2 quad_size = Size2(1.0, 1.0);
++		float radius = 1.0;
++
+ 		SwapchainState swapchain_state;
+ 		bool swapchain_state_is_dirty = false;
+ 
+@@ -246,6 +256,7 @@ private:
+ 		void set_sort_order(int p_sort_order) { sort_order = p_sort_order; }
+ 		void set_alpha_blend(bool p_alpha_blend);
+ 		void set_protected_content(bool p_protected_content) { protected_content = p_protected_content; }
++		void set_mipmap_count(int p_mipmap_count) { mipmap_count = p_mipmap_count; }
+ 		void set_transform(const Transform3D &p_transform);
+ 		void set_extension_property_values(const Dictionary &p_extension_property_values);
+ 
+@@ -276,10 +287,12 @@ private:
+ 
+ 		Ref<JavaObject> get_android_surface();
+ 		void on_pre_render();
++		void generate_mipmaps();
+ 		XrCompositionLayerBaseHeader *get_composition_layer();
+ 		void free();
+ 
+ 	private:
++		void apply_world_scale();
+ 		void update_swapchain_state();
+ 		void update_swapchain_sub_image(XrSwapchainSubImage &r_subimage);
+ 		bool update_and_acquire_swapchain(bool p_static_image);
+diff --git a/modules/openxr/extensions/openxr_extension_wrapper.h b/modules/openxr/extensions/openxr_extension_wrapper.h
+index 36fb7c1158..b069f7adb1 100644
+--- a/modules/openxr/extensions/openxr_extension_wrapper.h
++++ b/modules/openxr/extensions/openxr_extension_wrapper.h
+@@ -224,9 +224,11 @@ public:
+ 	virtual void get_usable_swapchain_formats(Vector<int64_t> &p_usable_swap_chains) = 0; // `get_usable_swapchain_formats` should return a list of usable color formats.
+ 	virtual void get_usable_depth_formats(Vector<int64_t> &p_usable_swap_chains) = 0; // `get_usable_depth_formats` should return a list of usable depth formats.
+ 	virtual String get_swapchain_format_name(int64_t p_swapchain_format) const = 0; // `get_swapchain_format_name` should return the constant name of a given format.
+-	virtual bool get_swapchain_image_data(XrSwapchain p_swapchain, int64_t p_swapchain_format, uint32_t p_width, uint32_t p_height, uint32_t p_sample_count, uint32_t p_array_size, void **r_swapchain_graphics_data) = 0; // `get_swapchain_image_data` extracts image IDs for the swapchain images and stores there in an implementation dependent data structure.
++	virtual bool get_swapchain_image_data(XrSwapchain p_swapchain, int64_t p_swapchain_format, uint32_t p_width, uint32_t p_height, uint32_t p_sample_count, uint32_t p_array_size, uint32_t p_mipmap_count, void **r_swapchain_graphics_data) = 0; // `get_swapchain_image_data` extracts image IDs for the swapchain images and stores there in an implementation dependent data structure.
+ 	virtual void cleanup_swapchain_graphics_data(void **p_swapchain_graphics_data) = 0; // `cleanup_swapchain_graphics_data` cleans up the data held in our implementation dependent data structure and should free up its memory.
+ 	virtual bool create_projection_fov(const XrFovf p_fov, double p_z_near, double p_z_far, Projection &r_camera_matrix) = 0; // `create_projection_fov` creates a proper projection matrix based on asymmetric FOV data provided by OpenXR.
+ 	virtual RID get_texture(void *p_swapchain_graphics_data, int p_image_index) = 0; // `get_texture` returns a Godot texture RID for the current active texture in our swapchain.
+ 	virtual RID get_density_map(void *p_swapchain_graphics_data, int p_image_index) = 0; // `get_density_map` returns a Godot texture RID for the current active density map in our swapchain (if any).
++	virtual bool supports_swapchain_mipmaps() const { return false; } // `supports_swapchain_mipmaps` returns true if `get_swapchain_image_data` handles images with more than one mip level.
++	virtual void generate_swapchain_mipmaps(void *p_swapchain_graphics_data, int p_image_index) {} // `generate_swapchain_mipmaps` fills the smaller mip levels of an image from its largest one.
+ };
+diff --git a/modules/openxr/extensions/platform/openxr_d3d12_extension.cpp b/modules/openxr/extensions/platform/openxr_d3d12_extension.cpp
+index 2652eb7f40..34c342bece 100644
+--- a/modules/openxr/extensions/platform/openxr_d3d12_extension.cpp
++++ b/modules/openxr/extensions/platform/openxr_d3d12_extension.cpp
+@@ -134,7 +134,7 @@ void OpenXRD3D12Extension::get_usable_depth_formats(Vector<int64_t> &p_usable_de
+ 	p_usable_depth_formats.push_back(DXGI_FORMAT_D16_UNORM);
+ }
+ 
+-bool OpenXRD3D12Extension::get_swapchain_image_data(XrSwapchain p_swapchain, int64_t p_swapchain_format, uint32_t p_width, uint32_t p_height, uint32_t p_sample_count, uint32_t p_array_size, void **r_swapchain_graphics_data) {
++bool OpenXRD3D12Extension::get_swapchain_image_data(XrSwapchain p_swapchain, int64_t p_swapchain_format, uint32_t p_width, uint32_t p_height, uint32_t p_sample_count, uint32_t p_array_size, uint32_t p_mipmap_count, void **r_swapchain_graphics_data) {
+ 	RenderingServer *rendering_server = RenderingServer::get_singleton();
+ 	ERR_FAIL_NULL_V(rendering_server, false);
+ 	RenderingDevice *rendering_device = rendering_server->get_rendering_device();
+diff --git a/modules/openxr/extensions/platform/openxr_d3d12_extension.h b/modules/openxr/extensions/platform/openxr_d3d12_extension.h
+index a0365b5efe..998a460268 100644
+--- a/modules/openxr/extensions/platform/openxr_d3d12_extension.h
++++ b/modules/openxr/extensions/platform/openxr_d3d12_extension.h
+@@ -58,7 +58,7 @@ public:
+ 	virtual void get_usable_swapchain_formats(Vector<int64_t> &p_usable_swap_chains) override;
+ 	virtual void get_usable_depth_formats(Vector<int64_t> &p_usable_swap_chains) override;
+ 	virtual String get_swapchain_format_name(int64_t p_swapchain_format) const override;
+-	virtual bool get_swapchain_image_data(XrSwapchain p_swapchain, int64_t p_swapchain_format, uint32_t p_width, uint32_t p_height, uint32_t p_sample_count, uint32_t p_array_size, void **r_swapchain_graphics_data) override;
++	virtual bool get_swapchain_image_data(XrSwapchain p_swapchain, int64_t p_swapchain_format, uint32_t p_width, uint32_t p_height, uint32_t p_sample_count, uint32_t p_array_size, uint32_t p_mipmap_count, void **r_swapchain_graphics_data) override;
+ 	virtual void cleanup_swapchain_graphics_data(void **p_swapchain_graphics_data) override;
+ 	virtual bool create_projection_fov(const XrFovf p_fov, double p_z_near, double p_z_far, Projection &r_camera_matrix) override;
+ 	virtual RID get_texture(void *p_swapchain_graphics_data, int p_image_index) override;
+diff --git a/modules/openxr/extensions/platform/openxr_metal_extension.h b/modules/openxr/extensions/platform/openxr_metal_extension.h
+index 2a639d6692..0b27a8e90e 100644
+--- a/modules/openxr/extensions/platform/openxr_metal_extension.h
++++ b/modules/openxr/extensions/platform/openxr_metal_extension.h
+@@ -48,7 +48,7 @@ public:
+ 	virtual void get_usable_swapchain_formats(Vector<int64_t> &p_usable_swap_chains) override;
+ 	virtual void get_usable_depth_formats(Vector<int64_t> &p_usable_swap_chains) override;
+ 	virtual String get_swapchain_format_name(int64_t p_swapchain_format) const override;
+-	virtual bool get_swapchain_image_data(XrSwapchain p_swapchain, int64_t p_swapchain_format, uint32_t p_width, uint32_t p_height, uint32_t p_sample_count, uint32_t p_array_size, void **r_swapchain_graphics_data) override;
++	virtual bool get_swapchain_image_data(XrSwapchain p_swapchain, int64_t p_swapchain_format, uint32_t p_width, uint32_t p_height, uint32_t p_sample_count, uint32_t p_array_size, uint32_t p_mipmap_count, void **r_swapchain_graphics_data) override;
+ 	virtual void cleanup_swapchain_graphics_data(void **p_swapchain_graphics_data) override;
+ 	virtual bool create_projection_fov(const XrFovf p_fov, double p_z_near, double p_z_far, Projection &r_camera_matrix) override;
+ 	virtual RID get_texture(void *p_swapchain_graphics_data, int p_image_index) override;
+diff --git a/modules/openxr/extensions/platform/openxr_metal_extension.mm b/modules/openxr/extensions/platform/openxr_metal_extension.mm
+index 0ecb08d7e5..4cf2964237 100644
+--- a/modules/openxr/extensions/platform/openxr_metal_extension.mm
++++ b/modules/openxr/extensions/platform/openxr_metal_extension.mm
+@@ -146,7 +146,7 @@ String OpenXRMetalExtension::get_swapchain_format_name(int64_t p_swapchain_forma
+ 	}
+ }
+ 
+-bool OpenXRMetalExtension::get_swapchain_image_data(XrSwapchain p_swapchain, int64_t p_swapchain_format, uint32_t p_width, uint32_t p_height, uint32_t p_sample_count, uint32_t p_array_size, void **r_swapchain_graphics_data) {
++bool OpenXRMetalExtension::get_swapchain_image_data(XrSwapchain p_swapchain, int64_t p_swapchain_format, uint32_t p_width, uint32_t p_height, uint32_t p_sample_count, uint32_t p_array_size, uint32_t p_mipmap_count, void **r_swapchain_graphics_data) {
+ 	LocalVector<XrSwapchainImageMetalKHR, uint32_t, false, true> images;
+ 
+ 	RenderingServer *rendering_server = RenderingServer::get_singleton();
+diff --git a/modules/openxr/extensions/platform/openxr_opengl_extension.cpp b/modules/openxr/extensions/platform/openxr_opengl_extension.cpp
+index 27eb51241c..3705269ce6 100644
+--- a/modules/openxr/extensions/platform/openxr_opengl_extension.cpp
++++ b/modules/openxr/extensions/platform/openxr_opengl_extension.cpp
+@@ -220,7 +220,7 @@ void OpenXROpenGLExtension::get_usable_depth_formats(Vector<int64_t> &p_usable_d
+ 	p_usable_depth_formats.push_back(GL_DEPTH_COMPONENT24);
+ }
+ 
+-bool OpenXROpenGLExtension::get_swapchain_image_data(XrSwapchain p_swapchain, int64_t p_swapchain_format, uint32_t p_width, uint32_t p_height, uint32_t p_sample_count, uint32_t p_array_size, void **r_swapchain_graphics_data) {
++bool OpenXROpenGLExtension::get_swapchain_image_data(XrSwapchain p_swapchain, int64_t p_swapchain_format, uint32_t p_width, uint32_t p_height, uint32_t p_sample_count, uint32_t p_array_size, uint32_t p_mipmap_count, void **r_swapchain_graphics_data) {
+ 	GLES3::TextureStorage *texture_storage = GLES3::TextureStorage::get_singleton();
+ 	ERR_FAIL_NULL_V(texture_storage, false);
+ 
+diff --git a/modules/openxr/extensions/platform/openxr_opengl_extension.h b/modules/openxr/extensions/platform/openxr_opengl_extension.h
+index 9166a6c0a2..896e8a099a 100644
+--- a/modules/openxr/extensions/platform/openxr_opengl_extension.h
++++ b/modules/openxr/extensions/platform/openxr_opengl_extension.h
+@@ -50,7 +50,7 @@ public:
+ 	virtual void get_usable_swapchain_formats(Vector<int64_t> &p_usable_swap_chains) override;
+ 	virtual void get_usable_depth_formats(Vector<int64_t> &p_usable_swap_chains) override;
+ 	virtual String get_swapchain_format_name(int64_t p_swapchain_format) const override;
+-	virtual bool get_swapchain_image_data(XrSwapchain p_swapchain, int64_t p_swapchain_format, uint32_t p_width, uint32_t p_height, uint32_t p_sample_count, uint32_t p_array_size, void **r_swapchain_graphics_data) override;
++	virtual bool get_swapchain_image_data(XrSwapchain p_swapchain, int64_t p_swapchain_format, uint32_t p_width, uint32_t p_height, uint32_t p_sample_count, uint32_t p_array_size, uint32_t p_mipmap_count, void **r_swapchain_graphics_data) override;
+ 	virtual void cleanup_swapchain_graphics_data(void **p_swapchain_graphics_data) override;
+ 	virtual bool create_projection_fov(const XrFovf p_fov, double p_z_near, double p_z_far, Projection &r_camera_matrix) override;
+ 	virtual RID get_texture(void *p_swapchain_graphics_data, int p_image_index) override;
+diff --git a/modules/openxr/extensions/platform/openxr_vulkan_extension.cpp b/modules/openxr/extensions/platform/openxr_vulkan_extension.cpp
+index a0262ecfd2..1f18f62828 100644
+--- a/modules/openxr/extensions/platform/openxr_vulkan_extension.cpp
++++ b/modules/openxr/extensions/platform/openxr_vulkan_extension.cpp
+@@ -34,6 +34,7 @@
+ #include "../openxr_fb_foveation_extension.h"
+ 
+ #include "core/string/print_string.h"
++#include "servers/rendering/renderer_rd/effects/copy_effects.h"
+ #include "servers/rendering/rendering_device.h"
+ #include "servers/rendering/rendering_server.h"
+ 
+@@ -272,7 +273,7 @@ void OpenXRVulkanExtension::get_usable_depth_formats(Vector<int64_t> &p_usable_s
+ 	p_usable_swap_chains.push_back(VK_FORMAT_D32_SFLOAT);
+ }
+ 
+-bool OpenXRVulkanExtension::get_swapchain_image_data(XrSwapchain p_swapchain, int64_t p_swapchain_format, uint32_t p_width, uint32_t p_height, uint32_t p_sample_count, uint32_t p_array_size, void **r_swapchain_graphics_data) {
++bool OpenXRVulkanExtension::get_swapchain_image_data(XrSwapchain p_swapchain, int64_t p_swapchain_format, uint32_t p_width, uint32_t p_height, uint32_t p_sample_count, uint32_t p_array_size, uint32_t p_mipmap_count, void **r_swapchain_graphics_data) {
+ 	LocalVector<XrSwapchainImageVulkanKHR> images;
+ 	LocalVector<XrSwapchainImageFoveationVulkanFB> density_images;
+ 
+@@ -420,7 +421,31 @@ bool OpenXRVulkanExtension::get_swapchain_image_data(XrSwapchain p_swapchain, in
+ 				p_height,
+ 				1,
+ 				p_array_size,
+-				1);
++				p_mipmap_count);
++
++		if (p_mipmap_count > 1) {
++			// Averaging must happen in linear light, so the levels are read and written through sRGB views.
++			RD::TextureView linear_view;
++			if (format == RenderingDevice::DATA_FORMAT_R8G8B8A8_UNORM) {
++				linear_view.format_override = RenderingDevice::DATA_FORMAT_R8G8B8A8_SRGB;
++			}
++
++			LocalVector<SwapchainGraphicsData::Mipmap> mipmaps;
++			for (uint32_t level = 0; level < p_mipmap_count; level++) {
++				SwapchainGraphicsData::Mipmap mipmap;
++				mipmap.size = Size2i(MAX(p_width >> level, 1u), MAX(p_height >> level, 1u));
++				mipmap.texture = rendering_device->texture_create_shared_from_slice(linear_view, image_rid, 0, level);
++				if (level > 0) {
++					mipmap.framebuffer = rendering_device->framebuffer_create(Vector<RID>({ mipmap.texture }));
++				}
++				mipmaps.push_back(mipmap);
++			}
++			data->mipmaps.push_back(mipmaps);
++			data->mipmapped_rids.push_back(image_rid);
++
++			// What we render into is the largest level alone.
++			image_rid = rendering_device->texture_create_shared_from_slice(RD::TextureView(), image_rid, 0, 0);
++		}
+ 
+ 		texture_rids.push_back(image_rid);
+ 
+@@ -478,6 +503,29 @@ RID OpenXRVulkanExtension::get_density_map(void *p_swapchain_graphics_data, int
+ 	return data->density_map_rids[p_image_index];
+ }
+ 
++void OpenXRVulkanExtension::generate_swapchain_mipmaps(void *p_swapchain_graphics_data, int p_image_index) {
++	SwapchainGraphicsData *data = (SwapchainGraphicsData *)p_swapchain_graphics_data;
++	ERR_FAIL_NULL(data);
++	ERR_FAIL_UNSIGNED_INDEX((uint32_t)p_image_index, data->mipmaps.size());
++
++	RendererRD::CopyEffects *copy_effects = RendererRD::CopyEffects::get_singleton();
++	ERR_FAIL_NULL(copy_effects);
++
++	// One bilinear sample between four pixels of the level above is their average.
++	// Each level is written whole, so what it held is not loaded.
++	const LocalVector<SwapchainGraphicsData::Mipmap> &mipmaps = data->mipmaps[p_image_index];
++	for (uint32_t level = 1; level < mipmaps.size(); level++) {
++		copy_effects->copy_to_fb_rect(mipmaps[level - 1].texture, mipmaps[level].framebuffer, Rect2i(Point2i(), mipmaps[level].size), false, false, false, false, RID(), false, false, false, false, Rect2(), 1.0, true, RD::DRAW_IGNORE_COLOR_ALL);
++	}
++
++	// The runtime wants the image back as a color attachment, and the levels above were left ready for sampling.
++	RD::CallbackResource resource;
++	resource.rid = data->mipmapped_rids[p_image_index];
++	resource.type = RD::CALLBACK_RESOURCE_TYPE_TEXTURE;
++	resource.usage = RD::CALLBACK_RESOURCE_USAGE_ATTACHMENT_COLOR_READ_WRITE;
++	RD::get_singleton()->driver_callback_add([](RDD *p_driver, RDD::CommandBufferID p_command_buffer, void *p_userdata) {}, nullptr, resource);
++}
++
+ void OpenXRVulkanExtension::cleanup_swapchain_graphics_data(void **p_swapchain_graphics_data) {
+ 	if (*p_swapchain_graphics_data == nullptr) {
+ 		return;
+@@ -496,6 +544,20 @@ void OpenXRVulkanExtension::cleanup_swapchain_graphics_data(void **p_swapchain_g
+ 	}
+ 	data->texture_rids.clear();
+ 
++	for (const LocalVector<SwapchainGraphicsData::Mipmap> &mipmaps : data->mipmaps) {
++		for (const SwapchainGraphicsData::Mipmap &mipmap : mipmaps) {
++			if (mipmap.framebuffer.is_valid()) {
++				rendering_device->free_rid(mipmap.framebuffer);
++			}
++			rendering_device->free_rid(mipmap.texture);
++		}
++	}
++	data->mipmaps.clear();
++	for (const RID &mipmapped_rid : data->mipmapped_rids) {
++		rendering_device->free_rid(mipmapped_rid);
++	}
++	data->mipmapped_rids.clear();
++
+ 	for (int i = 0; i < data->density_map_rids.size(); i++) {
+ 		if (data->density_map_rids[i].is_valid()) {
+ 			rendering_device->free_rid(data->density_map_rids[i]);
+diff --git a/modules/openxr/extensions/platform/openxr_vulkan_extension.h b/modules/openxr/extensions/platform/openxr_vulkan_extension.h
+index 08394cf8b9..9806273329 100644
+--- a/modules/openxr/extensions/platform/openxr_vulkan_extension.h
++++ b/modules/openxr/extensions/platform/openxr_vulkan_extension.h
+@@ -60,11 +60,13 @@ public:
+ 	virtual void get_usable_swapchain_formats(Vector<int64_t> &p_usable_swap_chains) override;
+ 	virtual void get_usable_depth_formats(Vector<int64_t> &p_usable_swap_chains) override;
+ 	virtual String get_swapchain_format_name(int64_t p_swapchain_format) const override;
+-	virtual bool get_swapchain_image_data(XrSwapchain p_swapchain, int64_t p_swapchain_format, uint32_t p_width, uint32_t p_height, uint32_t p_sample_count, uint32_t p_array_size, void **r_swapchain_graphics_data) override;
++	virtual bool get_swapchain_image_data(XrSwapchain p_swapchain, int64_t p_swapchain_format, uint32_t p_width, uint32_t p_height, uint32_t p_sample_count, uint32_t p_array_size, uint32_t p_mipmap_count, void **r_swapchain_graphics_data) override;
+ 	virtual void cleanup_swapchain_graphics_data(void **p_swapchain_graphics_data) override;
+ 	virtual bool create_projection_fov(const XrFovf p_fov, double p_z_near, double p_z_far, Projection &r_camera_matrix) override;
+ 	virtual RID get_texture(void *p_swapchain_graphics_data, int p_image_index) override;
+ 	virtual RID get_density_map(void *p_swapchain_graphics_data, int p_image_index) override;
++	virtual bool supports_swapchain_mipmaps() const override { return true; }
++	virtual void generate_swapchain_mipmaps(void *p_swapchain_graphics_data, int p_image_index) override;
+ 
+ private:
+ 	static OpenXRVulkanExtension *singleton;
+@@ -74,6 +76,15 @@ private:
+ 		bool is_multiview;
+ 		Vector<RID> texture_rids;
+ 		Vector<RID> density_map_rids;
++
++		// Only for images with more than one mip level: `texture_rids` then holds a view of level 0.
++		struct Mipmap {
++			RID texture;
++			RID framebuffer;
++			Size2i size;
++		};
++		LocalVector<RID> mipmapped_rids; // Per image, all of its levels.
++		LocalVector<LocalVector<Mipmap>> mipmaps; // Per image and level, in linear light.
+ 	};
+ 
+ 	bool check_graphics_api_support(XrVersion p_desired_version);
+diff --git a/modules/openxr/openxr_api.cpp b/modules/openxr/openxr_api.cpp
+index b484ff0987..109b425cfe 100644
+--- a/modules/openxr/openxr_api.cpp
++++ b/modules/openxr/openxr_api.cpp
+@@ -89,7 +89,7 @@
+ 
+ Vector<OpenXRAPI::OpenXRSwapChainInfo> OpenXRAPI::OpenXRSwapChainInfo::free_queue;
+ 
+-bool OpenXRAPI::OpenXRSwapChainInfo::create(XrSwapchainCreateFlags p_create_flags, XrSwapchainUsageFlags p_usage_flags, int64_t p_swapchain_format, uint32_t p_width, uint32_t p_height, uint32_t p_sample_count, uint32_t p_array_size, bool p_use_next_extensions) {
++bool OpenXRAPI::OpenXRSwapChainInfo::create(XrSwapchainCreateFlags p_create_flags, XrSwapchainUsageFlags p_usage_flags, int64_t p_swapchain_format, uint32_t p_width, uint32_t p_height, uint32_t p_sample_count, uint32_t p_array_size, bool p_use_next_extensions, uint32_t p_mipmap_count) {
+ 	OpenXRAPI *openxr_api = OpenXRAPI::get_singleton();
+ 	ERR_FAIL_NULL_V(openxr_api, false);
+ 
+@@ -125,7 +125,7 @@ bool OpenXRAPI::OpenXRSwapChainInfo::create(XrSwapchainCreateFlags p_create_flag
+ 		p_height, // height
+ 		1, // faceCount
+ 		p_array_size, // arraySize
+-		1 // mipCount
++		p_mipmap_count // mipCount
+ 	};
+ 
+ 	XrSwapchain new_swapchain;
+@@ -135,7 +135,7 @@ bool OpenXRAPI::OpenXRSwapChainInfo::create(XrSwapchainCreateFlags p_create_flag
+ 		return false;
+ 	}
+ 
+-	if (!xr_graphics_extension->get_swapchain_image_data(new_swapchain, p_swapchain_format, p_width, p_height, p_sample_count, p_array_size, &swapchain_graphics_data)) {
++	if (!xr_graphics_extension->get_swapchain_image_data(new_swapchain, p_swapchain_format, p_width, p_height, p_sample_count, p_array_size, p_mipmap_count, &swapchain_graphics_data)) {
+ 		openxr_api->xrDestroySwapchain(new_swapchain);
+ 		return false;
+ 	}
+@@ -276,6 +276,14 @@ bool OpenXRAPI::OpenXRSwapChainInfo::release() {
+ 	return true;
+ }
+ 
++void OpenXRAPI::OpenXRSwapChainInfo::generate_mipmaps() {
++	OpenXRAPI *openxr_api = OpenXRAPI::get_singleton();
++
++	if (image_acquired && openxr_api && openxr_api->get_graphics_extension()) {
++		openxr_api->get_graphics_extension()->generate_swapchain_mipmaps(swapchain_graphics_data, image_index);
++	}
++}
++
+ RID OpenXRAPI::OpenXRSwapChainInfo::get_image() {
+ 	OpenXRAPI *openxr_api = OpenXRAPI::get_singleton();
+ 
+diff --git a/modules/openxr/openxr_api.h b/modules/openxr/openxr_api.h
+index dfac44d4aa..34f8b5bb38 100644
+--- a/modules/openxr/openxr_api.h
++++ b/modules/openxr/openxr_api.h
+@@ -72,7 +72,7 @@ public:
+ 		_FORCE_INLINE_ XrSwapchain get_swapchain() const { return swapchain; }
+ 		_FORCE_INLINE_ bool is_image_acquired() const { return image_acquired; }
+ 
+-		bool create(XrSwapchainCreateFlags p_create_flags, XrSwapchainUsageFlags p_usage_flags, int64_t p_swapchain_format, uint32_t p_width, uint32_t p_height, uint32_t p_sample_count, uint32_t p_array_size, bool p_next_extensions = false);
++		bool create(XrSwapchainCreateFlags p_create_flags, XrSwapchainUsageFlags p_usage_flags, int64_t p_swapchain_format, uint32_t p_width, uint32_t p_height, uint32_t p_sample_count, uint32_t p_array_size, bool p_next_extensions = false, uint32_t p_mipmap_count = 1);
+ 		void queue_free();
+ 		static void free_queued();
+ 		void free();
+@@ -80,6 +80,7 @@ public:
+ 		bool acquire(bool &r_should_render);
+ 		bool release();
+ 		RID get_image();
++		void generate_mipmaps();
+ 		RID get_density_map();
+ 	};
+ 
+diff --git a/modules/openxr/scene/openxr_composition_layer.cpp b/modules/openxr/scene/openxr_composition_layer.cpp
+index 1b93487a1f..4ec283eec0 100644
+--- a/modules/openxr/scene/openxr_composition_layer.cpp
++++ b/modules/openxr/scene/openxr_composition_layer.cpp
+@@ -116,6 +116,9 @@ void OpenXRCompositionLayer::_bind_methods() {
+ 	ClassDB::bind_method(D_METHOD("is_protected_content"), &OpenXRCompositionLayer::is_protected_content);
+ 	ClassDB::bind_method(D_METHOD("set_protected_content", "protected_content"), &OpenXRCompositionLayer::set_protected_content);
+ 
++	ClassDB::bind_method(D_METHOD("set_mipmap_count", "mipmap_count"), &OpenXRCompositionLayer::set_mipmap_count);
++	ClassDB::bind_method(D_METHOD("get_mipmap_count"), &OpenXRCompositionLayer::get_mipmap_count);
++
+ 	ClassDB::bind_method(D_METHOD("set_min_filter", "mode"), &OpenXRCompositionLayer::set_min_filter);
+ 	ClassDB::bind_method(D_METHOD("get_min_filter"), &OpenXRCompositionLayer::get_min_filter);
+ 
+@@ -157,6 +160,7 @@ void OpenXRCompositionLayer::_bind_methods() {
+ 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "layer_viewport", PROPERTY_HINT_NODE_TYPE, "SubViewport"), "set_layer_viewport", "get_layer_viewport");
+ 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "use_android_surface", PROPERTY_HINT_NONE, ""), "set_use_android_surface", "get_use_android_surface");
+ 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "protected_content", PROPERTY_HINT_NONE, ""), "set_protected_content", "is_protected_content");
++	ADD_PROPERTY(PropertyInfo(Variant::INT, "mipmap_count", PROPERTY_HINT_RANGE, "1,12,1"), "set_mipmap_count", "get_mipmap_count");
+ 	ADD_PROPERTY(PropertyInfo(Variant::VECTOR2I, "android_surface_size", PROPERTY_HINT_NONE, ""), "set_android_surface_size", "get_android_surface_size");
+ 	ADD_PROPERTY(PropertyInfo(Variant::INT, "sort_order", PROPERTY_HINT_NONE, ""), "set_sort_order", "get_sort_order");
+ 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "alpha_blend", PROPERTY_HINT_NONE, ""), "set_alpha_blend", "get_alpha_blend");
+@@ -493,6 +497,21 @@ bool OpenXRCompositionLayer::is_protected_content() const {
+ 	return protected_content;
+ }
+ 
++void OpenXRCompositionLayer::set_mipmap_count(int p_mipmap_count) {
++	ERR_FAIL_COND(p_mipmap_count < 1);
++	if (mipmap_count == p_mipmap_count) {
++		return;
++	}
++	mipmap_count = p_mipmap_count;
++	if (composition_layer_extension) {
++		composition_layer_extension->composition_layer_set_mipmap_count(composition_layer, p_mipmap_count);
++	}
++}
++
++int OpenXRCompositionLayer::get_mipmap_count() const {
++	return mipmap_count;
++}
++
+ void OpenXRCompositionLayer::set_min_filter(Filter p_mode) {
+ 	if (min_filter == p_mode) {
+ 		return;
+diff --git a/modules/openxr/scene/openxr_composition_layer.h b/modules/openxr/scene/openxr_composition_layer.h
+index b4ea026d79..510e694008 100644
+--- a/modules/openxr/scene/openxr_composition_layer.h
++++ b/modules/openxr/scene/openxr_composition_layer.h
+@@ -97,6 +97,7 @@ private:
+ 	bool alpha_blend = false;
+ 	int sort_order = 1;
+ 	bool protected_content = false;
++	int mipmap_count = 1;
+ 	MeshInstance3D *fallback = nullptr;
+ 	bool should_update_fallback_mesh = false;
+ 	bool openxr_session_running = false;
+@@ -181,6 +182,9 @@ public:
+ 	void set_protected_content(bool p_protected_content);
+ 	bool is_protected_content() const;
+ 
++	void set_mipmap_count(int p_mipmap_count);
++	int get_mipmap_count() const;
++
+ 	void set_min_filter(Filter p_mode);
+ 	Filter get_min_filter() const;
+ 
+diff --git a/servers/rendering/renderer_rd/effects/copy_effects.cpp b/servers/rendering/renderer_rd/effects/copy_effects.cpp
+index 8882b12bf5..46f4976c01 100644
+--- a/servers/rendering/renderer_rd/effects/copy_effects.cpp
++++ b/servers/rendering/renderer_rd/effects/copy_effects.cpp
+@@ -603,7 +603,7 @@ void CopyEffects::copy_to_atlas_fb(RID p_source_rd_texture, RID p_dest_framebuff
+ 	RD::get_singleton()->draw_list_draw(draw_list, true);
+ }
+ 
+-void CopyEffects::copy_to_fb_rect(RID p_source_rd_texture, RID p_dest_framebuffer, const Rect2i &p_rect, bool p_flip_y, bool p_force_luminance, bool p_alpha_to_zero, bool p_srgb, RID p_secondary, bool p_multiview, bool p_alpha_to_one, bool p_linear, bool p_normal, const Rect2 &p_src_rect, float p_linear_luminance_multiplier, bool p_bilinear_filtering) {
++void CopyEffects::copy_to_fb_rect(RID p_source_rd_texture, RID p_dest_framebuffer, const Rect2i &p_rect, bool p_flip_y, bool p_force_luminance, bool p_alpha_to_zero, bool p_srgb, RID p_secondary, bool p_multiview, bool p_alpha_to_one, bool p_linear, bool p_normal, const Rect2 &p_src_rect, float p_linear_luminance_multiplier, bool p_bilinear_filtering, BitField<RD::DrawFlags> p_draw_flags) {
+ 	UniformSetCacheRD *uniform_set_cache = UniformSetCacheRD::get_singleton();
+ 	ERR_FAIL_NULL(uniform_set_cache);
+ 	MaterialStorage *material_storage = MaterialStorage::get_singleton();
+@@ -659,7 +659,7 @@ void CopyEffects::copy_to_fb_rect(RID p_source_rd_texture, RID p_dest_framebuffe
+ 	RID shader = copy_to_fb.shader.version_get_shader(copy_to_fb.shader_version, mode);
+ 	ERR_FAIL_COND(shader.is_null());
+ 
+-	RD::DrawListID draw_list = RD::get_singleton()->draw_list_begin(p_dest_framebuffer, RD::DRAW_DEFAULT_ALL, Vector<Color>(), 1.0f, 0, p_rect);
++	RD::DrawListID draw_list = RD::get_singleton()->draw_list_begin(p_dest_framebuffer, p_draw_flags, Vector<Color>(), 1.0f, 0, p_rect);
+ 	RD::get_singleton()->draw_list_bind_render_pipeline(draw_list, copy_to_fb.pipelines[mode].get_render_pipeline(RD::INVALID_ID, RD::get_singleton()->framebuffer_get_format(p_dest_framebuffer)));
+ 	RD::get_singleton()->draw_list_bind_uniform_set(draw_list, uniform_set_cache->get_cache(shader, 0, u_source_rd_texture), 0);
+ 	if (p_secondary.is_valid()) {
+diff --git a/servers/rendering/renderer_rd/effects/copy_effects.h b/servers/rendering/renderer_rd/effects/copy_effects.h
+index c1077d61a8..c3057ef67a 100644
+--- a/servers/rendering/renderer_rd/effects/copy_effects.h
++++ b/servers/rendering/renderer_rd/effects/copy_effects.h
+@@ -369,7 +369,7 @@ public:
+ 	void copy_octmap_to_panorama(RID p_source_octmap, RID p_dest_panorama, const Size2i &p_panorama_size, float p_lod, bool p_is_array, const Size2 &p_source_octmap_border_size);
+ 	void copy_depth_to_rect(RID p_source_rd_texture, RID p_dest_framebuffer, const Rect2i &p_rect, bool p_flip_y = false);
+ 	void copy_depth_to_rect_and_linearize(RID p_source_rd_texture, RID p_dest_texture, const Rect2i &p_rect, bool p_flip_y, float p_z_near, float p_z_far);
+-	void copy_to_fb_rect(RID p_source_rd_texture, RID p_dest_framebuffer, const Rect2i &p_rect, bool p_flip_y = false, bool p_force_luminance = false, bool p_alpha_to_zero = false, bool p_srgb = false, RID p_secondary = RID(), bool p_multiview = false, bool alpha_to_one = false, bool p_linear = false, bool p_normal = false, const Rect2 &p_src_rect = Rect2(), float p_linear_luminance_multiplier = 1.0, bool p_bilinear_filtering = true);
++	void copy_to_fb_rect(RID p_source_rd_texture, RID p_dest_framebuffer, const Rect2i &p_rect, bool p_flip_y = false, bool p_force_luminance = false, bool p_alpha_to_zero = false, bool p_srgb = false, RID p_secondary = RID(), bool p_multiview = false, bool alpha_to_one = false, bool p_linear = false, bool p_normal = false, const Rect2 &p_src_rect = Rect2(), float p_linear_luminance_multiplier = 1.0, bool p_bilinear_filtering = true, BitField<RD::DrawFlags> p_draw_flags = RD::DRAW_DEFAULT_ALL);
+ 	void copy_to_atlas_fb(RID p_source_rd_texture, RID p_dest_framebuffer, const Rect2 &p_uv_rect, RD::DrawListID p_draw_list, bool p_flip_y = false, bool p_panorama = false);
+ 	void copy_to_drawlist(RD::DrawListID p_draw_list, RD::FramebufferFormatID p_fb_format, RID p_source_rd_texture, bool p_linear = false, float p_linear_luminance_multiplier = 1.0);
+ 	void copy_raster(RID p_source_texture, RID p_dest_framebuffer);
+-- 
+2.55.0.windows.3
+

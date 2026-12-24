@@ -1,0 +1,36 @@
+From 895e8e53dfedf98d28d1e07c6dd206cddc73f862 Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Thu, 24 Dec 2026 09:45:24 -0500
+Subject: [PATCH] OpenXR: remake the main swapchain when it shrinks with
+ foveation on
+
+A smaller eye buffer is drawn into a part of the swapchain it already has. The
+runtime's density map covers the whole image, so there was none for the part,
+and the eyes were drawn with no foveation at all: that costs more than the
+smaller size saves.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ modules/openxr/openxr_api.cpp | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/modules/openxr/openxr_api.cpp b/modules/openxr/openxr_api.cpp
+index 3df41694fa..b484ff0987 100644
+--- a/modules/openxr/openxr_api.cpp
++++ b/modules/openxr/openxr_api.cpp
+@@ -2893,6 +2893,12 @@ bool OpenXRAPI::pre_draw_viewport(RID p_render_target) {
+ 	bool use_vrs_xr = (RSG::texture_storage->render_target_get_vrs_mode(p_render_target) == RSE::VIEWPORT_VRS_XR);
+ 
+ 	OpenXRFBFoveationExtension *fov_ext = OpenXRFBFoveationExtension::get_singleton();
++	// LOCAL PATCH (RetroXR): the runtime's density map covers the whole swapchain image, so get_density_map_texture()
++	// has none for a smaller region of it: the eyes would be drawn with no foveation at all, which costs more than the
++	// smaller size saves. With foveation on, a size that shrinks remakes the swapchain too.
++	if (use_vrs_xr && fov_ext && fov_ext->is_enabled() && recommended_size != render_state.main_swapchain_size) {
++		should_recreate_swapchain = true;
++	}
+ 	if (fov_ext) {
+ 		bool subsampled_images_enabled = fov_ext->is_foveation_with_subsampled_images_enabled() && use_vrs_xr;
+ 
+-- 
+2.55.0.windows.3
+

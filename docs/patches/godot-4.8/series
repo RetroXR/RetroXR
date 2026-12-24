@@ -32,3 +32,10 @@ godot-4.8-direct-msaa-format.patch
 godot-4.8-pump-runs-awaited-task.patch
 godot-4.8-jolt-jobs-waiting.patch
 godot-4.8-texture-streaming-cpu-estimate.patch
+godot-4.8-direct-dither-encoded-steps.patch
+godot-4.8-precompile-override-target-format.patch
+godot-4.8-direct-dither-half-precision.patch
+godot-4.8-xr-acquire-before-frame-begin.patch
+godot-4.8-respv-inlined-decorations.patch
+godot-4.8-xr-swapchain-shrink-foveation.patch
+godot-4.8-xr-layer-mipmaps-world-scale.patch

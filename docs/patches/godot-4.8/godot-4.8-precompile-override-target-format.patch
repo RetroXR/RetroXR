@@ -1,0 +1,313 @@
+From 912407a4db6bd41e2bc1abe65f82746995da6736 Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Wed, 23 Dec 2026 21:18:46 -0500
+Subject: [PATCH] Forward Mobile: precompile pipelines for the texture the pass
+ really draws into
+
+A framebuffer format includes the usage flags of its attachments, and the
+pipelines made ahead of time assumed those of the renderer's own render targets.
+An OpenXR swapchain has fewer, so every one made for the headset's view missed
+and was compiled again as its surface was first drawn. The same went for the
+post pass when the scene is not drawn directly.
+
+Take the format and usage of an overriding texture from the texture itself, as
+part of the key that says what to compile for. The two kinds of target and the
+two view counts are told apart, so nothing is made for a target nothing uses.
+
+A stand-in XR interface with a swapchain's flags, 12 new materials, desktop:
+compiled at draw time 12 -> 0, prepared 48 -> 36, longest frame as they come
+into view 22-31 -> 11-12 ms. Also 12 -> 0 at draw time with MSAA 2x and with VRS.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../forward_mobile/render_forward_mobile.cpp  | 146 +++++++++++++-----
+ .../forward_mobile/render_forward_mobile.h    |  15 +-
+ 2 files changed, 120 insertions(+), 41 deletions(-)
+
+diff --git a/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp b/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp
+index 23f772f020..b974987c6b 100644
+--- a/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp
++++ b/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp
+@@ -189,6 +189,18 @@ void RenderForwardMobile::RenderBufferDataForwardMobile::free_data() {
+ 	direct_target_views.clear();
+ }
+ 
++// The sRGB format that views the same texels as p_format, or DATA_FORMAT_MAX.
++static RD::DataFormat _get_srgb_view_format(RD::DataFormat p_format) {
++	switch (p_format) {
++		case RD::DATA_FORMAT_R8G8B8A8_UNORM:
++			return RD::DATA_FORMAT_R8G8B8A8_SRGB;
++		case RD::DATA_FORMAT_B8G8R8A8_UNORM:
++			return RD::DATA_FORMAT_B8G8R8A8_SRGB;
++		default:
++			return RD::DATA_FORMAT_MAX;
++	}
++}
++
+ RID RenderForwardMobile::RenderBufferDataForwardMobile::get_direct_target(RID p_render_target, bool p_srgb_view) {
+ 	// The render target's colour texture is a UNORM view of an sRGB image (the OpenXR
+ 	// swapchain, see OpenXRVulkanExtension::get_swapchain_image_data) because the
+@@ -207,18 +219,8 @@ RID RenderForwardMobile::RenderBufferDataForwardMobile::get_direct_target(RID p_
+ 		return *cached;
+ 	}
+ 	RD::TextureFormat tf = RD::get_singleton()->texture_get_format(target);
+-	RD::DataFormat srgb_format;
+-	switch (tf.format) {
+-		case RD::DATA_FORMAT_R8G8B8A8_UNORM:
+-			srgb_format = RD::DATA_FORMAT_R8G8B8A8_SRGB;
+-			break;
+-		case RD::DATA_FORMAT_B8G8R8A8_UNORM:
+-			srgb_format = RD::DATA_FORMAT_B8G8R8A8_SRGB;
+-			break;
+-		default:
+-			return target;
+-	}
+-	if (!tf.shareable_formats.has(srgb_format)) {
++	const RD::DataFormat srgb_format = _get_srgb_view_format(tf.format);
++	if (srgb_format == RD::DATA_FORMAT_MAX || !tf.shareable_formats.has(srgb_format)) {
+ 		return target;
+ 	}
+ 	RD::TextureView view;
+@@ -450,6 +452,7 @@ void RenderForwardMobile::mesh_generate_pipelines(RID p_mesh, bool p_background_
+ 	uint32_t surface_count = 0;
+ 	const RID *materials = mesh_storage->mesh_get_surface_count_and_materials(p_mesh, surface_count);
+ 	Vector<ShaderPipelinePair> pipeline_pairs;
++	const GlobalPipelineData required = global_pipeline_data_required; // The render thread may change it meanwhile.
+ 	for (uint32_t i = 0; i < surface_count; i++) {
+ 		if (materials[i].is_null()) {
+ 			continue;
+@@ -488,7 +491,7 @@ void RenderForwardMobile::mesh_generate_pipelines(RID p_mesh, bool p_background_
+ 		surface.uses_transparent = material->shader_data->uses_alpha_pass();
+ 		surface.uses_depth = surface.uses_opaque || (surface.uses_transparent && material->shader_data->uses_depth_in_alpha_pass());
+ 		surface.can_use_lightmap = mesh_storage->mesh_surface_get_format(mesh_surface) & RSE::ARRAY_FORMAT_TEX_UV2;
+-		_mesh_compile_pipelines_for_surface(surface, global_pipeline_data_required, RSE::PIPELINE_SOURCE_MESH, &pipeline_pairs);
++		_mesh_compile_pipelines_for_surface(surface, required, RSE::PIPELINE_SOURCE_MESH, &pipeline_pairs);
+ 	}
+ 
+ 	// Try to wait for all the pipelines that were compiled. This will force the loader to wait on all ubershader pipelines to be ready.
+@@ -1127,13 +1130,14 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
+ 
+ 		if (using_direct_pass) {
+ 			framebuffer = rb_data->get_color_fbs(RenderBufferDataForwardMobile::FB_CONFIG_DIRECT_PASS, resolve_depth_buffer && supports_depth_resolve);
+-			global_pipeline_data_required.use_direct_pass = true;
++			_update_global_pipeline_data_requirements_from_render_target(render_target, true, rb_data->direct_target_is_srgb, p_render_data->scene_data->view_count);
+ 			p_render_data->scene_data->direct_output = true;
+ 			p_render_data->scene_data->direct_encode_srgb = !rb_data->direct_target_is_srgb;
+ 		} else if (using_subpass_post_process) {
+ 			// We can do all in one go.
+ 			framebuffer = rb_data->get_color_fbs(RenderBufferDataForwardMobile::FB_CONFIG_RENDER_AND_POST_PASS, resolve_depth_buffer && supports_depth_resolve);
+ 			global_pipeline_data_required.use_subpass_post_pass = true;
++			_update_global_pipeline_data_requirements_from_render_target(render_target, false, false, p_render_data->scene_data->view_count);
+ 		} else {
+ 			// We separate things out.
+ 			framebuffer = rb_data->get_color_fbs(RenderBufferDataForwardMobile::FB_CONFIG_RENDER_PASS, resolve_depth_buffer && supports_depth_resolve);
+@@ -3072,6 +3076,46 @@ void RenderForwardMobile::_update_global_pipeline_data_requirements_from_light_s
+ 	global_pipeline_data_required.use_shadow_dual_paraboloid = light_storage->get_shadow_dual_paraboloid_used();
+ }
+ 
++void RenderForwardMobile::_update_global_pipeline_data_requirements_from_render_target(RID p_render_target, bool p_direct, bool p_direct_srgb, uint32_t p_view_count) {
++	RendererRD::TextureStorage *texture_storage = RendererRD::TextureStorage::get_singleton();
++	const bool multiview = p_view_count > 1;
++
++	if (!p_direct && (texture_storage->render_target_is_using_hdr(p_render_target) || (!multiview && texture_storage->render_target_get_msaa(p_render_target) != RSE::VIEWPORT_MSAA_DISABLED))) {
++		// The post pass draws into the render target's own MSAA texture here, or an HDR one.
++		return;
++	}
++
++	const RD::TextureFormat target = RD::get_singleton()->texture_get_format(texture_storage->render_target_get_rd_texture(p_render_target));
++	const bool same_view = !p_direct || p_direct_srgb == direct_target_srgb_view;
++	if (same_view && target.format == RendererRD::TextureStorage::render_target_get_color_format(false, false) && target.usage_bits == RendererRD::TextureStorage::render_target_get_color_usage_bits(false)) {
++		// Same as the renderer's own. The post pass into those is always compiled for.
++		if (p_direct && multiview) {
++			global_pipeline_data_required.use_direct_pass_multiview = true;
++		} else if (p_direct) {
++			global_pipeline_data_required.use_direct_pass = true;
++		}
++		return;
++	}
++
++	// Meshes are loaded on other threads, give them the new values all at once.
++	GlobalPipelineData required = global_pipeline_data_required;
++	required.override_target_format = target.format;
++	required.override_target_usage = target.usage_bits;
++	if (p_direct) {
++		required.override_target_has_srgb_view = p_direct_srgb;
++		if (multiview) {
++			required.use_override_direct_pass_multiview = true;
++		} else {
++			required.use_override_direct_pass = true;
++		}
++	} else if (multiview) {
++		required.use_override_subpass_post_pass_multiview = true;
++	} else {
++		required.use_override_subpass_post_pass = true;
++	}
++	global_pipeline_data_required.key = required.key;
++}
++
+ void RenderForwardMobile::_geometry_instance_add_surface_with_material(GeometryInstanceForwardMobile *ginstance, uint32_t p_surface, SceneShaderForwardMobile::MaterialData *p_material, uint32_t p_material_id, uint32_t p_shader_id, RID p_mesh) {
+ 	RendererRD::MeshStorage *mesh_storage = RendererRD::MeshStorage::get_singleton();
+ 	uint32_t flags = 0;
+@@ -3418,11 +3462,8 @@ void RenderForwardMobile::_geometry_instance_update(RenderGeometryInstance *p_ge
+ 	ginstance->dirty_list_element.remove_from_list();
+ }
+ 
+-static RD::FramebufferFormatID _get_color_framebuffer_format_for_pipeline(RD::DataFormat p_color_format, bool p_can_be_storage, RD::TextureSamples p_samples, RD::TextureSamples p_target_samples, bool p_vrs, bool p_post_pass, bool p_hdr, uint32_t p_view_count, bool p_direct = false, bool p_direct_srgb = false) {
++static RD::FramebufferFormatID _get_color_framebuffer_format_for_pipeline(RD::DataFormat p_color_format, bool p_can_be_storage, RD::TextureSamples p_samples, RD::TextureSamples p_target_samples, bool p_vrs, bool p_post_pass, bool p_hdr, uint32_t p_view_count, const RD::AttachmentFormat *p_direct_target = nullptr, const RD::AttachmentFormat *p_post_target = nullptr) {
+ 	const bool multisampling = p_samples > RD::TEXTURE_SAMPLES_1;
+-	// The direct pass draws (or resolves) into the render target's own texture.
+-	const RD::DataFormat target_format = RendererRD::TextureStorage::render_target_get_color_format(false, p_direct_srgb);
+-	const uint32_t target_usage = RendererRD::TextureStorage::render_target_get_color_usage_bits(false);
+ 	RD::AttachmentFormat attachment;
+ 
+ 	RD::AttachmentFormat unused_attachment;
+@@ -3433,11 +3474,12 @@ static RD::FramebufferFormatID _get_color_framebuffer_format_for_pipeline(RD::Da
+ 
+ 	// Color attachment.
+ 	attachment.samples = p_samples;
+-	if (p_direct && !multisampling) {
+-		attachment.format = target_format;
+-		attachment.usage_flags = target_usage;
++	if (p_direct_target && !multisampling) {
++		// The direct pass draws (or resolves) into the render target's own texture.
++		attachment.format = p_direct_target->format;
++		attachment.usage_flags = p_direct_target->usage_flags;
+ 	} else {
+-		attachment.format = p_direct ? target_format : p_color_format; // A resolve needs both formats alike.
++		attachment.format = p_direct_target ? p_direct_target->format : p_color_format; // A resolve needs both formats alike.
+ 		attachment.usage_flags = RenderSceneBuffersRD::get_color_usage_bits(false, multisampling, p_can_be_storage);
+ 	}
+ 	attachments.push_back(attachment);
+@@ -3459,9 +3501,9 @@ static RD::FramebufferFormatID _get_color_framebuffer_format_for_pipeline(RD::Da
+ 	if (multisampling) {
+ 		// Resolve attachment.
+ 		attachment.samples = RD::TEXTURE_SAMPLES_1;
+-		if (p_direct) {
+-			attachment.format = target_format;
+-			attachment.usage_flags = target_usage;
++		if (p_direct_target) {
++			attachment.format = p_direct_target->format;
++			attachment.usage_flags = p_direct_target->usage_flags;
+ 		} else {
+ 			attachment.format = p_color_format;
+ 			attachment.usage_flags = RenderSceneBuffersRD::get_color_usage_bits(true, false, p_can_be_storage);
+@@ -3485,7 +3527,11 @@ static RD::FramebufferFormatID _get_color_framebuffer_format_for_pipeline(RD::Da
+ 	if (p_post_pass) {
+ 		attachment.format = RendererRD::TextureStorage::render_target_get_color_format(p_hdr, false);
+ 
+-		if (p_view_count > 1 || p_target_samples == RD::TEXTURE_SAMPLES_1) {
++		if (p_post_target) {
++			attachment.format = p_post_target->format;
++			attachment.samples = RD::TEXTURE_SAMPLES_1;
++			attachment.usage_flags = p_post_target->usage_flags;
++		} else if (p_view_count > 1 || p_target_samples == RD::TEXTURE_SAMPLES_1) {
+ 			attachment.samples = RD::TEXTURE_SAMPLES_1;
+ 			attachment.usage_flags = RendererRD::TextureStorage::render_target_get_color_usage_bits(false);
+ 		} else {
+@@ -3582,26 +3628,46 @@ void RenderForwardMobile::_mesh_compile_pipelines_for_surface(const SurfacePipel
+ 	const uint32_t hdr_start = p_global.use_ldr_render_target ? 0 : 1;
+ 	const uint32_t hdr_target_iterations = p_global.use_hdr_render_target ? 2 : 1;
+ 
+-	if (p_global.use_direct_pass) {
++	// Color passes that need the render target's own texture described: all direct ones, and post passes into an override.
++	const auto compile_target_pass = [&](const RD::AttachmentFormat &p_target, bool p_direct, uint32_t p_view_count) {
++		const bool multiview = p_view_count > 1;
+ 		for (uint32_t use_vrs = 0; use_vrs < vrs_iterations; use_vrs++) {
+-			const RD::DataFormat buffers_color_format = _render_buffers_get_preferred_color_format();
+-			pipeline_key.version = SceneShaderForwardMobile::SHADER_VERSION_COLOR_PASS;
+-			pipeline_key.framebuffer_format_id = _get_color_framebuffer_format_for_pipeline(buffers_color_format, buffers_can_be_storage, RD::TextureSamples(p_global.texture_samples), RD::TextureSamples(p_global.target_samples), use_vrs, false, false, 1, true, direct_target_srgb_view);
++			pipeline_key.version = multiview ? SceneShaderForwardMobile::SHADER_VERSION_COLOR_PASS_MULTIVIEW : SceneShaderForwardMobile::SHADER_VERSION_COLOR_PASS;
++			pipeline_key.framebuffer_format_id = _get_color_framebuffer_format_for_pipeline(_render_buffers_get_preferred_color_format(), buffers_can_be_storage, RD::TextureSamples(p_global.texture_samples), RD::TextureSamples(p_global.target_samples), use_vrs, !p_direct, false, p_view_count, p_direct ? &p_target : nullptr, p_direct ? nullptr : &p_target);
+ 			_mesh_compile_pipeline_for_surface(p_surface.shader, p_surface.mesh_surface, p_surface.instanced, p_source, pipeline_key, r_pipeline_pairs);
+ 			if (p_global.use_lightmaps && p_surface.can_use_lightmap) {
+-				pipeline_key.version = SceneShaderForwardMobile::SHADER_VERSION_LIGHTMAP_COLOR_PASS;
++				pipeline_key.version = multiview ? SceneShaderForwardMobile::SHADER_VERSION_LIGHTMAP_COLOR_PASS_MULTIVIEW : SceneShaderForwardMobile::SHADER_VERSION_LIGHTMAP_COLOR_PASS;
+ 				_mesh_compile_pipeline_for_surface(p_surface.shader, p_surface.mesh_surface, p_surface.instanced, p_source, pipeline_key, r_pipeline_pairs);
+ 			}
+-			if (multiview_enabled) {
+-				pipeline_key.version = SceneShaderForwardMobile::SHADER_VERSION_COLOR_PASS_MULTIVIEW;
+-				pipeline_key.framebuffer_format_id = _get_color_framebuffer_format_for_pipeline(buffers_color_format, buffers_can_be_storage, RD::TextureSamples(p_global.texture_samples), RD::TextureSamples(p_global.target_samples), use_vrs, false, false, 2, true, direct_target_srgb_view);
+-				_mesh_compile_pipeline_for_surface(p_surface.shader, p_surface.mesh_surface, p_surface.instanced, p_source, pipeline_key, r_pipeline_pairs);
+-				if (p_global.use_lightmaps && p_surface.can_use_lightmap) {
+-					pipeline_key.version = SceneShaderForwardMobile::SHADER_VERSION_LIGHTMAP_COLOR_PASS_MULTIVIEW;
+-					_mesh_compile_pipeline_for_surface(p_surface.shader, p_surface.mesh_surface, p_surface.instanced, p_source, pipeline_key, r_pipeline_pairs);
+-				}
+-			}
+ 		}
++	};
++
++	RD::AttachmentFormat target;
++	target.format = RendererRD::TextureStorage::render_target_get_color_format(false, direct_target_srgb_view);
++	target.usage_flags = RendererRD::TextureStorage::render_target_get_color_usage_bits(false);
++	if (p_global.use_direct_pass) {
++		compile_target_pass(target, true, 1);
++	}
++	if (p_global.use_direct_pass_multiview && multiview_enabled) {
++		compile_target_pass(target, true, 2);
++	}
++
++	target.format = RD::DataFormat(p_global.override_target_format);
++	target.usage_flags = p_global.override_target_usage;
++	if (p_global.use_override_subpass_post_pass) {
++		compile_target_pass(target, false, 1);
++	}
++	if (p_global.use_override_subpass_post_pass_multiview && multiview_enabled) {
++		compile_target_pass(target, false, 2);
++	}
++	if (p_global.override_target_has_srgb_view) {
++		target.format = _get_srgb_view_format(target.format);
++	}
++	if (p_global.use_override_direct_pass) {
++		compile_target_pass(target, true, 1);
++	}
++	if (p_global.use_override_direct_pass_multiview && multiview_enabled) {
++		compile_target_pass(target, true, 2);
+ 	}
+ 
+ 	for (uint32_t use_vrs = 0; use_vrs < vrs_iterations; use_vrs++) {
+diff --git a/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.h b/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.h
+index 9d331601d0..2c7e37ee39 100644
+--- a/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.h
++++ b/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.h
+@@ -709,7 +709,7 @@ public:
+ 
+ 	struct GlobalPipelineData {
+ 		union {
+-			uint32_t key;
++			uint64_t key;
+ 
+ 			struct {
+ 				uint32_t texture_samples : 3;
+@@ -727,9 +727,21 @@ public:
+ 				uint32_t use_hdr_render_target : 1;
+ 				uint32_t use_ldr_render_target : 1;
+ 				uint32_t use_direct_pass : 1;
++				uint32_t use_direct_pass_multiview : 1;
++				// The same for a render target that draws into a texture the renderer did not make, such as an
++				// OpenXR swapchain. A framebuffer format includes the usage flags of its attachments, so
++				// pipelines made for the renderer's own render targets do not fit such a texture.
++				uint32_t use_override_direct_pass : 1;
++				uint32_t use_override_direct_pass_multiview : 1;
++				uint32_t use_override_subpass_post_pass : 1;
++				uint32_t use_override_subpass_post_pass_multiview : 1;
++				uint32_t override_target_has_srgb_view : 1;
++				uint32_t override_target_format : 16; // The last such texture's.
++				uint32_t override_target_usage : 16;
+ 			};
+ 		};
+ 	};
++	static_assert(sizeof(GlobalPipelineData) == sizeof(uint64_t), "The key must cover every field.");
+ 
+ 	GlobalPipelineData global_pipeline_data_compiled = {};
+ 	GlobalPipelineData global_pipeline_data_required = {};
+@@ -738,6 +750,7 @@ public:
+ 
+ 	void _update_global_pipeline_data_requirements_from_project();
+ 	void _update_global_pipeline_data_requirements_from_light_storage();
++	void _update_global_pipeline_data_requirements_from_render_target(RID p_render_target, bool p_direct, bool p_direct_srgb, uint32_t p_view_count);
+ 	void _geometry_instance_add_surface_with_material(GeometryInstanceForwardMobile *ginstance, uint32_t p_surface, SceneShaderForwardMobile::MaterialData *p_material, uint32_t p_material_id, uint32_t p_shader_id, RID p_mesh);
+ 	void _geometry_instance_add_surface_with_material_chain(GeometryInstanceForwardMobile *ginstance, uint32_t p_surface, SceneShaderForwardMobile::MaterialData *p_material, RID p_mat_src, RID p_mesh);
+ 	void _geometry_instance_add_surface(GeometryInstanceForwardMobile *ginstance, uint32_t p_surface, RID p_material, RID p_mesh);
+-- 
+2.55.0.windows.3
+
