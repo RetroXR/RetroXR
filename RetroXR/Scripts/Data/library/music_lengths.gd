@@ -65,7 +65,7 @@ static func request(paths: PackedStringArray, done: Callable) -> void:
 				measured += 1
 			else:
 				print("[MusicLengths] could not measure %s: its length stays estimated" % p.get_file())
-		MusicLengths._finish.call_deferred(measured, missing.size(), done))
+		MusicLengths._finish.call_deferred(measured, missing.size(), done), false, "music lengths")
 
 
 ## Record a track's length (seconds) as measured. Also how a suite sets the lengths it lays sides out by.

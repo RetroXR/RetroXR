@@ -2105,7 +2105,7 @@ func _global_search_local(term: String) -> void:
 			"folders": info != null and info.folder_content,
 			"cached": romm_cache.cached_paths_for_system(sid) if romm_cache != null else {},
 		})
-	_gs_task = WorkerThreadPool.add_task(func() -> void:
+	_gs_task = BackgroundTask.add(func() -> void:
 		var found := GameSearch.search_all(jobs, term)
 		_on_global_search_local_done.call_deferred(term, found)
 	, false, "Global game search")
@@ -2374,7 +2374,7 @@ func _start_rows(now: bool) -> void:
 	if is_instance_valid(_romm_list):
 		_romm_list.set_row_count(_romm_rows.size())
 	_rows_job = job
-	job.task = WorkerThreadPool.add_task(func() -> void:
+	job.task = BackgroundTask.add(func() -> void:
 		job.build()
 		_on_rows_built.call_deferred(job), true, "games page rows")
 	_rows_tasks[job.task] = true
@@ -2640,7 +2640,7 @@ func _request_local_counts(systemids: Array[String]) -> void:
 	_local_count_pending.clear()
 	if jobs.is_empty():
 		return
-	_local_count_task = WorkerThreadPool.add_task(func() -> void:
+	_local_count_task = BackgroundTask.add(func() -> void:
 		var counts: Dictionary = {}
 		for job: Dictionary in jobs:
 			counts[job["systemid"]] = _count_local_games(

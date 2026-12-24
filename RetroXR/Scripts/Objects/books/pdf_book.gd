@@ -742,7 +742,7 @@ func _fetch_remote_page(page_index: int, content: int, src_index: int, cache_pat
 		_pending_renders.erase(page_index)
 		push_warning("[PDFBook] %s page %d did not arrive: %s" % [remote.server_name(), src_index, remote.describe_error(res)])
 		return
-	_render_tasks.append(WorkerThreadPool.add_task(func():
+	_render_tasks.append(BackgroundTask.add(func():
 		var img := KavitaClient.decode_image(FileAccess.get_file_as_bytes(tmp))
 		DirAccess.remove_absolute(tmp)
 		img = _crop_to_half(img, content)
@@ -750,8 +750,7 @@ func _fetch_remote_page(page_index: int, content: int, src_index: int, cache_pat
 		if img and not compress:
 			_save_page_atomically(img, cache_path)
 		var strip := _finish_page(img, content, compress, blocks_path, rtl)
-		call_deferred("_on_page_rendered", page_index, img, strip)
-	))
+		call_deferred("_on_page_rendered", page_index, img, strip), false, "book page (server)"))
 
 
 func _load_cbz(path: String) -> void:
@@ -1376,7 +1375,7 @@ func _request_page_render(page_index: int) -> void:
 	# Compressed on an earlier run (mobile GPUs only): a read and an upload,
 	# with no decode at all.
 	if compress and FileAccess.file_exists(blocks_path):
-		_render_tasks.append(WorkerThreadPool.add_task(func():
+		_render_tasks.append(BackgroundTask.add(func():
 			var img := _load_page_blocks(blocks_path)
 			var strip: Image = null
 			if img == null:
@@ -1388,15 +1387,14 @@ func _request_page_render(page_index: int) -> void:
 				plain.clear_mipmaps()
 				plain.decompress()
 				strip = _spine_strip_from(plain, rtl)
-			call_deferred("_on_page_rendered", page_index, img, strip)
-		))
+			call_deferred("_on_page_rendered", page_index, img, strip), false, "book page (kept blocks)"))
 		return
 
 	# Rendered on some earlier run: this is only a decode — but a full-size PNG
 	# is ~11 ms of one, which is main-thread time a frame does not have. Same
 	# pool, same landing, so the caller cannot tell the two apart.
 	if FileAccess.file_exists(cache_path):
-		_render_tasks.append(WorkerThreadPool.add_task(func():
+		_render_tasks.append(BackgroundTask.add(func():
 			var img := Image.load_from_file(cache_path)
 			# Rendered before MAX_PAGE_PX existed: shrink it, and keep the shrunk
 			# copy so the next launch decodes the small one. Where pages are
@@ -1404,8 +1402,7 @@ func _request_page_render(page_index: int) -> void:
 			if _fit_page(img) and not compress:
 				_save_page_atomically(img, cache_path)
 			var strip := _finish_page(img, content, compress, blocks_path, rtl)
-			call_deferred("_on_page_rendered", page_index, img, strip)
-		))
+			call_deferred("_on_page_rendered", page_index, img, strip), false, "book page (kept picture)"))
 		return
 
 	if _format == _Format.EPUB:
@@ -1420,15 +1417,14 @@ func _request_page_render(page_index: int) -> void:
 		return
 
 	if _format == _Format.CBZ:
-		_render_tasks.append(WorkerThreadPool.add_task(func():
+		_render_tasks.append(BackgroundTask.add(func():
 			var img := _decode_cbz_page(src_index)
 			img = _crop_to_half(img, content)
 			_fit_page(img)
 			if img and not compress:
 				img.save_png(cache_path)
 			var strip := _finish_page(img, content, compress, blocks_path, rtl)
-			call_deferred("_on_page_rendered", page_index, img, strip)
-		))
+			call_deferred("_on_page_rendered", page_index, img, strip), false, "book page (render)"))
 		return
 
 	# PDF path
@@ -1438,7 +1434,7 @@ func _request_page_render(page_index: int) -> void:
 	var renderer_ref := _renderer
 	var dpi := render_dpi
 	var half := half_page_mode
-	_render_tasks.append(WorkerThreadPool.add_task(func():
+	_render_tasks.append(BackgroundTask.add(func():
 		_render_mutex.lock()
 		var img: Image = null
 		if renderer_ref and renderer_ref.is_open():
@@ -1449,8 +1445,7 @@ func _request_page_render(page_index: int) -> void:
 		if img and not compress:
 			img.save_png(cache_path)
 		var strip := _finish_page(img, content, compress, blocks_path, rtl)
-		call_deferred("_on_page_rendered", page_index, img, strip)
-	))
+		call_deferred("_on_page_rendered", page_index, img, strip), false, "book page (render)"))
 
 
 ## An EPUB page not in the cache yet. A picture is decoded on the pool, as a CBZ
@@ -1469,14 +1464,13 @@ func _render_epub_page(page_index: int, content: int, cache_path: String, compre
 		var page: Dictionary = provider.pages[content]
 		var epub: RefCounted = provider.package
 		var cover_image: Image = provider.cover
-		_render_tasks.append(WorkerThreadPool.add_task(func():
+		_render_tasks.append(BackgroundTask.add(func():
 			var pic: Image = EPUB_PROVIDER.picture_of(page, epub, cover_image)
 			_fit_page(pic)
 			if pic and not compress:
 				_save_page_atomically(pic, cache_path)
 			var strip := _finish_page(pic, content, compress, blocks_path, rtl)
-			call_deferred("_on_page_rendered", page_index, pic, strip)
-		))
+			call_deferred("_on_page_rendered", page_index, pic, strip), false, "book page (render)"))
 		return
 	img = await provider.render_text(content)
 	if generation != _epub_generation or not is_inside_tree():
@@ -1484,13 +1478,12 @@ func _render_epub_page(page_index: int, content: int, cache_path: String, compre
 	if img == null:
 		_pending_renders.erase(page_index)
 		return
-	_render_tasks.append(WorkerThreadPool.add_task(func():
+	_render_tasks.append(BackgroundTask.add(func():
 		_fit_page(img)
 		if not compress:
 			_save_page_atomically(img, cache_path)
 		var strip := _finish_page(img, content, compress, blocks_path, rtl)
-		call_deferred("_on_page_rendered", page_index, img, strip)
-	))
+		call_deferred("_on_page_rendered", page_index, img, strip), false, "book page (render)"))
 
 
 ## Plain paper at the page's shape, for the blank back cover of an odd

@@ -1211,7 +1211,7 @@ func _bake(job: Dictionary) -> void:
 		if lit != null and not lit.is_empty() and lit.get_size() == img.get_size():
 			# Off this thread, and waited for: 65,000 pixels are a hitch.
 			var dim := img
-			var task := WorkerThreadPool.add_task(func() -> void: _neutral_darks(lit, dim))
+			var task := BackgroundTask.add(func() -> void: _neutral_darks(lit, dim), false, "menu preview darks")
 			while not WorkerThreadPool.is_task_completed(task):
 				await get_tree().process_frame
 			WorkerThreadPool.wait_for_task_completion(task)
@@ -1220,7 +1220,7 @@ func _bake(job: Dictionary) -> void:
 		# Not lit again, and still: a black part of a bright thing (the plug of
 		# a white adapter) has the same rounding for a hue, faint but there.
 		var plain := img
-		var tidy := WorkerThreadPool.add_task(func() -> void: _neutral_darks(plain, plain))
+		var tidy := BackgroundTask.add(func() -> void: _neutral_darks(plain, plain), false, "menu preview darks")
 		while not WorkerThreadPool.is_task_completed(tidy):
 			await get_tree().process_frame
 		WorkerThreadPool.wait_for_task_completion(tidy)

@@ -1458,7 +1458,7 @@ static func missing_panels(sys: String, rom: String) -> Array:
 ## with mipmaps, on a worker thread. Null when one will not load.
 static func decode_panels(tree: SceneTree, paths: Dictionary, variant: String, family := "jewel") -> Image:
 	var out: Array = [null]
-	var task := WorkerThreadPool.add_task(func() -> void:
+	var task := BackgroundTask.add(func() -> void:
 		var parts: Array[Image] = []
 		for kind: String in PANEL_KINDS:
 			var img := Image.new()
@@ -1468,7 +1468,7 @@ static func decode_panels(tree: SceneTree, paths: Dictionary, variant: String, f
 		var joined := GameCaseModel.join_panels(parts[0], parts[1], parts[2], variant, family)
 		if joined != null:
 			joined.generate_mipmaps()
-			out[0] = joined)
+			out[0] = joined, false, "game case panels")
 	while not WorkerThreadPool.is_task_completed(task):
 		await tree.process_frame
 	WorkerThreadPool.wait_for_task_completion(task)
@@ -1478,12 +1478,12 @@ static func decode_panels(tree: SceneTree, paths: Dictionary, variant: String, f
 ## Decode an image (with its mipmaps) on a worker thread.
 static func decode_image(tree: SceneTree, path: String) -> Image:
 	var out: Array = [null]
-	var task := WorkerThreadPool.add_task(func() -> void:
+	var task := BackgroundTask.add(func() -> void:
 		var img := Image.new()
 		if img.load(path) == OK:
 			GameCaseModel.fit_jewel_scan(img)            # a jewel scan's spine strip, where the layout has it
 			img.generate_mipmaps()
-			out[0] = img)
+			out[0] = img, false, "game case picture")
 	while not WorkerThreadPool.is_task_completed(task):
 		await tree.process_frame
 	WorkerThreadPool.wait_for_task_completion(task)

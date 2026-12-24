@@ -188,7 +188,7 @@ static func warm_async(systemid: String, dir: String = "", on_done: Callable = C
 		_finish_async(systemid)
 	var task := {"dir": path, "rows": [], "listeners": [on_done] if on_done.is_valid() else []}
 	_tasks[systemid] = task
-	task["id"] = WorkerThreadPool.add_task(_scan_task.bind(systemid, path), false, "FigureShelves scan")
+	task["id"] = BackgroundTask.add(_scan_task.bind(systemid, path), false, "FigureShelves scan")
 
 
 static func _scan_task(systemid: String, path: String) -> void:

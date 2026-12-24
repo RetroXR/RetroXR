@@ -100,7 +100,7 @@ static func _request(path: String) -> void:
 			or ResourceLoader.has_cached(path) or not loads_threaded():
 		return
 	if ResourceLoader.load_threaded_request(path) == OK:
-		_pending[path] = true
+		_pending[path] = Time.get_ticks_msec()
 	else:
 		push_warning("[ModelWarmer] threaded request refused: " + path)
 
@@ -188,12 +188,26 @@ static func _finish_pending(path: String) -> Resource:
 				var res := ResourceLoader.load_threaded_get(path)
 				if res != null:
 					_held[path] = res
+				_say_if_slow(path, int(_pending[path]))
 				_pending.erase(path)
 			_:
 				push_warning("[ModelWarmer] asset failed to load: " + path)
 				_pending.erase(path)
 	var out: Resource = _held.get(path)
 	return out
+
+
+## A threaded load takes the same thread a low-priority BackgroundTask waits for, so a slow one is said as those are.
+## Counted from the load before it: loads asked for together are done one after another.
+static var _last_landed := 0
+
+
+static func _say_if_slow(path: String, asked: int) -> void:
+	var now := Time.get_ticks_msec()
+	var took := now - maxi(asked, _last_landed)
+	_last_landed = now
+	if took >= BackgroundTask.SLOW_MS:
+		print("[ModelWarmer] slow: %s took %d ms, %d ms after it was asked for" % [path, took, now - asked])
 
 
 ## Coroutine. `host` only needs to be in the tree — the warming viewport is

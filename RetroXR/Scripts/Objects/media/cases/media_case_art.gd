@@ -94,7 +94,7 @@ static func decode(host: Node, kind: String, media_path: String, title: String, 
 
 
 static func _on_pool(tree: SceneTree, work: Callable) -> void:
-	var task := WorkerThreadPool.add_task(work)
+	var task := BackgroundTask.add(work, false, "media case art")
 	while not WorkerThreadPool.is_task_completed(task):
 		await tree.process_frame
 	WorkerThreadPool.wait_for_task_completion(task)

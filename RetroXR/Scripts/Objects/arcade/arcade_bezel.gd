@@ -50,8 +50,8 @@ static func load_for_rom_async(rom_path: String, done: Callable) -> void:
 	# Every task is waited for (WorkerThreadPool keeps what a task holds until it is): once it has finished, on
 	# the main thread, where its answer is handed over.
 	var task := [-1]
-	task[0] = WorkerThreadPool.add_task(func() -> void:
-		ArcadeBezel._finish.call_deferred(task, _load_first(sets, dir), done))
+	task[0] = BackgroundTask.add(func() -> void:
+		ArcadeBezel._finish.call_deferred(task, _load_first(sets, dir), done), false, "arcade bezel")
 
 
 static func _finish(task: Array, found: Dictionary, done: Callable) -> void:

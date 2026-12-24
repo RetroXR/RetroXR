@@ -272,7 +272,7 @@ static func warm_async(dir: String = "", on_done: Callable = Callable()) -> void
 		# A scan of some other directory is in flight; let it land first.
 		_finish_async()
 	_task_dir = path
-	_task_id = WorkerThreadPool.add_task(_scan_task.bind(path), false, "EReaderCards scan")
+	_task_id = BackgroundTask.add(_scan_task.bind(path), false, "EReaderCards scan")
 
 
 static func _scan_task(path: String) -> void:

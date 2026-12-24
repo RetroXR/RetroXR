@@ -338,9 +338,9 @@ func _on_downloaded(result: int, code: int, _h: PackedStringArray, _b: PackedByt
 	_set_state(State.VERIFYING)
 	var path := _download_to
 	var expected := str(asset.get("sha256", ""))
-	_hash_task = WorkerThreadPool.add_task(func() -> void:
+	_hash_task = BackgroundTask.add(func() -> void:
 		var digest := FileAccess.get_sha256(path)
-		_on_verified.call_deferred(digest, expected))
+		_on_verified.call_deferred(digest, expected), false, "update checksum")
 
 
 func _on_verified(digest: String, expected: String) -> void:

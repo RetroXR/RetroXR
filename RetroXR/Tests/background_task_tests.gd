@@ -8,8 +8,30 @@
 ## where freeing it crashed the Quest on quit (tombstone 2026-11-09). The engine patch covers teardown; this covers
 ## the session: nothing started through BackgroundTask is left behind once its job has returned.
 ##
+## slow/: a job that waited or ran for over half a second is said by name, with what was ahead of it. One took 7.9 s
+## on a Quest and nothing in the log said why.
+##
 ## load/ is the ENGINE's (docs/patches/godot-4.8 resource-loader-leftover-run): it is red on a stock Godot.
 extends "res://Tests/test_suite.gd"
+
+
+class Heard extends Logger:
+	var lock := Mutex.new()
+	var lines := PackedStringArray()
+
+	func _log_message(message: String, _error: bool) -> void:
+		lock.lock()
+		lines.append(message.strip_edges())
+		lock.unlock()
+
+	func with(text: String) -> PackedStringArray:
+		lock.lock()
+		var out := PackedStringArray()
+		for l in lines:
+			if l.contains(text):
+				out.append(l)
+		lock.unlock()
+		return out
 
 
 func _ready() -> void:
@@ -37,8 +59,50 @@ func _ready() -> void:
 	for id in ids:
 		distinct[id] = true
 	_ok(distinct.size() == 8, "claim/each job is its own task", str(distinct.size()))
+	_test_slow_line()
+	await _test_slow_jobs_are_said()
 	await _test_loads_let_go()
 	_finish()
+
+
+func _test_slow_line() -> void:
+	var behind := PackedStringArray(["scene autosave", "unnamed", "Local ROM counts"])
+	_eq(BackgroundTask.slow_line("a", false, 499, 499, 4, behind), "", "slow/a quick job is not worth a line")
+	var ran := BackgroundTask.slow_line("a", true, 0, 500, 0, [])
+	_ok(ran.contains("'a'") and ran.contains("high priority") and ran.contains("ran 500 ms"), "slow/a long run is", ran)
+	_ok(not ran.contains("ahead"), "slow/and its line blames nobody", ran)
+	var waited := BackgroundTask.slow_line("a", false, 7903, 40, 4, behind)
+	_ok(waited.contains("waited 7903 ms") and waited.contains("4 job(s) were ahead of it: scene autosave, unnamed, Local ROM counts, ..."),
+		"slow/a long wait names what was ahead, the first of it first", waited)
+	var lone := BackgroundTask.slow_line("a", false, 700, 0, 0, [])
+	_ok(lone.contains("threaded load"), "slow/a wait behind no job is a threaded load's", lone)
+
+
+## The pool gives low-priority jobs three threads in ten, at least one: a job behind that many slow ones waits for one.
+func _test_slow_jobs_are_said() -> void:
+	var heard := Heard.new()
+	OS.add_logger(heard)
+	var hogs := maxi(1, int(OS.get_processor_count() * 0.3))
+	for i in hogs:
+		BackgroundTask.start(func() -> void: OS.delay_msec(BackgroundTask.SLOW_MS + 150), false, "suite hog %d" % i)
+	var done: Array[bool] = [false]
+	var id := BackgroundTask.add(func() -> void: done[0] = true, false, "suite quick job")
+	var urgent := BackgroundTask.add(func() -> void: pass, true, "suite urgent job")
+	WorkerThreadPool.wait_for_task_completion(urgent)
+	_ok(not done[0], "slow/a high-priority job does not wait for the low ones")
+	while not WorkerThreadPool.is_task_completed(id):
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_task_completion(id)
+	_ok(done[0], "slow/a job added is the caller's to wait on")
+	while BackgroundTask.pending() > 0:
+		await get_tree().process_frame
+	OS.remove_logger(heard)
+	_eq(heard.with("'suite hog").size(), hogs, "slow/every slow job is said")
+	var quick := heard.with("'suite quick job'")
+	_ok(quick.size() == 1 and quick[0].contains("suite hog 0"), "slow/and the one that waited, with what it waited behind",
+		"\n".join(quick))
+	_ok(heard.with("'suite urgent job'").is_empty(), "slow/the quick one says nothing")
+	_ok(BackgroundTask._low.is_empty(), "slow/a finished job is ahead of nobody", str(BackgroundTask._low))
 
 
 ## A job's load() leaves a second run of itself in the pool. The engine let that run load the file again, kept the file

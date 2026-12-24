@@ -108,7 +108,7 @@ func _start_fetch(url: String) -> void:
 func _start_decode(url: String, path: String) -> void:
 	if _decoding.has(url):
 		return
-	_decoding[url] = WorkerThreadPool.add_task(_decode_task.bind(url, path))
+	_decoding[url] = BackgroundTask.add(_decode_task.bind(url, path), false, "mod picture decode")
 
 
 ## Runs on a pool thread.

@@ -255,7 +255,7 @@ func _on_fetch_failed(job: Dictionary, result: int, code: int) -> void:
 func _start_decode(key: String, kind: String, id: Variant, path: String) -> void:
 	if _decoding.has(key):
 		return
-	_decoding[key] = WorkerThreadPool.add_task(_decode_task.bind(key, kind, id, path))
+	_decoding[key] = BackgroundTask.add(_decode_task.bind(key, kind, id, path), false, "book cover decode")
 
 
 ## Pool thread. Kavita stores covers as PNG, JPEG or WebP, so the format is read

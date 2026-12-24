@@ -143,7 +143,7 @@ static func make(tree: SceneTree, key: String, img: Image, picture: bool) -> Tex
 	if have != null or img == null or img.is_empty():
 		return have
 	var out := [Vector2i.ZERO]
-	var task := WorkerThreadPool.add_task(func() -> void:
+	var task := BackgroundTask.add(func() -> void:
 		out[0] = finish(img, picture), false, "media art")
 	while not WorkerThreadPool.is_task_completed(task):
 		await tree.process_frame

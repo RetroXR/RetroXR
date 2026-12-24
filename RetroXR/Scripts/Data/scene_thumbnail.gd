@@ -135,7 +135,7 @@ static func capture(path: String) -> bool:
 		result[0] = img.save_png(tmp)
 		if result[0] == OK:
 			result[0] = DirAccess.rename_absolute(tmp, path)
-	var task := WorkerThreadPool.add_task(job, false, "scene thumbnail")
+	var task := BackgroundTask.add(job, false, "scene thumbnail")
 	while not WorkerThreadPool.is_task_completed(task):
 		await tree.process_frame
 	WorkerThreadPool.wait_for_task_completion(task)

@@ -1083,7 +1083,7 @@ func _dispatch_write(path: String, text: String) -> void:
 	# (it has a whole interval's head start) and it is what stops two workers
 	# interleaving store_string into the same file.
 	_await_path(path)
-	_pending[path] = WorkerThreadPool.add_task(
+	_pending[path] = BackgroundTask.add(
 		func() -> void: _store_text(path, text), false, "scene autosave")
 
 

@@ -453,7 +453,7 @@ func _backup_now() -> void:
 		return
 	run["rom_id"] = rom_id
 	run["hdd"] = XboxHddSaves.hdd_path(int(run.get("console", 1)))
-	_task = WorkerThreadPool.add_task(_lift.bind(run), false, "Xbox save backup")
+	_task = BackgroundTask.add(_lift.bind(run), false, "Xbox save backup")
 
 
 ## Off the main thread: a disc image is opened, and a disk read through two

@@ -1616,7 +1616,7 @@ func _augment_file_fields(node: Node, entry: Dictionary) -> void:
 		node.set_meta("net_hashing", true)
 		BackgroundTask.start(func() -> void:
 			var m := _music_manifest_of(album, kind, true)   # blocking hash on the worker
-			call_deferred("_on_music_hashed", album_net_id, album, m))
+			call_deferred("_on_music_hashed", album_net_id, album, m), false, "netplay album hash")
 		return
 	var path := str(node.get(d["prop"]))
 	if path.is_empty() or not FileAccess.file_exists(path):
@@ -1638,7 +1638,7 @@ func _augment_file_fields(node: Node, entry: Dictionary) -> void:
 	node.set_meta("net_hashing", true)
 	BackgroundTask.start(func() -> void:
 		var h := NetFileTransfer.hash_of(path)
-		call_deferred("_on_file_hashed", net_id, h, path))
+		call_deferred("_on_file_hashed", net_id, h, path), false, "netplay file hash")
 
 
 func _on_file_hashed(net_id: int, md5: String, path: String) -> void:

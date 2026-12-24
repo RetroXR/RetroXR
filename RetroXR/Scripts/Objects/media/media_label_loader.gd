@@ -82,7 +82,7 @@ func _step(key: StringName, slot: Slot) -> void:
 	slot.job = {"path": slot.path, "square": square, "crop_aspect": crop_aspect, "key": art_key}
 	var job := slot.job
 	var small := picture
-	slot.task = WorkerThreadPool.add_task(func() -> void:
+	slot.task = BackgroundTask.add(func() -> void:
 		MediaLabelArt.decode_into(job)
 		# Made as its texture will hold it (smaller for a tile, compressed), still off the main thread.
 		var img := job.get("image") as Image

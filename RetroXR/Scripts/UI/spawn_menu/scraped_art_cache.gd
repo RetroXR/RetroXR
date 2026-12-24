@@ -77,8 +77,8 @@ func get_or_request(systemid: String, rom_name: String, kind: String,
 	if _dead.has(path) or _decoding.has(path):
 		return null
 
-	_decoding[path] = WorkerThreadPool.add_task(
-		_decode_task.bind(path, box, mipmaps))
+	_decoding[path] = BackgroundTask.add(
+		_decode_task.bind(path, box, mipmaps), false, "scraped art decode")
 	return null
 
 

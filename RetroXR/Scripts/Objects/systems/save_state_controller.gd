@@ -136,7 +136,7 @@ func _on_savestate_ready(data: PackedByteArray, frame: int) -> void:
 	job.rom = _capture_rom
 	job.created_at = int(Time.get_unix_time_from_system())
 	_capture_shot = null
-	_capture_task = WorkerThreadPool.add_task(_write_state_task.bind(job, _capture_gen))
+	_capture_task = BackgroundTask.add(_write_state_task.bind(job, _capture_gen), false, "save state write")
 
 
 ## Worker thread. Everything expensive about a capture happens here.

@@ -169,7 +169,7 @@ func _start_fetch(rom_id: int, url: String, disk: String) -> void:
 func _start_decode(rom_id: int, path: String) -> void:
 	if _decoding.has(rom_id):
 		return
-	_decoding[rom_id] = WorkerThreadPool.add_task(_decode_task.bind(rom_id, path))
+	_decoding[rom_id] = BackgroundTask.add(_decode_task.bind(rom_id, path), false, "RomM cover decode")
 
 
 ## Runs on a pool thread. Image.load_from_file is the expensive part; creating

@@ -813,8 +813,8 @@ func _on_download_completed(core_name: String, result: int, response_code: int) 
 	# _process picks the result up.
 	var status: Array = [ERR_BUSY]
 	info["unzip_status"] = status
-	info["unzip_task"] = WorkerThreadPool.add_task(
-		_unzip_task.bind(zip_path, _unzip_dest(), status))
+	info["unzip_task"] = BackgroundTask.add(
+		_unzip_task.bind(zip_path, _unzip_dest(), status), false, "core unzip")
 
 
 ## Where a finished download is unpacked. Its own method so cores_data_tests can

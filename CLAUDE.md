@@ -235,8 +235,8 @@ PowerShell buffers output until exit.
   print `node.transform.basis.x/.y/.z` from a probe first.
 - `FileAccess.file_exists("res://….tscn")` is false in exported builds — use
   `ResourceLoader.exists()`.
-- **Never throw a `WorkerThreadPool.add_task` id away**: wait on it, or start the job with
-  `BackgroundTask.start` (claims it once it has run). An unclaimed lambda stays in the pool until
+- **A pool job goes through `BackgroundTask`, with a name** (one that waits or runs over 0.5 s is logged by it):
+  `BackgroundTask.start` claims it once it has run, `add` returns an id the caller MUST wait on. An unclaimed lambda stays in the pool until
   teardown, after GDScript has finished, and crashed the Quest on quit (engine-patches.md
   "Never-waited tasks at quit"; desktop runs stock Godot, without that patch).
 - **Never raise a live `VerletRope`'s `segment_count` (or `tube_sides`/`smoothing`) without
