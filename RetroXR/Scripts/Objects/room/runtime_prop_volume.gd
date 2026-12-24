@@ -14,6 +14,10 @@ extends Node
 ## The work runs on the worker pool; the room's lights stay on for whatever is not a prop (cords, plugs, screens).
 ## A wall switch is followed: the lights' state is fingerprinted twice a second and a change rebuilds the volume.
 ##
+## The state being shown is built ahead of the pool's other jobs, and a loading card that is up when the room arrives
+## stays up until the room's light is on its props (HOLD_OWNER). In the ordinary queue one took 7.9 s, against 0.25 s
+## another time, and the card came down on six seconds of 9-25 fps (Chicago from the bedroom, Quest 3, 2026-12-23).
+##
 ## A room lit only by directional lights and ambient (passthrough) has the same light at every point, so its volume
 ## is one value and has no edge: built 2x2x2 and marked `unbounded`, the prop shader never fades it to
 ## `outside_light`. Fitted to the room's bounds instead it was 1.2 m across (the origin, the one light, padding), and
@@ -36,8 +40,11 @@ const CACHE_MAX := 16
 var room: Node3D
 var _prop: PropLighting
 var _signature := ""
+## A state being shown is being built, and another is wanted after it.
 var _busy := false
 var _pending := false
+## A state is being built ahead: that one never holds up a state to show.
+var _busy_ahead := false
 var _poll := 0.0
 var _bounds := AABB()
 var _cache: Dictionary = {}
@@ -50,16 +57,74 @@ static func wanted(p_room: Node3D) -> bool:
 	return ShellLighting.active() and p_room.find_children("*", "ShellLighting", true, false).is_empty()
 
 
+## What the loading card is kept up under, and for how long at most once nothing else keeps it up.
+const HOLD_OWNER := &"prop_light"
+const HOLD_MAX_S := 10.0
+var _holding := false
+var _held_alone_s := 0.0
+var _relit := false
+
+
 func _ready() -> void:
+	_hold_card()
 	# The room's set builds its lights in its own _ready, and the restore adds the props over several frames.
 	for i in 30:
+		if _holding and _held_alone():
+			break               # the room is finished, and only its light is waited for
 		await get_tree().process_frame
 	if not is_instance_valid(room):
 		return
 	_rebuild()
 
 
+## Keep a loading card that is already up until the props have their light. It never puts one up. Looked up and not
+## named, as in quality_governor.gd: QualityManager loads this script, and naming that autoload here is a load cycle.
+func _hold_card() -> void:
+	var overlay := get_node_or_null(^"/root/LoadingOverlay")
+	if overlay == null or not bool(overlay.call("is_up")):
+		return
+	_holding = true
+	# Next to no weight and nearly done: the bar and the words are the restore's until only this is left.
+	overlay.call("begin", HOLD_OWNER, "", 0.01)
+	overlay.call("set_phase", HOLD_OWNER, "LIGHTING THE ROOM", 0.99)
+	print("[RuntimePropVolume] %s: the loading card stays until its props are lit" % room.name)
+
+
+func _held_alone() -> bool:
+	return (get_node(^"/root/LoadingOverlay").call("owners") as Array).size() <= 1
+
+
+func _release_card(why: String) -> void:
+	if not _holding:
+		return
+	_holding = false
+	print("[RuntimePropVolume] loading card let go: %s" % why)
+	var overlay := get_node_or_null(^"/root/LoadingOverlay")
+	if overlay != null:
+		overlay.call("end", HOLD_OWNER)
+
+
+## The restore brings lamps of its own, so the light is finished only once nothing else is loading and what is on the
+## props was built from the lights as they now stand. Built again for that once at most: a lamp that flickers never
+## stands still.
+func _watch_card(delta: float) -> void:
+	if not _held_alone():
+		return
+	_held_alone_s += delta
+	if _held_alone_s > HOLD_MAX_S:
+		push_warning("[RuntimePropVolume] the room's light was not ready in %d s" % int(HOLD_MAX_S))
+		_release_card("waited too long")
+	elif _prop != null and not _busy:
+		if _relit or _fingerprint() == _signature:
+			_release_card("props lit, %d ms after the rest" % int(_held_alone_s * 1000.0))
+		else:
+			_relit = true
+			_rebuild()
+
+
 func _process(delta: float) -> void:
+	if _holding:
+		_watch_card(delta)
 	_poll += delta
 	if _poll < POLL_SEC or room == null:
 		return
@@ -80,6 +145,7 @@ func _enter_tree() -> void:
 
 
 func _exit_tree() -> void:
+	_release_card("the room is gone")
 	get_tree().node_added.disconnect(_on_tree_changed)
 	get_tree().node_removed.disconnect(_on_tree_changed)
 
@@ -209,11 +275,15 @@ func _build(key: String, snap: Array, ambient: Vector3, show: bool, zones: Array
 		var f := pow(float(MAX_TEXELS) / float(dims.x * dims.y * dims.z), 1.0 / 3.0)
 		dims = Vector3i((Vector3(dims) * f).floor()).max(Vector3i(2, 2, 2))
 	var bounds := _bounds
-	_busy = true
+	if show:
+		_busy = true
+	else:
+		_busy_ahead = true
 	var t0 := Time.get_ticks_msec()
 	BackgroundTask.start(func() -> void:
 		var out := RuntimePropVolume.compute(snap, bounds, dims, ambient, zones)
-		_apply.call_deferred(out, bounds, dims, snap.size(), t0, key, show, uniform), false, "RuntimePropVolume")
+		_apply.call_deferred(out, bounds, dims, snap.size(), t0, key, show, uniform),
+		show, "RuntimePropVolume" if show else "RuntimePropVolume (ahead)")
 
 
 ## Whether these lights give every point the same light: none but directional ones (a directional light has no
@@ -312,7 +382,10 @@ static func compute(snap: Array, bounds: AABB, dims: Vector3i, ambient: Vector3,
 
 func _apply(out: Array, bounds: AABB, dims: Vector3i, lights: int, t0: int, key: String, show: bool,
 		unbounded := false) -> void:
-	_busy = false
+	if show:
+		_busy = false
+	else:
+		_busy_ahead = false
 	if not is_instance_valid(room) or not is_inside_tree():
 		return
 	var volume := {
@@ -330,10 +403,10 @@ func _apply(out: Array, bounds: AABB, dims: Vector3i, lights: int, t0: int, key:
 		Time.get_ticks_msec() - t0, "" if show else " (built ahead)"])
 	if show:
 		_use(volume)
-	if _pending:
+	if _pending and not _busy:
 		_pending = false
 		_rebuild()
-	if not _busy:
+	if not _busy and not _busy_ahead:
 		_build_ahead()
 
 

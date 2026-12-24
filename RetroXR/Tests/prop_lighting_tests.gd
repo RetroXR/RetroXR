@@ -5,6 +5,10 @@ extends "res://Tests/test_suite.gd"
 
 func _ready() -> void:
 	get_tree().create_timer(30.0).timeout.connect(func() -> void: get_tree().quit(1))
+	# The boot's own card is up in every process, and a RuntimePropVolume keeps one that is up for itself.
+	for id: StringName in LoadingOverlay.owners():
+		LoadingOverlay.end(id)
+	LoadingOverlay._teardown()
 	var room := Node3D.new()
 	add_child(room)
 	var lighting := PropLighting.new()
@@ -566,6 +570,7 @@ func _ready() -> void:
 	_ok(custom.get_active_material(0) == effect, "cleanup preserves script-owned material")
 	room.free()
 	unrelated.free()
+	await _check_card_held()
 	_check_bedroom_shell()
 	_check_bedroom_maps()
 	if DisplayServer.get_name() != "headless":
@@ -683,6 +688,75 @@ func _check_rendered_override() -> void:
 	lamp.visible = false
 	_ok(with_lamp > 0.25 and await _center_red(viewport) < 0.05, "kept/teardown gives it back to Godot's lights")
 	viewport.free()
+
+
+## The loading card stays up until the room's props have their light: coming down before it, it showed six seconds of
+## 9-25 fps (Quest 3, 2026-12-23).
+func _check_card_held() -> void:
+	var empty := _lamp_room()
+	await get_tree().process_frame
+	_ok(not LoadingOverlay.is_active(), "card/a room built with no card up puts none up", str(LoadingOverlay.owners()))
+	empty.free()
+
+	LoadingOverlay.begin(&"suite_room", "ROOM")
+	var room := _lamp_room()
+	var vol := room.get_node("Volume") as RuntimePropVolume
+	await get_tree().process_frame
+	_ok(LoadingOverlay.owners().has(&"prop_light"), "card/one that is up is kept up for the light")
+	LoadingOverlay.set_phase(&"suite_room", "RESTORING OBJECTS", 0.0)
+	_ok(LoadingOverlay.aggregate_progress() < 0.02, "card/and the bar does not start further on for it",
+		str(LoadingOverlay.aggregate_progress()))
+	_eq(LoadingOverlay._panel._status_text, "RESTORING OBJECTS", "card/nor are the restore's words covered")
+	await get_tree().create_timer(0.8).timeout
+	_ok(vol.get("_prop") != null and LoadingOverlay.owners().has(&"prop_light"), "card/lit, it still waits for the restore")
+
+	# The restore's last act: a lamp of its own, with the light of the room before it already on the props.
+	var lamp := OmniLight3D.new()
+	lamp.position = Vector3(2, 1, 0)
+	room.add_child(lamp)
+	LoadingOverlay.end(&"suite_room")
+	_eq(LoadingOverlay._panel._status_text, "LIGHTING THE ROOM", "card/what is left is said")
+	var lit_with := ""
+	for i in 600:
+		if not LoadingOverlay.owners().has(&"prop_light"):
+			lit_with = vol.get("_signature")
+			break
+		await get_tree().process_frame
+	_ok(lit_with.contains(str(lamp.get_instance_id())), "card/and it goes with the restored lamp's light on the props", lit_with)
+	_ok(not bool(vol.get("_busy")), "card/not with that light still being built")
+
+	# A light state built ahead has no say in when a state to show is built.
+	vol.set("_busy_ahead", true)
+	vol.set("_busy", false)
+	(vol.get("_cache") as Dictionary).clear()
+	vol.set("_pending", false)
+	vol.call("_rebuild")
+	var queued := BackgroundTask._low.values()
+	_ok(bool(vol.get("_busy")) and not bool(vol.get("_pending")), "card/a state to show does not wait for one built ahead")
+	_ok(not queued.has("RuntimePropVolume"), "card/nor in the pool's ordinary queue", str(queued))
+	while bool(vol.get("_busy")):
+		await get_tree().process_frame
+
+	LoadingOverlay.begin(&"suite_room", "ROOM")
+	var gone := _lamp_room()
+	await get_tree().process_frame
+	gone.free()
+	_ok(not LoadingOverlay.owners().has(&"prop_light"), "card/a room that goes lets go of it")
+	LoadingOverlay.end(&"suite_room")
+	room.free()
+
+
+func _lamp_room() -> Node3D:
+	var room := Node3D.new()
+	add_child(room)
+	var lamp := OmniLight3D.new()
+	lamp.position = Vector3(0, 2, 0)
+	room.add_child(lamp)
+	var vol := RuntimePropVolume.new()
+	vol.name = "Volume"
+	vol.room = room
+	room.add_child(vol)
+	return room
 
 
 func _flat_volume(color: Color) -> ImageTexture3D:

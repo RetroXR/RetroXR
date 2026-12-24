@@ -138,6 +138,12 @@ func is_active() -> bool:
 	return not _owners.is_empty()
 
 
+## Whether the card is there to be seen. It outlives the last owner by HOLD_S, so something that arrives within
+## that can still keep it.
+func is_up() -> bool:
+	return _panel != null
+
+
 func owners() -> Array:
 	return _owners.keys()
 
