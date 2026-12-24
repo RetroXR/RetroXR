@@ -253,7 +253,10 @@ func _do_stills() -> void:
 		if arg.begins_with("--clip="):
 			clip = int(arg.get_slice("=", 1))
 		elif arg.begins_with("--time="):
-			(get_tree().root.find_child("TimeOfDay", true, false) as TimeOfDay).apply_now(float(arg.get_slice("=", 1)))
+			var tod := get_tree().root.find_child("TimeOfDay", true, false) as TimeOfDay
+			tod.apply_now(float(arg.get_slice("=", 1)))
+			tod.time_changed.emit(tod.time)      # apply_now says nothing, and the street outside listens
+			await _outside_follows()
 		elif arg.begins_with("--blinds="):
 			var at := arg.get_slice("=", 1).split_floats(",")
 			(get_tree().root.find_child("Blinds", true, false) as WindowBlinds).apply_state(at[0], at[1])
@@ -411,6 +414,19 @@ func _frame() -> void:
 	if _n % 40 == 0:
 		print("[probe] frame %d" % _n)
 	_n += 1
+
+
+## The street loads another time of day's pictures in the background and shows the old ones until then: wait for them,
+## or every `--time` photographs the time the room booted with.
+func _outside_follows() -> void:
+	var ext := get_tree().root.find_child("Exterior", true, false)
+	if ext == null:
+		print("[probe] no Exterior: the outside is not waited for")
+		return
+	var t0 := Time.get_ticks_msec()
+	while not (ext.get("_pending") as Dictionary).is_empty() and Time.get_ticks_msec() - t0 < 15000:
+		await get_tree().process_frame
+	print("[probe] the outside followed the time in %d ms, %d files still to come" % [Time.get_ticks_msec() - t0, (ext.get("_pending") as Dictionary).size()])
 
 
 func _save(path: String) -> void:
