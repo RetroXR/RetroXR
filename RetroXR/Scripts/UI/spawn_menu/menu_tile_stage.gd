@@ -781,8 +781,10 @@ func _hidden_reason() -> String:
 	return ""
 
 
+## A page out of sight is flat either way: placing every one of them was 4 ms of each covered opening.
 func on_menu_on_top(_on: bool) -> void:
-	place()
+	if is_instance_valid(_list) and _list.is_visible_in_tree():
+		place()
 
 
 func _place() -> void:

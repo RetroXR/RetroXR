@@ -24,6 +24,7 @@ func _ready() -> void:
 	var pref: bool = AppPrefs.menus_on_top
 	AppPrefs.menus_on_top = true
 	await _build()
+	await _keep_cases()
 	await _engage_cases()
 	await _dress_cases()
 	await _pointer_cases()
@@ -157,6 +158,50 @@ func _screen_material() -> StandardMaterial3D:
 func _screen_state() -> Array:
 	var screen := _screen_material()
 	return [screen.use_z_clip_scale, screen.z_clip_scale, screen.depth_draw_mode]
+
+
+## The copies that hold the shaders: [in the room, over it] of each kind of material.
+func _kept_states(material: BaseMaterial3D) -> Array:
+	var out := []
+	for holder: Node in MenuOnTop._node.get_children():
+		var copy := (holder as MeshInstance3D).material_override as BaseMaterial3D
+		if copy.transparency == material.transparency and copy.shading_mode == material.shading_mode:
+			out.append([copy.use_z_clip_scale, copy.depth_draw_mode, holder.visible, copy.albedo_texture == null])
+	return out
+
+
+## Going over the room must find its shaders made: Godot frees one with the last material
+## that uses it, and each covered opening compiled them all again (36-44 pipelines).
+func _keep_cases() -> void:
+	MenuOnTop.prepare(_panel)
+	await _ticks(2)
+	var screen := _screen_material()
+	var states := _kept_states(screen)
+	_ok([false, screen.depth_draw_mode, false, true] in states, "keep/the page's shader in the room, hidden", str(states))
+	_ok([true, BaseMaterial3D.DEPTH_DRAW_ALWAYS, false, true] in states, "keep/and the one over it", str(states))
+	_eq(_screen_state(), _screen_was, "keep/the page itself is not touched")
+	_ok(_pointer.laser_material.has_meta(MenuOnTop.KEPT) and _pointer.laser_hit_material.has_meta(MenuOnTop.KEPT),
+		"keep/the laser's too")
+	var had := MenuOnTop._node.get_child_count()
+	MenuOnTop.prepare(_panel)
+	_eq(MenuOnTop._node.get_child_count(), had, "keep/asked again, nothing is made twice")
+	# A kind first met while over the room is held from then on, once.
+	var box := _box(EYE + Vector3(0, 0, -0.5))
+	var late := MeshInstance3D.new()
+	late.mesh = BoxMesh.new()
+	var glass := StandardMaterial3D.new()
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_HASH
+	late.material_override = glass
+	_panel.add_child(late)
+	for i in 2:
+		await _ticks(2)
+		_panel.visible = true
+		MenuOnTop.watch(_panel)
+		_panel.visible = false
+		await _ticks(12)
+	_eq(_kept_states(glass).size(), 2, "keep/a kind met late is held, in both states, once")
+	late.free()
+	box.free()
 
 
 func _dress_cases() -> void:

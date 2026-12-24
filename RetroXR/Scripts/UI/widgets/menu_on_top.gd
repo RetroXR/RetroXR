@@ -15,6 +15,11 @@
 ## lasers and an EMPTY hand get the same scale, to stay in front of the menu they work.
 ## A hand holding something does not: its fingers would show through what it holds.
 ##
+## Both settings are part of a material's SHADER, and Godot frees a built-in shader with
+## the last material that uses it, so every covered opening compiled them all again: 34-72 ms,
+## 1.3-1.7 s the first time. A hidden copy of each kind of material, in both states, keeps them
+## (_keep), and prepare() makes those copies as the menu is built, not as it opens.
+##
 ## watch() is all a menu calls, when it is shown; one that is hidden or freed is
 ## dropped at the next look. Named by duck typing and meta, not by class, because the
 ## pointers in the addon ask this script and must not load the game's menus with it.
@@ -40,12 +45,16 @@ const SHORT_OF_PANEL := 0.01
 const WAS := &"menu_on_top_was"
 ## A node whose subtree is left alone (the 3D tiles' things, which go flat instead).
 const SKIP := &"menu_on_top_skip"
+## On a material whose two shaders are kept.
+const KEPT := &"menu_on_top_kept"
 ## Told through on_menu_on_top(on) when the state changes.
 const GROUP := &"menu_on_top_listener"
 
 static var _engaged := false
 static var _watched: Array[XRToolsViewport2DIn3D] = []
 static var _node: MenuOnTop = null
+## The kinds of material kept: _kind_of() -> true. Their hidden copies are _node's children.
+static var _kept: Dictionary = {}
 ## Answers one more node whose bodies never count as in the way (the seat sat on).
 static var ignored := Callable()
 
@@ -63,15 +72,38 @@ static func is_engaged() -> bool:
 static func watch(panel: XRToolsViewport2DIn3D) -> void:
 	if panel == null or not panel.is_inside_tree():
 		return
-	if not is_instance_valid(_node):
-		_node = MenuOnTop.new()
-		_node.name = "MenuOnTop"
-		# The root may be busy adding children (a menu shown from a _ready).
-		panel.get_tree().root.add_child.call_deferred(_node)
+	_make_node(panel.get_tree())
 	if not _watched.has(panel):
 		_watched.append(panel)
 	_node.set_physics_process(true)
 	_node._look(0.0)
+
+
+static func _make_node(tree: SceneTree) -> void:
+	if is_instance_valid(_node):
+		return
+	_kept.clear()
+	_node = MenuOnTop.new()
+	_node.name = "MenuOnTop"
+	# The root may be busy adding children (a menu shown from a _ready).
+	tree.root.add_child.call_deferred(_node)
+
+
+## `panel` is built and not shown yet: have the shaders it needs over the room, and the
+## hands' and lasers', compiled now. A kind of material met later is kept from then on.
+static func prepare(panel: XRToolsViewport2DIn3D) -> void:
+	if panel == null or not panel.is_inside_tree():
+		return
+	_make_node(panel.get_tree())
+	var had := _kept.size()
+	_keep_all(panel, true)
+	var camera := panel.get_viewport().get_camera_3d()
+	if camera != null and camera.get_parent() is XROrigin3D:
+		for child: Node in camera.get_parent().get_children():
+			if child is XRNode3D and not child is XRCamera3D:
+				_keep_all(child, false)
+	print("[MenuOnTop] shaders of %d kinds of material kept ready (%d new) for %s" % [
+		_kept.size(), _kept.size() - had, panel.name])
 
 
 ## A card has just been shown on a menu: dress it now, not at the next look.
@@ -103,6 +135,7 @@ func _init() -> void:
 func _exit_tree() -> void:
 	_set_engaged(false, "")
 	_watched.clear()
+	_kept.clear()
 
 
 func _physics_process(delta: float) -> void:
@@ -236,6 +269,8 @@ static func _dress(node: Node, on: bool) -> void:
 		return
 	if node is MeshInstance3D:
 		for material: BaseMaterial3D in _materials_of(node as MeshInstance3D):
+			if on:
+				_keep(node as MeshInstance3D, material, true)
 			_scale(material, on, true)
 	elif node is CollisionObject3D:
 		var body := node as CollisionObject3D
@@ -277,6 +312,60 @@ static func _scale(material: BaseMaterial3D, on: bool, solid: bool) -> void:
 		material.use_z_clip_scale = was[0]
 		material.z_clip_scale = was[1]
 		material.depth_draw_mode = was[2]
+
+
+# ── Keeping the shaders ───────────────────────────────────────────────────────
+
+static func _keep_all(node: Node, solid: bool) -> void:
+	if node is SubViewport or node is XRToolsPickable or node.has_meta(SKIP):
+		return
+	if node is MeshInstance3D:
+		for material: BaseMaterial3D in _materials_of(node as MeshInstance3D):
+			_keep(node as MeshInstance3D, material, solid)
+	if node is XRToolsFunctionPointer:
+		var pointer := node as XRToolsFunctionPointer
+		var laser := pointer.get_node_or_null("Laser") as MeshInstance3D
+		for material: BaseMaterial3D in [pointer.laser_material, pointer.laser_hit_material]:
+			if material != null and laser != null:
+				_keep(laser, material, false)
+	for child: Node in node.get_children():
+		_keep_all(child, solid)
+
+
+## Hold the shaders `material` uses in the room and over it, and have them compiled for
+## `mesh`'s kind of mesh. Hidden is enough: the engine compiles for an instance as it is
+## given its material, drawn or not.
+static func _keep(mesh: MeshInstance3D, material: BaseMaterial3D, solid: bool) -> void:
+	if material.has_meta(KEPT) or material.has_meta(WAS) or mesh.mesh == null or not is_instance_valid(_node):
+		return
+	material.set_meta(KEPT, true)
+	var kind := _kind_of(mesh.mesh, material, solid)
+	if _kept.has(kind):
+		return
+	_kept[kind] = true
+	for on: bool in [false, true]:
+		var copy := material.duplicate() as BaseMaterial3D
+		# A page's picture is its SubViewport's, which this must not hold on to.
+		copy.albedo_texture = null
+		if on:
+			_scale(copy, true, solid)
+		var holder := MeshInstance3D.new()
+		holder.mesh = mesh.mesh
+		holder.material_override = copy
+		holder.visible = false
+		_node.add_child(holder)
+
+
+## What picks a material's shader: its switches and choices, not its numbers and colors.
+static func _kind_of(mesh: Mesh, material: BaseMaterial3D, solid: bool) -> int:
+	var parts: Array = [solid, mesh.get_class()]
+	for property: Dictionary in material.get_property_list():
+		if int(property["usage"]) & PROPERTY_USAGE_STORAGE and property["type"] in [TYPE_BOOL, TYPE_INT]:
+			parts.append(material.get(property["name"]))
+	if mesh is ArrayMesh:
+		for i in mesh.get_surface_count():
+			parts.append((mesh as ArrayMesh).surface_get_format(i))
+	return parts.hash()
 
 
 # ── The player's hands and lasers ─────────────────────────────────────────────
@@ -337,6 +426,8 @@ func _dress_hand(node: Node, on: bool) -> void:
 func _dress_hand_slot(mesh: MeshInstance3D, slot: int, material: BaseMaterial3D, on: bool) -> void:
 	if material == null:
 		return
+	if on:
+		_keep(mesh, material, false)
 	if material.resource_path.is_empty():
 		if not _hand_swaps.has([mesh, slot]):
 			_scale(material, on, false)

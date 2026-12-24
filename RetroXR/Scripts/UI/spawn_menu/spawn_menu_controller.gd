@@ -278,6 +278,9 @@ func _connect_menu_signals() -> void:
 ## came with and again for each one built in its place (_rebuild_menu).
 func _wire_menu(spawn_menu: SpawnMenu2D) -> void:
 	_menu_signature = _menu_mod_signature()
+	# With its list panel built, or that one's shaders are made as the menu opens.
+	DropdownPanel.shared_on(_viewport_node).prewarm()
+	MenuOnTop.prepare(_viewport_node)
 	spawn_menu.spawn_view().spawn_requested.connect(func(token: String) -> void:
 		_on_spawn_requested(token))
 	spawn_menu.spawn_view().spawn_stack_requested.connect(_on_spawn_stack_requested)

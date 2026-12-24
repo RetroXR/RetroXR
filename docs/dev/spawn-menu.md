@@ -681,6 +681,13 @@ An open spawn menu or object menu is never covered by the room: `MenuOnTop`
 - **One state for every open menu**, or two of them sort wrongly with each other. Lasers and EMPTY
   hands are scaled too; a hand holding something is not. A hand's shared material is copied,
   never altered.
+- **Its shaders are kept** (`MenuOnTop.prepare`, called as the menu is built; 2026-12-24). Both
+  settings are part of a material's shader, and Godot frees a built-in shader with the last
+  material that uses it, so EVERY covered opening compiled 36-44 pipelines: 34-72 ms, 1.3-1.7 s
+  the first time. A hidden copy of each kind of material, in both states, holds them; a kind met
+  later is held from its first use. The menu's dropdown panel is built with the menu for the same
+  reason. `menu_on_top_probe -- --time` fails on any covered opening that compiles something a
+  frame waits for.
 - **Live 3D tiles go flat while it is on** (`_hidden_reason`): the obstacle would show through
   their holes.
 - **The laser meets the menu first**: menu bodies gain physics layer 26 (`MenuOnTop`) meanwhile;
