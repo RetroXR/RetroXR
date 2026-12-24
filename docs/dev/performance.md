@@ -1607,6 +1607,8 @@ prices the pass itself, and a render-stage trace at 2x and 4x.
 
 The 2200x1653 surface the traces showed redrawn every third frame (~0.24 ms) was `WelcomePanel`, throttled at 30 a
 second, standing 1.1 m wide in front of the headset: it comes up at every launch and nobody was there to press Done.
+(The page's real cost was its clip, on the CPU: 51 ms of the main thread a second, and 1.4 late frames a second in the
+furnished bedroom. A Quest plays smaller copies since 2026-12-23: welcome.md, "The clips on a Quest".)
 `room_cost_probe --viewports` lists every SubViewport with its size and update mode (the two 2x2 ones drawn each frame
 are the TVs' phosphor buffers while a set is off). A vrsprobe run now puts the page away once armed (not marked seen;
 `"keep_welcome": true` keeps it), and its sweep reads the GPU timer on the render thread, as QualityGovernor does

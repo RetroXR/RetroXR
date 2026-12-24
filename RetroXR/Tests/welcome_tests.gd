@@ -21,7 +21,7 @@ extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below -- it is checked before
 ## it has recorded itself.
-const EXPECTED_CASES := 65
+const EXPECTED_CASES := 71
 
 
 func _ready() -> void:
@@ -249,11 +249,51 @@ func _group_copy() -> void:
 
 # ── page/ ─────────────────────────────────────────────────────────────────────
 
+## What a Quest can afford to unpack of a clip on its main thread, in pixels a frame. The
+## full-size menu clip (633 600) cost a Quest 3 1.4 late frames a second, 335 360 0.3 to 0.5.
+const QUEST_CLIP_PIXELS := 340000
+
+## A clip's picture size, read from its Theora identification header; ZERO if it has none.
+func _clip_size(path: String) -> Vector2i:
+	var head := FileAccess.open(path, FileAccess.READ)
+	if head == null:
+		return Vector2i.ZERO
+	var b := head.get_buffer(256)
+	for i in b.size() - 20:
+		if b[i] == 0x80 and b.slice(i + 1, i + 7).get_string_from_ascii() == "theora":
+			var at := i + 14   # past the magic, the version (3) and the size in macroblocks (2 + 2)
+			return Vector2i(b[at] << 16 | b[at + 1] << 8 | b[at + 2], b[at + 3] << 16 | b[at + 4] << 8 | b[at + 5])
+	return Vector2i.ZERO
+
+
+## A Quest plays clips no bigger than it can show; everything else plays the full ones.
+func _check_quest_clips() -> void:
+	var full := _clip_size(Welcome2D.MENU_CLIP)
+	_ok(full == Vector2i(Welcome2D.CLIP_SIZE), "page/a desktop's menu clip is as big as the page draws it", str(full))
+	for path: String in [Welcome2D.MENU_CLIP, Welcome2D.HOOKUP_CLIP, Welcome2D.UPLOAD_CLIP]:
+		var small := _clip_size(Welcome2D.clip_for(path, true))
+		var big := _clip_size(path)
+		_ok(small.x > 0 and small.x * small.y <= QUEST_CLIP_PIXELS
+			and absf(float(small.x) / small.y - float(big.x) / big.y) < 0.01,
+			"page/a Quest's %s is small enough to unpack, and the same shape" % path.get_file(), "%s of %s" % [small, big])
+	for android in [0, 1]:
+		var page := (load("res://Scenes/UI/welcome_2d.tscn") as PackedScene).instantiate() as Welcome2D
+		page.vr_override = 1
+		page.android_override = android
+		add_child(page)
+		var played := [page.clip_player().stream.file, page.hookup_player().stream.file]
+		_ok(played == [Welcome2D.clip_for(Welcome2D.MENU_CLIP, android == 1), Welcome2D.clip_for(Welcome2D.HOOKUP_CLIP, android == 1)]
+			and ("_quest" in str(played[0])) == (android == 1) and ("_quest" in str(played[1])) == (android == 1),
+			"page/%s plays its own clips" % ("a Quest" if android == 1 else "a PC headset"), str(played))
+		page.queue_free()
+
+
 ## Every line is on the page that is built, either way round, and it can be measured.
 func _group_page() -> void:
 	_ok(ResourceLoader.exists(Welcome2D.MENU_CLIP), "page/the menu clip ships with the build")
 	_ok(ResourceLoader.exists(Welcome2D.HOOKUP_CLIP), "page/the hookup clip ships with the build")
 	_ok(ResourceLoader.exists(Welcome2D.UPLOAD_CLIP), "page/the upload clip ships with the build")
+	_check_quest_clips()
 
 	# Next and Back, pressed as a player presses them.
 	var two := (load("res://Scenes/UI/welcome_2d.tscn") as PackedScene).instantiate() as Welcome2D

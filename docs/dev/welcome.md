@@ -18,8 +18,9 @@ Tab key and one at a desk has no left stick.
 | `Scripts/XR/controller_rig.gd` (`ControllerRig`) | how a model's rig moves each input, shared with `ControllerModel` |
 | `Textures/welcome/menu_clip.ogv` | page 1's clip: Ogg Theora, 880 x 720, 30 fps, silent, about 20 s |
 | `Textures/welcome/hookup_clip.ogv` | page 2's clip: an NES hooked up in the bedroom, 960 x 540, about 30 s |
+| `Textures/welcome/{menu,hookup}_clip_quest.ogv` | the same two as a Quest plays them, 640 x 524 and 768 x 432 ("The clips on a Quest") |
 | `DevTools/room/nes_hookup_probe` + `DevTools/fixtures/roms/brix.nes` | films page 2's clip; the ROM is BrickBreaker (MIT), credited in ABOUT |
-| `Textures/welcome/upload_clip.ogv` | page 3's clip, a Quest's only: a ROM uploaded through the Web File Manager, 960 x 540, about 21 s |
+| `Textures/welcome/upload_clip.ogv` | page 3's clip, a Quest's only: a ROM uploaded through the Web File Manager, 768 x 432, about 21 s |
 | `DevTools/net/web_upload_probe` + `Tools/art/film_web_upload.py` | serve a scratch data folder with the real `WebFileServer`, and film page 3's clip in Chromium against it |
 | `SpawnMenuController._offer_welcome` / `_show_welcome` | when, and where it stands; hands over the two `ControllerArt`s |
 | `AppPrefs.show_welcome` / `set_show_welcome` / `show_welcome_changed` | whether it comes up at start; the ONE way to change it |
@@ -143,7 +144,8 @@ The clip is FILMED in the real app by `DevTools/room/nes_hookup_probe` (windowed
   picture on the set, START changing what the set shows. It fails otherwise.
 - The NES-001 is the shipped detailed model: there is no primitive NES (the
   Famicom is the primitive), and the NES has no mains inlet, so no power lead.
-- Encode: `encode_welcome_clip.py <frames> --name hookup_clip --width 960`.
+- Encode: `encode_welcome_clip.py <frames> --name hookup_clip --width 960` (writes the
+  Quest's copy too).
 
 ## Page three, a Quest's only: putting games on
 
@@ -221,6 +223,41 @@ no VLC.
   Recommended is that machine's).
 - The page wears the menu theme: `theme = MenuTheme.theme()`, `object_panel_root`,
   Next and Done are `PrimaryButton`, DO and DON'T are the theme's `ok` and `bad`.
+
+## The clips on a Quest
+
+**A clip's pixels are main-thread time.** `VideoStreamPlayer` decodes Theora and turns
+each picture into RGB in `_process`, in plain C, on the main thread. Measured on a Quest 3
+(simpleperf, 10 s playing against 10 s paused, 2026-12-23): the 880 x 720 menu clip took
+51 ms of it a second, 29 for the color conversion and 22 for the decode, so 2-3 ms in
+each frame that got a new picture, and frames that were near the limit came out late.
+Late frames with the page up in the furnished bedroom (four runs, 96 s for each):
+
+| menu clip | late frames | a second |
+|---|---|---|
+| 880 x 720, 30 fps (the old one) | 137 | 1.4 |
+| 640 x 524, 30 fps | 26 | 0.27 |
+| 640 x 524, 20 fps | 18 | 0.19 |
+| 640 x 524, 15 fps | 31 | 0.32 |
+| paused | 3 | 0.03 |
+
+So the size decides it and the rate does not: the Quest's copies keep 30 fps. Nor is
+detail lost: at 1.1 m the menu clip is about 565 of the headset's pixels wide. The files
+that ship, in a second pair of runs (48 s for each): menu 25 late (0.5 a second, more than
+the same size above: runs differ), hookup 8, upload 4, paused 1. What is left is the
+decode still being on the main thread; only moving it off would take it to the paused
+figure (libVLC does, on its own threads, for the VCR).
+
+- `clip_for(path, android)` picks: a Quest's copy (`QUEST_CLIPS`) on Android, the full
+  one everywhere else, a PC headset included. `upload_clip` is a Quest's only, so it is
+  one file at the small size.
+- **Each build ships one of the two**: `export_presets.cfg` leaves the full ones out of
+  the "Quest" preset and `*_quest.ogv` out of the desktops'. A preset that forgets still
+  plays a clip (the other one, with a warning), it only ships both.
+- `encode_welcome_clip.py` writes both from one recording; with no frames it remakes the
+  Quest's copy from the full clip.
+- `welcome_tests page/` reads each clip's size from its Theora header and holds a Quest's
+  to `QUEST_CLIP_PIXELS`.
 
 ## Rules
 

@@ -120,6 +120,14 @@ const CLIP_CAPTION := "The menu: open it, download the emulators from CORES, the
 
 ## Page two: an NES hooked up in the bedroom, filmed in the real app.
 const HOOKUP_CLIP := "res://Textures/welcome/hookup_clip.ogv"
+## The same clips as a Quest plays them, no bigger than its screen shows them on the
+## page (encode_welcome_clip.py makes both). Godot unpacks a clip and turns it into RGB
+## on the main thread, so its pixels are frame time: the full-size menu clip cost a
+## Quest 3 1.4 late frames a second, this one 0.3 to 0.5 (welcome.md).
+const QUEST_CLIPS := {
+	MENU_CLIP: "res://Textures/welcome/menu_clip_quest.ogv",
+	HOOKUP_CLIP: "res://Textures/welcome/hookup_clip_quest.ogv",
+}
 const HOOKUP_TITLE := "Hooking up a console"
 const HOOKUP_LINES: Array[String] = [
 	"Everything in the room connects the way the real thing does.",
@@ -244,6 +252,21 @@ func _is_vr() -> bool:
 	return MenuStyle.is_vr_mode() if pick < 0 else pick == 1
 
 
+## The clip this machine plays for `path`: a Quest's own copy where there is one. Each
+## build ships one of the two (export_presets.cfg), so the other is asked for only when
+## the right one is missing.
+static func clip_for(path: String, android: bool) -> String:
+	var small := str(QUEST_CLIPS.get(path, ""))
+	if small.is_empty():
+		return path
+	var pick := small if android else path
+	if ResourceLoader.exists(pick):
+		return pick
+	var other := path if android else small
+	push_warning("[Welcome] no %s in this build; playing %s" % [pick.get_file(), other.get_file()])
+	return other
+
+
 func _build() -> void:
 	var vr := _is_vr()
 	var android := _is_android()
@@ -307,7 +330,7 @@ func _build() -> void:
 	_build_clip(shown)
 	if vr:
 		_build_stage(shown)
-	_hookup = _build_clip_page(second, HOOKUP_CLIP, "HookupClip", HOOKUP_TITLE, HOOKUP_LINES, HOOKUP_CREDIT)
+	_hookup = _build_clip_page(second, clip_for(HOOKUP_CLIP, android), "HookupClip", HOOKUP_TITLE, HOOKUP_LINES, HOOKUP_CREDIT)
 	_players = [_clip, _hookup]
 	if third != null:
 		_upload = _build_clip_page(third, UPLOAD_CLIP, "UploadClip", UPLOAD_TITLE, UPLOAD_LINES, "")
@@ -474,10 +497,11 @@ func _build_clip(parent: Container) -> void:
 	var frame := PanelContainer.new()
 	frame.add_theme_stylebox_override("panel", MenuStyle.rounded(Color.BLACK, 8))
 	parent.add_child(frame)
-	if ResourceLoader.exists(MENU_CLIP):
+	var path := clip_for(MENU_CLIP, _is_android())
+	if ResourceLoader.exists(path):
 		_clip = VideoStreamPlayer.new()
 		_clip.name = "MenuClip"
-		_clip.stream = load(MENU_CLIP) as VideoStream
+		_clip.stream = load(path) as VideoStream
 		_clip.custom_minimum_size = CLIP_SIZE
 		_clip.expand = true
 		_clip.loop = true
@@ -485,7 +509,7 @@ func _build_clip(parent: Container) -> void:
 		_clip.volume_db = -80.0
 		frame.add_child(_clip)
 	else:
-		push_warning("[Welcome] no menu clip at %s; the page shows a note instead" % MENU_CLIP)
+		push_warning("[Welcome] no menu clip at %s; the page shows a note instead" % path)
 		var note := MenuStyle.label("(the menu clip is missing from this build)", CAPTION_PT,
 			MenuStyle.COLOR_DESC)
 		note.custom_minimum_size = CLIP_SIZE
