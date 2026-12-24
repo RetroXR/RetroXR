@@ -116,6 +116,7 @@ func _ready() -> void:
 	_screen = get_node_or_null("Model/LidHinge/Screen") as MeshInstance3D
 	if _screen != null:
 		_screen_off_mat = _screen.get_surface_override_material(0)
+		ScreenLayer.offer_wearing(_screen, ScreenLayer.NEAR_CARD, func() -> Array: return [_screen_mat])
 	_bind_controls()
 	# The VMU's hand driver: A is the action button, the stick the four direction
 	# buttons, which is the map Pokket reads (_CONTROLS). It lies screen up with its

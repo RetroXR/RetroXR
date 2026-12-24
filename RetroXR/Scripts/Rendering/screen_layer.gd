@@ -19,7 +19,7 @@
 ## in use the player's camera looks at EYE_ONLY and no longer at SCREEN_LAYER, and a screen
 ## on a layer gives up EYE_ONLY to its hole. Every other camera goes on seeing the screen.
 ##
-## A layer costs a Quest 3 about 0.15 ms, so MOST of them are up at once: the screens that
+## A layer costs a Quest 3 about 0.15 ms, so `most` of them are up at once: the screens that
 ## are on and look the largest. Needs RetroXR's engine (OpenXRCompositionLayer.mipmap_count);
 ## without it, off a headset, or for a picture that differs per eye, the screen is drawn in
 ## the room.
@@ -31,15 +31,23 @@ const EYE_ONLY := 1 << 21
 ## Sizes the picture is kept in, each half the last. The headset picks between them, which
 ## is what keeps a screen seen from across the room from shimmering.
 const COPIES := 3
-const MOST := 4
+## How many screens at once, the ones that look largest: a cabinet's costs a Quest 3 ~0.6 ms.
+static var most := 4
 ## How far away a screen is held or watched at its nearest: its layer is sized for that.
 const NEAR_HANDHELD := 0.45
 const NEAR_SET := 1.0
+const NEAR_CABINET := 0.7
+## An eyepiece, at the eye.
+const NEAR_LENS := 0.15
+## A memory card's own little screen is held right up to the eyes.
+const NEAR_CARD := 0.2
 const LONGEST_SIDE := 2048
 ## TvDisplay.GLASS_RENDER_PRIORITY, restated: naming that class here loads half the game from
 ## a script the first autoloads need, and left MenuTheme half loaded (screen_layer_tests).
 const GLASS_PRIORITY := -100
 const LOOK_S := 0.25
+## A screen resized since its layer was made gets a new one past this much.
+const RESIZED := 1.25
 ## A screen that has a layer keeps it unless another looks this much larger.
 const KEEP := 1.4
 ## Frames a new layer is drawn before the hole opens on it.
@@ -65,6 +73,8 @@ class Offer:
 	var near_m: float
 	var showing: Callable
 	var layers := 0
+	## Its glass at the last look, to tell a size that has settled from one being dragged.
+	var glass := Vector2.ZERO
 
 
 class Slot:
@@ -104,6 +114,14 @@ static func offer(mesh: MeshInstance3D, near_m: float, showing: Callable) -> voi
 		_node = ScreenLayer.new()
 		_node.name = "ScreenLayer"
 		(Engine.get_main_loop() as SceneTree).root.add_child.call_deferred(_node)
+
+
+## `offer` for a screen that shows its picture exactly while it wears one of `mats`.
+static func offer_wearing(mesh: MeshInstance3D, near_m: float, mats: Callable) -> void:
+	if mesh == null:
+		return
+	ScreenCastLight.mark_screen(mesh)
+	offer(mesh, near_m, func() -> bool: return mats.is_valid() and (mats.call() as Array).has(mesh.get_active_material(0)))
 
 
 ## Whether this screen is on a layer now, for an owner that draws it differently there.
@@ -274,26 +292,29 @@ static func _wants(o: Offer) -> bool:
 		return false
 	if not (o.showing.is_valid() and o.showing.call()):
 		return false
-	var mat := o.mesh.get_surface_override_material(0)
+	var mat := o.mesh.get_active_material(0)
 	return mat != null and same_for_both_eyes(mat)
 
 
 func _choose(eye: Camera3D) -> void:
 	_offers = _offers.filter(func(o: Offer) -> bool: return is_instance_valid(o.mesh))
 	var at := eye.get_global_transform_interpolated()
+	for s in _slots.duplicate():
+		if _resized(s):
+			_take_down(s, "its glass is another size")
 	var ranked: Array = []
 	for o in _offers:
 		if not _wants(o):
 			continue
-		var box := o.mesh.mesh.get_aabb()
-		var glass := o.mesh.get_global_transform_interpolated()
+		var glass := _front_of(o.mesh)
+		var box := lying(o.mesh.mesh.get_aabb())
 		var score := looks(at, glass * Transform3D(Basis(), box.get_center()), _size_of(glass, box))
 		if carries(o.mesh):
 			score = maxf(score * KEEP, 0.001)
 		if score > 0.0:
 			ranked.append([score, o])
 	ranked.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
-	ranked.resize(mini(ranked.size(), MOST))
+	ranked.resize(mini(ranked.size(), most))
 	var chosen: Array = ranked.map(func(r: Array) -> Offer: return r[1])
 	for s in _slots.duplicate():
 		if not chosen.has(s.offer):
@@ -306,9 +327,42 @@ func _choose(eye: Camera3D) -> void:
 	_slots.sort_custom(func(a: Slot, b: Slot) -> bool:
 		return at.origin.distance_squared_to(a.offer.mesh.global_position) > at.origin.distance_squared_to(b.offer.mesh.global_position))
 	for i in _slots.size():
-		var order := i - MOST - 1
+		var order := i - most - 1
 		if int(_slots[i].layer.get("sort_order")) != order:
 			_slots[i].layer.set("sort_order", order)
+
+
+func _resized(s: Slot) -> bool:
+	var now := _size_of(_front_of(s.offer.mesh), lying(s.offer.mesh.mesh.get_aabb()))
+	var settled := now.is_equal_approx(s.offer.glass)
+	s.offer.glass = now
+	return settled and outgrown(s.view.size, pixels_for(now, s.offer.near_m, _per_radian(), s.density))
+
+
+static func outgrown(has: Vector2i, wants: Vector2i) -> bool:
+	var by := Vector2(wants) / Vector2(has)
+	return maxf(by.x, by.y) > RESIZED or minf(by.x, by.y) < 1.0 / RESIZED
+
+
+## The turn that puts a glass's front along +Z. A glass is flat, so its front is along the
+## thinnest side of its box: Z for nearly all, Y for a PlaneMesh (the PocketStation's). One
+## that faces the other way along it scores as seen from behind, and stays in the room.
+static func front(box: AABB) -> Basis:
+	match box.size.min_axis_index():
+		Vector3.AXIS_X:
+			return Basis(Vector3.FORWARD, Vector3.UP, Vector3.RIGHT)
+		Vector3.AXIS_Y:
+			return Basis(Vector3.RIGHT, Vector3.FORWARD, Vector3.UP)
+	return Basis.IDENTITY
+
+
+## A glass's box as `front` turns it.
+static func lying(box: AABB) -> AABB:
+	return Transform3D(front(box).inverse(), Vector3.ZERO) * box
+
+
+static func _front_of(mesh: MeshInstance3D) -> Transform3D:
+	return mesh.get_global_transform_interpolated() * Transform3D(front(mesh.mesh.get_aabb()), Vector3.ZERO)
 
 
 static func _size_of(glass: Transform3D, box: AABB) -> Vector2:
@@ -322,8 +376,8 @@ func _put_up(o: Offer, eye: Camera3D) -> void:
 	s.offer = o
 	s.density = QualityManager.screen_buffer_scale
 	s.mesh_was = o.mesh.mesh
-	s.box = o.mesh.mesh.get_aabb()
-	var size := _size_of(o.mesh.get_global_transform_interpolated(), s.box)
+	s.box = lying(o.mesh.mesh.get_aabb())
+	var size := _size_of(_front_of(o.mesh), s.box)
 	s.view = SubViewport.new()
 	s.view.name = "Picture"
 	s.view.size = pixels_for(size, o.near_m, _per_radian(), s.density)
@@ -362,7 +416,7 @@ func _put_up(o: Offer, eye: Camera3D) -> void:
 	add_child(s.hole)
 	_slots.append(s)
 	print("[ScreenLayer] %s up: %d x %d px for %.0f x %.0f mm, %d of %d, %.1f ms" % [_who(o), s.view.size.x, s.view.size.y,
-		size.x * 1000.0, size.y * 1000.0, _slots.size(), MOST, (Time.get_ticks_usec() - from) / 1000.0])
+		size.x * 1000.0, size.y * 1000.0, _slots.size(), most, (Time.get_ticks_usec() - from) / 1000.0])
 
 
 func _make_layer(s: Slot, origin: Node) -> bool:
@@ -403,30 +457,38 @@ func _follow(s: Slot, eye: Camera3D) -> void:
 ## window the size of it: the picture is still a flat one, and what the glass does by the
 ## angle it is seen at (its sheen, a lit LCD) comes out as it does in the room.
 func _place(s: Slot, eye: Camera3D) -> void:
-	var glass := s.offer.mesh.get_global_transform_interpolated()
+	s.box = lying(s.offer.mesh.mesh.get_aabb())
+	var glass := _front_of(s.offer.mesh)
 	var size := _size_of(glass, s.box)
 	var flat := glass.basis.orthonormalized()
 	var deep := s.box.size.z * absf(glass.basis.get_scale().z)
 	var middle := glass * s.box.get_center()
-	s.hole.global_transform = glass
+	s.hole.global_transform = s.offer.mesh.get_global_transform_interpolated()
 	var shown := cover(size, s.view.size)
 	var window := window_from(flat.inverse() * (eye.global_position - middle), shown, deep)
 	s.camera.global_transform = Transform3D(flat, middle + flat * (window[0] as Vector3))
 	s.camera.near = window[1]
 	s.camera.far = window[2]
-	s.camera.size = window[3]
+	s.camera.size = float(window[3]) * overfill(s.view.size)
 	s.camera.frustum_offset = window[4]
 	# A bulging tube's picture is laid a quarter of the way back from its middle's front.
 	s.layer.transform = XRServer.world_origin.affine_inverse() * Transform3D(flat, middle + flat.z * deep * 0.25)
 	if not shown.is_equal_approx(s.size):
 		s.size = shown
 		s.layer.set("quad_size", shown)
-	var corners := corners_of(s.offer.mesh.get_surface_override_material(0))
+	var corners := corners_of(s.offer.mesh.get_active_material(0))
 	if corners != s.corners:
 		s.corners = corners
 		s.cut.set_shader_parameter("rounded", corners.z > 0.0)
 		s.cut.set_shader_parameter("crt_corner_radius", maxf(corners.x, 0.001))
 		s.cut.set_shader_parameter("crt_curvature", corners.y)
+
+
+## How much smaller than the layer the window is cut, so the picture runs a pixel past the
+## glass all round. Cut to the glass, its outermost pixels are half empty, and the headset
+## draws them as a dotted dark line round a bright screen.
+static func overfill(px: Vector2i) -> float:
+	return 1.0 - 2.0 / mini(px.x, px.y)
 
 
 ## Room pixels to a radian at the headset's own recommended size.

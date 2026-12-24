@@ -461,6 +461,8 @@ assembleDebug assembleRelease` in `extensions/qr-scanner-android/`, then copy
 - **A hardware core's frame never leaves the GPU on a Quest** (`SharedFrameRing`, performance.md "Frames that never
   leave the GPU"): `GetVideoTexture()` is then a ring slot's `Texture2DRD`, a different object each frame (read it per
   frame, never cache it), and its `get_image()` returns garbage: use `GetVideoImage()`. `XENU_NO_SHARED_FRAMES=1` is the A/B switch.
+- **A mesh that shows a game or a video is offered to `ScreenLayer`** (`offer_wearing`), or on a Quest it is drawn in the
+  1.25x room and is soft beside every other screen (performance.md "Screens on layers of their own").
 - Android heap pointer tagging is switched off at extension load (`RegisterTypes.cpp`).
 - GDScript side: `Scenes/BootScene.tscn` is the main scene on every platform and defers
   into `SceneManager.boot_room()`; `Scripts/Objects/systems/system.gd` is the per-machine

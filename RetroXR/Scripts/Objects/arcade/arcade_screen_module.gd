@@ -94,6 +94,7 @@ func attach(p_cabinet: RetroSystemModel) -> void:
 	_material = _tube_material()
 	if _screen != null:
 		_screen.set_surface_override_material(0, _off_material)
+		ScreenLayer.offer_wearing(_screen, ScreenLayer.NEAR_CABINET, _picture_materials)
 	_lens_off = _off_material.duplicate() as StandardMaterial3D
 	_lens_material = ShaderMaterial.new()
 	_lens_material.shader = SHADER
@@ -110,6 +111,12 @@ func attach(p_cabinet: RetroSystemModel) -> void:
 		wing.set_surface_override_material(0, _off_material)
 		_wings.append(wing)
 		_wing_materials.append(material)
+		ScreenLayer.offer_wearing(wing, ScreenLayer.NEAR_CABINET, _picture_materials)
+
+
+## What the monitor, a bank's wings and the scope's lens wear while they show a picture (a headset layer of their own, ScreenLayer).
+func _picture_materials() -> Array:
+	return [_material, _lens_material] + _wing_materials
 
 
 ## The player's look for this monitor (the cabinet menu's Monitor tab), on the
@@ -236,7 +243,6 @@ func _make_cast_light() -> ScreenCastLight:
 		n = -n
 	var light := ScreenCastLight.new()
 	light.name = "ScreenCastLight"
-	ScreenCastLight.mark_screen(_screen)
 	_screen.add_child(light)
 	var at := box.get_center() + n * 0.02
 	# out of the cabinet's front, level, then tipped down (in the screen's frame); a SpotLight3D shines along its -Z
@@ -517,6 +523,7 @@ func _update_lens(tex: Texture2D, delta: float) -> void:
 		_lens = _find_lens()
 		if _lens == null:
 			return
+		ScreenLayer.offer_wearing(_lens, ScreenLayer.NEAR_LENS, _picture_materials)
 	if tex == null:
 		if _lens.get_surface_override_material(0) != _lens_off:
 			_lens.set_surface_override_material(0, _lens_off)

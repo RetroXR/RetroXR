@@ -25,6 +25,8 @@ func _ready() -> void:
 	_masks()
 	_setting()
 	await _handheld()
+	await _fronts()
+	await _others()
 	_finish()
 
 
@@ -32,6 +34,8 @@ func _sums() -> void:
 	var per := Vector2(656.0, 656.0)  # a Quest 3's recommended size
 	var gba := ScreenLayer.pixels_for(Vector2(0.061, 0.041), 0.45, per, 2.0)
 	_ok(absi(gba.x - 178) <= 4 and absi(gba.y - 120) <= 4, "sums/a GBA's picture is twice the room's pixels at 45 cm", str(gba))
+	var card := ScreenLayer.pixels_for(Vector2(0.021, 0.021), ScreenLayer.NEAR_CARD, per, 2.0)
+	_ok(card.x >= 32 * 4 and card.y >= 32 * 4, "sums/a PocketStation's dots are four pixels each", str(card))
 	_ok(gba.x % 4 == 0 and gba.y % 4 == 0, "sums/every smaller copy is whole pixels", str(gba))
 	_eq(ScreenLayer.pixels_for(Vector2(0.122, 0.082), 0.9, per, 2.0), gba, "sums/twice as large and twice as far is the same picture")
 	_sums_window()
@@ -157,6 +161,67 @@ func _handheld() -> void:
 	await get_tree().process_frame
 
 
+## The offer made for `mesh`, answering whether it would be on a layer now. Off a headset renderer nothing is offered,
+## so the rule is asked for as the screens hand it over.
+func _shows(mesh: MeshInstance3D, mats: Callable) -> bool:
+	return (mats.call() as Array).has(mesh.get_active_material(0))
+
+
+func _others() -> void:
+	_ok(ScreenLayer.outgrown(Vector2i(100, 80), Vector2i(130, 104)) and ScreenLayer.outgrown(Vector2i(130, 104), Vector2i(100, 80)),
+		"resized/a glass a third larger or smaller wants a new layer")
+	_ok(not ScreenLayer.outgrown(Vector2i(100, 80), Vector2i(112, 90)), "resized/a little more does not")
+
+	var tex := ImageTexture.create_from_image(Image.create(384, 224, false, Image.FORMAT_RGB8))
+	var cabinet := (load("res://Scenes/Objects/system_models/arcade_cabinet.tscn") as PackedScene).instantiate() as RetroSystemModel
+	add_child(cabinet)
+	# Driven by hand: its own frame asks a machine, and here there is none.
+	cabinet.set_process(false)
+	await get_tree().process_frame
+	var found := cabinet.find_children("*", "ArcadeScreenModule", true, false)
+	_ok(found.size() == 1, "arcade/the cabinet has a monitor", str(found.size()))
+	if found.size() == 1:
+		var module := found[0] as ArcadeScreenModule
+		var glass := module.get_screen()
+		_ok(not _shows(glass, module._picture_materials), "arcade/no layer while the tube is dark")
+		module.present(tex, false, false, 0.0)
+		_ok(_shows(glass, module._picture_materials), "arcade/one while the board plays")
+		_ok(ScreenLayer.same_for_both_eyes(glass.get_active_material(0)), "arcade/its tube is the same for both eyes")
+		module.present(tex, false, true, 0.0)
+		_ok(_shows(glass, module._picture_materials), "arcade/and while a video shows the game")
+	cabinet.queue_free()
+
+	for row: Array in [["wiiu", "res://Scripts/Objects/controllers/wiiu_gamepad.gd"], ["vmu", "res://Scripts/Objects/peripherals/vmu_card.gd"],
+			["pocketstation", "res://Scripts/Objects/peripherals/pocketstation.gd"]]:
+		_ok(FileAccess.get_file_as_string(row[1]).contains("ScreenLayer.offer_wearing("), "%s/its screen is offered a layer" % row[0])
+	var monitor := FileAccess.get_file_as_string("res://Scripts/Objects/arcade/arcade_screen_module.gd")
+	for mesh: String in ["_screen", "wing", "_lens"]:
+		_ok(monitor.contains("ScreenLayer.offer_wearing(%s," % mesh), "arcade/%s is offered a layer" % mesh)
+	await get_tree().process_frame
+
+
+## A glass is measured the way it faces, whichever side of its own mesh that is.
+func _fronts() -> void:
+	for d: Array in [["PlaneMesh", Vector3(0.021, 0.0, 0.03), Vector3.UP], ["QuadMesh", Vector3(0.021, 0.03, 0.0), Vector3.BACK],
+			["a side", Vector3(0.0, 0.03, 0.021), Vector3.RIGHT], ["a tube", Vector3(0.35, 0.25, 0.009), Vector3.BACK]]:
+		var box := AABB(-(d[1] as Vector3) * 0.5, d[1])
+		var turn := ScreenLayer.front(box)
+		_ok(turn.z.is_equal_approx(d[2]) and is_equal_approx(turn.determinant(), 1.0), "front/%s faces its own way" % d[0])
+		var lies := ScreenLayer.lying(box).size
+		_ok(lies.z <= minf(lies.x, lies.y) and lies.z == box.size[box.size.min_axis_index()], "front/and %s is its thin side deep" % d[0])
+	var pocket := (load("res://Scenes/Objects/peripherals/pocketstation.tscn") as PackedScene).instantiate() as Node3D
+	pocket.set("freeze", true)
+	add_child(pocket)
+	pocket.rotation = Vector3(0.4, 0.9, 0.2)
+	await get_tree().process_frame
+	var screen := pocket.get("_screen") as MeshInstance3D
+	var glass := ScreenLayer._front_of(screen)
+	var size := ScreenLayer._size_of(glass, ScreenLayer.lying(screen.mesh.get_aabb()))
+	_ok(size.distance_to(Vector2(0.021, 0.021)) < 0.0005, "front/the PocketStation's screen is 21 mm square (%.1f x %.1f)" % [size.x * 1000.0, size.y * 1000.0])
+	_ok(glass.basis.z.normalized().dot(screen.global_basis.y.normalized()) > 0.999, "front/and faces out of its lid")
+	pocket.queue_free()
+
+
 func _wearing(path: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load(path)
@@ -179,6 +244,16 @@ func _sums_window() -> void:
 				var clip := view * Vector4(at.x, at.y, at.z, 1.0)
 				worst = maxf(worst, (Vector2(clip.x, clip.y) / clip.w).distance_to(corner))
 			_ok(worst < 0.001, "sums/seen from %s its corners stay put %s (%.5f)" % [from, px, worst])
+			var cut := Projection.create_frustum_aspect(float(w[3]) * ScreenLayer.overfill(px), float(px.x) / px.y, w[4], w[1], w[2], false)
+			var least := INF
+			var most := 0.0
+			for side: Vector2 in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, 1), Vector2(0, -1)]:
+				var at := Vector3(side.x * shown.x * 0.5, side.y * shown.y * 0.5, 0.0) - (w[0] as Vector3)
+				var clip := cut * Vector4(at.x, at.y, at.z, 1.0)
+				var past := (absf(clip.x if side.x != 0.0 else clip.y) / clip.w - 1.0) * (px.x if side.x != 0.0 else px.y) * 0.5
+				least = minf(least, past)
+				most = maxf(most, past)
+			_ok(least > 0.99 and most < 2.0, "sums/and the picture runs a pixel past every edge (%.2f to %.2f)" % [least, most])
 
 
 ## An open menu: its hole takes what the panel's own material says, and its layer is as large

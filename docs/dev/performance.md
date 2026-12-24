@@ -2480,10 +2480,16 @@ headset layer (`OpenXRCompositionLayerQuad`), sampled once, at **Options > Graph
   (`screen_layer_hole.gdshader`), so hands, lasers, menus and cabinets in front cover it as before. Its picture is the
   glass itself in a `SubViewport` of the same world, through an off-center camera at the player's head: the screen's
   material, corners, sheen and the room's light on it are untouched, and its owner goes on painting the same mesh.
-- **A new screen** calls `ScreenCastLight.mark_screen(mesh)` and `ScreenLayer.offer(mesh, near_m, showing)`, `showing`
-  true only while the mesh wears its picture. So far: every TV and every handheld's screens.
+- **A new screen** calls `ScreenLayer.offer_wearing(mesh, near_m, mats)`: it is on a layer while the mesh wears one of
+  the materials `mats` returns (its picture, never its dark or attract-off glass). `near_m` is how close it is held,
+  which sizes the picture. So far: every TV, every handheld's screens, an arcade cabinet's monitor, its two side monitors
+  and the rifle's eyepiece, the Wii U GamePad, the VMU, the PocketStation.
+- **A glass may face any way in its own mesh** (`ScreenLayer.front`, its box's thinnest side): the PocketStation's is a
+  `PlaneMesh`, facing +Y, and was measured 21 x 0 mm until this was asked. All 18 others face +Z.
+- **Focus mode's floating screen stays in the room**: at its size the two were as sharp as each other, with a 320 x 240
+  and a 1440 x 1080 picture, in the middle and at the ends, and a layer cost 0.7-2.0 ms.
 - **It stays in the room** with a picture that differs per eye (Virtual Boy, a 3DS's top screen in 3D), off a headset,
-  without RetroXR's engine, or past `MOST` (4): the ones that look largest win.
+  without RetroXR's engine, or past `most` (4): the ones that look largest win.
 - Three sizes of the picture (`COPIES`) keep it from shimmering at a distance: 5.9 -> 3.5-4.2 shades a pixel for a GBA
   at 1.5 m as the head moves, 7.7-9.2 in the room at 1.75x.
 
@@ -2496,8 +2502,12 @@ GPU ms a frame, App + TimeWarp of VrApi, MSAA 2x, High foveation, a TV and a GBA
 | arcade | 14.71 (66 fps) | 12.23 (73 fps) | 11.69 |
 
 - The size hardly matters to the cost: in the arcade Off 11.66, 100% 11.85, 150% 11.91, 200% 12.17, 250% 12.32.
+- **A cabinet's layer costs ~0.6 ms in the arcade, 1.05 in Chicago** (956 x 696, the CRT shader). Six more cabinets round
+  the player in the arcade: 58 fps with no layers, 56 with one, 54 with two, 50 with four, 47 with six. What it buys is
+  largest AWAY from the middle of the view, where foveation smears a cabinet beside the player's and a layer is spared
+  it. The GamePad, VMU and PocketStation cost 0.1-0.15 ms each.
 - **The menu is NOT on a layer**: one was built, and cost ~2.5 ms. What it needed was letters made at the size they are
   drawn at (`MenuStyle.fine_text`, `SubViewport.oversampling_override`): 7.56 ms in Chicago against 10.04 with the layer
   and 11.02 before, the text in the middle about as clear. Toward the view's edges it is rougher, from the foveation.
 - OWED: a real game core and a real video on a layer (the runs used test pictures), a player's own hands and laser on
-  one, the detailed handhelds' lids and lenses, a Quest 2.
+  one, a three-monitor cabinet and the rifle's eyepiece on a headset, the detailed handhelds' lids and lenses, a Quest 2.

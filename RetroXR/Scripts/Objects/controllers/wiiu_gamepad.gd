@@ -122,6 +122,7 @@ func _build_model() -> void:
 	_screen.mesh = quad
 	_screen.transform = Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0.0, SCREEN_Y, 0.0))
 	model.add_child(_screen)
+	ScreenLayer.offer_wearing(_screen, ScreenLayer.NEAR_HANDHELD, func() -> Array: return [_screen_mat])
 	# Left: stick over D-pad. Right: stick over A/B/X/Y.
 	var top := BODY.y * 0.5
 	_mk_stick(model, "StickL", Vector3(-0.1, top + 0.005, -0.03), dark)

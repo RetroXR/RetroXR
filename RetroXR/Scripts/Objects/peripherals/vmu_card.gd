@@ -244,6 +244,7 @@ func _ready() -> void:
 		# is kept rather than rebuilt so an unseated card looks the same as it
 		# does on a shelf.
 		_lcd_off_mat = _lcd.get_surface_override_material(0)
+		ScreenLayer.offer_wearing(_lcd, ScreenLayer.NEAR_CARD, func() -> Array: return [_lcd_mat, _glass_mat])
 	_bind_controls()
 	_input = VmuInput.attach(self)
 	grabbed.connect(_on_hand_grab_changed)
