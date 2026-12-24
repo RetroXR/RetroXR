@@ -376,6 +376,22 @@ const _PERIPHERALS: Dictionary = {
 		{"kind": "peripheral", "label": "Amiga 1080 Cable", "spawn": "amiga_1080_cable"},
 		{"kind": "peripheral", "label": "Stereo RCA Cable", "spawn": "stereo_rca_cable"},
 	],
+	# The 800XL's CONTROLLER JACKS take the 2600's own stick and paddles; its 1050 drive and 1010
+	# recorder (ExpansionCatalog rows) and its power supplies come by their `fits`.
+	"atari800": [
+		{"kind": "peripheral", "label": "CX40 Joystick", "spawn": "atari_2600_cx40"},
+		{"kind": "peripheral", "label": "CX30 Paddles", "spawn": "atari_2600_cx30"},
+	],
+	# The 520ST's STM1 mouse (AtariStMouse) for its port 0, and Atari's two monitors
+	# (AtariStMonitorShell) with the cable from its Monitor socket; the RGB SCART lead is
+	# Connectors.GAME_LEADS', and the SF354 drive and the power supplies come by their `fits`.
+	"atarist": [
+		{"kind": "peripheral", "label": "STM1 Mouse", "spawn": "atari_st_mouse"},
+		{"kind": "peripheral", "label": "CX40 Joystick", "spawn": "atari_2600_cx40"},
+		{"kind": "peripheral", "label": "SM124 Monitor (monochrome)", "spawn": "tv:atari_sm124"},
+		{"kind": "peripheral", "label": "SC1224 Monitor (color)", "spawn": "tv:atari_sc1224"},
+		{"kind": "peripheral", "label": "ST Monitor Cable", "spawn": "atari_st_monitor_cable"},
+	],
 	"snes": [
 		{"kind": "peripheral", "label": "SNES Mouse", "spawn": "snes_mouse"},
 		# The N64's lead: Nintendo's SNS-008 shipped with the Super Nintendo first.
@@ -514,7 +530,7 @@ const _COMPUTER_INPUT: Array = [
 ## Computers whose case IS the keyboard (the C64's and the VIC-20's wedges, the C128) and that
 ## take no PC mouse: _COMPUTER_INPUT is not on their cards.
 const _OWN_KEYBOARD: Array[String] = ["c64", "vic20", "commodore_c128", "amiga", "apple2",
-	"zx81", "zxspectrum"]
+	"zx81", "zxspectrum", "atari800", "atarist"]
 
 ## How a computer's picture reaches its monitor. Listed for computers only: the
 ## sockets it fits are the PC tower's and the CRT monitor's, and a console has

@@ -175,6 +175,12 @@ func takes_kettle_lead() -> bool:
 	return false
 
 
+## True for a cabinet whose tube shows black and white alone (the Atari SM124). A machine with
+## a picture of its own for one asks it (RetroSystem.atari_st_monitor).
+func is_monochrome() -> bool:
+	return false
+
+
 func screen_seat() -> Variant:      return _seat("ScreenSeat")
 func port_seat() -> Variant:        return _seat("PortSeat")
 ## The DE-15, for a derived layout: present on the computer monitor (and the RETRO XR

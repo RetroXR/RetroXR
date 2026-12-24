@@ -50,12 +50,11 @@ const _SCENES := "res://Scenes/Objects/system_models/"
 ## procedural box was, just a far better one: it has the sockets their keyboard,
 ## mouse, monitor and speakers actually plug into.
 ##
-## Not the C64, the VIC-20, the C128, the Apple II, the Amiga and the two Sinclairs: each has its own body (c64_wedge,
+## Not the C64, the VIC-20, the C128, the Apple II, the Amiga, the two Sinclairs and the two Ataris: each has its own body (c64_wedge,
 ## vic20_wedge, c128_flat, apple2e_primitive, amiga500_wedge, amiga1000_desktop,
-## zx81_primitive and zxspectrum_primitive), and the tower is not
+## zx81_primitive, zxspectrum_primitive, atari800xl_primitive and atari520st_primitive), and the tower is not
 ## offered for them. A room saved with a tower for one becomes its own (RETIRED_ON).
 const _COMPUTER_PLATFORMS: Array[String] = [
-	"atari800", "atarist",
 	"amstradcpc", "dos", "msx",
 	"pc88", "pc98", "scummvm", "x1", "x68000", "spectravideo",
 	"fmtowns", "amstrad_pcw", "commander_x16", "rp6502",
@@ -160,6 +159,14 @@ const _ROWS: Dictionary = {
 		"scene": _SCENES + "zx81_primitive.tscn"},
 	"zxspectrum_primitive": {"platform": "zxspectrum", "label": "ZX Spectrum", "yields": true,
 		"scene": _SCENES + "zxspectrum_primitive.tscn"},
+	# Atari's two (RetroSystemModelAtari800XL, RetroSystemModelAtari520ST) at the sizes of
+	# RetroXR-models' atari/800xl/console and atari/520st/console: the 800XL's keys and console
+	# keys, its cartridge slot under two doors and its SIO socket; the ST's keys, its mouse and
+	# joystick ports, and the sockets its drive and its monitors' cable go in.
+	"atari800xl_primitive": {"platform": "atari800", "label": "Atari 800XL", "yields": true,
+		"scene": _SCENES + "atari800xl_primitive.tscn", "sockets": ["vic20_av_plug"]},
+	"atari520st_primitive": {"platform": "atarist", "label": "Atari 520ST", "yields": true,
+		"scene": _SCENES + "atari520st_primitive.tscn", "sockets": ["atari_st_monitor_plug"]},
 	# The Amiga 500 wedge (RetroSystemModelAmiga500) at the sizes of RetroXR-models'
 	# commodore/amiga500/console: its 94 keys, the internal drive in its right end with
 	# EJECT, the trapdoor bay the A501 goes in, the side expansion cover, and every socket
@@ -533,7 +540,9 @@ const RETIRED_ON := {
 	# 2026-12-14: nor for the Amiga (amiga500_wedge, amiga1000_desktop).
 	# 2026-12-22: nor for the Apple II (apple2e_primitive).
 	# 2026-12-23: nor for the ZX81 and the ZX Spectrum.
-	"pc_tower": ["c64", "vic20", "commodore_c128", "amiga", "apple2", "zx81", "zxspectrum"],
+	# 2026-12-24: nor for the Atari 8-bits and the ST.
+	"pc_tower": ["c64", "vic20", "commodore_c128", "amiga", "apple2", "zx81", "zxspectrum",
+		"atari800", "atarist"],
 }
 
 

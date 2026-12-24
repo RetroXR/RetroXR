@@ -1949,6 +1949,10 @@ func _on_ethernet_plug_out() -> void:
 func drop_and_free() -> void:
 	if _ethernet_port != null and _ethernet_port.picked_up_object != null:
 		_ethernet_port.drop_object()
+	# Another unit's cable in this one's sockets (a daisy chain) stays in the room.
+	for port in own_lead_sockets():
+		if port.picked_up_object != null:
+			port.drop_object()
 	ExpansionAv.drop_plugs(self)
 	ExpansionAudio.drop_plugs(self)
 	ExpansionDockAv.drop_plugs(self)

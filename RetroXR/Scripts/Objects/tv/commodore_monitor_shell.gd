@@ -594,9 +594,10 @@ func _process(delta: float) -> void:
 				next -= 1
 			if next != current_lod:
 				set_lod(next)
-	if power_button == null or _tv == null:
+	if _tv == null:
 		return
-	power_button.set_latched_pressed(_tv.is_switched_on())
+	if power_button != null:
+		power_button.set_latched_pressed(_tv.is_switched_on())
 	var lit := _tv.is_on()
 	if lit != _lamp_lit:
 		_lamp_lit = lit

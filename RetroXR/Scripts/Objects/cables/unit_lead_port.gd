@@ -17,8 +17,9 @@ extends Port
 const SCENE_PATH := "res://Scenes/Objects/cables/unit_lead_port.tscn"
 
 ## A socket on a unit for the unit's OWN cable (ExpansionCatalog `lead_sockets`: the
-## serial-bus drives' two SERIAL DINs): it takes either end of that unit's cord, and no
-## other unit's (a chain of drives is not wired yet).
+## serial-bus drives' two SERIAL DINs): it takes either end of that unit's cord, and
+## another unit's only where both rows say `lead_chain` (Atari's SIO bus, whose units
+## stand in a row behind one socket on the computer; UnitLead.resolve_chain).
 var own_cord := false
 
 
@@ -54,7 +55,8 @@ func _takes_plug(obj: Node3D) -> bool:
 	# unit whose row says it goes there (`lead_to`).
 	var unit := get_device() as RetroExpansion
 	if unit != null and own_cord:
-		return lead.unit == unit
+		return lead.unit == unit or (lead.chained() and lead.connector == connector
+			and ExpansionCatalog.chains(unit.expansion_id))
 	if unit != null:
 		return ExpansionCatalog.lead_to_of(lead.unit.expansion_id) == unit.expansion_id
 	var sys := get_device() as RetroSystem

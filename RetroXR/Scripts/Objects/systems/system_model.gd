@@ -152,6 +152,15 @@ func on_core_key(_retrok: int, _down: bool) -> void:
 	pass
 
 
+## The RETROK_* code this machine's core reads for a key that was typed as `retrok`, or -1 for
+## nothing at all: RetroSystem._core_key asks after on_core_key and sends the answer in its place
+## (through netplay's schedule too). For a core that names a key otherwise than the keyboards do --
+## atari800 reads both SHIFTs as the right one -- so a model that answers keeps what it sent for each
+## key held, and lets that go. Absent, the key itself.
+func core_key_code(retrok: int, _down: bool) -> int:
+	return retrok
+
+
 ## True for hardware with a keyboard of its own (the Odyssey 2's membrane, a home computer's
 ## case): the machine's menu then offers "Physical Keyboard", to type on it with the player's real
 ## one. A SystemInfo `computer` system offers it whatever its model says.

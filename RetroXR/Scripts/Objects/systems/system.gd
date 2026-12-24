@@ -2270,6 +2270,7 @@ func _after_core_started() -> void:
 	_libretro.RequestDiskInfo()
 	# The units' media the machine did not boot from go into their drives.
 	_attach_unit_drives()
+	_settle_one_drive()
 	# And re-make whatever link cable this machine is on.
 	#
 	# Stopping a core takes its endpoints out of LinkCoordinator, and that cuts
@@ -3259,6 +3260,9 @@ func all_forced_options(core: String) -> Dictionary:
 	out.merge(ForcedCoreOptions.vice_c128_video(core, c128_display_80(), _media_systemid()), true)
 	out.merge(ForcedCoreOptions.puae_machine(core, systemid, amiga_machine(),
 		_expansions.hardware_ids(), amiga_mouse_port()), true)
+	out.merge(ForcedCoreOptions.atari800_ports(core, systemid, _has_paddles()), true)
+	out.merge(ForcedCoreOptions.atari800_sio(core, systemid, _one_drive_medium()), true)
+	out.merge(ForcedCoreOptions.hatari_machine(core, systemid, atari_st_monitor(), _atari_st_joystick0()), true)
 	out.merge(ForcedCoreOptions.ps_multitap(core, systemid,
 		_ports.ps_multitap_sockets(ForcedCoreOptions.multitap_group(systemid))), true)
 	out.merge(ForcedCoreOptions.pocketstation_slots(core, systemid, _seated_pocketstations()), true)
@@ -3314,6 +3318,49 @@ func refresh_amiga_mouse_option() -> void:
 	if str(_options_values.get("puae_physicalmouse", "")) != want:
 		print("[Amiga] mouse in CONTROL PORT %d: puae_physicalmouse -> %s" % [amiga_mouse_port() + 1, want])
 		set_core_option("puae_physicalmouse", want)
+
+
+## The monitor on an Atari ST's Monitor socket ("mono" for the SM124, else "rgb"), which is what
+## hatari's machine has (ForcedCoreOptions.hatari_machine).
+func atari_st_monitor() -> String:
+	if systemid != "atarist":
+		return "rgb"
+	for link: Dictionary in AvGraph.links_for(self):
+		if (link["out"] as RcaPort).get_device() != self:
+			continue
+		var tv := (link["in"] as RcaPort).get_device() as RetroTV
+		if tv != null and tv.shell() != null and tv.shell().is_monochrome():
+			return "mono"
+	return "rgb"
+
+
+## Whether an Atari ST's port 0 holds a joystick, not the mouse the machine reads there.
+func _atari_st_joystick0() -> bool:
+	if _ports == null or systemid != "atarist" or _ports.controllers.is_empty():
+		return false
+	var held: Variant = _ports.controllers[0]
+	return is_instance_valid(held) and not (held is RetroMouse)
+
+
+## Whether a port holds the CX30 paddles.
+func _has_paddles() -> bool:
+	return _ports != null and _ports.controllers.any(func(c: Variant) -> bool: return c is Atari2600CX30)
+
+
+## Tell a RUNNING Atari computer's core what is in its ports now: a joystick or the mouse in the
+## ST's port 0, paddles or joysticks in the 800XL's (ForcedCoreOptions.hatari_machine,
+## atari800_ports), a disk or a cassette in its drive (atari800_sio). The ST's monitor is not among them: it is read at a power on.
+func refresh_atari_ports() -> void:
+	if not is_powered_on or not systemid in ["atari800", "atarist"]:
+		return
+	var core := _resolve_core()
+	var opts := ForcedCoreOptions.atari800_ports(core, systemid, _has_paddles())
+	opts.merge(ForcedCoreOptions.atari800_sio(core, systemid, _one_drive_medium()))
+	opts.merge(ForcedCoreOptions.hatari_machine(core, systemid, "", _atari_st_joystick0()))
+	for key: String in ["paddle_active", "atari800_sioaccel", "hatari_joystick_port0"]:
+		if opts.has(key) and str(_options_values.get(key, "")) != str(opts[key]):
+			print("[%s] ports changed: %s -> %s" % [systemid, key, opts[key]])
+			set_core_option(key, str(opts[key]))
 
 
 ## Tell a RUNNING VICE that a 1351 went into a CONTROL PORT or came out of it (C1351Mouse
@@ -3665,12 +3712,57 @@ func _swap_unit_media_live(unit: RetroExpansion) -> void:
 		print("[Expansion] %s: disk %s while running; %s has no disk control, so it counts at the next power-on"
 			% [unit.expansion_id, "in" if not path.is_empty() else "out", resolve_core_name()])
 		return
+	if bool(ExpansionCatalog.field_of(unit.expansion_id, "one_drive")):
+		if not _take_one_drive(unit, path):
+			return
+		refresh_atari_ports()
 	if path.is_empty():
 		print("[Expansion] %s: disk out while running -> the core's drive opened" % unit.expansion_id)
 		_disc_tray.request_disk_op(DISK_OP_EJECT, "")
 	else:
 		print("[Expansion] %s: disk in while running -> %s into the core's drive" % [unit.expansion_id, path.get_file()])
 		_disc_tray.request_disk_op(DISK_OP_CLOSE, path)
+
+
+## The unit whose medium is in the core's drive, among units that share one (a row's `one_drive`).
+var _one_drive_unit: RetroExpansion = null
+
+
+## Whether a medium that went into `unit` (its `path`) or came out of it ("") is the core's one
+## drive's business. In always is: the core lets go of what it had, and its unit's medium counts
+## at the next power-on. Out only when it is that unit's medium in there.
+func _take_one_drive(unit: RetroExpansion, path: String) -> bool:
+	if not path.is_empty():
+		if is_instance_valid(_one_drive_unit) and _one_drive_unit != unit:
+			print("[Expansion] %s: the core has one drive; %s's medium leaves it for this one"
+				% [unit.expansion_id, _one_drive_unit.expansion_id])
+		# Opened first where it is shut, on another's medium or on nothing since the power-on:
+		# atari800 then takes the new image's name and mounts nothing, hatari refuses it.
+		if not _disc_tray.disc_ejected:
+			_disc_tray.request_disk_op(DISK_OP_EJECT, "")
+		_one_drive_unit = unit
+		return true
+	if _one_drive_unit != unit:
+		print("[Expansion] %s: its medium out while running; the core's drive holds %s" % [unit.expansion_id,
+			("%s's" % _one_drive_unit.expansion_id) if is_instance_valid(_one_drive_unit) else "none of this unit's"])
+		return false
+	_one_drive_unit = null
+	return true
+
+
+## What is in the core's one drive: what the machine starts with, or what was put in since.
+func _one_drive_medium() -> String:
+	return _one_drive_unit.drive_media_path() if is_powered_on and is_instance_valid(_one_drive_unit) else rom_path
+
+
+## Whose medium the core's one drive starts with: the unit the machine booted from, if any.
+func _settle_one_drive() -> void:
+	_one_drive_unit = null
+	for unit in get_expansions():
+		if bool(ExpansionCatalog.field_of(unit.expansion_id, "one_drive")) and not rom_path.is_empty() \
+				and unit.drive_media_path() == rom_path:
+			_one_drive_unit = unit
+			return
 
 
 ## Whether the RUNNING core gives each image of a multidrive list a drive of its own
@@ -4295,6 +4387,10 @@ func _core_key(code: int, down: bool, character: int = 0) -> void:
 			if kb != null:
 				kb.on_core_key(code, down)
 		_in_key_hook = false
+	if is_instance_valid(_model):
+		code = _model.core_key_code(code, down)
+		if code < 0:
+			return
 	if core_key_sink.is_valid():
 		core_key_sink.call(code, down)
 		return

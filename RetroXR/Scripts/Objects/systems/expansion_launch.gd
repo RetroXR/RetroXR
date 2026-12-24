@@ -183,7 +183,9 @@ func expansion_roms(spec: Dictionary, core := "") -> Array[String]:
 				# A Spectrum cartridge's bare ROM goes to Fuse as a snapshot made from it.
 				if ExpansionCatalog.media_of(id) == ZxCartridge.SYSTEMID:
 					path = ZxCartridge.resolved_path(path)
-				break
+				# Two of a kind on a daisy chain (`lead_chain`): the nearest with a medium.
+				if not path.is_empty() or not ExpansionCatalog.chains(id):
+					break
 		if not path.is_empty():
 			out.append(path)
 	return out

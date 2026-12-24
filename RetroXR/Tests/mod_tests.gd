@@ -27,7 +27,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 660
+const EXPECTED_CASES := 662
 
 var _only := ""
 var _dir := ""

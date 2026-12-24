@@ -42,6 +42,8 @@ const CART_SIZES := {
 	# The ZX Spectrum's Interface 2 cartridge: its case (RetroXR-models sinclair/zx-spectrum/
 	# rom-cart: 50.8 x 28.4 x 14.4), its bare board hanging 14.6 below that.
 	"zxspectrum": Vector3(0.0508, 0.0284, 0.0144),
+	# The Atari 8-bits': the brown shell (RetroXR-models atari/800xl/cart: 65 x 79.9 x 20).
+	"atari800": Vector3(0.065, 0.0799, 0.020),
 }
 
 ## Systems whose medium is a cassette when the file says nothing: neither Sinclair ever had
@@ -120,6 +122,15 @@ const EXTENSIONS := {
 		"tap": KIND_TAPE, "tzx": KIND_TAPE, "zip": KIND_TAPE,
 		"z80": KIND_TAPE, "sna": KIND_TAPE, "szx": KIND_TAPE, "rzx": KIND_TAPE,
 		"scl": KIND_TAPE, "trd": KIND_TAPE, "dsk": KIND_TAPE, "ipf": KIND_TAPE, "dck": KIND_TAPE,
+	},
+	# The Atari 8-bits (atari800's formats): cartridge images (.car, and the bare .rom and
+	# .bin); cassettes for the 1010; the 1050's 5.25-inch disks, a bare program (.xex, .com)
+	# among them.
+	"atari800": {
+		"car": KIND_CART, "rom": KIND_CART, "bin": KIND_CART,
+		"cas": KIND_TAPE,
+		"atr": KIND_FLOPPY_525, "xfd": KIND_FLOPPY_525, "dcm": KIND_FLOPPY_525, "atx": KIND_FLOPPY_525,
+		"xex": KIND_FLOPPY_525, "com": KIND_FLOPPY_525,
 	},
 }
 

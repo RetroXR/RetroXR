@@ -81,6 +81,15 @@ const SQUARE_DINS := {
 	"c128_power_plug": [13.3, 8.0, 2.0, 15.0, 14.0, 14.0, 12.0, 9.0, Color8(168, 162, 150)],
 	"amiga500_power_plug": [13.3, 8.0, 2.0, 16.5, 30.5, 14.0, 10.0, 7.2, Color8(178, 176, 168), 15.0],
 }
+## Round DIN plugs on a cylindrical hood: [ConnectorShapes layout, hood across, hood length,
+## relief length, relief across at the hood and at its end, the hood's color], mm. Atari's: the
+## 800XL's (atari/800xl/psu `plug`), the 520ST's and the ST drives' (atari/520st/psu,
+## disk-drive-psu).
+const ROUND_DINS := {
+	"atari800xl_power_plug": ["270-7", 15.4, 20.0, 13.0, 9.4, 7.4, Color8(33, 34, 37)],
+	"atari520st_power_plug": ["270-7", 17.4, 23.0, 17.0, 9.6, 7.6, Color8(44, 46, 49)],
+	"atari_sf354_power_plug": ["180", 17.4, 20.0, 20.0, 11.0, 7.4, Color8(170, 164, 150)],
+}
 ## The pins' middles on the insert's face (x, y), mm, +Y the rib's side: the socket's slots'
 ## middles (square_din.SLOTS) seen from behind, which is the same set, x mirrored.
 const SQUARE_DIN_PINS := ConnectorShapes.SQUARE_DIN_PLUG_PINS
@@ -129,6 +138,8 @@ static func model_path(connector: String, size: Vector3) -> String:
 static func build(connector: String, size: Vector3, body_color: Color) -> Dictionary:
 	if SQUARE_DINS.has(connector):
 		return _square_din(SQUARE_DINS[connector])
+	if ROUND_DINS.has(connector):
+		return _round_din(ROUND_DINS[connector])
 	var parts := {"body": [], "metal": [], "hole": []}
 	var body_box: AABB
 	var exit: Transform3D
@@ -209,6 +220,20 @@ static func _square_din(spec: Array) -> Dictionary:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		mesh.surface_set_material(mesh.get_surface_count() - 1, mats[role])
 	return {"mesh": mesh, "body": built["body"], "exit": built["exit"]}
+
+
+## A round DIN plug (ROUND_DINS), its key (+Y) up: ConnectorShapes.din_plug's.
+static func _round_din(spec: Array) -> Dictionary:
+	var across := float(spec[1])
+	var relief := float(spec[3])
+	var built := ConnectorShapes.mesh_of(func(s: ConnectorShapes.Sink) -> Dictionary:
+		return ConnectorShapes.din_plug(s, str(spec[0]), {"body_size": [across, float(spec[2])], "body_rings": [5, 12.0, 2.0],
+			"relief": [[float(spec[4]) * 0.5, float(spec[5]) * 0.5, relief]],
+			"relief_grooves": [5, 2.0, relief - 1.0, float(spec[4]) * 0.5, 0.8]}),
+		{"body": spec[6], "pin": PIN_BRASS, "metal": Color8(190, 190, 186), "core": Color8(20, 20, 20)})
+	var length := (float(spec[2]) + relief) * 0.001
+	return {"mesh": built["mesh"], "exit": built["exit"],
+		"body": AABB(Vector3(-across * 0.0005, -across * 0.0005, -length), Vector3(across * 0.001, across * 0.001, length))}
 
 
 ## A cylinder along +Z from z0 to z0 + length, radius r0 at z0 and r1 at the far end.

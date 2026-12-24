@@ -1,0 +1,9 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/system_models/atari520st_model.gd" id="1_st"]
+
+; Everything is built by the script (RetroSystemModelAtari520ST), in RetroXR-models'
+; atari/520st/console frame.
+
+[node name="Atari520STModel" type="Node3D"]
+script = ExtResource("1_st")

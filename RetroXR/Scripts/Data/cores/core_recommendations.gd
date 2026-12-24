@@ -34,6 +34,10 @@ const RECOMMENDED := {
 		"core": "atari800",
 		"why":  "Covers the 5200 and the 8-bit line from one core, and is the maintained option",
 	},
+	"atari800": {
+		"core": "atari800",
+		"why":  "The only core here for the 400, 800, XL and XE",
+	},
 	"atari7800": {
 		"core": "prosystem",
 		"why":  "The only 7800 core here",

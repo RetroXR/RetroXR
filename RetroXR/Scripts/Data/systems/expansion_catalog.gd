@@ -278,6 +278,7 @@
 ##   lead_socket_anchor
 ##               that empty. Absent, "RamAdapterAnchor".
 ##   lead_length the cord's length, metres. Absent, 1.0.
+##   lead_color  the cord's jacket. Absent, black.
 ##   lead_anchor the shell's empty the cord leaves from, along its local -Z (out of
 ##               the case). Absent, "CableAnchor"; without the empty, the middle of
 ##               the box's back face.
@@ -296,6 +297,11 @@
 ##               unit at `lead_anchor` (the Datasette, the 1010: hardwired). The
 ##               unit-end plug wears `lead_plug_model` at `lead_plug_transform`'s
 ##               basis, its origin on the socket's mouth.
+##   lead_chain  with `lead_sockets`: the units of this connector daisy-chain (Atari's SIO
+##               bus: one socket on the computer, two on every unit). A unit's sockets then
+##               take any chained unit's cable, and a unit is joined to the console it
+##               reaches through however many units stand between (UnitLead.resolve_chain).
+##               Absent, false: the sockets take the unit's own cable alone.
 ##   lead_socket_roll_deg
 ##               those sockets turned about their own axis, degrees: 180 for a jack
 ##               whose key is DOWN where its empty has +Y up (the A1000 keyboard's
@@ -324,6 +330,11 @@
 ##   swap_live   a medium changed in this unit's bay while the machine runs goes to
 ##               the core through its disk control (ReplaceDiskImage), as a disk
 ##               swap does, instead of waiting for the next power-on (the 1541).
+##   one_drive   the core has ONE drive for every unit of this machine that says so (the
+##               Atari 800's core: its disk control holds a disk in D1: or a cassette, never
+##               both). With `swap_live`: a medium put in takes the core's drive over, and one
+##               taken out opens it only when it is the one in there
+##               (RetroSystem._swap_unit_media_live).
 ##   drive_index the unit is drive N of the machine's own drive list (a BOOT row's
 ##               `drive_list`; the Amiga 1010 is 1, DF1:): a medium changed in it while
 ##               the machine runs is the core's image N, replaced alone
@@ -427,6 +438,9 @@ const _UNITS: Array = [
 	preload("res://Scripts/Data/systems/expansions/zx81_recorder.gd"),
 	preload("res://Scripts/Data/systems/expansions/zx_interface2.gd"),
 	preload("res://Scripts/Data/systems/expansions/zxspectrum_recorder.gd"),
+	preload("res://Scripts/Data/systems/expansions/atari_1050.gd"),
+	preload("res://Scripts/Data/systems/expansions/atari_1010.gd"),
+	preload("res://Scripts/Data/systems/expansions/atari_sf354.gd"),
 ]
 
 ## The canonical order of the units, and it is LOAD-BEARING: sorted_ids() hands
@@ -449,6 +463,7 @@ const _ORDER: Array = [
 	"amiga_1010", "amiga_a501", "amiga_a520", "amiga1000_keyboard",
 	"apple2_disk2", "apple2_disk2_second",
 	"zx81_ram_pack", "zx81_recorder", "zx_interface2", "zxspectrum_recorder",
+	"atari_1050", "atari_1010", "atari_sf354",
 ]
 
 
@@ -613,6 +628,7 @@ const FIELDS := {
 	"media_kinds": [],
 	"lead_connector": "",
 	"lead_length": 1.0,
+	"lead_color": Color(0.05, 0.05, 0.055),
 	"lead_to": "",
 	"lead_socket": "",
 	"lead_socket_anchor": "RamAdapterAnchor",
@@ -620,6 +636,7 @@ const FIELDS := {
 	"lead_plug_model": "",
 	"lead_plug_transform": Transform3D.IDENTITY,
 	"lead_sockets": [],
+	"lead_chain": false,
 	"lead_socket_roll_deg": 0.0,
 	"media_anchor": "",
 	"lever_node": "",
@@ -630,6 +647,7 @@ const FIELDS := {
 	"lever_parts": [],
 	"led_node": "AccessLed",
 	"swap_live": false,
+	"one_drive": false,
 	"drive_index": 0,
 	"unit_drive": false,
 	"read_at_load": false,
@@ -726,7 +744,7 @@ const _SHELL_FIELDS := {
 	# A unit on a lead (MOUNT_LEAD): which empty its cord leaves from, and the model its
 	# plug wears and where; the empties a seated medium goes to and the lever a disk
 	# closes, and the mesh its access LED lights (see the row docs).
-	"lead_anchor": TYPE_STRING, "lead_length": TYPE_FLOAT,
+	"lead_anchor": TYPE_STRING, "lead_length": TYPE_FLOAT, "lead_color": TYPE_COLOR,
 	"lead_plug_model": TYPE_STRING, "lead_plug_transform": TYPE_TRANSFORM3D,
 	# The empties of the unit's own sockets for its cable's other end (`lead_sockets`).
 	"lead_sockets": TYPE_ARRAY, "lead_socket_roll_deg": TYPE_FLOAT,
@@ -1661,6 +1679,11 @@ static func lead_sockets_of(id: String) -> Array:
 	if mount_of(id) != MOUNT_LEAD:
 		return []
 	return _field(id, "lead_sockets") as Array
+
+
+## Whether a unit's cables daisy-chain (the row's `lead_chain`).
+static func chains(id: String) -> bool:
+	return not lead_sockets_of(id).is_empty() and bool(_field(id, "lead_chain"))
 
 
 ## The unit a unit's cord goes to (the row's `lead_to`), or "" -- a unit that is not

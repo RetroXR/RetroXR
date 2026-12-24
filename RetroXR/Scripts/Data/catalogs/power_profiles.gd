@@ -78,6 +78,9 @@ const _ROWS := {
 	# The Sinclairs' 9V DC: the ZX81's on a 3.5 mm phone plug, the Spectrum's on a barrel.
 	"zx81_primitive":       {"inlet": "dc", "plug": "ts_3_5_plug", "brick": "zx81_power_supply"},
 	"zxspectrum_primitive": {"inlet": "dc", "plug": "barrel_5_5x2_1", "brick": "zxspectrum_power_supply"},
+	# Atari's: two bricks on 7-pin DINs of their own pinouts.
+	"atari800xl_primitive": {"inlet": "dc", "plug": "atari800xl_power_plug", "brick": "atari800xl_power_supply"},
+	"atari520st_primitive": {"inlet": "dc", "plug": "atari520st_power_plug", "brick": "atari520st_power_supply"},
 	# The flat C128: its own brick's square 5-pin DIN in the right side's port band.
 	"c128_flat":  {"inlet": "dc", "plug": "c128_power_plug", "brick": "c128_power_supply"},
 	# The Amiga 500's external 312503 and its square 5-pin plug (the C128's connector, the
@@ -151,6 +154,11 @@ const _ROWS := {
 	# 1541 on a 128 is the 64's. The 1581's brick is not drawn: it runs without one.
 	"c128_1571":                {"inlet": "c14"},
 	"c128_1541":                {"inlet": "c14"},
+	# The 1050's and the 1010's 9 V AC, on the same barrel plug (the 1010's own adapter is not
+	# drawn: the 1050's runs it, as on the hardware), and the SF354's own supply.
+	"atari_1050":               {"inlet": "dc", "plug": "barrel_5_5x2_5", "brick": "atari1050_power_supply"},
+	"atari_1010":               {"inlet": "dc", "plug": "barrel_5_5x2_5", "brick": "atari1050_power_supply"},
+	"atari_sf354":              {"inlet": "dc", "plug": "atari_sf354_power_plug", "brick": "atari_sf354_power_supply"},
 	# The Amiga 1010 runs off the computer's DISK DRIVE port (its +5 and +12 V are on the
 	# DB-23): no row, always powered, as on the hardware.
 	# The Sega CD's own (Model 1 and 2): the MK-1602's 5.5 x 2.1, beside the Genesis's.

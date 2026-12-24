@@ -1,0 +1,14 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/tv/atari_st_monitor_shell.gd" id="1_shell"]
+
+; The AtariSM124 monitor (RetroXR-models atari/520st/monitor-sm124), the primitive stand-in
+; (AtariStMonitorShell builds it, in the GLB's frame and names). A mod gives it its model by a
+; scene of this script with model_levels set (ModApi.override_tv_shell "atari_sm124").
+[node name="AtariSM124" type="Node3D"]
+script = ExtResource("1_shell")
+kind = "sm124"
+body_size = Vector3(0.325, 0.27988, 0.307665)
+show_button_row = false
+has_aerial = false
+print_legends = false

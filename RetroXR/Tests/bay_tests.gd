@@ -1117,13 +1117,13 @@ func _group_floppy() -> void:
 	_ok(disk.get_children().filter(func(n: Node) -> bool: return n.name.begins_with("CartModel")).size() == 1,
 		"floppy/and sizing it again builds nothing twice")
 
-	# The 64 and the 128 have no tower (their own bodies take cartridges): an Atari 800's
-	# tower takes its 5.25 in disk.
-	var sys := await _console("pc_tower", "atari800")
+	# The machines with a body of their own have no tower: an X68000's tower takes its
+	# 5.25 in disk.
+	var sys := await _console("pc_tower", "x68000")
 	var slot := sys.get_node("CartridgeSlot") as XRToolsSnapZone
 	var model := sys.get_model() as Node3D
 	disk.queue_free()
-	disk = await _cart("atari800")
+	disk = await _cart("x68000")
 	slot.pick_up_object(disk)
 	await _wait(40)
 	_ok(sys.get_snapped_cartridge() == disk, "floppy/the tower takes the disk")
@@ -1205,9 +1205,9 @@ func _floppy_media_kinds() -> void:
 			and worn.scene_file_path == FloppyShell.BODY_525,
 		"floppy/a .d64 the 5.25 in disk")
 
-	# A slot for one medium (a C64 model's cartridge port). The tower stand-in (an Atari
-	# 800's) takes every medium of a machine whose model has no say.
-	var sys := await _console("pc_tower", "atari800")
+	# A slot for one medium (a C64 model's cartridge port). The tower stand-in (an
+	# X68000's) takes every medium of a machine whose model has no say.
+	var sys := await _console("pc_tower", "x68000")
 	_ok(sys.model_id == "pc_tower" and sys.get_model().accepted_media_kinds().is_empty(),
 		"floppy/the tower stand-in takes every medium", str(sys.get_model().accepted_media_kinds()))
 	# The 64's own wedge: its expansion port takes the cartridge only.

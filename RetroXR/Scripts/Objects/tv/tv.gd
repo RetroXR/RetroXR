@@ -93,9 +93,10 @@ static func is_display_shader(shader: Shader) -> bool:
 ## exactly those, and a second of a kind (HDMI 2) gets an id past this enum
 ## (TvInputKinds.id_for). Append only: the ints are on disk and on the wire.
 ## RGB_DE9 (15) and RGB_DIN (16), Commodore's analog RGB monitor inputs (the Amiga 1080's
-## and the 1084S's), were appended 2026-12-15.
+## and the 1084S's), were appended 2026-12-15; ATARI_ST (18), the ST monitors', 2026-12-24.
 enum Source { COMPOSITE_1, COMPOSITE_2, COMPOSITE_3, COMPOSITE_4, TV, RF, VGA, HDMI,
-	SVIDEO, COMPONENT, SCART, DVI, DISPLAYPORT, DTERMINAL, JP21, RGB_DE9, RGB_DIN, LUMA_CHROMA }
+	SVIDEO, COMPONENT, SCART, DVI, DISPLAYPORT, DTERMINAL, JP21, RGB_DE9, RGB_DIN, LUMA_CHROMA,
+	ATARI_ST }
 
 ## The most composite inputs a set has, phono groups and built-in decks together: the
 ## ids Composite 1-4 own (TvDecks files a deck on the next one past the phono groups).
@@ -106,7 +107,7 @@ const COMPOSITE_INPUTS := 4
 ## readers that walk the legacy ids.
 const SOURCE_NAMES := ["COMPOSITE 1", "COMPOSITE 2", "COMPOSITE 3", "COMPOSITE 4",
 	"TV", "RF", "VGA", "HDMI", "S-VIDEO", "COMPONENT", "SCART", "DVI", "DISPLAYPORT", "D-TERMINAL", "RGB21",
-	"RGB", "RGB", "LUMA/CHROMA"]
+	"RGB", "RGB", "LUMA/CHROMA", "MONITOR"]
 
 ## The channels an RF modulator can put a console on, and what the set has to be
 ## tuned to for it to appear: 3 and 4 are the slide on the back of an NES, 1 and 2
@@ -145,10 +146,14 @@ const _SHELL_SCENES := {
 	# (override_shipped_shell). Ids persisted (tv_model), final.
 	"cbm_1080":    "res://Scenes/Objects/tv_models/cbm_1080.tscn",
 	"cbm_1084s":   "res://Scenes/Objects/tv_models/cbm_1084s.tscn",
+	# Atari's two for the ST (2026-12-24), the same way.
+	"atari_sm124":  "res://Scenes/Objects/tv_models/atari_sm124.tscn",
+	"atari_sc1224": "res://Scenes/Objects/tv_models/atari_sc1224.tscn",
 }
 
 ## The shipped cabinets' labels, for the spawn menu and a set's own menu.
-const SHELL_LABELS := {"cbm_1080": "Amiga 1080 Monitor", "cbm_1084s": "Commodore 1084S Monitor"}
+const SHELL_LABELS := {"cbm_1080": "Amiga 1080 Monitor", "cbm_1084s": "Commodore 1084S Monitor",
+	"atari_sm124": "Atari SM124 Monitor", "atari_sc1224": "Atari SC1224 Monitor"}
 
 ## One-time aliases for scene records written while the removed imported shells
 ## existed. The old television becomes the stock set; the old VGA monitor becomes

@@ -313,6 +313,25 @@ static func _shipped() -> Dictionary:
 			"fits": ["zxspectrum_primitive"], "dc_plug": "barrel_5_5x2_1", "plug_mm": [8.3, 8.3, 38.1],
 			"source": "sinclair/zx-spectrum/psu",
 			"variants": {"ukv": _inline([82.5, 64.3, 121.0], [40.65, 23.0, 46.8], [-11.25, 29.0, -59.9])}},
+		# Atari's four US bricks, both cords of each captive: the 800XL's C061982, the 1050's
+		# CO17945 (both cords out of its front), the 520ST's and the SF354's (theirs out of
+		# the ends, so those two are given turned a quarter: the DC end +Z).
+		"atari800xl_power_supply": {"label": "Atari 800XL Power Supply", "cord": Color8(33, 34, 37),
+			"fits": ["atari800xl_primitive"], "dc_plug": "atari800xl_power_plug", "plug_mm": [15.4, 15.4, 42.5],
+			"source": "atari/800xl/psu",
+			"variants": {"usa": _inline([87.6, 60.3, 176.0], [0.0, 4.6, 87.4], [0.0, 4.6, -87.4])}},
+		"atari1050_power_supply": {"label": "Atari 1050 Power Supply (CO17945)", "cord": Color8(29, 29, 31),
+			"fits": ["atari800"], "dc_plug": "barrel_5_5x2_5", "plug_mm": [11.8, 11.8, 42.5],
+			"source": "atari/800xl/disk-drive-psu",
+			"variants": {"usa": _inline([66.96, 64.19, 90.95], [11.18, 11.99, 46.43], [-8.84, 11.99, 46.43])}},
+		"atari520st_power_supply": {"label": "Atari 520ST Power Supply", "cord": Color8(44, 46, 49),
+			"fits": ["atari520st_primitive"], "dc_plug": "atari520st_power_plug", "plug_mm": [17.4, 17.4, 49.5],
+			"source": "atari/520st/psu",
+			"variants": {"usa": _inline([90.0, 75.3, 260.0], [20.0, 11.8, 129.4], [-20.0, 11.0, -129.4])}},
+		"atari_sf354_power_supply": {"label": "Atari ST Disk Drive Power Supply", "cord": Color8(196, 189, 174),
+			"fits": ["atarist"], "dc_plug": "atari_sf354_power_plug", "plug_mm": [17.4, 17.4, 49.5],
+			"source": "atari/520st/disk-drive-psu",
+			"variants": {"usa": _inline([77.2, 65.1, 175.0], [0.0, 14.0, 86.9], [0.0, 14.0, -86.9])}},
 	}
 	return _rows_cache
 

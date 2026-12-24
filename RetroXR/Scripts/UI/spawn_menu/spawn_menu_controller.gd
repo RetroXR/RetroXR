@@ -31,6 +31,7 @@ const SNES_MOUSE_SCENE      := preload("res://Scenes/Objects/peripherals/snes_mo
 const C1351_MOUSE_SCENE     := preload("res://Scenes/Objects/peripherals/c1351_mouse.tscn")
 const AMIGA500_MOUSE_SCENE  := preload("res://Scenes/Objects/peripherals/amiga500_mouse.tscn")
 const AMIGA1000_MOUSE_SCENE := preload("res://Scenes/Objects/peripherals/amiga1000_mouse.tscn")
+const ATARI_ST_MOUSE_SCENE  := preload("res://Scenes/Objects/peripherals/atari_st_mouse.tscn")
 const RETRO_MULTITAP_SCENE  := preload("res://Scenes/Objects/controllers/retro_multitap.tscn")
 # The two four-player adapters, offered on the NES's and the Famicom's cards.
 const NES_FOUR_SCORE_SCENE  := preload("res://Scenes/Objects/controllers/nes/nes_four_score.tscn")
@@ -1861,6 +1862,8 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 			obj = AMIGA500_MOUSE_SCENE.instantiate() as Node3D
 		"amiga1000_mouse":
 			obj = AMIGA1000_MOUSE_SCENE.instantiate() as Node3D
+		"atari_st_mouse":
+			obj = ATARI_ST_MOUSE_SCENE.instantiate() as Node3D
 		"retro_multitap":
 			obj = RETRO_MULTITAP_SCENE.instantiate() as Node3D
 		"nes_four_score":

@@ -22,6 +22,10 @@
 ## (its entry's `unit_lead` carries `unit_end` for the second plug), and a save from
 ## before it came off puts that end back in the unit's first socket as it loads.
 ##
+## Units whose rows say `lead_chain` (Atari's SIO bus) stand in a row: a unit's sockets take
+## any of them's cable, and every unit that reaches a console through the cables is joined to
+## it, however many units are between (resolve_chain, run on every plug that moves).
+##
 ## On the wire it is named by its unit (EV_RCA_PLUG / EV_RCA_UNPLUG, `cable` the unit,
 ## `end` 0 for `plug`, 1 for `unit_plug`; MainsSync), as every other plug's seat is.
 class_name UnitLead
@@ -38,6 +42,9 @@ const PLUG_SIZES := {
 	"cbm_serial": Vector3(0.019, 0.019, 0.032),
 	# The recorder's 3.5 mm phone plug: its molded barrel.
 	"zx_ear": Vector3(0.008, 0.008, 0.03),
+	# RetroXR-models atari/800xl/sio-plug and atari/520st/floppy-plug, behind their faces.
+	"atari_sio": Vector3(0.0328, 0.0155, 0.0483),
+	"atari_st_floppy": Vector3(0.0212, 0.0212, 0.0554),
 	# The Disk System RAM Adapter's plug (RetroXR-models nintendo/nes/ram-adapter):
 	# the body 23.2 wide, 12 tall and 37.5 from its front face to the boot's end; its
 	# keyed nose (8.8) is in the drive's socket when seated, so the block leaves it out.
@@ -50,6 +57,8 @@ const PLUG_SIZES := {
 	"apple2_disk_1": Vector3(0.012, 0.032, 0.012),
 	"apple2_disk_2": Vector3(0.012, 0.032, 0.012),
 }
+## Every cable of a chaining unit (`lead_chain`), for resolve_chain.
+const CHAIN_GROUP := "unit_lead_chain"
 const PLUG_SIZE_DEFAULT := Vector3(0.022, 0.014, 0.03)
 
 ## The unit it belongs to.
@@ -124,6 +133,9 @@ func _enter_room() -> void:
 
 
 func _ready() -> void:
+	if chained():
+		add_to_group(CHAIN_GROUP)
+	rope.rope_color = ExpansionCatalog.field_of(unit.expansion_id, "lead_color")
 	for p: UnitLeadPlug in ends():
 		p.cable = self
 		p.add_collision_exception_with(unit)
@@ -155,6 +167,11 @@ func ends() -> Array[UnitLeadPlug]:
 ## Whether the cord is a cable with a plug at the unit's end too (`lead_sockets`).
 func detachable() -> bool:
 	return is_instance_valid(unit_plug)
+
+
+## Whether this cable is one of a daisy chain's (the row's `lead_chain`).
+func chained() -> bool:
+	return is_instance_valid(unit) and detachable() and ExpansionCatalog.chains(unit.expansion_id)
 
 
 ## The stand-in block for this connector: the plug's origin is its mating face, so
@@ -362,6 +379,9 @@ func on_plug_seating_changed() -> void:
 		return
 	# Told to the other players, one event per end that moved (MainsSync), named by the unit.
 	MainsSync.report(unit)
+	if chained():
+		resolve_chain(get_tree(), connector)
+		return
 	if detachable():
 		_resolve_cable()
 		return
@@ -428,6 +448,53 @@ func _resolve_cable() -> void:
 		unit.unbind_from_host()
 	else:
 		print("[Expansion] %s: its cable %s -- not joined" % [unit.expansion_id, why])
+
+
+## A daisy chain's join (`lead_chain`): the cables of `lead_connector` whose two ends are in
+## sockets are the links, and every unit that reaches a console through them is joined to it.
+## Worked out over the whole room, because a plug pulled between two units parts everything
+## past it. The nearer unit joins first, so a console's units are in the chain's order.
+static func resolve_chain(tree: SceneTree, lead_connector: String) -> void:
+	if tree == null:
+		return
+	var units: Array[RetroExpansion] = []
+	var links: Dictionary = {}
+	for node in tree.get_nodes_in_group(CHAIN_GROUP):
+		var lead := node as UnitLead
+		if lead == null or lead.connector != lead_connector or not is_instance_valid(lead.unit):
+			continue
+		units.append(lead.unit)
+		var a := lead.plug.seated_port() if is_instance_valid(lead.plug) else null
+		var b := lead.unit_plug.seated_port() if is_instance_valid(lead.unit_plug) else null
+		if a == null or b == null:
+			continue
+		for pair: Array in [[a.get_device(), b.get_device()], [b.get_device(), a.get_device()]]:
+			if pair[0] != null and pair[1] != null and pair[0] != pair[1]:
+				(links.get_or_add(pair[0], []) as Array).append(pair[1])
+	# Outward from each console, a cable at a time.
+	var found: Dictionary = {}
+	var order: Array = links.keys().filter(func(d: Node3D) -> bool: return d is RetroSystem)
+	for sys: Node3D in order.duplicate():
+		found[sys] = sys
+	while not order.is_empty():
+		var at: Node3D = order.pop_front()
+		for next: Node3D in links.get(at, []):
+			var next_unit := next as RetroExpansion
+			if found.has(next) or next_unit == null \
+					or not ExpansionCatalog.takes_host(next_unit.expansion_id, (found[at] as RetroSystem).systemid):
+				continue
+			found[next] = found[at]
+			order.append(next)
+	for unit_: RetroExpansion in units:
+		if unit_.get_host() != null and unit_.get_host() != found.get(unit_):
+			print("[Expansion] %s: its chain no longer reaches %s -- parted" % [unit_.expansion_id, unit_.get_host().name])
+			unit_.unbind_from_host()
+	for reached: Node3D in found:
+		var joined := reached as RetroExpansion
+		if joined != null and joined.get_host() != found[reached]:
+			print("[Expansion] %s: on %s's %s chain -- joined" % [joined.expansion_id, (found[reached] as Node3D).name,
+				Connectors.label_of(lead_connector)])
+			joined.bind_to_host(found[reached] as RetroSystem)
 
 
 ## Whether seating this cord's plug joins its unit to a console: a MOUNT_LEAD unit's

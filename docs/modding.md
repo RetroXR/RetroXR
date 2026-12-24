@@ -891,7 +891,7 @@ RetroXR-models `mouse-1351-plug` sizes: the D 6 mm out, the 24 mm hood) and size
 anywhere under `MouseVisual` sink when pressed. Plugged in, the machine tells VICE a 1351 is
 in that port (`vice_joyport_type` 3, `vice_joyport`).
 
-`lead_length`, `lead_plug_model` (a GLB on the plug, with `lead_plug_transform`
+`lead_length`, `lead_color`, `lead_plug_model` (a GLB on the plug, with `lead_plug_transform`
 in the plug's frame: in along +Z, cord out along -Z, key +Y; a `CordExit` empty
 in it is where the cord leaves) and the names above are shell fields of
 `override_expansion_shell`. The disk drives' serial cable and the A1000 keyboard's

@@ -1152,3 +1152,50 @@ option off.
   `DevTools/cores/sinclair_probe`, which runs `--headless` (both cores draw in software). All seven
   legs passed 2026-12-23 on cores built from source, with tapes and a ROM written for the test. A
   headset and a commercial tape are OWED.
+
+## The Atari 800XL and 520ST (2026-12-24)
+
+- `atari800xl_primitive` (`RetroSystemModelAtari800XL`) and `atari520st_primitive`
+  (`RetroSystemModelAtari520ST`) are their platforms' only shipped models (`yields`; the PC tower is
+  retired for both). They share `RetroSystemModelAtariWedge`, on the C64 wedge: a drawn-out side
+  profile, 62 and 94 keys in a table, a rocker POWER on the back, two DE-9s in the right end. Sizes and
+  sockets are those of the models repo's `atari/800xl` and `atari/520st`.
+- **What the core reads for a key is the model's to say**: `core_key_code(retrok, down)`, asked by
+  `RetroSystem._core_key`. atari800 reads both SHIFTs as the right one and some keys by the character
+  they type; hatari has no minus on its row. The model keeps what it sent for each key held, and lets
+  that go. The console keys are atari800's F2 (OPTION), F3 (SELECT), F4 (START), F5 (RESET, the warm
+  start), F6 (HELP), so a physical keyboard has them too.
+- **SHIFT or CONTROL held on atari800 for more than about a second comes out inverted from then on,
+  until libretro-godot is changed.** The core toggles SHIFT on each edge it sees, and its
+  `retro_get_system_av_info` forgets which keys were down; `Wrapper::RefreshCoreDebug` calls that once
+  a second for the Debug tab. Reading `m_system_av_info` there instead ends it (tried 2026-12-24: the
+  probe's `X=USR(58487)` comes out right). OWED in the extension and its binaries.
+- **SIO is a daisy chain** (`lead_chain`): the 1050 (`atari_1050`) and the 1010 (`atari_1010`) each
+  have two sockets and a cable loose at both ends, and `UnitLead.resolve_chain` joins every unit that
+  reaches a computer through however many cables. Pulling one parts all past it.
+- **The core has one drive** (`one_drive`): its disk control holds a disk in D1: or a cassette, never
+  both. The machine starts the cartridge, else the disk, else the tape; a medium put in while it runs
+  takes the drive over. A second 1050's disk is used only where the first is empty.
+- **atari800's own reset opens the file it was started with**, so a disk changed while it runs starts
+  by POWER off and on, or by the OS's cold start (`X=USR(58487)` in BASIC); DOS and a game that asks
+  for its second disk just read it. The 800XL shows no RESET button of the game's: its RESET is a key.
+- **A cassette loads at its real 600 baud** (`ForcedCoreOptions.atari800_sio`): with the core's fast
+  SIO the ROM it brings stops on a tape. A disk keeps the fast one.
+- **Paddles** (the 2600's CX30): the core turns the pot itself while the axis is off its middle, so
+  `PADDLE_RATE` sends a direction and turns the knob at the core's rate. `paddle_active` is on only
+  while a pair is in, and sticks do nothing then. The second paddle's trigger is read as the third's
+  (the core's wiring).
+- Media by extension (`MediaForm`): `.car .rom .bin` cartridges, `.cas` cassettes, `.atr .xfd .dcm
+  .atx .xex .com` 5.25-inch disks. The ST's are all 3.5-inch, for the SF354 (`atari_sf354`), drive A
+  on the Floppy Disk socket; the plain 520ST has none of its own.
+- **The ST's ports**: 0 takes the STM1 mouse (`AtariStMouse`) or a stick, 1 a stick. hatari numbers
+  them the other way round (`joypad_libretro_port`), reads one mouse, on libretro port 0
+  (`mouse_libretro_port`), and a stick in port 0 only when told (`hatari_joystick_port0`).
+- **Its monitors** are av-suite.md's; **its operating system** is bios-boot.md's.
+- **Drawn and not wired**: the 800XL's parallel bus, SWITCH BOX and channel switch; the ST's MIDI,
+  Printer, Modem, Hard Disk and cartridge port; the SF354's OUT (hatari's core cannot be given a disk
+  in drive B alone). No unit's busy lamp follows the core: neither uses the LED interface.
+- Tests: `atari_computer_tests`; pictures: `DevTools/models/atari_computer_probe`; on the real cores:
+  `DevTools/cores/atari_computer_probe` (`--headless`), with programs `DevTools/cores/atari_test_media.py`
+  writes. Its legs passed 2026-12-24 on cores built from source. That `tos.img` is a test program:
+  a real TOS or EmuTOS, a commercial disk, tape or cartridge, a headset and a Quest are OWED.

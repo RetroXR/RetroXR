@@ -1948,6 +1948,36 @@
 		"res://imported-assets/connectors/cbm_power_plug/amiga500_power_plug_grain_normal.png",
 		"res://Shaders/cable.gdshader"
 	],
+	"token:as:usa:power_brick:atari1050_power_supply": [
+		"res://Scenes/Objects/power/power_brick.tscn",
+		"res://Scenes/Objects/cables/nema_1_15_plug.res",
+		"res://imported-assets/connectors/mains_plug/mains_plug_nema_grain_normal.png",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://imported-assets/connectors/barrel_plug/barrel_plug_5525.glb",
+		"res://imported-assets/connectors/barrel_plug/barrel_plug_5525_grain_normal.png",
+		"res://Shaders/cable.gdshader"
+	],
+	"token:as:usa:power_brick:atari520st_power_supply": [
+		"res://Scenes/Objects/power/power_brick.tscn",
+		"res://Scenes/Objects/cables/nema_1_15_plug.res",
+		"res://imported-assets/connectors/mains_plug/mains_plug_nema_grain_normal.png",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://Shaders/cable.gdshader"
+	],
+	"token:as:usa:power_brick:atari800xl_power_supply": [
+		"res://Scenes/Objects/power/power_brick.tscn",
+		"res://Scenes/Objects/cables/nema_1_15_plug.res",
+		"res://imported-assets/connectors/mains_plug/mains_plug_nema_grain_normal.png",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://Shaders/cable.gdshader"
+	],
+	"token:as:usa:power_brick:atari_sf354_power_supply": [
+		"res://Scenes/Objects/power/power_brick.tscn",
+		"res://Scenes/Objects/cables/nema_1_15_plug.res",
+		"res://imported-assets/connectors/mains_plug/mains_plug_nema_grain_normal.png",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://Shaders/cable.gdshader"
+	],
 	"token:as:usa:power_brick:c128_power_supply": [
 		"res://Scenes/Objects/power/power_brick.tscn",
 		"res://Scenes/Objects/cables/nema_1_15_plug.res",
@@ -2220,6 +2250,28 @@
 		"res://Scenes/Objects/cables/rca_jack.tscn",
 		"res://Scenes/Objects/cables/rca_jack.res",
 		"res://Scenes/Objects/cables/barrel_dc_port.tscn",
+		"res://Shaders/cable.gdshader"
+	],
+	"token:atari_st_monitor_cable": [
+		"res://Scenes/Objects/cables/atari_st_monitor_cable.tscn",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://Shaders/cable.gdshader"
+	],
+	"token:atari_st_mouse": [
+		"res://Scenes/Objects/peripherals/atari_st_mouse.tscn",
+		"res://Scenes/Objects/hand_poses/hand_rounded_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_rounded_left.tscn"
+	],
+	"token:atari_st_scart_cable": [
+		"res://Scenes/Objects/cables/atari_st_scart_cable.tscn",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://Textures/menu_copies/parts/m_b7d18114828f5b52eddc.res",
+		"res://imported-assets/connectors/scart_plug/scart_plug.glb",
+		"res://imported-assets/connectors/scart_plug/scart_plug_grain_normal.png",
 		"res://Shaders/cable.gdshader"
 	],
 	"token:atari_switch_box": [
@@ -3069,6 +3121,24 @@
 		"res://Textures/menu_copies/parts/m_773ed63053fd7848b557.res",
 		"res://Textures/menu_copies/parts/m_afae004dd326575f338e.res",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
+	"token:expansion:atari_1010": [
+		"res://Scenes/Objects/expansion.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/unit_lead_port.tscn",
+		"res://Scenes/Objects/cables/barrel_dc_port.tscn"
+	],
+	"token:expansion:atari_1050": [
+		"res://Scenes/Objects/expansion.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/unit_lead_port.tscn",
+		"res://Scenes/Objects/cables/barrel_dc_port.tscn"
+	],
+	"token:expansion:atari_sf354": [
+		"res://Scenes/Objects/expansion.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/unit_lead_port.tscn",
+		"res://Scenes/Objects/cables/barrel_dc_port.tscn"
 	],
 	"token:expansion:bsx_cart": [
 		"res://Scenes/Objects/expansion.tscn",
@@ -4377,6 +4447,19 @@
 		"res://Scenes/Objects/cables/rca_jack.tscn",
 		"res://Scenes/Objects/cables/rca_jack.res"
 	],
+	"token:model:atari800:atari800xl_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/system_models/atari800xl_primitive.tscn",
+		"res://Scenes/Objects/cables/barrel_dc_port.tscn",
+		"res://Scenes/Objects/cables/vic20_av_port.tscn",
+		"res://Scenes/Objects/cables/unit_lead_port.tscn"
+	],
 	"token:model:atari800:pc_tower": [
 		"res://Scenes/Objects/system.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
@@ -4442,6 +4525,19 @@
 		"res://Scenes/Objects/cables/trs_port.tscn",
 		"res://Scenes/Objects/cables/trs_jack.tscn",
 		"res://Scenes/Objects/cables/trs_jack.res"
+	],
+	"token:model:atarist:atari520st_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/system_models/atari520st_primitive.tscn",
+		"res://Scenes/Objects/cables/barrel_dc_port.tscn",
+		"res://Scenes/Objects/cables/atari_st_monitor_port.tscn",
+		"res://Scenes/Objects/cables/unit_lead_port.tscn"
 	],
 	"token:model:atarist:pc_tower": [
 		"res://Scenes/Objects/system.tscn",
@@ -8622,6 +8718,44 @@
 		"res://Scenes/Objects/cables/displayport_port.tscn",
 		"res://imported-assets/connectors/displayport_port/displayport_socket.glb",
 		"res://imported-assets/connectors/displayport_port/displayport_socket_grain_normal.png"
+	],
+	"token:tv:atari_sc1224": [
+		"res://Scenes/Objects/tv.tscn",
+		"res://Shaders/tv_plastic.gdshader",
+		"res://Scenes/Objects/tv_models/tv_tube_collar.res",
+		"res://Scenes/Objects/tv_models/tv_screen_curved.res",
+		"res://Shaders/crt_effect.gdshader",
+		"res://Scenes/Objects/cables/rca_port.tscn",
+		"res://Scenes/Objects/cables/rca_jack.tscn",
+		"res://Scenes/Objects/cables/rca_jack.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/tv_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/tv_models/atari_sc1224.tscn",
+		"res://Scenes/Objects/cables/atari_st_monitor_in.tscn",
+		"res://Scenes/Objects/cables/iec_c14_port.tscn",
+		"res://Scenes/Objects/cables/iec_c14_inlet.res",
+		"res://Scenes/Objects/cables/power_port.tscn"
+	],
+	"token:tv:atari_sm124": [
+		"res://Scenes/Objects/tv.tscn",
+		"res://Shaders/tv_plastic.gdshader",
+		"res://Scenes/Objects/tv_models/tv_tube_collar.res",
+		"res://Scenes/Objects/tv_models/tv_screen_curved.res",
+		"res://Shaders/crt_effect.gdshader",
+		"res://Scenes/Objects/cables/rca_port.tscn",
+		"res://Scenes/Objects/cables/rca_jack.tscn",
+		"res://Scenes/Objects/cables/rca_jack.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/tv_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/tv_models/atari_sm124.tscn",
+		"res://Scenes/Objects/cables/atari_st_monitor_in.tscn",
+		"res://Scenes/Objects/cables/iec_c14_port.tscn",
+		"res://Scenes/Objects/cables/iec_c14_inlet.res",
+		"res://Scenes/Objects/cables/power_port.tscn"
 	],
 	"token:tv:cbm_1080": [
 		"res://Scenes/Objects/tv.tscn",

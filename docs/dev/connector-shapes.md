@@ -71,12 +71,14 @@ stands out (`proud`) and how deep its insert sits.
 | `din_socket(s, layout, proud, core_back)` | `ConnectorShapes.din_socket(s, "262", 0.8, 0.5)`: the C64's AUDIO/VIDEO on a flat back |
 | `square_din_socket(s, proud)` | `ConnectorShapes.square_din_socket(s, 0.0)`: the C128's POWER |
 | `rca_jack(s, proud, bore, hole, outer)` | `ConnectorShapes.rca_jack(s, 4.0, 3.2, 1.6)`: the C64's RF |
+| `sio_socket(s, proud, depth, outer)` | `ConnectorShapes.sio_socket(s, 7.0, 7.0)`: Atari's 13-pin SIO, seven pins along the wide foot and six over them |
 | `modular_jack(s, proud, mouth_depth)` | `ConnectorShapes.modular_jack(s, 1.5, 1.45)`: the A1000 keyboard's 4P4C jack |
 | `pin_header(s, rows, count, pitch, body, depth)` | `ConnectorShapes.pin_header(s, 2, 28, 2.54, Rect2(-36, -3, 72, 6), 3.0)` |
 | `iec_inlet(s, kind, proud, in_cutout)` | `ConnectorShapes.iec_inlet(s, "c14")`: in a host's `iec_cutout("c14")` hole |
 
 Sizes: `DSUB` (E, B, B23), `DIN_LAYOUTS` (`262` the 8-pin, `240-6` the 6-pin, `240` the
-5-pin, `270-7` the 7-pin), the `SQ_*`, `KBD_*`, `IEC_*` constants. The primitives under
+5-pin, `270-7` the 7-pin, `180` the ordinary 5-pin), `DIN_SPOTS` (`13` and `14`, the Atari ST's
+Monitor and Floppy Disk, whose pins are on no one circle), the `SQ_*`, `KBD_*`, `IEC_*` constants. The primitives under
 them (`walls`, `face`, `band`, `ring_band`, `post`, `box`, `slab`, `dot`, `d_outline`,
 `rrect`, `circle`, `square_to_circle`) are public: a connector not listed is built from
 them in the same frame.
@@ -85,6 +87,7 @@ them in the same frame.
 `jack_din_layout` (the C64 and C128 `262`, the VIC-20 `240`). `draw_jack(true)` then draws
 `din_socket` as a `DinSocket` child, turned half round so its key is on the port's −Y,
 where a seated plug's key is. The plain `Ring`/`Face` cylinders stay in the scene, hidden.
+The Atari ST's Monitor jack is `13`.
 The mini-DIN jacks (PC Engine, Neo Geo, the Genesis's baked `genesis_av_jack.res`) have
 no generic counterpart yet and keep their own.
 

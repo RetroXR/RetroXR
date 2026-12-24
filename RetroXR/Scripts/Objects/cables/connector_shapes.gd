@@ -63,8 +63,17 @@ const SQ_SLOTS := [[-3.1, 3.0, 45.0, 2.6, 1.0], [3.1, 3.0, -45.0, 2.6, 1.0], [-2
 ## Round DINs (common/din.py): the pins' angles from the side AWAY from the key, a middle pin.
 const DIN_LAYOUTS := {"262": [-131.0, -90.0, -45.0, 0.0, 45.0, 90.0, 131.0],
 	"240-6": [-120.0, -60.0, 0.0, 60.0, 120.0], "240": [-120.0, -60.0, 0.0, 60.0, 120.0],
-	"270-7": [-135.0, -90.0, -45.0, 0.0, 45.0, 90.0, 135.0]}
-const DIN_MIDDLE := {"262": true, "240-6": true, "240": false, "270-7": false}
+	"270-7": [-135.0, -90.0, -45.0, 0.0, 45.0, 90.0, 135.0], "180": [-90.0, -45.0, 0.0, 45.0, 90.0]}
+const DIN_MIDDLE := {"262": true, "240-6": true, "240": false, "270-7": false, "180": false}
+## DINs whose pins are on no one circle (common/din.py SPOTS, as a socket's face is seen): the
+## Atari ST's Monitor (13) and Floppy Disk (14).
+const DIN_SPOTS := {
+	"13": [Vector2(-3.82, 2.6), Vector2(-1.27, 2.6), Vector2(1.27, 2.6), Vector2(3.82, 2.6), Vector2(-3.82, 0.06),
+		Vector2(-1.27, 0.06), Vector2(1.27, 0.06), Vector2(3.82, 0.06), Vector2(-3.82, -2.45), Vector2(-1.27, -2.45),
+		Vector2(1.27, -2.45), Vector2(3.82, -2.45), Vector2(0.0, -4.45)],
+	"14": [Vector2(-3.65, 4.25), Vector2(3.65, 4.25), Vector2(-4.9, 1.3), Vector2(4.9, 1.3), Vector2(-4.9, -1.0),
+		Vector2(4.9, -1.0), Vector2(-4.1, -3.2), Vector2(4.1, -3.2), Vector2(-2.25, -4.8), Vector2(2.25, -4.8),
+		Vector2(0.0, -5.25), Vector2(-2.0, 0.85), Vector2(2.0, 0.85), Vector2(0.0, -1.0)]}
 const DIN_BORE := 14.0
 const DIN_SHELL_T := 0.6
 const DIN_CIRCLE := 7.0
@@ -440,6 +449,10 @@ static func din_spots(layout: String, plug := false) -> Array[Vector2]:
 	var r := DIN_CIRCLE * 0.5
 	var sx := -1.0 if plug else 1.0
 	var out: Array[Vector2] = []
+	if DIN_SPOTS.has(layout):
+		for at: Vector2 in DIN_SPOTS[layout]:
+			out.append(Vector2(at.x * sx, at.y))
+		return out
 	if bool(DIN_MIDDLE.get(layout, false)):
 		out.append(Vector2.ZERO)
 	for a: float in DIN_LAYOUTS[layout]:
@@ -461,9 +474,52 @@ static func din_socket(s: Sink, layout: String, proud: float, core_back := DIN_C
 	face(s, "core", circle(rb, 24), -core_back)
 	var kw := float(DIN_KEY[0]) * 0.5
 	box(s, "metal", Vector3(-kw, rb - float(DIN_KEY[1]), -core_back), Vector3(kw, rb - 0.05, -minf(0.6, core_back * 0.3)), ["-z", "+y"])
+	var hole := 1.5 if DIN_SPOTS.has(layout) else DIN_HOLE
 	for c: Vector2 in din_spots(layout):
-		dot(s, "cavity", c, DIN_HOLE * 0.5, -core_back + 0.04, 8)
+		dot(s, "cavity", c, hole * 0.5, -core_back + 0.04, 8)
 		dot(s, "pin", c, DIN_HOLE * 0.22, -core_back + 0.07, 6)
+
+
+# ── Atari's SIO ────────────────────────────────────────────────────────────────
+
+## Atari's 13-pin serial connector, by its own drawing (RetroXR-models atari/800xl/common/sio.py):
+## the receptacle's block, its mouth (as wide as this at the foot, its sides leaning in 10 degrees
+## to the top) and the mouth's foot from the block's middle; its pins, SEVEN along the wide foot
+## and six over them, their tips behind the face.
+const SIO_BLOCK := Vector2(31.37, 14.99)
+const SIO_MOUTH := Vector2(29.21, 11.43)
+const SIO_FOOT := -5.59
+const SIO_PITCH := 3.556
+const SIO_ROWS := [-1.4, 1.65]
+const SIO_PIN_R := 0.51
+const SIO_TIP := 2.8
+
+
+## The 13 contacts' middles, +Y toward the row of six; the two faces are each other's mirror,
+## the same set.
+static func sio_spots() -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for i in 7:
+		out.append(Vector2((float(i) - 3.0) * SIO_PITCH, SIO_ROWS[0]))
+	for i in 6:
+		out.append(Vector2((float(i) - 2.5) * SIO_PITCH, SIO_ROWS[1]))
+	return out
+
+
+## The receptacle: a black block of `outer`, its mouth `depth` deep with the pins standing in it,
+## its sides drawn `proud` back from the face.
+static func sio_socket(s: Sink, proud: float, depth: float, outer := SIO_BLOCK) -> void:
+	var foot := SIO_MOUTH.x * 0.5
+	var top := foot - SIO_MOUTH.y * tan(deg_to_rad(DSUB_SLOPE))
+	var y1 := SIO_FOOT + SIO_MOUTH.y
+	var mouth := _fillet([Vector2(-foot, SIO_FOOT), Vector2(foot, SIO_FOOT), Vector2(top, y1), Vector2(-top, y1)], [1.0, 1.0, 1.0, 1.0], 2)
+	var block := rrect(outer.x, outer.y, 1.0, 2)
+	walls(s, "core", block, -proud, 0.0)
+	band(s, "core", block, mouth, 0.0)
+	walls(s, "core", mouth, -depth, 0.0, true)
+	face(s, "cavity", mouth, -depth)
+	for at in sio_spots():
+		post(s, "metal", at, SIO_PIN_R, -depth, -SIO_TIP)
 
 
 # ── mains inlets ───────────────────────────────────────────────────────────────
@@ -1222,7 +1278,8 @@ static func edge_plug(s: Sink, width: float, contacts: int, opts := {}) -> Dicti
 
 ## Whether plug_mesh builds `connector`'s plug.
 static func has_plug(connector: String) -> bool:
-	return connector in ["amiga_disk_plug", "cbm_serial", "cbm_cassette", "amiga1000_keyboard_plug"]
+	return connector in ["amiga_disk_plug", "cbm_serial", "cbm_cassette", "amiga1000_keyboard_plug",
+		"atari_sio", "atari_st_floppy", "atari_st_monitor_plug"]
 
 
 ## A lead's plug in the game's plug frame (the mating stop at the origin, the connector on
@@ -1242,6 +1299,12 @@ static func plug_mesh(connector: String) -> Dictionary:
 				return _serial_plug(s)
 			"cbm_cassette":
 				return _cassette_plug(s)
+			"atari_sio":
+				return _sio_plug(s)
+			"atari_st_floppy":
+				return _st_plug(s, "14", 21.2, 35.4)
+			"atari_st_monitor_plug":
+				return _st_plug(s, "13", 18.7, 24.3)
 			_:
 				return modular_plug(s)
 	var out := mesh_of(draw, MODULAR_PAINT if connector == "amiga1000_keyboard_plug" else {})
@@ -1321,6 +1384,33 @@ static func _serial_plug(s: Sink) -> Dictionary:
 	return out
 
 
+## Atari's 13-pin SIO plug (atari/800xl/sio-plug): the block 12 into the socket, wide on the side of
+## its seven contacts (-Y), the black hood 32.8 x 15.5 ribbed on that side, the ringed relief.
+static func _sio_plug(s: Sink) -> Dictionary:
+	var t0 := s.tris
+	slab(s, "core", _fillet([Vector2(-13.75, -5.22), Vector2(13.75, -5.22), Vector2(12.4, 4.74), Vector2(-12.4, 4.74)], [0.6, 0.6, 0.6, 0.6], 2), 0.0, 12.0)
+	for at in sio_spots():
+		dot(s, "cavity", at, 1.0, 12.02)
+	slab(s, "body", rrect(32.8, 15.5, 2.4, 2), -20.0, 0.0, false)
+	for i in 6:
+		var z := -4.0 - 2.4 * float(i)
+		box(s, "body", Vector3(-11.0, -8.15, z - 0.6), Vector3(11.0, -7.75, z + 0.6), ["+y"])
+	slab(s, "body", rrect(17.0, 12.6, 3.0, 2), -31.0, -20.0, false)
+	var end := _relief(s, "body", -31.0, [[5.2, 3.9, 17.3]])
+	_relief_rings(s, "body", -31.0, [5, 2.0, 2.8, 5.4, -0.2, 1.1])
+	return {"exit": Transform3D(Basis.IDENTITY, Vector3(0, 0, end) * MM), "size": Vector3(32.8, 15.5, -end) * MM, "tris": s.tris - t0,
+		"paint": {"body": Color8(28, 28, 29), "core": Color8(20, 20, 20)}}
+
+
+## The Atari ST's round gray plugs (atari/520st/floppy-plug, monitor-plug): the nickel shell 16
+## across and 8.8 out, its pins, the ringed molding `across` by `length`, the slotted relief 20.
+static func _st_plug(s: Sink, layout: String, across: float, length: float) -> Dictionary:
+	var out := din_plug(s, layout, {"skirt": [16.0, 0.4, 8.8], "insert_in": 1.35, "body_size": [across, length],
+		"body_rings": [6, length - 17.0, 2.0], "relief": [[6.6, 5.6, 20.0]], "relief_grooves": [5, 3.0, 18.0, 6.3, 1.1]})
+	out["paint"] = {"body": Color8(150, 148, 141), "metal": Color8(196, 196, 196), "pin": Color8(200, 196, 180), "core": Color8(24, 24, 24)}
+	return out
+
+
 ## The Datasette's 12-way edge plug (commodore/c64/datasette-plug): the light gray head 35 x 12
 ## and 42 long, the rim round its 31.5 x 8.4 mouth, the light contact insert over the board's
 ## dark slot with the six lower contacts glinting in it, the key, the ribbed grip on top and
@@ -1357,6 +1447,23 @@ static func amiga_mouse_plug(edition: String) -> Dictionary:
 	var built := {"mesh": out["mesh"], "exit": out["exit"], "tris": out["tris"]}
 	_plugs[key] = built
 	print("[Connectors] built the %s mouse's DE-9 plug: %d triangles" % [edition, int(out["tris"])])
+	return built
+
+
+## The Atari STM1 mouse's DE-9 (RetroXR-models atari/520st/mouse-plug: 19.4 x 11.27 x 60.24 mm):
+## a plastic D with no metal shell, a flat hood grooved across, a flat relief.
+static func atari_st_mouse_plug() -> Dictionary:
+	var key := "atari_st_mouse"
+	if _plugs.has(key):
+		return _plugs[key]
+	var gray := Color8(176, 174, 163)
+	var paint := {"light": gray, "body": gray, "groove": gray.darkened(0.3), "cavity": Color(0.03, 0.03, 0.035)}
+	var draw := func(s: Sink) -> Dictionary: return dsub_plug(s, "E", false, {"molded": true, "hood": "straight",
+		"hood_size": [19.4, 17.0, 11.27, 39.6, 2.0], "ribs": [6, 10.0, 3.0, 14.0]})
+	var out := mesh_of(draw, paint)
+	var built := {"mesh": out["mesh"], "exit": out["exit"], "tris": out["tris"]}
+	_plugs[key] = built
+	print("[Connectors] built the STM1 mouse's DE-9 plug: %d triangles" % int(out["tris"]))
 	return built
 
 

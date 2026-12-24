@@ -111,7 +111,7 @@ const JACK_DIN_BACK := 0.5
 func _build_din_jack(jack: Node3D) -> void:
 	if jack.has_node("DinSocket"):
 		return
-	if not ConnectorShapes.DIN_LAYOUTS.has(jack_din_layout):
+	if not ConnectorShapes.DIN_LAYOUTS.has(jack_din_layout) and not ConnectorShapes.DIN_SPOTS.has(jack_din_layout):
 		push_warning("[AV] %s: no DIN layout %s to draw; the plain jack stays" % [name, jack_din_layout])
 		return
 	var layout := jack_din_layout

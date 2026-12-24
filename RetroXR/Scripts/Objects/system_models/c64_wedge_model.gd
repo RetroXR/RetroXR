@@ -926,6 +926,12 @@ func press() -> Vector3:
 	return press_dir.normalized() * KEY_TRAVEL
 
 
+## One key's press, for a keyboard whose keys do not all go as far (the Ataris' console and
+## function keys): the same as every other's here.
+func press_of(_code: int) -> Vector3:
+	return press()
+
+
 ## A cap's mesh, its top's middle at its origin, hanging down its -Y.
 static func _cap_mesh(units: float) -> ArrayMesh:
 	var base := Vector2(units * KEY_PITCH - (KEY_PITCH - CAP_BASE), CAP_BASE)
@@ -1103,7 +1109,7 @@ func _show_key(code: int, down: bool) -> void:
 	var rest: Vector3 = (entry as Array)[1]
 	if not is_instance_valid(cap):
 		return
-	var target := rest + press() if down else rest
+	var target := rest + press_of(code) if down else rest
 	var running: Variant = _tweens.get(cap)
 	if running is Tween and (running as Tween).is_valid() and (running as Tween).is_running():
 		# A quick tap: the press lands before the cap comes back up, so every press
@@ -1112,8 +1118,8 @@ func _show_key(code: int, down: bool) -> void:
 		# finished by a new one that then brings the cap back.
 		(running as Tween).kill()
 		if not down:
-			var pressed := rest + press()
-			var left := cap.position.distance_to(pressed) / maxf(press().length(), 1e-6)
+			var pressed := rest + press_of(code)
+			var left := cap.position.distance_to(pressed) / maxf(press_of(code).length(), 1e-6)
 			var tw := create_tween()
 			tw.tween_property(cap, "position", pressed, KEY_TWEEN * clampf(left, 0.0, 1.0))
 			tw.tween_property(cap, "position", target, KEY_TWEEN)

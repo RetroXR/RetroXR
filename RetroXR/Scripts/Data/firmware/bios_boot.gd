@@ -437,6 +437,29 @@ const _ROWS := {
 		"empty_media": "p",
 		"why": "Starts to BASIC with no tape; one is read at power-on",
 	},
+	# The Atari 8-bits: the core carries AltirraOS and Altirra BASIC, and uses them for every
+	# ROM it does not find (all of its .info's are optional). An 800XL has BASIC inside and
+	# starts to it with nothing in it, unless OPTION is held; with a game in, the core's "auto"
+	# leaves BASIC off, but for a dump named [BASIC]. Both are pinned: the option is saved.
+	"atari800/atari800": {
+		"rom_in_core": true,
+		"empty_media": "",
+		"no_content": true,
+		"empty_options": {"atari800_internalbasic": "enabled"},
+		"splash": {"atari800_internalbasic": "auto"},
+		"why": "Starts to BASIC with nothing in it, ready to LOAD from a tape or disk",
+	},
+	# The ST has no OS in the core: hatari reads tos.img, once, as it starts, and without it
+	# runs nothing, disk or no disk. With it and no disk, the ST's own desktop. The .info's md5 is
+	# one of a dozen TOS versions and languages (1.02 US): any of them, or EmuTOS, will do (`any_dump`).
+	"hatari/atarist": {
+		"boot_rom": ["tos.img"],
+		"any_dump": true,
+		"media_needs_boot_rom": true,
+		"empty_media": "",
+		"no_content": true,
+		"why": "Starts to the desktop with nothing in the drive",
+	},
 }
 
 
@@ -579,7 +602,8 @@ static func absent_media_boot_roms(core_name: String, systemid: String) -> Array
 ## ANY of the group satisfies it -- they are regional alternatives, not a set.
 ## A MISMATCH does not count: a file whose md5 disagrees with the .info is the
 ## wrong dump, classically a PS1 BIOS from the wrong region, and booting it is
-## a worse outcome than not offering the boot at all.
+## a worse outcome than not offering the boot at all. Unless the row says `any_dump`: the .info
+## then names one version of many that do.
 static func boot_rom_present(core_name: String, systemid: String) -> bool:
 	var row := entry(core_name, systemid)
 	if row.is_empty():
@@ -602,9 +626,12 @@ static func boot_rom_present(core_name: String, systemid: String) -> bool:
 	for file: Variant in row.get("also_needs", []):
 		needed[str(file)] = true
 	var any_of := false
+	var good: Array = [FirmwareState.Status.PRESENT]
+	if bool(row.get("any_dump", false)):
+		good.append(FirmwareState.Status.MISMATCH)
 	for status_row: Dictionary in _firmware_rows(core_name):
 		var path := str(status_row.get("path", ""))
-		if int(status_row.get("status", -1)) != FirmwareState.Status.PRESENT:
+		if not good.has(int(status_row.get("status", -1))):
 			continue
 		if wanted.has(path):
 			any_of = true

@@ -840,6 +840,44 @@ static func paddle_input(core: String) -> Dictionary:
 	return {"stella_paddle_analog_absolute": "enabled", "stella_paddle_analog_deadzone": "0"}
 
 
+## The cores that read a paddle's axis as a direction and turn the pot themselves, at a rate of
+## their own: the knob's rate there, in radians a second (Atari2600CX30). atari800 adds
+## `paddle_movement_speed` (3) to the pot each frame the axis is off its middle, whatever its size
+## (core-mapper.c), over the pot's 1 to 228: the knob's 300 degrees in 76 frames.
+const PADDLE_RATE := {"atari800": deg_to_rad(300.0 * 3.0 * 60.0 / 227.0)}
+
+
+## An Atari 8-bit computer reads its paddles or its joysticks, never both: `paddle_active` is on
+## only while a CX30 is in a port (RetroSystem.refresh_atari_ports turns a running core). Said both
+## ways, since a pinned value stays in the core's saved options.
+static func atari800_ports(core: String, systemid: String, paddles: bool) -> Dictionary:
+	if core != "atari800" or systemid != "atari800":
+		return {}
+	return {"paddle_active": "enabled" if paddles else "disabled"}
+
+
+## The Atari 8-bits' disk and tape by the core's patched SIO (`atari800_sioaccel`, its default):
+## a disk loads at once, but a cassette does not load at all through the ROM the core brings
+## (AltirraOS stops the processor; tried 2026-12-24 with DevTools/cores/atari_test_media.py's
+## tape), and does with the patch off, at the recorder's own 600 baud.
+static func atari800_sio(core: String, systemid: String, medium: String) -> Dictionary:
+	if core != "atari800" or systemid != "atari800":
+		return {}
+	return {"atari800_sioaccel": "disabled" if medium.get_extension().to_lower() == "cas" else "enabled"}
+
+
+## The Atari ST's monitor and what is in its port 0, on hatari (options.c). The monitor is its
+## cable's (RetroSystem.atari_st_monitor): the SM124 is "mono", the 640 x 400 high resolution, any
+## other "rgb"; read at a power on, as the real machine reads the monitor's detect line. Port 0
+## takes the mouse, or a joystick on libretro port 1, which hatari reads only when told so ("real").
+## The core's own on-screen keyboard is off: the room's keys are the keyboard.
+static func hatari_machine(core: String, systemid: String, monitor: String, joystick0: bool) -> Dictionary:
+	if core != "hatari" or systemid != "atarist":
+		return {}
+	return {"hatari_monitor_type": monitor, "hatari_joystick_port0": "real" if joystick0 else "none",
+		"hatari_vkbd": "disabled"}
+
+
 ## The Vita in the room has a touch screen on its face and a touchpad on its back,
 ## each its own surface: RetroSystem sends the front on port 0's pointer and the
 ## rear on port 1's (feed_touch_point), and RetroXR's vita3k reads them so under

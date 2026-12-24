@@ -1336,3 +1336,22 @@ mutation-checked (a shared port filed on its first input, CHROMA looked up in th
 rear slide not following: each fails); `amiga_tests monitors/`. `DevTools/av/c1702_svideo_probe
 -- --set=cbm_1084s|cbm_1080 --leg=lca|luma|composite|cvbs|front|flip` (windowed, real VICE).
 Headset, Quest, a real two-peer session OWED.
+
+### The Atari ST's monitors: the SM124 and the SC1224 (2026-12-24)
+
+`tv:atari_sm124` and `tv:atari_sc1224` (`AtariStMonitorShell`, on `CommodoreMonitorShell`), stand-ins
+at the sizes of the models repo's `atari/520st/monitor-sm124` and `monitor-sc1224`, both on the ST's
+card. Each has one input, `atari_st` (Source `ATARI_ST` 18, OSD MONITOR), declared by these two alone.
+
+- **The cable** (`atari_st_monitor_cable`) is the same 13-pin DIN at both ends and carries picture and
+  sound, as SCART does. It is loose; the real monitors' was captive. Its sockets are `MultiAvPort`s
+  with the `13` layout, so a seated plug's +Y is the zone's -Y, as every PanelJack's.
+- **The 520ST has no television jack.** Any set with SCART takes it by `atari_st_scart_cable`, the
+  row `GAME_LEADS` puts on the ST's card.
+- **The monitor decides the machine** (`TvShell.is_monochrome`, `RetroSystem.atari_st_monitor`,
+  `hatari_monitor_type`): the SM124 gives 640 x 400 high resolution, anything else color. It is read
+  at a power on, as the ST reads its monitor-detect line at a reset; to change it, switch off and on.
+- The knob that switches the set on is its volume too, off at the bottom, as the real ones'.
+
+`atari_computer_tests`; `DevTools/models/atari_computer_probe` for the pictures; the core probe's
+`stmono` leg reads the machine's own monitor bit with the SM124 on it.

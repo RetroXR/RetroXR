@@ -13,6 +13,11 @@
 ## is sent as an absolute position (ForcedCoreOptions.paddle_input pins Stella's
 ## absolute mode), so the core's paddle is where the knob on the table is.
 ##
+## An Atari 8-bit computer's core (atari800) turns the pot itself while the axis is off its middle
+## (ForcedCoreOptions.PADDLE_RATE): there the axis says which way the knob is being turned, and the
+## knob turns at the core's rate. Its second paddle's fire button reaches the core as the third
+## paddle's, which is the core's own wiring.
+##
 ## The knob turns about 300 degrees between its stops (the 1 megohm pot), at a
 ## rate from the held hand's stick or the D-pad's left and right; any face button
 ## fires. Sizes from atari/2600/paddles in RetroXR-models (71 x 64.5 x 136 mm with
@@ -186,7 +191,7 @@ func on_unplugged() -> void:
 	# The last frame each port had stays in the core: centre the knobs' ports
 	# and let go of fire before the lead forgets where it was.
 	if _has_input_target():
-		_deliver_joypad({"btn": 0, "alx": _knob_axis(), "aly": 0, "arx": 0, "ary": 0})
+		_deliver_joypad({"btn": 0, "alx": 0 if _core_knob_rate() > 0.0 else _knob_axis(), "aly": 0, "arx": 0, "ary": 0})
 	super.on_unplugged()
 	if get_partner() != null:
 		_partner.reload_bindings()
@@ -236,11 +241,22 @@ func _send_joypad(btn: int, alx: int, aly: int, arx: int, ary: int) -> void:
 		turn = float(arx) / ANALOG_SCALE
 	if absf(turn) < STICK_DEAD:
 		turn = (1.0 if btn & DPAD_RIGHT else 0.0) - (1.0 if btn & DPAD_LEFT else 0.0)
-	if absf(turn) >= STICK_DEAD:
-		knob_angle = clampf(knob_angle + turn * KNOB_RATE * get_process_delta_time(),
-			-KNOB_HALF_TURN, KNOB_HALF_TURN)
+	var core_rate := _core_knob_rate()
+	if absf(turn) < STICK_DEAD:
+		turn = 0.0
+	elif core_rate > 0.0:
+		turn = signf(turn)
+	knob_angle = clampf(knob_angle + turn * (core_rate if core_rate > 0.0 else KNOB_RATE) * get_process_delta_time(),
+		-KNOB_HALF_TURN, KNOB_HALF_TURN)
 	var fire := (1 << FIRE_BIT) if btn & FIRE_MASK else 0
-	super._send_joypad(fire, _knob_axis(), 0, 0, 0)
+	super._send_joypad(fire, int(turn * ANALOG_SCALE) if core_rate > 0.0 else _knob_axis(), 0, 0, 0)
+
+
+## The rate the machine's core turns the pot at (ForcedCoreOptions.PADDLE_RATE), or 0 where the
+## core is told the knob's place.
+func _core_knob_rate() -> float:
+	var system := _input_system()
+	return float(ForcedCoreOptions.PADDLE_RATE.get(system.resolve_core_name(), 0.0)) if system != null else 0.0
 
 
 ## Clockwise is to the right, as a paddle game reads it.

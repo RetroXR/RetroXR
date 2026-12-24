@@ -150,3 +150,17 @@ as its control. **Give a probe on this machine 300 s**: the mods take up to 45 s
 probe's own clock starts, and a 110 s `timeout` cut runs short in a way that looked like the core
 hanging. OWED: a Quest, a headset, a game that really asks for a second UMD, firmware other than
 2.81, a UMD Video, and savestates across the XMB and a game started from it.
+
+### The Atari 800XL and 520ST (2026-12-24)
+
+**The 800XL needs no file.** atari800 carries AltirraOS and Altirra BASIC and uses them for every ROM
+it does not find (`rom_in_core`); all of its `.info`'s ROMs are optional, in `system/atari800/`. With
+nothing in it the machine starts to BASIC (`empty_options`: `atari800_internalbasic` enabled), and with
+a game the option goes back to `auto`. Both are pinned, since the core saves its options.
+
+**The 520ST needs `system/hatari/tos.img`** and does nothing without it, disk or no disk: hatari reads
+it once as it starts, and has no OS of its own. The `.info`'s md5 is one version's of many (1.02 US),
+so the row says `any_dump`: a file that does not match counts as there, and TOS 1.00 to 1.04 of any
+language, or EmuTOS (free), will do. Without the file the machine does not switch on and says why.
+With it and no disk, the ST's own desktop. Both rows measured with the core's own ROMs and with
+`DevTools/cores/atari_test_media.py`'s `tos.img`, a test program: no real TOS was tried.

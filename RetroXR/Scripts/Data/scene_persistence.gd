@@ -336,6 +336,8 @@ const DC_AV_CABLE_SCENE      := "res://Scenes/Objects/system_models/dreamcast/dc
 const VGA_CABLE_SCENE        := "res://Scenes/Objects/cables/vga_cable.tscn"
 const AMIGA_1084_CABLE_SCENE := "res://Scenes/Objects/cables/amiga_1084_cable.tscn"
 const AMIGA_1080_CABLE_SCENE := "res://Scenes/Objects/cables/amiga_1080_cable.tscn"
+const ATARI_ST_MONITOR_CABLE_SCENE := "res://Scenes/Objects/cables/atari_st_monitor_cable.tscn"
+const ATARI_ST_SCART_CABLE_SCENE := "res://Scenes/Objects/cables/atari_st_scart_cable.tscn"
 const HDMI_CABLE_SCENE       := "res://Scenes/Objects/cables/hdmi_cable.tscn"
 ## Component leads (Y/Pb/Pr + L/R) off a Multi Out: the Wii's and a PlayStation 2's.
 const WII_COMPONENT_CABLE_SCENE := "res://Scenes/Objects/system_models/wii/wii_component_cable.tscn"
@@ -542,6 +544,7 @@ const SNES_MOUSE_SCENE       := "res://Scenes/Objects/peripherals/snes_mouse.tsc
 const C1351_MOUSE_SCENE      := "res://Scenes/Objects/peripherals/c1351_mouse.tscn"
 const AMIGA500_MOUSE_SCENE   := "res://Scenes/Objects/peripherals/amiga500_mouse.tscn"
 const AMIGA1000_MOUSE_SCENE  := "res://Scenes/Objects/peripherals/amiga1000_mouse.tscn"
+const ATARI_ST_MOUSE_SCENE   := "res://Scenes/Objects/peripherals/atari_st_mouse.tscn"
 const NES_ROB_SCENE          := "res://Scenes/Objects/peripherals/rob/nes_rob.tscn"
 const SUPER_SCOPE_SCENE      := "res://Scenes/Objects/peripherals/super_scope.tscn"
 const SUPER_SCOPE_RX_SCENE   := "res://Scenes/Objects/peripherals/super_scope_receiver.tscn"
@@ -630,6 +633,9 @@ const LEAD_SCENES := {
 	# Amiga 1080 cable (DB-23 to a DE-9).
 	"amiga_1084_cable": AMIGA_1084_CABLE_SCENE,
 	"amiga_1080_cable": AMIGA_1080_CABLE_SCENE,
+	# The Atari ST's Monitor socket to the SM124 or the SC1224, and to a set's SCART socket.
+	"atari_st_monitor_cable": ATARI_ST_MONITOR_CABLE_SCENE,
+	"atari_st_scart_cable": ATARI_ST_SCART_CABLE_SCENE,
 	"sega32x_conversion_cable": SEGA32X_CONVERSION_CABLE_SCENE,
 	"dc_av_cable": DC_AV_CABLE_SCENE,
 	"ps2_av_cable": PS2_AV_CABLE_SCENE,
@@ -2378,6 +2384,7 @@ const _KIND_SCENES := {
 	"ps2_multitap": [PS2_MULTITAP_SCENE], "nes_satellite_receiver": [NES_SATELLITE_RX_SCENE],
 	"retro_mouse": [RETRO_MOUSE_SCENE], "snes_mouse": [SNES_MOUSE_SCENE], "c1351_mouse": [C1351_MOUSE_SCENE],
 	"amiga500_mouse": [AMIGA500_MOUSE_SCENE], "amiga1000_mouse": [AMIGA1000_MOUSE_SCENE],
+	"atari_st_mouse": [ATARI_ST_MOUSE_SCENE],
 	"pad_receiver": [PAD_RECEIVER_SCENE], "keyboard_receiver": [KEYBOARD_RECEIVER_SCENE],
 	"mouse_receiver": [MOUSE_RECEIVER_SCENE], "vcr_tape": [TAPE_SCENE], "dvd_disc": [DVD_DISC_SCENE],
 	"audio_disc": [AUDIO_DISC_SCENE], "audio_cassette": [AUDIO_CASSETTE_SCENE],
@@ -4443,6 +4450,9 @@ func _serialize_peripheral(node: Node, id: int, n3d: Node3D, node_to_id: Diction
 		# Before the 1351's arm, which it also satisfies (it extends C1351Mouse): the
 		# edition is the scene.
 		obj_type = "amiga1000_mouse" if (node as AmigaMouse).edition == "a1000" else "amiga500_mouse"
+	elif node is AtariStMouse:
+		# Before the 1351's arm, for the Amiga mouse's reason.
+		obj_type = "atari_st_mouse"
 	elif node is C1351Mouse:
 		# Before the RetroMouse arm too, for the SNES mouse's reason.
 		obj_type = "c1351_mouse"
@@ -5207,6 +5217,7 @@ const _LOAD_KINDS := {
 	"c1351_mouse": &"_load_c1351_mouse",
 	"amiga500_mouse": &"_load_amiga_mouse",
 	"amiga1000_mouse": &"_load_amiga_mouse",
+	"atari_st_mouse": &"_load_atari_st_mouse",
 	"pad_receiver": &"_load_pad_receiver",
 	"keyboard_receiver": &"_load_keyboard_receiver",
 	"mouse_receiver": &"_load_mouse_receiver",
@@ -5440,6 +5451,13 @@ func _load_snes_mouse(data: Dictionary) -> Node3D:
 
 func _load_c1351_mouse(data: Dictionary) -> Node3D:
 	var mouse := load_scene(C1351_MOUSE_SCENE).instantiate() as C1351Mouse
+	mouse.sensitivity = data.get("sensitivity", 2400.0)
+	mouse.stick_distance = data.get("stick_distance", 0.035)
+	return mouse
+
+
+func _load_atari_st_mouse(data: Dictionary) -> Node3D:
+	var mouse := load_scene(ATARI_ST_MOUSE_SCENE).instantiate() as AtariStMouse
 	mouse.sensitivity = data.get("sensitivity", 2400.0)
 	mouse.stick_distance = data.get("stick_distance", 0.035)
 	return mouse

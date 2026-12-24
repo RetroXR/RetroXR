@@ -1375,6 +1375,7 @@ func bind(lib_port: int, plug: Node3D, cabinet_index: int, announce_device := tr
 	apply_pak_option(lib_port, ctrl)
 	# A pad on a lead, wired or paired, is each peer's to derive from the lead's own
 	# seat events and the power state: a port event would also pull the lead.
+	_host.refresh_atari_ports.call_deferred()
 	if not by_lead(plug):
 		NetworkManager.report_event(NetEvents.Event.EV_PORT_PLUG,
 			{"sys": _host, "ctrl": ctrl, "port": slot})
@@ -1403,6 +1404,7 @@ func unbind(lib_port: int, plug: Node3D, cabinet_index: int, announce_device := 
 		else:
 			set_device(lib_port, RetroSystem.RETRO_DEVICE_NONE)
 	_tell_unplugged(plug)
+	_host.refresh_atari_ports.call_deferred()
 	if not by_lead(plug):
 		NetworkManager.report_event(NetEvents.Event.EV_PORT_UNPLUG, {"sys": _host, "port": slot})
 

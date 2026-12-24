@@ -48,7 +48,7 @@ var _parts: Dictionary = {}
 static func has_kind(kind: String) -> bool:
 	return kind in ["c1530", "c1530_vic20", "c1541", "c1541_vic20", "c1571", "c1581",
 		"amiga_1010", "amiga_a501", "amiga_a520", "amiga1000_keyboard", "disk_ii",
-		"zx81_ram_pack", "zx_interface2", "cassette_recorder"]
+		"zx81_ram_pack", "zx_interface2", "cassette_recorder", "atari_1050", "atari_1010", "atari_sf354"]
 
 
 static func _builder(kind: String) -> UnitBody:
@@ -81,6 +81,12 @@ static func _builder(kind: String) -> UnitBody:
 			return ZxInterface2Body.new()
 		"cassette_recorder":
 			return CassetteRecorderBody.new()
+		"atari_1050":
+			return Atari1050Body.new()
+		"atari_1010":
+			return Atari1010Body.new()
+		"atari_sf354":
+			return AtariSf354Body.new()
 	return null
 
 
@@ -223,6 +229,25 @@ const SERIAL_DIN_DEPTH := 1.1
 ## the body's.
 func serial_din(x: float, y: float, z_face: float) -> Vector3:
 	var mouth := Vector3(x, y, z_face - SERIAL_DIN_PROUD)
+	round_din(mouth, "240-6", SERIAL_DIN_PROUD, SERIAL_DIN_DEPTH)
+	return mouth
+
+
+## A round DIN socket of `layout` (ConnectorShapes) on a back face, its mouth at `mouth`
+## `proud` out of the face, its insert `depth` in, key up.
+func round_din(mouth: Vector3, layout: String, proud: float, depth: float) -> void:
+	ConnectorShapes.din_socket(_back_sink(mouth), layout, proud, depth)
+
+
+## Atari's 13-pin SIO receptacle (ConnectorShapes.sio_socket) on a back wall at `z_wall`, its
+## mouth at `mouth`, its row of six up.
+func sio_socket(mouth: Vector3, z_wall: float) -> void:
+	var out := absf(mouth.z - z_wall)
+	ConnectorShapes.sio_socket(_back_sink(mouth), out, out - 0.02, Vector2(32.8, 16.0))
+
+
+## Where a ConnectorShapes socket on the back draws: its face along -Z, its mouth at `mouth`.
+func _back_sink(mouth: Vector3) -> ConnectorShapes.Sink:
 	var paint := {"metal": [METAL, Color8(168, 168, 162)], "core": [SOLID, Color8(22, 22, 22)],
 		"cavity": [CAVITY, Color8(6, 6, 6)]}
 	var tools := {}
@@ -230,10 +255,31 @@ func serial_din(x: float, y: float, z_face: float) -> Vector3:
 	for role: String in paint:
 		tools[role] = _st(paint[role])
 		colors[role] = (paint[role] as Array)[1]
-	var frame := _xf * Transform3D(Basis(Vector3.UP, PI), (mouth - _at) * MM)
-	var sink := ConnectorShapes.Sink.new(tools, frame, colors)
-	ConnectorShapes.din_socket(sink, "240-6", SERIAL_DIN_PROUD, SERIAL_DIN_DEPTH)
-	return mouth
+	return ConnectorShapes.Sink.new(tools, _xf * Transform3D(Basis(Vector3.UP, PI), (mouth - _at) * MM), colors)
+
+
+## A cross-section (x, y) drawn out along Z, its two ends capped.
+func extrude(paint: Array, section: PackedVector2Array, z0: float, z1: float) -> void:
+	var way := -1.0 if Geometry2D.is_polygon_clockwise(section) else 1.0
+	for i in section.size():
+		var a := section[i]
+		var b := section[(i + 1) % section.size()]
+		if a.distance_to(b) < 1e-4:
+			continue
+		var n := Vector3(b.y - a.y, a.x - b.x, 0.0).normalized() * way
+		quad(paint, Vector3(a.x, a.y, z0), Vector3(b.x, b.y, z0), Vector3(b.x, b.y, z1), Vector3(a.x, a.y, z1), n)
+	var idx := Geometry2D.triangulate_polygon(section)
+	for t in range(0, idx.size(), 3):
+		var p: Array[Vector2] = [section[idx[t]], section[idx[t + 1]], section[idx[t + 2]]]
+		for z: float in [z0, z1]:
+			var n := Vector3.FORWARD if z == z0 else Vector3.BACK
+			tri(paint, Vector3(p[0].x, p[0].y, z), Vector3(p[1].x, p[1].y, z), Vector3(p[2].x, p[2].y, z), n, n, n, n)
+
+
+## A cross-section less a notch open at its top or its foot (x0..x1, y0..y1).
+static func notched(section: PackedVector2Array, x0: float, x1: float, y0: float, y1: float) -> PackedVector2Array:
+	var out := Geometry2D.clip_polygons(section, PackedVector2Array([Vector2(x0, y0), Vector2(x1, y0), Vector2(x1, y1), Vector2(x0, y1)]))
+	return out[0] if out.size() == 1 else section
 
 
 ## One triangle, its corners' normals given; wound to face `facing`.

@@ -1,0 +1,9 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/system_models/atari800xl_model.gd" id="1_xl"]
+
+; Everything is built by the script (RetroSystemModelAtari800XL), in RetroXR-models'
+; atari/800xl/console frame.
+
+[node name="Atari800XLModel" type="Node3D"]
+script = ExtResource("1_xl")

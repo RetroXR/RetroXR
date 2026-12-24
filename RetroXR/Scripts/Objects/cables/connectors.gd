@@ -58,6 +58,14 @@ const LABELS := {
 	# into the 1010's own pass-through), and the Amiga 1000 keyboard's 4P4C modular plug.
 	"amiga500_power_plug": "an Amiga 500 power plug (square 5-pin DIN)",
 	"amiga_disk_plug": "an Amiga disk drive plug (DB-23)",
+	# Atari's own: the 800XL's and the 520ST's supplies (two 7-pin DINs of different pinouts),
+	# the SF354's 5-pin; the 8-bits' serial bus (SIO), the ST's drive and its monitors.
+	"atari800xl_power_plug": "an Atari 800XL power plug (7-pin DIN)",
+	"atari520st_power_plug": "an Atari 520ST power plug (7-pin DIN)",
+	"atari_sf354_power_plug": "an Atari ST disk drive power plug (5-pin DIN)",
+	"atari_sio": "an Atari serial bus (SIO) plug",
+	"atari_st_floppy": "an Atari ST disk drive plug (14-pin DIN)",
+	"atari_st_monitor_plug": "an Atari ST monitor plug (13-pin DIN)",
 	"amiga1000_keyboard_plug": "an Amiga 1000 keyboard plug (4P4C)",
 	# The Amiga's analog RGB to Commodore's monitors (2026-12-15): the computer end of
 	# both cables (a female DB-23 on the RGB port, the A520's socket: one or the other),
@@ -320,6 +328,9 @@ const CONTROLLER_PORTS := {
 	"amiga": "de9_controller",
 	# The Interface 2's two on the ZX Spectrum are Atari's port too.
 	"zxspectrum": "de9_controller",
+	# And the port's own maker's computers: the 800XL's two, the ST's mouse and joystick ports.
+	"atari800": "de9_controller",
+	"atarist": "de9_controller",
 }
 
 ## The connectors every room has a socket for, on the television, the wall and
@@ -360,6 +371,8 @@ const GAME_LEADS := {
 	"c128_av_plug": {"spawn": "c128_av_cable", "label": "A/V Cable"},
 	"vic20_av_plug": {"spawn": "vic20_av_cable", "label": "A/V Cable"},
 	"dc_av_plug": {"spawn": "dc_av_cable", "label": "Stereo AV Cable"},
+	# The 520ST has no television jack: a set takes it by SCART, its own monitors by their cable.
+	"atari_st_monitor_plug": {"spawn": "atari_st_scart_cable", "label": "RGB SCART Cable"},
 	# A console's DIGITAL OUT (OPTICAL) to the amplifier's OPTICAL IN. Not ROOM: only
 	# the amplifier has the socket, so a console naming it is offered the lead.
 	"toslink_plug": {"spawn": "toslink_cable", "label": "Optical Audio Cable"},

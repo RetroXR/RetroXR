@@ -169,6 +169,13 @@ const KINDS := {
 		"panel": [0, 3, 1, 2], "legend": "LumaChroma",
 		"words": {RcaPort.Channel.VIDEO_Y: "LUMA", RcaPort.Channel.VIDEO_C: "CHROMA",
 			RcaPort.Channel.AUDIO_L: "L", RcaPort.Channel.AUDIO_R: "R"}},
+	# The Atari ST's own monitors (2026-12-24): their cable's 13-pin DIN carries the picture and
+	# the sound (AtariStMonitorIn), as SCART's does. Declared by those two shells alone.
+	"atari_st": {"code": 14, "legacy": [18], "osd": "MONITOR", "title": "Atari ST", "numbered": false,
+		"signal": TvSignal.Kind.RGB,
+		"jacks": [{"name": "AtariStIn", "scene": "res://Scenes/Objects/cables/atari_st_monitor_in.tscn",
+			"channel": RcaPort.Channel.VIDEO}],
+		"panel": [0], "legend": ""},
 }
 
 ## How far the D-Terminal, Belling-Lee and twin-lead sockets' mouths stand off the panel,
