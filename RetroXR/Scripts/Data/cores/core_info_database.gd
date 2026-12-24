@@ -166,6 +166,11 @@ static func mod_systemids_of_core(core_name: String) -> Array[String]:
 	return out
 
 
+## Formats no core of the system opens that the game converts at launch: a ZX Spectrum
+## cartridge's .rom, which Fuse gets as a snapshot (ZxCartridge).
+const GAME_EXTENSIONS := {"zxspectrum": ["rom"]}
+
+
 ## Extensions (lowercase, no dots) that belong to this systemid: the union of
 ## supported_extensions across the cores whose OWN systemid this is, plus what
 ## any other core declared for it in `secondary_systemids`.
@@ -174,6 +179,8 @@ static func mod_systemids_of_core(core_name: String) -> Array[String]:
 ## whole list. Genesis Plus GX reads fifteen extensions and one of them is Game
 ## Gear's; counting the rest would file every .md in the Game Gear library, and
 ## would push md/cue/chd/32x into Master System's the moment those cores name it.
+##
+## Plus the formats the game itself hands a core in another form (GAME_EXTENSIONS).
 static func extensions_for_systemid(systemid: String) -> Array[String]:
 	var db := shared()
 	var exts: Array[String] = []
@@ -194,6 +201,10 @@ static func extensions_for_systemid(systemid: String) -> Array[String]:
 		for e: String in (_mod_systems[systemid] as Dictionary)["exts"]:
 			if e not in exts:
 				exts.append(e)
+
+	for e: String in GAME_EXTENSIONS.get(systemid, []):
+		if e not in exts:
+			exts.append(e)
 
 	return exts
 

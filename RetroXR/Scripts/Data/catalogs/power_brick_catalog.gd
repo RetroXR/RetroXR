@@ -302,6 +302,17 @@ static func _shipped() -> Dictionary:
 			# The 312503's plug: commodore/amiga500/psu `plug`, its clean chain (a mod's plug_model wins).
 			"plug_model": "res://imported-assets/connectors/cbm_power_plug/amiga500_power_plug.glb",
 			"variants": {"usa": _shaped(_inline([105.0, 80.4, 189.4], [25.0, 42.3, 94.7], [-23.5, 42.3, -94.7]), "a500_312503")}},
+		# Sinclair's two UK supplies (the ZX81's UK 700, sinclair/zx81/psu; the Spectrum's
+		# UK1400, sinclair/zx-spectrum/psu): one case, 82.5 x 64.3 x 121 with its cords'
+		# strain reliefs, on two leads.
+		"zx81_power_supply": {"label": "ZX81 Power Supply", "cord": Color8(24, 24, 26),
+			"fits": ["zx81_primitive"], "dc_plug": "ts_3_5_plug", "plug_mm": [8.3, 8.3, 40.8],
+			"source": "sinclair/zx81/psu",
+			"variants": {"ukv": _inline([82.5, 64.3, 121.0], [40.65, 23.0, 46.8], [-11.25, 29.0, -59.9])}},
+		"zxspectrum_power_supply": {"label": "ZX Spectrum Power Supply", "cord": Color8(24, 24, 26),
+			"fits": ["zxspectrum_primitive"], "dc_plug": "barrel_5_5x2_1", "plug_mm": [8.3, 8.3, 38.1],
+			"source": "sinclair/zx-spectrum/psu",
+			"variants": {"ukv": _inline([82.5, 64.3, 121.0], [40.65, 23.0, 46.8], [-11.25, 29.0, -59.9])}},
 	}
 	return _rows_cache
 

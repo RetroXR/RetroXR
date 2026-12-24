@@ -45,19 +45,20 @@ const _SCENES := "res://Scenes/Objects/system_models/"
 ## table and SystemInfo is a loaded resource; a new computer system therefore has to
 ## be added HERE as well as given its .tres, or it falls back to the procedural box.
 ##
-## Not all of these were towers — a Spectrum and an Amiga 500 are wedge keyboards
+## Not all of these were towers — an Atari 800 and an Amstrad CPC are wedge keyboards
 ## with the machine inside — so this is a stand-in for them in the same sense the
 ## procedural box was, just a far better one: it has the sockets their keyboard,
 ## mouse, monitor and speakers actually plug into.
 ##
-## Not the C64, the VIC-20, the C128 and the Amiga: each has its own body (c64_wedge,
-## vic20_wedge, c128_flat, apple2e_primitive, amiga500_wedge and amiga1000_desktop), and the tower is not
+## Not the C64, the VIC-20, the C128, the Apple II, the Amiga and the two Sinclairs: each has its own body (c64_wedge,
+## vic20_wedge, c128_flat, apple2e_primitive, amiga500_wedge, amiga1000_desktop,
+## zx81_primitive and zxspectrum_primitive), and the tower is not
 ## offered for them. A room saved with a tower for one becomes its own (RETIRED_ON).
 const _COMPUTER_PLATFORMS: Array[String] = [
 	"atari800", "atarist",
 	"amstradcpc", "dos", "msx",
-	"pc88", "pc98", "scummvm", "x1", "x68000", "spectravideo", "zx81",
-	"zxspectrum", "fmtowns", "amstrad_pcw", "commander_x16", "rp6502",
+	"pc88", "pc98", "scummvm", "x1", "x68000", "spectravideo",
+	"fmtowns", "amstrad_pcw", "commander_x16", "rp6502",
 ]
 
 
@@ -151,6 +152,14 @@ const _ROWS: Dictionary = {
 	# shipped model; a mod's own replaces it.
 	"apple2e_primitive":    {"platform": "apple2", "label": "Apple IIe", "yields": true,
 		"scene": _SCENES + "apple2e_primitive.tscn"},
+	# Sinclair's two (RetroSystemModelZx81, RetroSystemModelZxSpectrum) at the sizes of
+	# RetroXR-models' sinclair/zx81/console and sinclair/zx-spectrum/console: their keys, the
+	# sockets and the board's expansion edge at the back (the ZX81's phonos in its left side),
+	# their name badge for POWER, which neither machine had a switch for.
+	"zx81_primitive":       {"platform": "zx81", "label": "Sinclair ZX81", "yields": true,
+		"scene": _SCENES + "zx81_primitive.tscn"},
+	"zxspectrum_primitive": {"platform": "zxspectrum", "label": "ZX Spectrum", "yields": true,
+		"scene": _SCENES + "zxspectrum_primitive.tscn"},
 	# The Amiga 500 wedge (RetroSystemModelAmiga500) at the sizes of RetroXR-models'
 	# commodore/amiga500/console: its 94 keys, the internal drive in its right end with
 	# EJECT, the trapdoor bay the A501 goes in, the side expansion cover, and every socket
@@ -523,7 +532,8 @@ const RETIRED_ON := {
 	# its own wedge. 2026-12-12: nor for the C128, which has its flat case (c128_flat).
 	# 2026-12-14: nor for the Amiga (amiga500_wedge, amiga1000_desktop).
 	# 2026-12-22: nor for the Apple II (apple2e_primitive).
-	"pc_tower": ["c64", "vic20", "commodore_c128", "amiga", "apple2"],
+	# 2026-12-23: nor for the ZX81 and the ZX Spectrum.
+	"pc_tower": ["c64", "vic20", "commodore_c128", "amiga", "apple2", "zx81", "zxspectrum"],
 }
 
 

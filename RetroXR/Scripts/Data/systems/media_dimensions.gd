@@ -197,8 +197,6 @@ const FLOPPY_SYSTEMS: Dictionary = {
 	"x1": true,
 	"x68000": true,
 	"spectravideo": true,
-	"zx81": true,
-	"zxspectrum": true,
 	"amstrad_pcw": true,
 	"commander_x16": true,
 	"rp6502": true,
@@ -432,6 +430,9 @@ static func cart_size(systemid: String, rom_path := "", body_model := "") -> Vec
 				return ModCartShells.default_size(systemid)
 			if by_kind != Vector3.ZERO:
 				return by_kind
+	# A system whose games were cassettes first (the Sinclairs).
+	if MediaForm.DEFAULT_KINDS.has(systemid):
+		return MediaForm.size_of_kind(systemid, MediaForm.system_kind(systemid))
 	# A floppy system with a row of its own (the 64DD) is sized by that row.
 	if FLOPPY_SYSTEMS.has(systemid) and not CART_SIZES.has(systemid):
 		# The 5.25-inch model is thicker than the slab through its flaps and tab.

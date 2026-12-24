@@ -1649,9 +1649,11 @@ func _exit_tree() -> void:
 func _release_held_ports() -> void:
 	var holders := port_holders()
 	for port in holders.size():
-		var holder: Node = holders[port]
-		if not is_instance_valid(holder) or is_ancestor_of(holder):
+		# Untyped until it is known to live: a pad freed before its console is still listed.
+		var held: Variant = holders[port]
+		if not is_instance_valid(held) or is_ancestor_of(held as Node):
 			continue
+		var holder := held as Node
 		print("[RetroSystem] %s leaving: lets go of %s on port %d" % [name, holder.name, port])
 		detach_expanded_controller(port, holder as Node3D, false)
 
@@ -3504,6 +3506,7 @@ func attach_expansion(unit: RetroExpansion) -> void:
 		return
 	if not unit.card_swiped.is_connected(_on_expansion_card_swiped):
 		unit.card_swiped.connect(_on_expansion_card_swiped)
+	_update_unit_ports()
 	_update_name_label()
 
 
@@ -3525,7 +3528,27 @@ func detach_expansion(unit: RetroExpansion) -> void:
 	if unit.card_swiped.is_connected(_on_expansion_card_swiped):
 		unit.card_swiped.disconnect(_on_expansion_card_swiped)
 	_expansions.detach(unit)
+	_update_unit_ports()
 	_update_name_label()
+
+
+## The controller sockets that are on a unit (RetroSystemModel.on_units_changed) come with it
+## and go with it: a pad plugged into one comes out when the unit does.
+func _update_unit_ports() -> void:
+	if _model == null or _ports == null:
+		return
+	var ids: Array = []
+	for u in _expansions.units():
+		ids.append(u.expansion_id)
+	if not _model.on_units_changed(ids):
+		return
+	_ports.build_zones()
+	_model.configure_controller_ports(_ports.zones)
+	for i in _ports.zones.size():
+		var zone := _ports.zones[i] as XRToolsSnapZone
+		if zone != null and not zone.enabled and is_instance_valid(zone.picked_up_object):
+			print("[RetroSystem] port %d went with its unit: its plug is out" % (i + 1))
+			zone.drop_object()
 
 
 ## A dotcode card was slid through an expansion's groove.
@@ -4262,7 +4285,7 @@ func _core_key(code: int, down: bool, character: int = 0) -> void:
 	if NetworkManager.netplay_queue_key(self, code, down, character):
 		return
 	if _libretro != null:
-		_libretro.SetKeyState(0, code, down, character)
+		_libretro.SetKeyState(SystemPorts.keyboard_port(_resolve_core()), code, down, character)
 
 
 var _in_key_hook := false

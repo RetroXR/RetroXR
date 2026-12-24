@@ -374,6 +374,10 @@ const RECOMMENDED := {
 		"core": "fuse",
 		"why":  "The only ZX Spectrum core here",
 	},
+	"zx81": {
+		"core": "81",
+		"why":  "The only ZX81 core here",
+	},
 	"vic20": {
 		"core": "vice_xvic",
 		"why":  "The VICE build for the VIC-20, and the only VIC-20 core here",

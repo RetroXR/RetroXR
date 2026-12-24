@@ -421,6 +421,22 @@ const _ROWS := {
 		"no_content": true,
 		"why": "Starts to Kickstart's insert-disk screen with nothing in the drive",
 	},
+	# The Sinclairs: their ROMs are inside both cores. Fuse takes the null game
+	# (SET_SUPPORT_NO_GAME) and shows "(C) 1982 Sinclair Research Ltd"; its disk control is
+	# up, so a tape put in afterwards goes in. 81 refuses the null game, and a 0-byte .p
+	# (nothing on the tape) leaves it at the K cursor with the keys working.
+	# MEASURED 2026-12-23 on both cores built from their libretro sources.
+	"fuse/zxspectrum": {
+		"rom_in_core": true,
+		"empty_media": "",
+		"no_content": true,
+		"why": "Starts to BASIC with nothing in it, ready to LOAD \"\"",
+	},
+	"81/zx81": {
+		"rom_in_core": true,
+		"empty_media": "p",
+		"why": "Starts to BASIC with no tape; one is read at power-on",
+	},
 }
 
 

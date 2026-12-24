@@ -1,0 +1,9 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/system_models/zxspectrum_model.gd" id="1_zxspectrum"]
+
+; Everything is built by the script (RetroSystemModelZxSpectrum), in RetroXR-models'
+; sinclair/zx-spectrum/console frame.
+
+[node name="ZxSpectrumModel" type="Node3D"]
+script = ExtResource("1_zxspectrum")

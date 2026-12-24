@@ -513,7 +513,8 @@ const _COMPUTER_INPUT: Array = [
 
 ## Computers whose case IS the keyboard (the C64's and the VIC-20's wedges, the C128) and that
 ## take no PC mouse: _COMPUTER_INPUT is not on their cards.
-const _OWN_KEYBOARD: Array[String] = ["c64", "vic20", "commodore_c128", "amiga", "apple2"]
+const _OWN_KEYBOARD: Array[String] = ["c64", "vic20", "commodore_c128", "amiga", "apple2",
+	"zx81", "zxspectrum"]
 
 ## How a computer's picture reaches its monitor. Listed for computers only: the
 ## sockets it fits are the PC tower's and the CRT monitor's, and a console has

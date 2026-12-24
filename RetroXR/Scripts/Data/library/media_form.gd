@@ -39,6 +39,16 @@ const CART_SIZES := {
 	"vic20": Vector3(0.138, 0.078, 0.015),
 	# The C128 takes the 64's cartridges (and its own, in the same shell).
 	"commodore_c128": Vector3(0.06847, 0.08887, 0.0201),
+	# The ZX Spectrum's Interface 2 cartridge: its case (RetroXR-models sinclair/zx-spectrum/
+	# rom-cart: 50.8 x 28.4 x 14.4), its bare board hanging 14.6 below that.
+	"zxspectrum": Vector3(0.0508, 0.0284, 0.0144),
+}
+
+## Systems whose medium is a cassette when the file says nothing: neither Sinclair ever had
+## a disk drive or a cartridge slot of its own.
+const DEFAULT_KINDS := {
+	"zx81": KIND_TAPE,
+	"zxspectrum": KIND_TAPE,
 }
 
 ## Per-system extension -> kind. Only what differs from the system's default needs a
@@ -98,6 +108,19 @@ const EXTENSIONS := {
 		"prg": KIND_FLOPPY_525, "p00": KIND_FLOPPY_525,
 		"d81": KIND_FLOPPY,
 	},
+	# The ZX81 (81's formats): all cassettes.
+	"zx81": {"p": KIND_TAPE, "tzx": KIND_TAPE, "t81": KIND_TAPE, "zip": KIND_TAPE},
+	# The ZX Spectrum (Fuse's formats): a 16K .rom is an Interface 2 cartridge (ZxCartridge),
+	# and all the rest are cassettes, for the one recorder there is to play them: the tapes
+	# themselves, the snapshots of a loaded game, and also the disk images of drives (the +3's,
+	# Beta 128's, DISCiPLE's) and the Timex .dck cartridge that this 48K machine has nothing
+	# to put in. Fuse changes its machine for the file.
+	"zxspectrum": {
+		"rom": KIND_CART,
+		"tap": KIND_TAPE, "tzx": KIND_TAPE, "zip": KIND_TAPE,
+		"z80": KIND_TAPE, "sna": KIND_TAPE, "szx": KIND_TAPE, "rzx": KIND_TAPE,
+		"scl": KIND_TAPE, "trd": KIND_TAPE, "dsk": KIND_TAPE, "ipf": KIND_TAPE, "dck": KIND_TAPE,
+	},
 }
 
 ## systemid -> {ext: kind} a mod added (register_media "extensions"), laid over
@@ -112,6 +135,8 @@ static var _playlist_first: Dictionary = {}
 ## answer (a disc system's discs, a 5.25-inch or 3.5-inch floppy system's disks,
 ## else a cartridge).
 static func system_kind(systemid: String) -> String:
+	if DEFAULT_KINDS.has(systemid):
+		return str(DEFAULT_KINDS[systemid])
 	if MediaDimensions.is_disc_system(systemid):
 		return KIND_DISC
 	if MediaDimensions.uses_floppy_525(systemid):

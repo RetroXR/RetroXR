@@ -36,6 +36,8 @@ const YANK_SLACK := 0.05
 const PLUG_SIZES := {
 	"cbm_cassette": Vector3(0.044, 0.012, 0.026),
 	"cbm_serial": Vector3(0.019, 0.019, 0.032),
+	# The recorder's 3.5 mm phone plug: its molded barrel.
+	"zx_ear": Vector3(0.008, 0.008, 0.03),
 	# The Disk System RAM Adapter's plug (RetroXR-models nintendo/nes/ram-adapter):
 	# the body 23.2 wide, 12 tall and 37.5 from its front face to the boot's end; its
 	# keyed nose (8.8) is in the drive's socket when seated, so the block leaves it out.

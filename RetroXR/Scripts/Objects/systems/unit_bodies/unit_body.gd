@@ -47,7 +47,8 @@ var _parts: Dictionary = {}
 ## Whether `kind` is a body this file builds.
 static func has_kind(kind: String) -> bool:
 	return kind in ["c1530", "c1530_vic20", "c1541", "c1541_vic20", "c1571", "c1581",
-		"amiga_1010", "amiga_a501", "amiga_a520", "amiga1000_keyboard", "disk_ii"]
+		"amiga_1010", "amiga_a501", "amiga_a520", "amiga1000_keyboard", "disk_ii",
+		"zx81_ram_pack", "zx_interface2", "cassette_recorder"]
 
 
 static func _builder(kind: String) -> UnitBody:
@@ -74,6 +75,12 @@ static func _builder(kind: String) -> UnitBody:
 			return Amiga1000KeyboardBody.new()
 		"disk_ii":
 			return DiskIIBody.new()
+		"zx81_ram_pack":
+			return Zx81RamPackBody.new()
+		"zx_interface2":
+			return ZxInterface2Body.new()
+		"cassette_recorder":
+			return CassetteRecorderBody.new()
 	return null
 
 

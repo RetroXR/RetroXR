@@ -1890,6 +1890,22 @@
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
 		"res://Shaders/cable.gdshader"
 	],
+	"token:as:ukv:power_brick:zx81_power_supply": [
+		"res://Scenes/Objects/power/power_brick.tscn",
+		"res://Scenes/Objects/cables/bs_1363_plug.res",
+		"res://imported-assets/connectors/mains_plug/mains_plug_uk3_grain_normal.png",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://Shaders/cable.gdshader"
+	],
+	"token:as:ukv:power_brick:zxspectrum_power_supply": [
+		"res://Scenes/Objects/power/power_brick.tscn",
+		"res://Scenes/Objects/cables/bs_1363_plug.res",
+		"res://imported-assets/connectors/mains_plug/mains_plug_uk3_grain_normal.png",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://imported-assets/connectors/barrel_plug/barrel_plug_5521.glb",
+		"res://imported-assets/connectors/barrel_plug/barrel_plug_5521_grain_normal.png",
+		"res://Shaders/cable.gdshader"
+	],
 	"token:as:us_quarter:coin_bucket:cup": [
 		"res://imported-assets/arcade/buckets/coin_cup.glb",
 		"res://imported-assets/arcade/buckets/coin_cup_coin_cup_albedo.png",
@@ -3302,6 +3318,24 @@
 	],
 	"token:expansion:vic20_datasette": [
 		"res://Scenes/Objects/expansion.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
+	"token:expansion:zx81_ram_pack": [
+		"res://Scenes/Objects/expansion.tscn"
+	],
+	"token:expansion:zx81_recorder": [
+		"res://Scenes/Objects/expansion.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
+	"token:expansion:zx_interface2": [
+		"res://Scenes/Objects/expansion.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
+	"token:expansion:zxspectrum_recorder": [
+		"res://Scenes/Objects/expansion.tscn",
+		"res://Textures/menu_copies/parts/m_8bee16982309dbad3aa3.res",
+		"res://Textures/menu_copies/parts/m_08632170aea19f1ec07d.res",
+		"res://Textures/menu_copies/parts/m_ca5b385d3e72fa3cbd0a.res",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
 	],
 	"token:extension_cable": [
@@ -5742,6 +5776,21 @@
 		"res://Scenes/Objects/cables/rca_jack.tscn",
 		"res://Scenes/Objects/cables/rca_jack.res"
 	],
+	"token:model:zx81:zx81_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/system_models/zx81_primitive.tscn",
+		"res://Scenes/Objects/cables/barrel_dc_port.tscn",
+		"res://Scenes/Objects/cables/rca_port.tscn",
+		"res://Scenes/Objects/cables/rca_jack.tscn",
+		"res://Scenes/Objects/cables/rca_jack.res",
+		"res://Scenes/Objects/cables/unit_lead_port.tscn"
+	],
 	"token:model:zxspectrum:pc_tower": [
 		"res://Scenes/Objects/system.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
@@ -5777,6 +5826,21 @@
 		"res://Scenes/Objects/cables/rca_port.tscn",
 		"res://Scenes/Objects/cables/rca_jack.tscn",
 		"res://Scenes/Objects/cables/rca_jack.res"
+	],
+	"token:model:zxspectrum:zxspectrum_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/system_models/zxspectrum_primitive.tscn",
+		"res://Scenes/Objects/cables/barrel_dc_port.tscn",
+		"res://Scenes/Objects/cables/rca_port.tscn",
+		"res://Scenes/Objects/cables/rca_jack.tscn",
+		"res://Scenes/Objects/cables/rca_jack.res",
+		"res://Scenes/Objects/cables/unit_lead_port.tscn"
 	],
 	"token:model_as:advance_wars:gba:game_boy_advance": [
 		"res://Scenes/Objects/system.tscn",

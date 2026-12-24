@@ -2542,10 +2542,25 @@ func _let_go(held: Dictionary) -> void:
 	held.clear()
 
 
+## The order pass 2 goes in: a machine with units on it first, because a unit can bring the
+## sockets another object's plug goes into (a Spectrum's joystick ports are its Interface 2's),
+## and a pad spawned before either would find none.
+static func _wiring_order(spawned: Dictionary, entries: Dictionary) -> Array[int]:
+	var first: Array[int] = []
+	var rest: Array[int] = []
+	for id: int in spawned:
+		var units: Variant = (entries.get(id, {}) as Dictionary).get("expansions")
+		if units is Array and not (units as Array).is_empty():
+			first.append(id)
+		else:
+			rest.append(id)
+	return first + rest
+
+
 ## Pass 2: wire the spawned objects to each other. Has to run after every object
 ## exists, because a connection can point either way through the set.
 func _restore_connections(root: Node, spawned: Dictionary, entries: Dictionary) -> void:
-	for id: int in spawned:
+	for id: int in _wiring_order(spawned, entries):
 		_restore_entry(root, id, spawned, entries)
 	for id: int in spawned:
 		_restore_rope_layouts(spawned[id], entries[id])
@@ -2557,7 +2572,7 @@ func _restore_connections_async(root: Node, spawned: Dictionary, entries: Dictio
 		generation: int) -> void:
 	var tree := root.get_tree()
 	var deadline := Time.get_ticks_usec() + FRAME_BUDGET_USEC
-	for id: int in spawned:
+	for id: int in _wiring_order(spawned, entries):
 		_restore_entry(root, id, spawned, entries)
 		if Time.get_ticks_usec() < deadline:
 			continue

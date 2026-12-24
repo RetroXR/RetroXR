@@ -120,6 +120,17 @@ const UNWIRED_PORTS := {
 	"famicom": [2, 3, 4],
 }
 
+## The libretro port a core reads its keyboard on (input_state with RETRO_DEVICE_KEYBOARD), for
+## the cores that poll it off a port of its own: Fuse's "Sinclair Keyboard" is its third port's
+## device from the start, 81's its second's. Every other core here reads port 0 or takes the
+## keyboard callback, which has no port.
+const KEYBOARD_PORTS := {"fuse": 2, "81": 1}
+
+
+static func keyboard_port(core: String) -> int:
+	return int(KEYBOARD_PORTS.get(core.trim_suffix("_libretro"), 0))
+
+
 ## Words a core uses for a light gun in its own device list, for the cores that
 ## give one a base type other than RETRO_DEVICE_LIGHTGUN.
 const _LIGHTGUN_WORDS: Array = [
@@ -526,7 +537,12 @@ func announce_cabinet_port(i: int) -> void:
 	elif wii != null:
 		announce = wii.wireless_device_id(ctrl, dev)
 	var lib_port := libretro_port_for(dev, i)
-	set_device(lib_port, core_device_id(announce, lib_port, device_names_of(ctrl), strict_names_of(ctrl)))
+	var names := device_names_of(ctrl)
+	# A plain joypad is what its socket says it is, where the socket says (the Interface 2).
+	var model := _host.get_model()
+	if model != null and names.is_empty() and dev == RetroSystem.RETRO_DEVICE_JOYPAD:
+		names = model.port_device_names(i)
+	set_device(lib_port, core_device_id(announce, lib_port, names, strict_names_of(ctrl)))
 
 
 ## Say what is on each port a SECOND time, once the core has actually run a frame.

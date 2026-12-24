@@ -790,6 +790,7 @@ func _on_lead() -> bool:
 ## Datasette's and the 1541's CableAnchor), its -Z the way the cord leaves, else
 ## from the middle of the box's back face. Its plug is the row's `lead_connector`.
 func _build_lead() -> void:
+	_find_lever()
 	if not _on_lead():
 		_build_cord_to_unit()
 		return
@@ -805,6 +806,19 @@ func _build_lead() -> void:
 		add_child(exit)
 		# -Z out of the back face, so the cord leaves backward.
 		exit.position = Vector3(0.0, -s.y * 0.25, -s.z * 0.5)
+	if _shell == null and _led_mat == null and not str(ExpansionCatalog.field_of(_shell_id(), "led_node")).is_empty() \
+			and ExpansionCatalog.loader_of(expansion_id) == MediaDimensions.LOADER_SLOT:
+		_build_stand_in_led(size())
+	_build_own_lead_sockets(connector)
+	_lead = UnitLead.attach(self, exit, connector, float(ExpansionCatalog.field_of(_shell_id(), "lead_length")))
+	print("[Expansion] %s: on its own %.2f m %s to %s" % [expansion_id,
+		float(ExpansionCatalog.field_of(_shell_id(), "lead_length")),
+		"cable (a plug at each end)" if not _own_lead_sockets.is_empty() else "cord", Connectors.label_of(connector)])
+
+
+## The shell's door (the row's `lever_node`, `lever_parts`) as it stands with nothing in,
+## on any unit: a drive on its cord, the Interface 2 on the computer's edge.
+func _find_lever() -> void:
 	var lever_name := str(ExpansionCatalog.field_of(_shell_id(), "lever_node"))
 	if _lever == null and not lever_name.is_empty():
 		_lever = _shell_node(lever_name)
@@ -825,14 +839,6 @@ func _build_lead() -> void:
 		var part := _shell_node(str((entry as Dictionary).get("node", "")))
 		if part != null:
 			_lever_parts.append([part, part.basis, part.position, entry])
-	if _shell == null and _led_mat == null and not str(ExpansionCatalog.field_of(_shell_id(), "led_node")).is_empty() \
-			and ExpansionCatalog.loader_of(expansion_id) == MediaDimensions.LOADER_SLOT:
-		_build_stand_in_led(size())
-	_build_own_lead_sockets(connector)
-	_lead = UnitLead.attach(self, exit, connector, float(ExpansionCatalog.field_of(_shell_id(), "lead_length")))
-	print("[Expansion] %s: on its own %.2f m %s to %s" % [expansion_id,
-		float(ExpansionCatalog.field_of(_shell_id(), "lead_length")),
-		"cable (a plug at each end)" if not _own_lead_sockets.is_empty() else "cord", Connectors.label_of(connector)])
 
 
 ## The unit's own sockets for its cable's other end (`lead_sockets`).
@@ -1568,7 +1574,8 @@ var _floor_seat: Variant = null
 func _seat_on_floor(media: String) -> void:
 	if _floor_seat == null or _bays.size() != 1:
 		return
-	var h: float = MediaDimensions.cart_size(media).y
+	# The kind the row takes, on a system of several: a Spectrum's cartridge, not its cassette.
+	var h: float = (_bay_media_size(media) if MediaForm.has_rows(media) else MediaDimensions.cart_size(media)).y
 	_bays[0].position = (_floor_seat as Vector3) + Vector3(0.0, h * 0.5, 0.0)
 
 

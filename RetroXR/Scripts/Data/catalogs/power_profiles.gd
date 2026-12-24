@@ -75,6 +75,9 @@ const _ROWS := {
 	"vic20_wedge": {"inlet": "dc", "plug": "c64_power_plug", "brick": "c64_power_supply"},
 	# The Apple IIe's supply is inside it: a C14 inlet on its back.
 	"apple2e_primitive": {"inlet": "c14"},
+	# The Sinclairs' 9V DC: the ZX81's on a 3.5 mm phone plug, the Spectrum's on a barrel.
+	"zx81_primitive":       {"inlet": "dc", "plug": "ts_3_5_plug", "brick": "zx81_power_supply"},
+	"zxspectrum_primitive": {"inlet": "dc", "plug": "barrel_5_5x2_1", "brick": "zxspectrum_power_supply"},
 	# The flat C128: its own brick's square 5-pin DIN in the right side's port band.
 	"c128_flat":  {"inlet": "dc", "plug": "c128_power_plug", "brick": "c128_power_supply"},
 	# The Amiga 500's external 312503 and its square 5-pin plug (the C128's connector, the

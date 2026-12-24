@@ -421,6 +421,20 @@ func has_controller_sockets() -> bool:
 	return true
 
 
+## The units on the machine changed: `ids` are the ones on it now. True when the model's
+## controller sockets came or went with one (the ZX Spectrum's are on its Interface 2);
+## RetroSystem then places them again.
+func on_units_changed(_ids: Array) -> bool:
+	return false
+
+
+## What a plain joypad in cabinet socket `socket` is announced as, by the core's own device
+## names, where the SOCKET decides it (the Interface 2's two are the Spectrum's "Sinclair 1"
+## and "Sinclair 2"). Empty: the joypad is a joypad.
+func port_device_names(_socket: int) -> PackedStringArray:
+	return PackedStringArray()
+
+
 ## True when this hardware's own count (get_controller_port_count) is final, so
 ## SystemInfo.native_ports -- the CONSOLE's count for the systemid -- does not get a
 ## vote. An arcade cabinet has the sockets its scene has, whatever MAME can address.

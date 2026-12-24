@@ -180,6 +180,9 @@ func expansion_roms(spec: Dictionary, core := "") -> Array[String]:
 				# the core as a PATCHED COPY, never as the player's file. With no
 				# patch beside it this is the same path back again.
 				path = BsPatch.resolved_path(path)
+				# A Spectrum cartridge's bare ROM goes to Fuse as a snapshot made from it.
+				if ExpansionCatalog.media_of(id) == ZxCartridge.SYSTEMID:
+					path = ZxCartridge.resolved_path(path)
 				break
 		if not path.is_empty():
 			out.append(path)

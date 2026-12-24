@@ -1110,3 +1110,45 @@ option off.
 - Its game port is `apple2_controller` (a DE-9 like the Atari's, wired for analog paddles).
 - RESET is RETROK_END, AppleWin's reset key. Tests: `apple2e_tests`; pictures: `apple2e_probe`.
 
+## The ZX81 and the ZX Spectrum (2026-12-23)
+
+- `zx81_primitive` (`RetroSystemModelZx81`) and `zxspectrum_primitive` (`RetroSystemModelZxSpectrum`)
+  are their platforms' only shipped models (`yields`; the PC tower is retired for both). Both are
+  `RetroSystemModelSinclair` on the C64 wedge: a lofted case, forty keys, and the sizes and sockets
+  of the models repo's `sinclair/` items. Neither takes a medium of its own (`["none"]`).
+- **POWER is the name on the case.** Neither machine had a switch (the plug was the switch), so the
+  raised name badge is the POWER button's cap. No RESET, no power light.
+- **Sound**: the ZX81 has none (it plays silence from its own case). The Spectrum's beeper plays
+  from the case, whatever the television gets: `audio_gate()`, as the IIe's.
+- **Ports that come with a unit**: `on_units_changed(ids)` on the model says its controller sockets
+  came or went, and `RetroSystem._update_unit_ports` builds the zones again and lets go of a plug in
+  one that went. The Spectrum has none until the Interface 2 (`zx_interface2`) is on its edge.
+- **A pad is what its SOCKET is**: `port_device_names(socket)`. Fuse gives a plain RetroPad on a port
+  no keys at all; a pad in the Interface 2 is announced as "Sinclair 1 Joystick" (keys 6 to 0) or
+  "Sinclair 2 Joystick" (1 to 5), by name from the core's own list. A peripheral with names of its own keeps them.
+- **`.rom` is a cartridge.** Fuse's libretro port opens no bare ROM, but its .szx snapshot has an
+  Interface 2 block, so `ZxCartridge` writes a power-on 48K snapshot around the ROM into
+  `user://zx_cartridges/` at launch and hands over that. No core lists `rom`, so
+  `CoreInfoDatabase.GAME_EXTENSIONS` adds it to the platform's library.
+- **Everything else is a cassette** (`MediaForm.EXTENSIONS`, `DEFAULT_KINDS`), snapshots and other
+  machines' disk images included: the recorder is the one thing a 48K Spectrum loads them from here.
+- `zxspectrum_recorder` and `zx81_recorder` are one body (`cassette_recorder`) on two hosts, its
+  plug (`zx_ear`) in EAR. The Spectrum's is `swap_live` (Fuse has disk control); 81 has none, so its
+  tape is read at power-on. `81` also refuses the null game: with no tape it gets a 0-byte `.p`.
+- `zx81_ram_pack` is worn only: 81 always gives the machine 16K. It has no `BOOT` row, which a stack's
+  key leaves out.
+- The Interface 2's slot door is its `lever_node`: up while a cartridge is in. `_find_lever` looks for
+  one on every unit; before, only a unit on a lead had its door found.
+- **Typing goes to the port the core reads** (`SystemPorts.KEYBOARD_PORTS`). Fuse polls the keyboard
+  on its third port and 81 on its second, and keys sent to port 0 did nothing. OWED: netplay's key
+  schedule still sets them on port 0 (`WrapperNetplay.cpp`), so typing in a shared Sinclair does nothing.
+- **SYMBOL SHIFT is left Ctrl** to Fuse: both of a PC's shift keys are CAPS SHIFT.
+- **A save restores a machine with units first** (`ScenePersistence._wiring_order`): a pad spawned
+  before its Spectrum was refused, the Interface 2's ports not being there yet.
+- `ZxCartridge` hands over a real path: the core's loader does not know `user://`.
+- **Not here, for the core's sake**: the ZX Printer, Interface 1, and the Microdrive with its
+  cartridges. Neither core gives a frontend a way to use them. The models repo has all four.
+- Tests: `sinclair_tests`; pictures: `DevTools/models/sinclair_probe`; on the real cores:
+  `DevTools/cores/sinclair_probe`, which runs `--headless` (both cores draw in software). All seven
+  legs passed 2026-12-23 on cores built from source, with tapes and a ROM written for the test. A
+  headset and a commercial tape are OWED.

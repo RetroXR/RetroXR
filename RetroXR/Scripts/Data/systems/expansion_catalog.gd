@@ -423,6 +423,10 @@ const _UNITS: Array = [
 	preload("res://Scripts/Data/systems/expansions/amiga1000_keyboard.gd"),
 	preload("res://Scripts/Data/systems/expansions/apple2_disk2.gd"),
 	preload("res://Scripts/Data/systems/expansions/apple2_disk2_second.gd"),
+	preload("res://Scripts/Data/systems/expansions/zx81_ram_pack.gd"),
+	preload("res://Scripts/Data/systems/expansions/zx81_recorder.gd"),
+	preload("res://Scripts/Data/systems/expansions/zx_interface2.gd"),
+	preload("res://Scripts/Data/systems/expansions/zxspectrum_recorder.gd"),
 ]
 
 ## The canonical order of the units, and it is LOAD-BEARING: sorted_ids() hands
@@ -444,6 +448,7 @@ const _ORDER: Array = [
 	"c128_1571", "c128_1581", "c128_1541", "c128_datasette",
 	"amiga_1010", "amiga_a501", "amiga_a520", "amiga1000_keyboard",
 	"apple2_disk2", "apple2_disk2_second",
+	"zx81_ram_pack", "zx81_recorder", "zx_interface2", "zxspectrum_recorder",
 ]
 
 

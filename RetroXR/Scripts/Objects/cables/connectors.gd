@@ -31,6 +31,7 @@ const LABELS := {
 	# The Commodore 64's units on a lead (ExpansionDefs.MOUNT_LEAD): the Datasette's
 	# plug onto the cassette port's 12-way edge, the 1541's into the serial port.
 	"cbm_cassette": "a Commodore cassette (12-way edge) plug",
+	"zx_ear": "a cassette recorder's 3.5 mm EAR plug",
 	"cbm_serial": "a 6-pin DIN serial plug",
 	"apple2_disk_1": "a Disk II ribbon (drive 1)",
 	"apple2_disk_2": "a Disk II ribbon (drive 2)",
@@ -317,6 +318,8 @@ const CONTROLLER_PORTS := {
 	# The Amiga's two DE-9 ports, the mouse in port 1 and a joystick in port 2: an Atari
 	# joystick works in either, as it did on the real machine.
 	"amiga": "de9_controller",
+	# The Interface 2's two on the ZX Spectrum are Atari's port too.
+	"zxspectrum": "de9_controller",
 }
 
 ## The connectors every room has a socket for, on the television, the wall and
