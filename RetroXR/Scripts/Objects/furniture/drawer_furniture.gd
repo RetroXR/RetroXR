@@ -83,7 +83,7 @@ func _ready() -> void:
 			_carry.add_bin(self, self, AABB(cs.position + Vector3(-size.x, size.y, -size.z) * 0.5,
 				Vector3(size.x, 0.4, size.z)), collision_layer)
 	else:
-		for box: AABB in surface_bins(surfaces):
+		for box: AABB in surface_bins(surfaces, case_top(_contract)):
 			_carry.add_bin(self, self, box, collision_layer)
 	if _model != null:
 		for i in range(1, _model.levels.size()):
@@ -206,19 +206,22 @@ func rider_shapes() -> Array[CollisionShape3D]:
 
 
 ## The bins over a contract's `surfaces` (this node's frame): each the surface's footprint, from its top up to the
-## underside of the nearest surface over it (a shelf under a shelf), or SURFACE_BIN_H over an open one. Shared with a
+## underside of the nearest surface over it (a shelf under a shelf), or SURFACE_BIN_H over an open one; inside walls with
+## nothing over it (the basket) it ends at `rim`, the case's top. Shared with a
 ## test, which drops a thing on every one.
 const SURFACE_BIN_H := 0.4
 const SURFACE_BIN_GAP := 0.01
 
 
-static func surface_bins(surfaces: Array) -> Array[AABB]:
+static func surface_bins(surfaces: Array, rim: float) -> Array[AABB]:
 	var out: Array[AABB] = []
 	for s: Dictionary in surfaces:
 		var c := _v3(s["centre"])
 		var size := _v3(s["size"])
 		var top := float(s.get("top_y", c.y + size.y * 0.5))
 		var ceiling := top + SURFACE_BIN_H
+		if rim > top + 0.02:
+			ceiling = minf(ceiling, rim)
 		for o: Dictionary in surfaces:
 			if o == s:
 				continue
@@ -230,6 +233,14 @@ static func surface_bins(surfaces: Array) -> Array[AABB]:
 				ceiling = under - SURFACE_BIN_GAP
 		out.append(AABB(Vector3(c.x - size.x * 0.5, top, c.z - size.z * 0.5), Vector3(size.x, ceiling - top, size.z)))
 	return out
+
+
+## The top of a contract's case: the highest of its collision boxes.
+static func case_top(contract: Dictionary) -> float:
+	var y := 0.0
+	for row: Dictionary in (contract.get("collision", {}) as Dictionary).get("case", []):
+		y = maxf(y, _v3(row["centre"]).y + _v3(row["size"]).y * 0.5)
+	return y
 
 
 ## The things this piece holds in place while it is carried (a test, a probe).

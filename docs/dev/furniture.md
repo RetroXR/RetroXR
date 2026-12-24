@@ -96,6 +96,13 @@ a mover at the grab driver's priority (`vr_drawer_tests haul/`) and in the windo
   `haul/`, `real/`, `mission/`, `beds/` check what is in a drawer is latched while carried (`carry().is_latched`)
   and let go when put down, instead of a lid. A resting drawer's VRDrawer switches its
   physics tick off (`_update_knob` wakes it).
+- **Reaching into a bin is not lying in it** (2026-12-24, a Quest player: taking a basket out of the cube shelf brought
+  the whole bookcase). A bin over an open surface is 0.4 m tall, the basket 0.24 in a cube of 0.34: the shelf over it was
+  in its bin, so the bookcase was latched, and latched it counted as held and latched its own contents. A thing is held
+  in place unless its collision goes below the bin's floor AND down to the piece's own foot (20 mm slack;
+  `CarryContents._lies_in`; the log says what was refused; the floor alone refused a box tipped over the corner desk's
+  edge, `living/carry`), and a bin inside walls ends at the case's top (`surface_bins(surfaces, rim)`).
+  `vr_drawer_tests cube/` (basket in the cube shelf, microwave on the corner TV stand; each rule off goes red).
 - **The hold is POLLED** (`freeze` and the held layer), never `picked_up` / `dropped`: a RAY grab emits neither on the
   pickable (the addon restores the body itself; SurfaceStick's header). A first version froze the drawer's contents
   for the hold on those signals: it read as frozen in a headset, and a ray release left them frozen, solid obstacles

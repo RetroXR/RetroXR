@@ -88,6 +88,8 @@ func _ready() -> void:
 		await _beds()
 	if _group("living"):
 		await _living()
+	if _group("cube"):
+		await _living_carry_in_shelf()
 	if _group("desk"):
 		await _desk()
 	if _group("table"):
@@ -1615,6 +1617,71 @@ func _living_carry() -> void:
 		for t in things:
 			t.queue_free()
 		piece.queue_free()
+		await _ticks(2)
+
+
+## cube/ -- a basket standing in the cube shelf and a microwave on the corner TV stand's shelf: the furniture reaches into what each carries things in, from above,
+## and is not IN it. Taken out, each brings its own contents and leaves the furniture; the furniture carried brings them.
+func _living_carry_in_shelf() -> void:
+	var bc: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
+		"res://imported-assets/furniture/bedroom-decor/basket_contract.json"))
+	var bin: AABB = DrawerFurniture.surface_bins(bc["surfaces"], DrawerFurniture.case_top(bc))[0]
+	_ok(bin.end.y <= float(bc["size"][1]) + 0.001, "cube/ a basket carries what is inside it, no higher than its rim (%.0f of %.0f mm)" % [
+		bin.end.y * 1000.0, float(bc["size"][1]) * 1000.0])
+	for row: Array in [["basket", "bookshelf_cube", 0.042], ["microwave", "tv_stand_corner", 0.062]]:
+		var id: String = row[0]
+		var shelf := ScenePersistence.instantiate(row[1]) as DrawerFurniture
+		shelf.position = Vector3(0.0, 0.0, -3.5)
+		add_child(shelf)
+		await _ticks(3)
+		var piece := ScenePersistence.instantiate(id) as DrawerFurniture
+		piece.position = shelf.position + Vector3(0.0, row[2], 0.0)
+		add_child(piece)
+		await _ticks(3)
+		var c: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(piece.contract_path))
+		var s: Dictionary = (c["surfaces"] as Array)[0]
+		var sc := DrawerFurniture._v3(s["centre"])
+		var thing := _loose_box(piece.global_transform * Vector3(sc.x, float(s["top_y"]) + 0.02, sc.z))
+		for i in 60:
+			await get_tree().physics_frame
+		var before := shelf.global_position
+		piece.freeze = true
+		piece.collision_layer = piece.picked_up_layer
+		piece.collision_mask = 0
+		# Up off the shelf first, as a hand takes it, then straight out.
+		var at := piece.global_position
+		for i in 4:
+			piece.global_position.y += 0.005
+			await get_tree().physics_frame
+		for i in 30:
+			piece.global_position.z += 0.8 / Engine.physics_ticks_per_second
+			await get_tree().physics_frame
+		await get_tree().physics_frame
+		_ok(not piece.carry().is_latched(shelf) and not shelf.freeze and shelf.global_position.distance_to(before) < 0.01,
+			"cube/%s: taken out of the furniture it stands in, that stays (moved %.1f mm)" % [id,
+			shelf.global_position.distance_to(before) * 1000.0])
+		_ok(piece.carry().is_latched(thing), "cube/%s: what is in it comes along" % id)
+		# Back in, held still a moment (let go in the tick it was moved, it would fly off with that speed), then the
+		# whole shelf carried.
+		piece.global_position = at + Vector3(0.0, 0.003, 0.0)
+		for i in 5:
+			await get_tree().physics_frame
+		piece.freeze = false
+		piece.collision_layer = 4
+		piece.collision_mask = 196613
+		for i in 30:
+			await get_tree().physics_frame
+		shelf.freeze = true
+		shelf.collision_layer = shelf.picked_up_layer
+		shelf.collision_mask = 0
+		for i in 5:
+			shelf.global_position += Vector3(0.0, 0.3, 0.0) / Engine.physics_ticks_per_second
+			await get_tree().physics_frame
+		await get_tree().physics_frame
+		_ok(shelf.carry().is_latched(piece), "cube/%s: the shelf carried, it comes along" % id)
+		thing.queue_free()
+		piece.queue_free()
+		shelf.queue_free()
 		await _ticks(2)
 
 

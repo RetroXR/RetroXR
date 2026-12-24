@@ -14,6 +14,11 @@
 ## let go into or over the piece mid-carry is ordinary physics. Put down, each is let go with the piece's velocity at its place, on its
 ## own layer and mask again. Only a body this froze is ever unfrozen; one a hand takes out mid-carry is the hand's.
 ##
+## Lying in a bin is more than reaching into it: a thing that goes down past the bin's floor to where the piece itself stands,
+## or lower, stands on something else
+## (`_lies_in`). The cube shelf a basket stood in reached into the basket's bin from above, so the basket "carried" the
+## whole bookcase (2026-12-24).
+##
 ## The owner calls `add_bin()` once per place, `step()` from its _physics_process AFTER whatever moves it this tick
 ## (process_physics_priority above the grab driver's and the laser pickup's), every tick, with its own polled `held`,
 ## and `release()` from _exit_tree.
@@ -24,8 +29,12 @@ extends RefCounted
 ## body; a shelf or the top, the piece).
 var bins: Array[Dictionary] = []
 
+## How near counts as down to the piece's foot, and how far under a bin's floor a thing lying in it may reach (what it
+## settles into the floor, and a slight tilt).
+const FLOOR_SLACK := 0.02
+
 var _piece: RigidBody3D = null
-## What lies in the bins now, by instance id: {body, n (how many bins it is in)}.
+## What reaches into the bins now, by instance id: {body, bins (the index of each bin it is in)}.
 var _in: Dictionary = {}
 ## The piece's pose at the end of the last tick: the first held tick's move (the hold has already moved it) is measured
 ## from here, and a latched body's place is taken in it.
@@ -52,8 +61,8 @@ func add_bin(piece: RigidBody3D, frame: Node3D, box: AABB, mask: int) -> void:
 	cs.position = box.get_center()
 	area.add_child(cs)
 	frame.add_child(area)
-	area.body_entered.connect(_on_entered)
-	area.body_exited.connect(_on_exited)
+	area.body_entered.connect(_on_entered.bind(bins.size()))
+	area.body_exited.connect(_on_exited.bind(bins.size()))
 	bins.append({"frame": frame, "box": box, "area": area})
 
 
@@ -87,26 +96,26 @@ func is_latched(body: Node) -> bool:
 	return body != null and _latched.has(body.get_instance_id())
 
 
-func _on_entered(node: Node3D) -> void:
+func _on_entered(node: Node3D, bin: int) -> void:
 	var rb := node as RigidBody3D
 	if rb == null or rb == _piece:
 		return
 	var id := rb.get_instance_id()
-	var row: Dictionary = _in.get(id, {"body": rb, "n": 0})
-	row["n"] = int(row["n"]) + 1
+	var row: Dictionary = _in.get(id, {"body": rb, "bins": []})
+	(row["bins"] as Array).append(bin)
 	_in[id] = row
 
 
-func _on_exited(node: Node3D) -> void:
+func _on_exited(node: Node3D, bin: int) -> void:
 	var rb := node as RigidBody3D
 	if rb == null:
 		return
 	var id := rb.get_instance_id()
 	if not _in.has(id):
 		return
-	var row: Dictionary = _in[id]
-	row["n"] = int(row["n"]) - 1
-	if int(row["n"]) <= 0:
+	var inside: Array = (_in[id] as Dictionary)["bins"]
+	inside.erase(bin)
+	if inside.is_empty():
 		_in.erase(id)
 
 
@@ -125,6 +134,10 @@ func _latch_new(piece: RigidBody3D) -> void:
 		# Frozen means somebody else owns its pose (a hand, a socket, the cartridge in a console in the drawer).
 		if b.freeze or _taken(b):
 			continue
+		if not _lies_in(piece, b, (_in[id] as Dictionary)["bins"]):
+			print("[CarryContents] %s: %s reaches into it but stands on something else; left where it is" % [piece.name,
+				b.name])
+			continue
 		_latched[id] = {"body": b, "rel": _prev.affine_inverse() * b.global_transform, "mode": b.freeze_mode,
 			"layer": b.collision_layer, "mask": b.collision_mask}
 		b.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
@@ -135,6 +148,46 @@ func _latch_new(piece: RigidBody3D) -> void:
 	if n > 0:
 		print("[CarryContents] %s: carried; %d thing(s) in it held in place (%d in all)" % [piece.name, n,
 			_latched.size()])
+
+
+## Whether `b` lies in one of the `inside` bins it reaches into: it does not go down past that bin's floor as far as the
+## piece's own foot. (Past the floor alone is not enough: a thing tipped over a desk's edge lies on the desk.) Measured
+## where the piece was before this tick's move, as the latch is (a drawer's body has moved with the piece already).
+func _lies_in(piece: RigidBody3D, b: RigidBody3D, inside: Array) -> bool:
+	if _lowest(b, _prev.affine_inverse() * b.global_transform) > _lowest(piece, Transform3D()) + FLOOR_SLACK:
+		return true
+	for i: int in inside:
+		var frame := bins[i]["frame"] as Node3D
+		var in_piece := piece.global_transform.affine_inverse() * frame.global_transform
+		var to_bin := (_prev * in_piece).affine_inverse() * b.global_transform
+		if _lowest(b, to_bin) >= (bins[i]["box"] as AABB).position.y - FLOOR_SLACK:
+			return true
+	return false
+
+
+## The lowest point of a body's own collision, in the frame `to` takes the body's to.
+static func _lowest(b: RigidBody3D, to: Transform3D) -> float:
+	var low := INF
+	for child in b.get_children():
+		var cs := child as CollisionShape3D
+		if cs == null or cs.shape == null or cs.disabled:
+			continue
+		var at := to * cs.transform
+		var y := at.basis.y.normalized().y        # how upright the shape's own axis stands
+		if cs.shape is SphereShape3D:
+			low = minf(low, at.origin.y - (cs.shape as SphereShape3D).radius)
+		elif cs.shape is CylinderShape3D:
+			var c := cs.shape as CylinderShape3D
+			low = minf(low, at.origin.y - c.height * 0.5 * absf(y) - c.radius * sqrt(maxf(1.0 - y * y, 0.0)))
+		elif cs.shape is CapsuleShape3D:
+			var c := cs.shape as CapsuleShape3D
+			low = minf(low, at.origin.y - (c.height * 0.5 - c.radius) * absf(y) - c.radius)
+		elif cs.shape is ConvexPolygonShape3D:
+			for p in (cs.shape as ConvexPolygonShape3D).points:
+				low = minf(low, (at * p).y)
+		else:
+			low = minf(low, (at * cs.shape.get_debug_mesh().get_aabb()).position.y)
+	return low
 
 
 ## Put every latched body where it lay in the piece, now. One a hand has taken out meanwhile is its holder's.
