@@ -37,6 +37,10 @@
 ## --hw=<retro_hw_context_type> picks the hardware API the frontend offers every
 ## core (Libretro.SetPreferredHwRender: 3 OpenGL core, 6 Vulkan, 7 D3D11).
 ##
+## --extra=<core> puts one more machine on the hub, the last console, running
+## another core whose Ethernet is on the same port number as --core's: a relay
+## to a server on the host, say. It is given the same --rom and may ignore it.
+##
 ## The hub is what EthernetHub does when a lead is seated: one LinkConnectGroup
 ## over every console's Ethernet port. Nothing here is a shortcut past it.
 ##
@@ -92,6 +96,8 @@ var stagger := 0.0
 ## flycast's adapter: link (cabled to the bus), on (flycast's own network) or off.
 var bba := "link"
 var hw := -1
+## The core of one more machine on the hub, after the --count ones; "" for none.
+var extra := ""
 
 var _consoles: Array[Node] = []
 var _masks: Array[int] = []
@@ -131,6 +137,8 @@ func _ready() -> void:
 			status_every = maxi(60, int(arg.trim_prefix("--status-every=")))
 		elif arg.begins_with("--hw="):
 			hw = int(arg.trim_prefix("--hw="))
+		elif arg.begins_with("--extra="):
+			extra = arg.trim_prefix("--extra=")
 		elif arg.begins_with("--bba="):
 			bba = arg.trim_prefix("--bba=")
 		elif arg.begins_with("--stagger="):
@@ -142,6 +150,8 @@ func _ready() -> void:
 		return
 	if not out_dir.is_empty():
 		DirAccess.make_dir_recursive_absolute(out_dir)
+	if not extra.is_empty():
+		count += 1
 
 	if hw >= 0:
 		ClassDB.class_call_static("Libretro", "SetPreferredHwRender", hw)
@@ -151,10 +161,11 @@ func _ready() -> void:
 		# process down with nothing logged; one at a time, it starts.
 		if stagger > 0.0 and i > 0:
 			await get_tree().create_timer(stagger).timeout
-		if core == "xemu":
+		var runs := extra if not extra.is_empty() and i == count - 1 else core
+		if runs == "xemu":
 			CoreOptionsStore.merge_values("%s/c%d" % [roots, i], core,
 				{XboxStorage.CONSOLE_OPTION: str(i + 1)})
-		elif core == "flycast":
+		elif runs == "flycast":
 			CoreOptionsStore.merge_values("%s/c%d" % [roots, i], core,
 				{"reicast_emulate_bba": "disabled" if bba == "off" else "enabled",
 				"reicast_bba_link": "enabled" if bba == "link" else "disabled"})
@@ -163,7 +174,7 @@ func _ready() -> void:
 		add_child(lib)
 		# Deliberately not SetInputEnabled: that lets the wrapper poll the host's
 		# own devices and throws away what SetJoypadState puts there.
-		lib.StartContent("%s/c%d" % [roots, i], core, rom)
+		lib.StartContent("%s/c%d" % [roots, i], runs, rom)
 		_consoles.append(lib)
 		_masks.append(0)
 		_sticks.append(Vector2i.ZERO)
