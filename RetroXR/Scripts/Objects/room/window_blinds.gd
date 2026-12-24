@@ -325,7 +325,7 @@ func _apply() -> void:
 	if _sun != null:
 		# Two different occlusion models, picked by whether the sun can cast.
 		#
-		# With NO shadows — Quest, and any LOW preset — nothing stops the spot, so
+		# With NO shadows — Quest, or Shadows off — nothing stops the spot, so
 		# fading it out as the blind comes down IS the occlusion. That is the
 		# original behaviour and it has to stay.
 		#

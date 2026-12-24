@@ -26,10 +26,6 @@ enum AOQuality { OFF, LOW, HIGH }
 ## and its history buffer smears under head motion.
 enum PostAA { OFF, FXAA, SMAA }
 
-## The one control most people will ever touch. CUSTOM is not selectable — it is
-## what the preset becomes once an individual row is moved away from it.
-enum Preset { LOW, MEDIUM, HIGH, CUSTOM }
-
 ## Fixed foveated rendering: the eye buffer's edges are shaded at a fraction of
 ## the centre's rate, which is nearly free detail to give up on a lens that
 ## over-samples the periphery anyway. Where it works it pays for the eye-buffer
@@ -51,22 +47,16 @@ enum Foveation { OFF, LOW, MEDIUM, HIGH, MAX }
 ## small clips this trades for are what the sleep and interpolation hide.
 const MAX_PHYSICS_STEPS := 2
 
-## Render scale and the eye buffer are deliberately absent: both are a taste call
-## about how much resolution to buy, not a quality tier, so a preset never moves
-## either one.
-const PRESETS := {
-	Preset.LOW: {
-		"msaa": Viewport.MSAA_4X, "post_aa": PostAA.OFF,
-		"shadows": ShadowQuality.OFF, "ao": AOQuality.OFF,
-	},
-	Preset.MEDIUM: {
-		"msaa": Viewport.MSAA_4X, "post_aa": PostAA.SMAA,
-		"shadows": ShadowQuality.MEDIUM, "ao": AOQuality.LOW,
-	},
-	Preset.HIGH: {
-		"msaa": Viewport.MSAA_4X, "post_aa": PostAA.SMAA,
-		"shadows": ShadowQuality.HIGH, "ao": AOQuality.HIGH,
-	},
+## What a first launch starts these four rows at, a headset and a desktop. The device's own row
+## (DEVICE_DEFAULTS) comes after it and a saved file outranks both. The Graphics page had Low, Medium
+## and High presets over these rows until 2026-12-24; a "preset" in an older file is ignored.
+const STARTS_HEADSET := {
+	"msaa": Viewport.MSAA_4X, "post_aa": PostAA.OFF,
+	"shadows": ShadowQuality.OFF, "ao": AOQuality.OFF,
+}
+const STARTS_DESKTOP := {
+	"msaa": Viewport.MSAA_4X, "post_aa": PostAA.SMAA,
+	"shadows": ShadowQuality.MEDIUM, "ao": AOQuality.LOW,
 }
 
 ## Positional shadow atlas edge, soft-shadow filter and depth precision per tier.
@@ -150,14 +140,15 @@ const EYE_BUFFER_SCALE_MAX := 2.0
 ## their own (ScreenLayer): 0 draws them in the room with everything else.
 const SCREEN_BUFFER_SCALE_MIN := 1.0
 const SCREEN_BUFFER_SCALE_MAX := 2.5
+const SCREEN_BUFFER_SCALE_DEFAULT := 2.0
 ## Where a saved rate does not say otherwise. The headset takes the rate a heavy
 ## room can hold: at 120 Hz the 8.3 ms budget goes over on both CPU and GPU, and a
 ## missed frame is reprojected and repeated, so the higher rate buys stale frames
 ## rather than smoothness. A PCVR runtime drives a display whose rate it already
 ## knows, so it takes the highest one offered.
 const DISPLAY_RATE_HEADSET := 72.0
-## The Quest 3 panel edge over the runtime's recommendation, 2064/1680, and the
-## default. It is NOT the ceiling, and the old claim here that past the panel the
+## Where Eye Buffer starts: about the Quest 3 panel's edge over the runtime's
+## recommendation, 2064/1680 = 1.229. It is NOT the ceiling, and the old claim here that past the panel the
 ## extra pixels are "resolved away by the compositor" was wrong — supersampling
 ## above panel resolution still suppresses the aliasing that minified content
 ## (a core's picture across the room) shows. RetroGameDevVR ships 1.75-2.0.
@@ -204,35 +195,33 @@ const DISPLAY_RATE_HEADSET := 72.0
 ## OFF arm kept MSAA while its ON arm did not.) What is left at MAX is a ~1 ms
 ## shortfall against a locked 72 once the compositor's 2.2 ms timewarp is
 ## counted on the same GPU.
-const EYE_BUFFER_PANEL := 1.229
+const EYE_BUFFER_DEFAULT := 1.25
 
 ## Which headset is running this, resolved once by detect_device(). Every measured
 ## constant above was taken on a Quest 3, and applying them unchanged to a Quest 2
-## is what this exists to stop: a Quest 2 rendered EYE_BUFFER_PANEL, i.e. 51% more
+## is what this exists to stop: a Quest 2 rendered 1.229x, i.e. 51% more
 ## pixels than its own runtime asked for, on an Adreno 650 at 525 MHz.
 enum Device { UNKNOWN, QUEST_2, QUEST_3, QUEST_3S, DESKTOP }
 
-## Per-device starting points for the knobs PRESETS deliberately does not carry.
+## Per-device starting points.
 ## UNKNOWN takes the conservative row on purpose: an unrecognised headset is far
 ## likelier to be weak than strong, and guessing high is the bug this fixes.
-## An optional "msaa" (a Viewport.MSAA_*) overrides the boot preset's MSAA and
-## leaves the preset Custom. The Quest 3 and 3S keep MSAA at 2x. Their eye buffer was
+## An optional "msaa" (a Viewport.MSAA_*) overrides STARTS_HEADSET's. The Quest 3
+## and 3S keep MSAA at 2x. Their eye buffer was
 ## 1.75x (2026-11-18) for the sake of the pictures across the room; those have headset
 ## layers of their own now (ScreenLayer), so the room itself is drawn at 1.25x, 2.0-2.3 ms
 ## of GPU a frame less (2026-12-24, performance.md "Screens on layers of their own").
-## An optional "glow" sets the starting glow switch (glow is no preset's knob, so
-## the preset is left alone). Every headset row starts it OFF (2026-11-18): it is
+## An optional "glow" sets the starting glow switch. Every headset row starts it OFF (2026-11-18): it is
 ## the only full-frame post-process the mobile backend still runs. UNKNOWN is a
 ## headset too, as only a desktop build is DESKTOP.
-const QUEST_3_EYE_BUFFER := 1.25
 const DEVICE_DEFAULTS := {
 	Device.QUEST_2: {"eye_buffer_scale": 1.0, "glow": false},
 	Device.UNKNOWN: {"eye_buffer_scale": 1.0, "glow": false},
-	Device.QUEST_3: {"eye_buffer_scale": QUEST_3_EYE_BUFFER, "msaa": Viewport.MSAA_2X,
+	Device.QUEST_3: {"eye_buffer_scale": EYE_BUFFER_DEFAULT, "msaa": Viewport.MSAA_2X,
 			"glow": false},
-	Device.QUEST_3S: {"eye_buffer_scale": QUEST_3_EYE_BUFFER, "msaa": Viewport.MSAA_2X,
+	Device.QUEST_3S: {"eye_buffer_scale": EYE_BUFFER_DEFAULT, "msaa": Viewport.MSAA_2X,
 			"glow": false},
-	Device.DESKTOP: {"eye_buffer_scale": EYE_BUFFER_PANEL},
+	Device.DESKTOP: {"eye_buffer_scale": EYE_BUFFER_DEFAULT},
 }
 
 ## Frames between tiny GPU-blurred regional samples for TV/handheld glow.
@@ -243,12 +232,11 @@ var screen_light_interval: int = 6
 ## Viewport.MSAA_* level applied to the root (XR) viewport.
 var msaa_3d: int = Viewport.MSAA_2X
 var post_aa: PostAA = PostAA.OFF
-var preset: Preset = Preset.CUSTOM
 var shadow_quality: ShadowQuality = ShadowQuality.OFF
 var ao_quality: AOQuality = AOQuality.OFF
 var render_scale: float = 1.0
-var eye_buffer_scale: float = EYE_BUFFER_PANEL
-var screen_buffer_scale: float = 2.0
+var eye_buffer_scale: float = EYE_BUFFER_DEFAULT
+var screen_buffer_scale: float = SCREEN_BUFFER_SCALE_DEFAULT
 ## Requested XR display refresh rate. 0 means the platform default above.
 var display_rate: float = 0.0
 ## Whether the quality governor (quality_governor.gd) may step a room's quality down to hold the display rate.
@@ -355,9 +343,8 @@ func _ready() -> void:
 	# The old full-frame readback needed a 30-frame Quest throttle. The new path
 	# transfers only an older, completed 12x8 pass, so both renderers use this cadence.
 	screen_light_interval = 6
-	# Quest starts where it always was; desktop takes the tier these settings exist
-	# to provide. Applied before load_prefs so a saved preset wins.
-	apply_preset(Preset.LOW if not _desktop else Preset.MEDIUM, false)
+	# Before load_prefs, so what was saved wins; applied below, once, with it.
+	set_starting_quality(STARTS_DESKTOP if _desktop else STARTS_HEADSET)
 	screen_lights_enabled = RenderingServer.get_current_rendering_method() != "mobile"
 	crt_fast = RenderingServer.get_current_rendering_method() == "mobile"
 	load_prefs()
@@ -1261,9 +1248,9 @@ func _probe_cap_lights(keep: int) -> void:
 func _log_state() -> void:
 	var root := get_tree().root
 	print(("QualityManager: renderer '%s', scale %.2f (mode %d), msaa %d, post_aa %d, "
-		+ "preset %d, shadows %d, ao %d, atlas %d") % [
+		+ "shadows %d, ao %d, atlas %d") % [
 		RenderingServer.get_current_rendering_method(), root.scaling_3d_scale,
-		root.scaling_3d_mode, root.msaa_3d, root.screen_space_aa, preset,
+		root.scaling_3d_mode, root.msaa_3d, root.screen_space_aa,
 		shadow_quality, ao_quality, root.positional_shadow_atlas_size])
 	# Which thread draws: project.godot sets Godot's experimental SEPARATE render
 	# thread on Windows (thread_model.windows=2; 2026-11-07, 8.5-9.6 -> 5.1 ms a
@@ -1288,7 +1275,7 @@ func supports_post_effects() -> bool:
 ## Forward+): SMAA floods, FXAA and OFF are clean, and SMAA in the same build
 ## under `--xr-mode off` is clean too, so the trigger is the view count and not
 ## the runtime. Quest never showed it because the mobile backend ignores SMAA
-## and the Android preset is LOW, which asks for none.
+## and a headset starts with edge smoothing off.
 ##
 ## Asked of the interface rather than `get_viewport().use_xr`: this is an autoload,
 ## so it runs before xr_init.gd sets that flag, while OpenXR is already initialised
@@ -1695,7 +1682,7 @@ func device_from_id(raw: String) -> Device:
 	return Device.UNKNOWN
 
 
-## Apply this device's starting points for the knobs no preset carries.
+## Apply this device's own starting points, over the headset's or the desktop's.
 ##
 ## Does nothing once a prefs file exists: a device default decides where a player
 ## STARTS, and the row they later chose in the GRAPHICS tab outranks it for ever.
@@ -1712,10 +1699,9 @@ func apply_device_defaults() -> void:
 	print("[QualityManager] device default eye buffer x%.3f" % eye_buffer_scale)
 	if row.has("msaa"):
 		msaa_3d = clampi(int(row["msaa"]), Viewport.MSAA_DISABLED, Viewport.MSAA_8X)
-		_mark_custom()
 		if is_inside_tree():
 			apply_msaa()
-		print("[QualityManager] device default MSAA %d (preset now Custom)" % msaa_3d)
+		print("[QualityManager] device default MSAA %d" % msaa_3d)
 	if row.has("glow"):
 		glow_enabled = bool(row["glow"])
 		if is_inside_tree():
@@ -2041,7 +2027,6 @@ func apply_frame_cap() -> void:
 func set_msaa(mode: int) -> void:
 	msaa_3d = clampi(mode, Viewport.MSAA_DISABLED, Viewport.MSAA_8X)
 	apply_msaa()
-	_mark_custom()
 	save_prefs()
 
 
@@ -2091,7 +2076,6 @@ const MSAA_SETTING := "rendering/anti_aliasing/quality/msaa_3d"
 func set_post_aa(mode: int) -> void:
 	post_aa = clampi(mode, PostAA.OFF, PostAA.SMAA) as PostAA
 	apply_post_aa()
-	_mark_custom()
 	save_prefs()
 
 
@@ -2132,30 +2116,14 @@ func apply_forced_quality() -> void:
 	root.anisotropic_filtering_level = Viewport.ANISOTROPY_4X
 
 
-## Drive every tiered setting at once. `persist` is false only for the boot-time
-## default, which must not write a prefs file before one has been read.
-func apply_preset(level: Preset, persist: bool = true) -> void:
-	preset = level
-	var tier: Dictionary = PRESETS.get(level, {})
-	if tier.is_empty():
-		return
-	msaa_3d = tier["msaa"]
-	post_aa = tier["post_aa"]
-	shadow_quality = tier["shadows"]
-	# AO is Forward+ only; a preset must not switch on what the backend ignores.
-	ao_quality = tier["ao"] if supports_post_effects() else AOQuality.OFF
-	if is_inside_tree():
-		apply_msaa()
-		apply_post_aa()
-		apply_shadow_quality()
-		apply_ao_quality()
-	if persist:
-		save_prefs()
-
-
-## Any individual row moving off the preset makes the preset Custom.
-func _mark_custom() -> void:
-	preset = Preset.CUSTOM
+## Set the rows a first launch starts at (STARTS_*). It only sets them: _ready applies
+## them once the saved file has been read, and nothing is written here.
+func set_starting_quality(starts: Dictionary) -> void:
+	msaa_3d = starts["msaa"]
+	post_aa = starts["post_aa"]
+	shadow_quality = starts["shadows"]
+	# AO is Forward+ only; never start with what the backend ignores.
+	ao_quality = starts["ao"] if supports_post_effects() else AOQuality.OFF
 
 
 func shadows_enabled() -> bool:
@@ -2165,7 +2133,6 @@ func shadows_enabled() -> bool:
 func set_shadow_quality(level: int) -> void:
 	shadow_quality = clampi(level, ShadowQuality.OFF, ShadowQuality.HIGH) as ShadowQuality
 	apply_shadow_quality()
-	_mark_custom()
 	save_prefs()
 
 
@@ -2221,7 +2188,6 @@ func configure_light(light: Light3D) -> void:
 func set_ao_quality(level: int) -> void:
 	ao_quality = clampi(level, AOQuality.OFF, AOQuality.HIGH) as AOQuality
 	apply_ao_quality()
-	_mark_custom()
 	save_prefs()
 
 
@@ -2242,14 +2208,12 @@ func set_glow_enabled(on: bool) -> void:
 	var xr := XRServer.find_interface("OpenXR")
 	if xr != null and xr.is_initialized():
 		_apply_subsampled(xr)
-	_mark_custom()
 	save_prefs()
 
 
 func set_screen_lights_enabled(on: bool) -> void:
 	screen_lights_enabled = on
 	apply_screen_lights()
-	_mark_custom()
 	save_prefs()
 
 
@@ -2428,7 +2392,6 @@ func load_prefs() -> void:
 	msaa_3d = clampi(JsonStore.get_int(data, "msaa_3d", msaa_3d),
 		Viewport.MSAA_DISABLED, Viewport.MSAA_8X)
 	post_aa = clampi(JsonStore.get_int(data, "post_aa", post_aa), PostAA.OFF, PostAA.SMAA) as PostAA
-	preset = clampi(JsonStore.get_int(data, "preset", preset), Preset.LOW, Preset.CUSTOM) as Preset
 	shadow_quality = clampi(JsonStore.get_int(data, "shadow_quality", shadow_quality),
 		ShadowQuality.OFF, ShadowQuality.HIGH) as ShadowQuality
 	ao_quality = clampi(JsonStore.get_int(data, "ao_quality", ao_quality),
@@ -2484,7 +2447,6 @@ func save_prefs() -> void:
 	JsonStore.write_dict(PREFS_PATH, {
 		"msaa_3d": msaa_3d,
 		"post_aa": int(post_aa),
-		"preset": int(preset),
 		"window_mode": window_mode,
 		"resolution": resolution,
 		"frame_cap": frame_cap,

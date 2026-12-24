@@ -2473,7 +2473,7 @@ read back through `AsyncTextureRead`. Furnished bedroom, eye 1.4x, MSAA 2x, leve
 
 A picture drawn as part of the room is sampled twice, into the eye image and again by the headset, which is why the eye
 buffer stood at 1.75x: a GBA across the room was unreadable below it. `ScreenLayer` gives each screen that is on a
-headset layer (`OpenXRCompositionLayerQuad`), sampled once, at **Options > Graphics > Screen Eye Buffer** (2x, Off to
+headset layer (`OpenXRCompositionLayerQuad`), sampled once, at **Graphics > Screen Eye Buffer** (2x, Off to
 250%), and the room's own default on a Quest 3 / 3S is 1.25x now. A headset with a saved Eye Buffer keeps it.
 
 - **The layer lies BEHIND the room** (`sort_order` < 0) and shows through a hole drawn on the glass

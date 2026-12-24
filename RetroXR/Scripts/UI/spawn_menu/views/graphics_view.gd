@@ -12,21 +12,12 @@ extends ScrollContainer
 
 var _win_opt:     VRDropdown = null
 var _res_opt:     VRDropdown = null
-var _preset_opt:  VRDropdown = null
-var _msaa_opt:    VRDropdown = null
-var _post_aa_opt: VRDropdown = null
-var _shadow_opt:  VRDropdown = null
-var _ao_opt:      VRDropdown = null
-var _glow_tog:    VRToggle = null
-var _screen_lights_tog: VRToggle = null
-var _syncing_screen_lights: bool = false
-## A VRToggle's knob follows its own `toggled` signal, so _sync_rows has to move
-## it loudly and the handler has to ignore the echo. set_pressed_no_signal would
-## leave the switch and its state disagreeing.
-var _syncing_glow: bool = false
 var _upscaler_opt: VRDropdown = null
 var _scale_opt: VRDropdown = null
 var _path_tracing_tog: VRToggle = null
+## A VRToggle's knob follows its own `toggled` signal, so _sync_rows has to move
+## it loudly and the handler has to ignore the echo. set_pressed_no_signal would
+## leave the switch and its state disagreeing.
 var _syncing_path_tracing: bool = false
 
 
@@ -116,25 +107,6 @@ func _build(vr_mode: bool) -> void:
 		vbox.add_child(HSeparator.new())
 
 	vbox.add_child(MenuStyle.header("QUALITY"))
-
-	# Custom is listed so the dropdown can display it, but picking it does nothing
-	# — it is the state the rows below put the preset into, not a tier to select.
-	_preset_opt = VRDropdown.create("Preset",
-		[["Low", QualityManager.Preset.LOW],
-		 ["Medium", QualityManager.Preset.MEDIUM],
-		 ["High", QualityManager.Preset.HIGH],
-		 ["Custom", QualityManager.Preset.CUSTOM]],
-		int(QualityManager.preset), 4, Vector2(110, 52), 20)
-	_preset_opt.item_selected.connect(func(id: Variant) -> void:
-		if int(id) == QualityManager.Preset.CUSTOM:
-			return
-		QualityManager.apply_preset(int(id))
-		_sync_rows()
-	)
-	vbox.add_child(_preset_opt)
-
-	vbox.add_child(MenuStyle.hint("Sets everything below at once. Moving any single row "
-		+ "afterwards turns this to Custom."))
 
 	# Scaling the 3D pass corrupts the XR viewport on the mobile backend in both
 	# directions, so the row is not offered there at all rather than shown with
@@ -320,14 +292,13 @@ func _build(vr_mode: bool) -> void:
 		show_live.call()
 
 	MenuStyle.section(vbox, "Detail")
-	_msaa_opt = VRDropdown.create("Anti-Aliasing",
+	var msaa_opt := VRDropdown.create("Anti-Aliasing",
 		[["Off", Viewport.MSAA_DISABLED], ["2×", Viewport.MSAA_2X],
 		 ["4×", Viewport.MSAA_4X], ["8×", Viewport.MSAA_8X]],
 		QualityManager.msaa_3d, 4, Vector2(110, 52), 20)
-	_msaa_opt.item_selected.connect(func(id: Variant) -> void:
-		QualityManager.set_msaa(int(id))
-		_sync_rows())
-	vbox.add_child(_msaa_opt)
+	msaa_opt.item_selected.connect(func(id: Variant) -> void:
+		QualityManager.set_msaa(int(id)))
+	vbox.add_child(msaa_opt)
 
 	vbox.add_child(MenuStyle.hint("Multisampling on the 3D view. Smooths geometry edges only, "
 		+ "and is nearly free on the headset's tiled GPU. The selected value is saved, but "
@@ -341,12 +312,11 @@ func _build(vr_mode: bool) -> void:
 		["FXAA", QualityManager.PostAA.FXAA]]
 	if QualityManager.supports_smaa():
 		post_aa_opts.append(["SMAA", QualityManager.PostAA.SMAA])
-	_post_aa_opt = VRDropdown.create("Edge Smoothing", post_aa_opts,
+	var post_aa_opt := VRDropdown.create("Edge Smoothing", post_aa_opts,
 		int(QualityManager.effective_post_aa()), post_aa_opts.size(), Vector2(110, 52), 20)
-	_post_aa_opt.item_selected.connect(func(id: Variant) -> void:
-		QualityManager.set_post_aa(int(id))
-		_sync_rows())
-	vbox.add_child(_post_aa_opt)
+	post_aa_opt.item_selected.connect(func(id: Variant) -> void:
+		QualityManager.set_post_aa(int(id)))
+	vbox.add_child(post_aa_opt)
 
 	var post_aa_hint := "Catches what MSAA cannot — the carpet, wood and neon are drawn " \
 		+ "by shaders, whose aliasing is inside the surface rather than on its edge. "
@@ -354,16 +324,15 @@ func _build(vr_mode: bool) -> void:
 		if QualityManager.supports_smaa() else "FXAA softens the whole picture a little."
 	vbox.add_child(MenuStyle.hint(post_aa_hint))
 
-	_shadow_opt = VRDropdown.create("Shadows",
+	var shadow_opt := VRDropdown.create("Shadows",
 		[["Off", QualityManager.ShadowQuality.OFF],
 		 ["Low", QualityManager.ShadowQuality.LOW],
 		 ["Medium", QualityManager.ShadowQuality.MEDIUM],
 		 ["High", QualityManager.ShadowQuality.HIGH]],
 		int(QualityManager.shadow_quality), 4, Vector2(110, 52), 20)
-	_shadow_opt.item_selected.connect(func(id: Variant) -> void:
-		QualityManager.set_shadow_quality(int(id))
-		_sync_rows())
-	vbox.add_child(_shadow_opt)
+	shadow_opt.item_selected.connect(func(id: Variant) -> void:
+		QualityManager.set_shadow_quality(int(id)))
+	vbox.add_child(shadow_opt)
 
 	vbox.add_child(MenuStyle.hint("Off is the original look — lights still glow, nothing casts. "
 		+ "Every room light, TV and handheld screen casts from Low up."))
@@ -371,15 +340,14 @@ func _build(vr_mode: bool) -> void:
 	# Screen-space AO is a no-op on the mobile backend Quest renders with, so the
 	# row is not offered there rather than sitting dead in the list.
 	if QualityManager.supports_post_effects():
-		_ao_opt = VRDropdown.create("Ambient Occlusion",
+		var ao_opt := VRDropdown.create("Ambient Occlusion",
 			[["Off", QualityManager.AOQuality.OFF],
 			 ["Low", QualityManager.AOQuality.LOW],
 			 ["High", QualityManager.AOQuality.HIGH]],
 			int(QualityManager.ao_quality), 3, Vector2(110, 52), 20)
-		_ao_opt.item_selected.connect(func(id: Variant) -> void:
-			QualityManager.set_ao_quality(int(id))
-			_sync_rows())
-		vbox.add_child(_ao_opt)
+		ao_opt.item_selected.connect(func(id: Variant) -> void:
+			QualityManager.set_ao_quality(int(id)))
+		vbox.add_child(ao_opt)
 
 		vbox.add_child(MenuStyle.hint("Contact shading where surfaces meet, so furniture and "
 			+ "cabinets sit in the room instead of floating. Low draws it at half "
@@ -401,12 +369,8 @@ func _build(vr_mode: bool) -> void:
 	glow_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	glow_row.add_child(glow_lbl)
 
-	_glow_tog = VRToggle.create(QualityManager.glow_enabled, func(on: bool) -> void:
-		if _syncing_glow:
-			return
-		QualityManager.set_glow_enabled(on)
-		_sync_rows())
-	glow_row.add_child(_glow_tog)
+	glow_row.add_child(VRToggle.create(QualityManager.glow_enabled, func(on: bool) -> void:
+		QualityManager.set_glow_enabled(on)))
 
 	vbox.add_child(MenuStyle.hint("Bleeds light out of bright things — neon, lamps, a game "
 		+ "screen in a dark room. It is the one full-frame pass this renderer still "
@@ -425,12 +389,8 @@ func _build(vr_mode: bool) -> void:
 	sl_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sl_row.add_child(sl_lbl)
 
-	_screen_lights_tog = VRToggle.create(QualityManager.screen_lights_enabled, func(on: bool) -> void:
-		if _syncing_screen_lights:
-			return
-		QualityManager.set_screen_lights_enabled(on)
-		_sync_rows())
-	sl_row.add_child(_screen_lights_tog)
+	sl_row.add_child(VRToggle.create(QualityManager.screen_lights_enabled, func(on: bool) -> void:
+		QualityManager.set_screen_lights_enabled(on)))
 
 	vbox.add_child(MenuStyle.hint("A lit screen throws its picture into the room - the glow on "
 		+ "the console beside the set. Three lights per screen, shaded on everything "
@@ -522,9 +482,6 @@ func _on_window_settled(key: String) -> void:
 		_win_opt.select_id(DesktopWindow.current_mode())
 
 
-## Push QualityManager's current values back into the rows, so choosing a preset
-## moves them and moving one of them shows Custom. select_id() does not re-emit,
-## so this cannot loop back into the handlers that call it.
 ## The governor's live line under its switch (QualityManager.governor_status()): what this room is drawn at now.
 static func governor_line(st: Dictionary) -> String:
 	if st.is_empty():
@@ -560,25 +517,9 @@ static func governor_line(st: Dictionary) -> String:
 		" (the lowest)" if level >= int(st.get("steps", 0)) else "", ", ".join(parts), speed]
 
 
+## The rows that move one another: the upscaler, its render scale steps and the path tracer.
+## select_id() does not re-emit, so this cannot loop back into the handlers that call it.
 func _sync_rows() -> void:
-	if _preset_opt:
-		_preset_opt.select_id(int(QualityManager.preset))
-	if _msaa_opt:
-		_msaa_opt.select_id(QualityManager.msaa_3d)
-	if _post_aa_opt:
-		_post_aa_opt.select_id(int(QualityManager.effective_post_aa()))
-	if _shadow_opt:
-		_shadow_opt.select_id(int(QualityManager.shadow_quality))
-	if _ao_opt:
-		_ao_opt.select_id(int(QualityManager.ao_quality))
-	if _glow_tog:
-		_syncing_glow = true
-		_glow_tog.button_pressed = QualityManager.glow_enabled
-		_syncing_glow = false
-	if _screen_lights_tog:
-		_syncing_screen_lights = true
-		_screen_lights_tog.button_pressed = QualityManager.screen_lights_enabled
-		_syncing_screen_lights = false
 	# The path tracer forces DLSS on, so the Upscaler row shows what is running.
 	if _upscaler_opt:
 		_upscaler_opt.select_id(int(QualityManager.chosen_upscaler()))

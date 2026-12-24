@@ -3,8 +3,8 @@
 ##   "$godot" --headless --path RetroXR res://Tests/quality_tests.tscn
 ##   "$godot" --headless --path RetroXR res://Tests/quality_tests.tscn -- --only=persist
 ##
-## What a preset drives and what it never touches, that moving any one row makes
-## the preset Custom, the clamps on every setter and on a hand-edited prefs file,
+## What a first launch starts at (a headset, a desktop, each device), that the
+## Graphics page has no preset, the clamps on every setter and on a hand-edited prefs file,
 ## which headset a model string names (3S before 3), where each device starts and
 ## that a saved file outranks that start, what an unsupported setting stands down
 ## to, and how a light and an Environment are configured from the tier.
@@ -22,7 +22,7 @@ extends "res://Tests/test_suite.gd"
 const QM := preload("res://Scripts/Rendering/quality_manager.gd")
 
 ## The live autoload's fields this suite moves, put back as found.
-const LIVE_FIELDS := ["msaa_3d", "post_aa", "preset", "shadow_quality", "ao_quality",
+const LIVE_FIELDS := ["msaa_3d", "post_aa", "shadow_quality", "ao_quality",
 	"frame_cap", "auto_adjust", "glow_enabled", "screen_lights_enabled",
 	"device", "path_tracing", "pt_bounces", "pt_samples", "upscaler", "render_scale", "screen_buffer_scale"]
 
@@ -50,8 +50,8 @@ func _ready() -> void:
 		return
 	_snapshot()
 
-	_group_presets()
-	_group_custom()
+	_group_starts()
+	_group_page()
 	_group_clamps()
 	_group_persist()
 	_group_device()
@@ -98,59 +98,45 @@ func _restore() -> void:
 	_saved_live.clear()
 
 
-# ── presets/ ─────────────────────────────────────────────────────────────────
+# ── starts/ — what a first launch begins with ────────────────────────────────
 
-func _group_presets() -> void:
-	for level: int in [QM.Preset.LOW, QM.Preset.MEDIUM, QM.Preset.HIGH]:
+func _group_starts() -> void:
+	for starts: Dictionary in [QM.STARTS_HEADSET, QM.STARTS_DESKTOP]:
+		var who := "a headset" if starts == QM.STARTS_HEADSET else "a desktop"
 		var qm := _fresh()
 		qm.render_scale = 1.3
 		qm.eye_buffer_scale = 1.6
-		qm.apply_preset(level, false)
-		var row: Dictionary = QM.PRESETS[level]
-		var tier: String = QM.Preset.keys()[level]
-		_eq(qm.preset, level, "presets/%s is the preset it was asked for" % tier)
-		_ok(qm.msaa_3d == row["msaa"] and qm.post_aa == row["post_aa"]
-				and qm.shadow_quality == row["shadows"],
-			"presets/%s drives MSAA, post AA and shadows to its row" % tier,
+		qm.screen_buffer_scale = 1.5
+		qm.set_starting_quality(starts)
+		_ok(qm.msaa_3d == starts["msaa"] and qm.post_aa == starts["post_aa"]
+				and qm.shadow_quality == starts["shadows"],
+			"starts/%s starts at its MSAA, edge smoothing and shadows" % who,
 			"msaa %d post %d shadows %d" % [qm.msaa_3d, qm.post_aa, qm.shadow_quality])
-		# AO is Forward+ only, so a preset must not switch on what the backend ignores.
-		var want_ao: int = row["ao"] if qm.supports_post_effects() else QM.AOQuality.OFF
-		_eq(qm.ao_quality, want_ao, "presets/%s sets AO only where the backend has it" % tier)
-		_ok(qm.render_scale == 1.3 and qm.eye_buffer_scale == 1.6,
-			"presets/%s never moves render scale or the eye buffer" % tier)
+		# AO is Forward+ only, so a start must not switch on what the backend ignores.
+		var want_ao: int = starts["ao"] if qm.supports_post_effects() else QM.AOQuality.OFF
+		_eq(qm.ao_quality, want_ao, "starts/%s starts with AO only where the backend has it" % who)
+		_ok(qm.render_scale == 1.3 and qm.eye_buffer_scale == 1.6 and qm.screen_buffer_scale == 1.5,
+			"starts/and that moves neither render scale nor an eye buffer")
 		qm.free()
-
-	# CUSTOM has no row: it names the state, and changes nothing.
-	var custom := _fresh()
-	custom.apply_preset(QM.Preset.HIGH, false)
-	custom.apply_preset(QM.Preset.CUSTOM, false)
-	_ok(custom.preset == QM.Preset.CUSTOM and custom.shadow_quality == QM.ShadowQuality.HIGH
-			and custom.msaa_3d == QM.PRESETS[QM.Preset.HIGH]["msaa"],
-		"presets/Custom is a name for the rows as they stand, not a tier of its own")
-	custom.free()
+	_ok(QM.STARTS_HEADSET["shadows"] == QM.ShadowQuality.OFF and QM.STARTS_HEADSET["post_aa"] == QM.PostAA.OFF,
+		"starts/a headset starts with shadows and edge smoothing off")
+	var fresh := _fresh()
+	_eq(fresh.eye_buffer_scale, 1.25, "starts/Eye Buffer starts at 125%")
+	_eq(fresh.screen_buffer_scale, 2.0, "starts/Screen Eye Buffer starts at 200%")
+	fresh.free()
 
 
-# ── custom/ — any row off its preset makes the preset Custom ─────────────────
+# ── page/ — the Graphics page has the rows and no preset over them ───────────
 
-func _group_custom() -> void:
-	var rows := {
-		"MSAA": func() -> void: _live.set_msaa(Viewport.MSAA_2X),
-		"post AA": func() -> void: _live.set_post_aa(QM.PostAA.FXAA),
-		"shadows": func() -> void: _live.set_shadow_quality(QM.ShadowQuality.LOW),
-		"AO": func() -> void: _live.set_ao_quality(QM.AOQuality.LOW),
-		"glow": func() -> void: _live.set_glow_enabled(false),
-		"screen lights": func() -> void: _live.set_screen_lights_enabled(false),
-	}
-	for label: String in rows:
-		_live.apply_preset(QM.Preset.HIGH, false)
-		(rows[label] as Callable).call()
-		_eq(_live.preset, QM.Preset.CUSTOM, "custom/moving %s makes the preset Custom" % label)
-
-	# The control: the automatic adjuster is not a quality row, so it leaves the preset alone.
-	_live.apply_preset(QM.Preset.HIGH, false)
-	_live.set_auto_adjust(true)
-	_eq(_live.preset, QM.Preset.HIGH, "custom/auto adjust is not a quality row and keeps the preset")
-	_live.set_auto_adjust(false)
+func _group_page() -> void:
+	var page := SpawnMenuGraphicsView.create(false)
+	var said := PackedStringArray()
+	for node: Node in page.find_children("*", "", true, false):
+		if node is Label:
+			said.append((node as Label).text)
+	_ok(said.has("Anti-Aliasing") and said.has("Shadows"), "page/the quality rows are on the page", str(said))
+	_ok(not said.has("Preset"), "page/and there is no Preset row")
+	page.free()
 
 
 # ── clamps/ — every setter keeps its value in range ──────────────────────────
@@ -172,9 +158,9 @@ func _group_clamps() -> void:
 # ── persist/ — the prefs file, both ways ─────────────────────────────────────
 
 func _group_persist() -> void:
-	# A preset and one row moved off it, saved by the live manager and read back
-	# by a fresh one: the row, the rest of the preset, and that it is Custom.
-	_live.apply_preset(QM.Preset.MEDIUM, false)
+	# The desktop's start and one row moved, saved by the live manager and read back
+	# by a fresh one: the row and the rest.
+	_live.set_starting_quality(QM.STARTS_DESKTOP)
 	_live.set_shadow_quality(QM.ShadowQuality.HIGH)
 	_live.set_screen_buffer_scale(0.0)
 	var off := _fresh()
@@ -186,12 +172,12 @@ func _group_persist() -> void:
 	_eq(back.screen_buffer_scale, 2.0, "persist/a fresh install draws screens at twice the room's pixels")
 	back.load_prefs()
 	_eq(back.screen_buffer_scale, 1.5, "persist/the screens' eye buffer comes back as it was set")
-	_ok(back.preset == QM.Preset.CUSTOM and back.shadow_quality == QM.ShadowQuality.HIGH
-			and back.msaa_3d == QM.PRESETS[QM.Preset.MEDIUM]["msaa"]
-			and back.post_aa == QM.PRESETS[QM.Preset.MEDIUM]["post_aa"],
-		"persist/a preset with one row moved comes back Custom, the row and the rest kept",
-		"preset %d shadows %d msaa %d post %d" % [back.preset, back.shadow_quality,
-			back.msaa_3d, back.post_aa])
+	_ok(back.shadow_quality == QM.ShadowQuality.HIGH
+			and back.msaa_3d == QM.STARTS_DESKTOP["msaa"]
+			and back.post_aa == QM.STARTS_DESKTOP["post_aa"],
+		"persist/a moved row comes back, and the rest as they were",
+		"shadows %d msaa %d post %d" % [back.shadow_quality, back.msaa_3d, back.post_aa])
+	_ok(not JsonStore.read_dict(QM.PREFS_PATH, "quality_tests").has("preset"), "persist/no preset is saved")
 	# A file on disk outranks the device's starting point for ever after.
 	back.device = QM.Device.QUEST_2
 	back.eye_buffer_scale = 1.6
@@ -199,10 +185,22 @@ func _group_persist() -> void:
 	_eq(back.eye_buffer_scale, 1.6, "persist/with a prefs file the device default stands aside")
 	back.free()
 
+	# A file from when there were presets: High was chosen, then shadows moved. The rows are what counts.
+	var older := FileAccess.open(QM.PREFS_PATH, FileAccess.WRITE)
+	older.store_string(JSON.stringify({"preset": 2, "msaa_3d": Viewport.MSAA_2X, "post_aa": QM.PostAA.FXAA,
+		"shadow_quality": QM.ShadowQuality.LOW, "eye_buffer_scale": 1.75}))
+	older.close()
+	var old := _fresh()
+	old.load_prefs()
+	_ok(old.msaa_3d == Viewport.MSAA_2X and old.post_aa == QM.PostAA.FXAA
+			and old.shadow_quality == QM.ShadowQuality.LOW and old.eye_buffer_scale == 1.75,
+		"persist/a file that names a preset loads its rows as they were saved")
+	old.free()
+
 	# A hand-edited file: every value out of range, and a bool that is a string.
 	var f := FileAccess.open(QM.PREFS_PATH, FileAccess.WRITE)
 	f.store_string(JSON.stringify({
-		"msaa_3d": 99, "post_aa": 7, "preset": 42, "shadow_quality": -3, "ao_quality": 9,
+		"msaa_3d": 99, "post_aa": 7, "shadow_quality": -3, "ao_quality": 9,
 		"frame_cap": -30, "zoom": 50.0, "render_scale": 9.0, "eye_buffer_scale": 9.0, "screen_buffer_scale": 9.0,
 		"display_rate": -5.0, "cpu_level": 10, "gpu_level": -10, "foveation_level": 12,
 		"auto_adjust": 0,
@@ -214,10 +212,10 @@ func _group_persist() -> void:
 	var lights_default: bool = odd.screen_lights_enabled
 	odd.load_prefs()
 	_ok(odd.msaa_3d == Viewport.MSAA_8X and odd.post_aa == QM.PostAA.SMAA
-			and odd.preset == QM.Preset.CUSTOM and odd.shadow_quality == QM.ShadowQuality.OFF
+			and odd.shadow_quality == QM.ShadowQuality.OFF
 			and odd.ao_quality == QM.AOQuality.HIGH,
 		"persist/an out-of-range tier loads clamped into range",
-		"msaa %d post %d preset %d shadows %d ao %d" % [odd.msaa_3d, odd.post_aa, odd.preset,
+		"msaa %d post %d shadows %d ao %d" % [odd.msaa_3d, odd.post_aa,
 			odd.shadow_quality, odd.ao_quality])
 	_ok(odd.frame_cap == 0 and odd.zoom == QM.ZOOM_MAX and odd.display_rate == 0.0
 			and odd.eye_buffer_scale == QM.EYE_BUFFER_SCALE_MAX
@@ -266,15 +264,14 @@ func _group_device() -> void:
 	var starts := {
 		QM.Device.QUEST_2: 1.0, QM.Device.UNKNOWN: 1.0,
 		QM.Device.QUEST_3: 1.25, QM.Device.QUEST_3S: 1.25,
-		QM.Device.DESKTOP: QM.EYE_BUFFER_PANEL,
+		QM.Device.DESKTOP: 1.25,
 	}
-	# The Quest 3 and 3S move MSAA off their preset's 4x; everyone else keeps what is set.
+	# The Quest 3 and 3S move MSAA off the headset's 4x; everyone else keeps what is set.
 	var msaa_starts := {QM.Device.QUEST_3: Viewport.MSAA_2X, QM.Device.QUEST_3S: Viewport.MSAA_2X}
 	for dev: int in starts:
 		var qm := _fresh()
 		qm.eye_buffer_scale = 1.9
 		qm.msaa_3d = Viewport.MSAA_4X
-		qm.preset = QM.Preset.LOW
 		qm.glow_enabled = true
 		qm.device = dev
 		qm.apply_device_defaults()
@@ -288,11 +285,7 @@ func _group_device() -> void:
 			"device/%s starts at eye buffer x%.3f" % [QM.Device.keys()[dev], starts[dev]],
 			"got x%.3f" % qm.eye_buffer_scale)
 		var want_msaa: int = msaa_starts.get(dev, Viewport.MSAA_4X)
-		var want_preset: int = QM.Preset.CUSTOM if msaa_starts.has(dev) else QM.Preset.LOW
-		_ok(qm.msaa_3d == want_msaa and qm.preset == want_preset,
-			"device/%s starts at MSAA %d, preset %s" % [QM.Device.keys()[dev], want_msaa,
-				QM.Preset.keys()[want_preset]],
-			"got MSAA %d preset %d" % [qm.msaa_3d, qm.preset])
+		_eq(qm.msaa_3d, want_msaa, "device/%s starts at MSAA %d" % [QM.Device.keys()[dev], want_msaa])
 		qm.free()
 
 	if _live.is_desktop():
