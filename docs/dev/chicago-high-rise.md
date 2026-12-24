@@ -84,7 +84,9 @@ drawer fronts over the sink, whose basin is behind them.
   directional light only what the player brings.
 - **The balcony's light is baked ALONE** (`lamp`) and added: `balcony` = off + lamp, `both` = room + lamp.
   Indoors it is all bounce off the snow; baked as a whole state the walls came out grainy, and `both` carried
-  three bakes' noise. The models repo's `encode.py` filters each pass on a blurred guide, within its charts.
+  three bakes' noise. The models repo's `encode.py` denoises each pass, a chart at a time
+  (Open Image Denoise, `oidn.py`; 2026-12-24). The blur before it, over lamp passes of 256 samples, left the
+  walls round a lamp's pool grainy: check a bake with two of them, whose difference is the noise left.
 - **The snow** (`baked_snow.gdshader`) is the same baked light turned by a scanned surface's relief (Poly Haven
   `snow_02`, CC0): `snow_relief` holds the normal's x and z on the room's floor plan and the crystals; the ratio
   of the lit relief to the smooth surface the bake saw multiplies the lightmap, toward the lamp, the room and the
