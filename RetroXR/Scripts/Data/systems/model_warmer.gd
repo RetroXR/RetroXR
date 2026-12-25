@@ -219,8 +219,10 @@ static func warm_stand_ins(host: Node) -> void:
 	var tree := host.get_tree()
 
 	var ids: Array[String] = []
+	# Not a machine that is one game (the sixteen Game & Watches): few rooms have one, and each is a handful of plain
+	# boxes that costs its first spawn next to nothing.
 	for id: String in SystemModelRegistry.stand_in_ids():
-		if SystemModelRegistry.is_available(id):
+		if SystemModelRegistry.is_available(id) and SystemModelRegistry.games_of(id).is_empty():
 			ids.append(id)
 	# The scene parses (~30 ms each on-device) ride the loader threads while the
 	# first models draw; by the time the loop reaches a scene it is usually held.

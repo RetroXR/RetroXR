@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+; Donkey Kong II (JR-55). Made by Tools/gen/gen_game_and_watch.py: do not edit by hand. The script builds the body.
+[ext_resource type="Script" path="res://Scripts/Objects/system_models/game_and_watch_model.gd" id="1_model"]
+
+[sub_resource type="QuadMesh" id="QuadMesh_screen"]
+size = Vector2(0.05, 0.03)
+
+[node name="GameAndWatch" type="Node3D"]
+script = ExtResource("1_model")
+unit = "jr55"
+
+[node name="HandheldScreen" type="MeshInstance3D" parent="."]
+visible = false
+mesh = SubResource("QuadMesh_screen")

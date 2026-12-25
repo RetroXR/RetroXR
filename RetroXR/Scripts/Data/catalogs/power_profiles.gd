@@ -124,6 +124,23 @@ const _ROWS := {
 	# neither runs without it. The bays are the model's own (ngage_model.gd).
 	"ngage_primitive":          {"cells": "1 x BL-5C", "brick": "nokia_ac_adapter", "charges_only": true},
 	"ngage_qd_primitive":       {"cells": "1 x BL-6C", "brick": "nokia_ac_adapter", "charges_only": true},
+	# The Game & Watches: two cells behind the back's door, the bay the model's own (game_and_watch_model.gd).
+	"game_and_watch_pr21":     {"cells": "2 x LR43"},
+	"game_and_watch_mc25":     {"cells": "2 x LR43"},
+	"game_and_watch_eg26":     {"cells": "2 x LR43"},
+	"game_and_watch_tl28":     {"cells": "2 x LR43"},
+	"game_and_watch_sp30":     {"cells": "2 x LR43"},
+	"game_and_watch_dk52":     {"cells": "2 x LR44"},
+	"game_and_watch_jr55":     {"cells": "2 x LR44"},
+	"game_and_watch_mw56":     {"cells": "2 x LR44"},
+	"game_and_watch_tc58":     {"cells": "2 x LR44"},
+	"game_and_watch_sm91":     {"cells": "2 x LR44"},
+	"game_and_watch_cj93":     {"cells": "2 x LR44"},
+	"game_and_watch_tb94":     {"cells": "2 x LR44"},
+	"game_and_watch_dc95":     {"cells": "2 x LR44"},
+	"game_and_watch_mk96":     {"cells": "2 x LR44"},
+	"game_and_watch_cj71":     {"cells": "2 x C"},
+	"game_and_watch_sm73":     {"cells": "2 x C"},
 	# Three cells in each grip, standing the long way.
 	# The US Game Gear (the model's build) takes EIAJ-03, the MK-2103 it shipped with;
 	# Japan's and Europe's took a 5.5 x 2.1 in another jack (gamegear_ac_adapter).
@@ -226,7 +243,9 @@ static func _base_for(model_id: String, systemid: String) -> Dictionary:
 			return _ROWS[replaces]
 	for stand_in: Variant in SystemModelRegistry.stand_in_ids():
 		var stand_in_id := str(stand_in)
-		if stand_in_id != model_id and SystemModelRegistry.platform_of(stand_in_id) == systemid:
+		# One that is its own game (a Game & Watch) stands in for no other machine of its platform.
+		if stand_in_id != model_id and SystemModelRegistry.platform_of(stand_in_id) == systemid \
+				and SystemModelRegistry.games_of(stand_in_id).is_empty():
 			if extra.has(stand_in_id):
 				return extra[stand_in_id]
 			if _ROWS.has(stand_in_id):

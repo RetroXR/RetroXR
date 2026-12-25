@@ -196,6 +196,11 @@ The ship step also learns what each thing loads FRESH now. It used to keep what 
 session on the same machine had learned, mods and all, and the game shipped a Wii adapter
 whose list named a mod's model.
 
+**The walk opens the pages of the systems that have a default core** (`core_defaults.json` in
+the libretro root), and a profile that has never run the game has none: the log then says
+`0 systems` and every console is passed over without an error (2026-12-25). For a run in a clean
+home, write `{"defaults": {"<systemid>": "<core>"}}` there first; the core itself is not needed.
+
 **A painted texture must be shipped with `keep_compressed_buffer` on.** A texture with no
 file of its own (a label painted at run time, a deck's display, a set's screen) is kept as
 a `PortableCompressedTexture2D` part, and outside the editor that class throws its

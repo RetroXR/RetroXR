@@ -5710,7 +5710,7 @@ func _on_cartridge_inserted(cartridge: Node3D) -> void:
 	# is the tray latching, which moves nothing.
 	var sealed_in := OwnGame.applies(self)
 	if sealed_in:
-		OwnGame.seal(cartridge)
+		OwnGame.seal(cartridge, _cartridge_slot)
 	elif not _model.has_push_tray():
 		_model.play_cartridge_insert(cartridge, _cartridge_slot)
 	# After the model has had its say: a handheld cuts a seated cartridge's box
@@ -5746,7 +5746,7 @@ func _on_cartridge_removed() -> void:
 		# lying in it — the eject belongs to the cart actually leaving, which
 		# _on_cart_taken_from_tray plays.
 		if OwnGame.is_sealed(_snapped_cartridge):
-			OwnGame.unseal(_snapped_cartridge)
+			OwnGame.unseal(_snapped_cartridge, _cartridge_slot)
 		elif not _model.has_push_tray():
 			_model.play_cartridge_eject(_snapped_cartridge, _cartridge_slot)
 		# Slot/tray loaders let MediaSlot/MediaTray manage (and hold) the collision

@@ -128,6 +128,8 @@ func _holds(sys: RetroSystem, game: String, what: String) -> void:
 	_ok(OwnGame.is_sealed(cart) and not cart.is_visible_in_tree(), what + "the game is not seen")
 	_ok(not cart.enabled and (cart.get_node("PointerArea") as CollisionObject3D).collision_layer == 0,
 		what + "nor reached by a hand or a pointer")
+	var slot := sys.get_node("CartridgeSlot") as XRToolsSnapZone
+	_ok(slot.reaches(slot.global_position) < 0.0, what + "nor let go of by its slot for a hand on it")
 
 
 func _test_names() -> void:

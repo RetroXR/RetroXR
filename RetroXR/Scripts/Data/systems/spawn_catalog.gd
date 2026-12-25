@@ -965,7 +965,7 @@ static func _items_for(systemid: String) -> Array:
 	# a card with no console.
 	var own_console := (_NO_STANDIN_CONSOLE.has(systemid) or mod_console) \
 		and not imported.is_empty() and not one_game_only
-	var boxed := standins and primitive.is_empty() and not own_console and not _BOARD_CARDS.has(systemid)
+	var boxed := standins and (primitive.is_empty() or one_game_only) and not own_console and not _BOARD_CARDS.has(systemid)
 	if boxed:
 		items.append({"kind": "system", "label": "Primitive System",
 			"model_id": SystemModelRegistry.PLACEHOLDER_ID})

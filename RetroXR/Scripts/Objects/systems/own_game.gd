@@ -76,17 +76,21 @@ static func fill(sys: RetroSystem) -> bool:
 	return true
 
 
-## The game has gone into its machine: hide it and put it out of reach.
-static func seal(cart: Node3D) -> void:
+## The game has gone into its machine: hide it and put it out of reach. The slot is asked first by a hand near it, and lets
+## go of what it holds before the thing itself can refuse (XRToolsFunctionPickup), so the slot is what must not be reached.
+static func seal(cart: Node3D, slot: XRToolsSnapZone) -> void:
 	cart.set_meta(SEALED, true)
 	cart.visible = false
+	slot.reach_gate = func(_hand: Vector3) -> bool: return false
 	_reach(cart, false)
 
 
 ## It has left it (the machine deleted, a peer's removal): an ordinary cartridge again.
-static func unseal(cart: Node3D) -> void:
+static func unseal(cart: Node3D, slot: XRToolsSnapZone) -> void:
 	if not is_sealed(cart):
 		return
+	if is_instance_valid(slot):
+		slot.reach_gate = Callable()
 	cart.remove_meta(SEALED)
 	cart.visible = true
 	_reach(cart, true)
