@@ -1957,6 +1957,21 @@ func _on_spawn_cartridge_requested(rom_path: String, game_label: String, systemi
 			and not NetworkManager.is_client():
 		await _spawn_cabinet_with_game(rom_path, systemid)
 		return
+	# A game that is a machine of its own (a Game & Watch): that machine, with the game in it (OwnGame).
+	var machine := SystemModelRegistry.machine_for_game(systemid, rom_path)
+	if not machine.is_empty():
+		var token := SpawnCatalog.spawn_token(systemid, {"kind": "system", "model_id": machine})
+		var made: Array = []
+		await _on_spawn_requested(token, func(obj: Node3D, _type: String) -> void: made.append(obj))
+		if made.is_empty():
+			return
+		if not is_inside_tree():
+			(made[0] as Node3D).free()
+			return
+		(made[0] as Node3D).set_meta(OwnGame.WANTED, rom_path)
+		print("[SpawnMenu] %s spawns as %s" % [rom_path.get_file(), machine])
+		_place_spawned(made[0] as Node3D, "system")
+		return
 	# A figure's dump (an amiibo, a Skylander, ...) is a figure for its reader or base, not a cartridge.
 	if FigureShelves.handles(systemid):
 		var fig := FIGURE_SCENE.instantiate() as ToyFigure

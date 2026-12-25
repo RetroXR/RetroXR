@@ -329,6 +329,12 @@ static func validate_row(model_id: String, row: Dictionary) -> String:
 	for r: Variant in but:
 		if not (r is String) or (r as String).is_empty():
 			return "except_romsets must be an array of romset names"
+	var games: Variant = row.get("games", [])
+	if not (games is Array):
+		return "games must be an array of game names"
+	for g: Variant in games:
+		if not (g is String) or game_key(g as String).is_empty():
+			return "games must be an array of game names"
 	return _variants_error(row.get("variants", []))
 
 
@@ -367,6 +373,45 @@ static func cabinet_for_romset(romset: String) -> String:
 			var name := str(r).to_lower()
 			if name == key or (not parent.is_empty() and name == parent):
 				return model_id
+	return ""
+
+
+# ── A machine that is its game (OwnGame): a Game & Watch ─────────────────────
+#
+# `"games": ["Donkey Kong II (Nintendo, Multi Screen)"]` names the one game a machine is, by its
+# ROM file's name without its extension (more than one when the game goes by several). Case, punctuation and spaces
+# do not count. The game spawns as that machine, with the game sealed in it, and the
+# machine takes no other. A platform with only such rows keeps its Primitive System beside them, for
+# the games that have no machine of their own.
+
+## A game's name as it is compared: its letters and digits.
+static func game_key(game_name: String) -> String:
+	var out := ""
+	for c in game_name.to_lower():
+		if c.is_valid_int() or c.to_upper() != c:
+			out += c
+	return out
+
+
+## The games `model_id` is, [] for a machine that takes any.
+static func games_of(model_id: String) -> Array:
+	return (_table().get(model_id, {}) as Dictionary).get("games", [])
+
+
+static func is_game_of(model_id: String, rom_path: String) -> bool:
+	var key := game_key(rom_path.get_file().get_basename())
+	return not key.is_empty() and games_of(model_id).any(func(g: Variant) -> bool: return game_key(str(g)) == key)
+
+
+## The machine that is this game, or "". The first available row that names it wins.
+static func machine_for_game(systemid: String, rom_path: String) -> String:
+	if rom_path.is_empty():
+		return ""
+	var sid := SystemIds.canonical(systemid)
+	for model_id: String in _table():
+		var row: Dictionary = _table()[model_id]
+		if row.has("games") and _serves(row, sid) and is_game_of(model_id, rom_path) and is_available(model_id):
+			return model_id
 	return ""
 
 

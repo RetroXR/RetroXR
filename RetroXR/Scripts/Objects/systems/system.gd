@@ -614,6 +614,9 @@ func _ready() -> void:
 	# power_on/net_start_core and SystemVideoLead.apply_video_out.
 	set_process(false)
 	set_physics_process(false)
+	# A machine that is its game gets it once it is in the room; a restored one after the save's second pass.
+	if OwnGame.applies(self) and not has_meta(CoverSlots.RESTORING):
+		OwnGame.fill.call_deferred(self)
 
 
 ## The colours of a cabinet's power SWITCH (power_is_switch): lit green when on, a dark red when off.
@@ -2049,6 +2052,15 @@ func power_on() -> void:
 	# No supply, no machine: not even its attract (SystemPower says why on its card).
 	# Before the attract branch, so an unplugged cabinet does not show its game either.
 	if not _power_ctl.allows_power_on():
+		return
+	# A machine that is its game, with the game's file not here (it may have come since it was spawned).
+	if _snapped_cartridge == null and OwnGame.applies(self) and not OwnGame.fill(self):
+		var own_name := str(SystemModelRegistry.games_of(model_id)[0])
+		push_warning("[RetroSystem] %s: its own game is not in the library: %s" % [name, own_name])
+		var own_toast := _machine_toast()
+		if own_toast != null:
+			own_toast.show_notice(_display_name(), "Its game is missing",
+				"Add \"%s\" to the %s ROM folder." % [own_name, systemid], AchievementToast.ACCENT_WAITING)
 		return
 	# A use of the cabinet (a coin, a pressed panel, a gun in hand) asked for the real game this time.
 	var released := _attract_released
@@ -5136,6 +5148,8 @@ func accepts_media(obj: Node3D) -> bool:
 	# An arcade game's disc goes in the CD-ROM bay under the JAMMA bay, never where a board stands.
 	if ArcadeDiscs.is_disc_object(obj):
 		return false
+	if OwnGame.applies(self):
+		return OwnGame.fits(self, obj)
 	# A cartridge-shaped expansion goes in this slot and fills it, the way it does
 	# on the hardware: a Mega Drive holds a 32X or a game, never both.
 	var unit := obj as RetroExpansion
@@ -5693,11 +5707,14 @@ func _on_cartridge_inserted(cartridge: Node3D) -> void:
 	_try_attract_restore()
 	# A push-tray bay already slid the cart home when it was laid in — this moment
 	# is the tray latching, which moves nothing.
-	if not _model.has_push_tray():
+	var sealed_in := OwnGame.applies(self)
+	if sealed_in:
+		OwnGame.seal(cartridge)
+	elif not _model.has_push_tray():
 		_model.play_cartridge_insert(cartridge, _cartridge_slot)
 	# After the model has had its say: a handheld cuts a seated cartridge's box
 	# down to the stub that shows, and the stub is what there is to lend.
-	if not _disc_tray.has_loader_bay():
+	if not sealed_in and not _disc_tray.has_loader_bay():
 		_lend_cart_collision(cartridge, _cartridge_slot)
 	# (Slot/tray loaders already seated the disc and set its grabbability through
 	# MediaSlot/MediaTray — the disc's enabled state follows the lid there.)
@@ -5727,7 +5744,9 @@ func _on_cartridge_removed() -> void:
 		# On a push-tray bay this fires when the tray is LIFTED, with the cart still
 		# lying in it — the eject belongs to the cart actually leaving, which
 		# _on_cart_taken_from_tray plays.
-		if not _model.has_push_tray():
+		if OwnGame.is_sealed(_snapped_cartridge):
+			OwnGame.unseal(_snapped_cartridge)
+		elif not _model.has_push_tray():
 			_model.play_cartridge_eject(_snapped_cartridge, _cartridge_slot)
 		# Slot/tray loaders let MediaSlot/MediaTray manage (and hold) the collision
 		# exception until the disc is grabbed clear — don't drop it here.

@@ -36,6 +36,9 @@ static func is_held(body: XRToolsPickable) -> bool:
 static func can_delete(node: Node) -> bool:
 	if not (node is XRToolsPickable) or node is CablePlug or node is ControllerPlug:
 		return false
+	# A machine's own game goes with the machine (delete_with_dependents), never by itself.
+	if OwnGame.is_sealed(node):
+		return false
 	var n := node
 	while n != null:
 		if n.is_in_group("spawned"):

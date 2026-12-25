@@ -62,6 +62,9 @@ func _init(a_manifest: ModManifest, hooks: ModHooks) -> void:
 ## taken to wear phono jacks. The first time the console is built, its page says
 ## if the list and the console disagree. Its controller port is its platform's
 ## (Connectors.CONTROLLER_PORTS) and is not listed.
+##
+## `games` names the one game a machine is (a Game & Watch), by its ROM file's name
+## without the extension: that game spawns as this machine, which takes no other (OwnGame).
 func register_model(row: Dictionary) -> bool:
 	var model_id := str(row.get("id", ""))
 	if not _namespaced(model_id, "model id"):

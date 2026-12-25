@@ -127,6 +127,7 @@
     "netplay_tests": 859,
     "ngage_tests": 107,
     "object_sync_tests": 163,
+    "own_game_tests": 55,
     "pad_lead_tests": 48,
     "paddle_tests": 30,
     "pcm_clip_tests": 13,

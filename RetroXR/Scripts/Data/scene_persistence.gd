@@ -2774,8 +2774,15 @@ func _restore_system(root: Node, _id: int, obj: Node, spawned: Dictionary, rec: 
 	if bay:
 		sys.restore_bay(bay)
 	var cart := _resolve_ref(root, spawned, rec.get("cartridge")) as RetroCartridge
+	if cart and OwnGame.applies(sys) and not OwnGame.fits(sys, cart):
+		# Another unit's game, from before this machine's model named its own: beside it, not in it.
+		print("[ScenePersistence] %s takes only its own game; %s is left beside it" % [sys.name, cart.rom_path.get_file()])
+		cart.global_position = sys.global_position + Vector3(0.0, 0.15, 0.0)
+		cart = null
 	if cart:
 		sys.restore_cartridge(cart, float(rec.get("cartridge_yaw", 0.0)))
+	elif OwnGame.applies(sys):
+		OwnGame.fill.call_deferred(sys)
 	var cart_b := _resolve_ref(root, spawned, rec.get("cartridge_b")) as RetroCartridge
 	if cart_b:
 		sys.restore_slot2_cartridge(cart_b)

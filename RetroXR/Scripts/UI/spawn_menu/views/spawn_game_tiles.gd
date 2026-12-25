@@ -609,6 +609,12 @@ func _bind_tile(tile: Control, index: int) -> void:
 			stage.assign(tile, picture.get_node("Hole") as Control, art, systemid, "", "", false)
 			stage.assign_token(tile, picture.get_node("Hole") as Control, art,
 				CabinetAssembly.picture_token(systemid, local_path))
+		elif stands and not SystemModelRegistry.machine_for_game(systemid, local_path).is_empty():
+			# The game is a machine of its own (OwnGame): that is what stands in the box.
+			stage.assign(tile, picture.get_node("Hole") as Control, art, systemid, "", "", false)
+			stage.assign_token(tile, picture.get_node("Hole") as Control, art,
+				SpawnCatalog.spawn_token(systemid, {"kind": "system",
+					"model_id": SystemModelRegistry.machine_for_game(systemid, local_path)}))
 		else:
 			stage.assign(tile, picture.get_node("Hole") as Control, art, systemid,
 				local_path if stands else "", str(f["label"]),

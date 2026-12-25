@@ -947,7 +947,10 @@ static func _items_for(systemid: String) -> Array:
 	# primitive pad. A handheld gets neither: a console box is shaped nothing like
 	# the device, and its controls are its own buttons. Nor does a platform in
 	# _NO_STANDINS, which brings both of its own.
-	var handheld := SystemModelRegistry.platform_is_handheld(systemid)
+	# Machines that are each one game (OwnGame) leave the platform's other games with nothing to go in: there the
+	# box and its pad stay.
+	var one_game_only := not rows.is_empty() and rows.all(func(r: Dictionary) -> bool: return r.has("games"))
+	var handheld := SystemModelRegistry.platform_is_handheld(systemid) and not one_game_only
 	var standins := not handheld and not _NO_STANDINS.has(systemid)
 
 	var items: Array = []
@@ -959,7 +962,7 @@ static func _items_for(systemid: String) -> Array:
 	# of. Only while one is really on it: a model that failed to load cannot leave
 	# a card with no console.
 	var own_console := (_NO_STANDIN_CONSOLE.has(systemid) or mod_console) \
-		and not imported.is_empty()
+		and not imported.is_empty() and not one_game_only
 	var boxed := standins and primitive.is_empty() and not own_console and not _BOARD_CARDS.has(systemid)
 	if boxed:
 		items.append({"kind": "system", "label": "Primitive System",
@@ -978,7 +981,7 @@ static func _items_for(systemid: String) -> Array:
 	# from their priority, and the card is the only place it can be seen.
 	# Not on the arcade card: its cabinets are a choice of body, not of a console the game reaches for,
 	# and "default" beside the first one read as a flaw.
-	if items.size() > 1 and not rows.is_empty() and not ArcadeProfiles.is_arcade_system(systemid):
+	if items.size() > 1 and not rows.is_empty() and not one_game_only and not ArcadeProfiles.is_arcade_system(systemid):
 		var chosen := str((rows[0] as Dictionary).get("id", ""))
 		for item: Dictionary in items:
 			if str(item.get("model_id", "")) == chosen:

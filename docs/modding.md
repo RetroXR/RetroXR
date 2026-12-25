@@ -305,6 +305,23 @@ model scene with the same empties seats everything with no number restated:
   so a model's own caps are pressed and typed with; legends and the CAPS LOCK lamp are drawn
   only on the built body.
 
+### A machine that is its game
+
+A Game & Watch plays one game and takes nothing else. Such a model names it on its row:
+`"games": ["Donkey Kong II (Nintendo, Multi Screen)"]`, the ROM file's name without its extension (more than
+one when the same game goes by several names). Case, punctuation and spaces do not count.
+
+- The game's tile then shows and spawns that machine, with the game sealed in it: nothing is seen in the slot
+  and nothing can be taken out.
+- The machine takes no other game. Spawned from the Systems page it finds its own in the library; with no
+  such file it still stands in the room, and switching it on says which file is missing.
+- A platform whose models are all like this keeps its Primitive System, for the games that have no machine.
+- In an older room, a unit with another game's cartridge in it is loaded with its own game, and the cartridge is
+  left beside it.
+
+`OwnGame` (`Scripts/Objects/systems/own_game.gd`) does this; the model needs no code for it. Leave the
+cartridge slot somewhere inside the body, where no hand reaches it.
+
 ### Arcade cabinets
 
 Every MAME and FinalBurn Neo core plays in one **Morphing Arcade Cabinet** (`arcade_cabinet_generic`), and a
