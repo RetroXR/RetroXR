@@ -27,9 +27,11 @@ const MAX_PLAYERS := 8
 ## each machine's ROM/empty-media/no-content boot mode explicit. 11 chunks and
 ## verifies late-join savestates instead of putting them in one RPC. 13 sends a
 ## peer refused for its mods the host's mod list (_mods_refused), so it can fetch
-## what is missing. These wire layouts are intentionally refused across versions:
-## accepting an old peer would look connected while feeding different cores.
-const PROTOCOL_VERSION := 13
+## what is missing. 14 carries version 3 of that link-bus snapshot, which an older
+## extension cannot load. These wire layouts are intentionally refused across
+## versions: accepting an old peer would look connected while feeding different
+## cores.
+const PROTOCOL_VERSION := 14
 const POSE_INTERVAL := 1.0 / 20.0
 
 # ENet channels
