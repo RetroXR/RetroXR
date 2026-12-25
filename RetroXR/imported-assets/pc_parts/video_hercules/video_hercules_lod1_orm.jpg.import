@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://dp6qu50mckyc5"
+path.bptc="res://.godot/imported/video_hercules_lod1_orm.jpg-9123adc8a8f4973900eb579432a96921.bptc.stex"
+path.astc="res://.godot/imported/video_hercules_lod1_orm.jpg-9123adc8a8f4973900eb579432a96921.astc.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/pc_parts/video_hercules/video_hercules_lod1_orm.jpg"
+dest_files=["res://.godot/imported/video_hercules_lod1_orm.jpg-9123adc8a8f4973900eb579432a96921.bptc.stex", "res://.godot/imported/video_hercules_lod1_orm.jpg-9123adc8a8f4973900eb579432a96921.astc.stex"]
+
+[params]
+
+compress/high_quality=true
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

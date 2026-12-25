@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://bsechldfvh5hw"
+path.bptc="res://.godot/imported/video_ega_lod0_orm.jpg-f2ec6cf1e60cd692fda5bb275a4814f5.bptc.stex"
+path.astc="res://.godot/imported/video_ega_lod0_orm.jpg-f2ec6cf1e60cd692fda5bb275a4814f5.astc.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/pc_parts/video_ega/video_ega_lod0_orm.jpg"
+dest_files=["res://.godot/imported/video_ega_lod0_orm.jpg-f2ec6cf1e60cd692fda5bb275a4814f5.bptc.stex", "res://.godot/imported/video_ega_lod0_orm.jpg-f2ec6cf1e60cd692fda5bb275a4814f5.astc.stex"]
+
+[params]
+
+compress/high_quality=true
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

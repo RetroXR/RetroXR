@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://baktvncuidt54"
+path.s3tc="res://.godot/imported/video_et4000_lod1.jpg-5fcdb9f5765b4dae17e11118b4af391c.s3tc.stex"
+path.etc2="res://.godot/imported/video_et4000_lod1.jpg-5fcdb9f5765b4dae17e11118b4af391c.etc2.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/pc_parts/video_et4000/video_et4000_lod1.jpg"
+dest_files=["res://.godot/imported/video_et4000_lod1.jpg-5fcdb9f5765b4dae17e11118b4af391c.s3tc.stex", "res://.godot/imported/video_et4000_lod1.jpg-5fcdb9f5765b4dae17e11118b4af391c.etc2.stex"]
+
+[params]
+
+compress/high_quality=false
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

@@ -54,10 +54,13 @@ const PSU_AT := Vector3(0.015, 0.049, -0.146)
 const SHELL_BLANKS := ["Bay35Blank", "Bay525Blank"]
 ## Where a blank plate goes when a drive is missing: the face's middle (case frame) and size.
 const BLANKS := {
-	"cd": [Vector3(0.0, 0.3635, 0.2305), Vector3(0.1455, 0.041, 0.003)],
-	"floppy35": [Vector3(0.0, 0.2420, 0.2305), Vector3(0.101, 0.0255, 0.003)],
-	"floppy525": [Vector3(0.0, 0.3220, 0.2305), Vector3(0.1455, 0.041, 0.003)],
+	"cd": [Vector3(0.0, 0.3635, 0.2305), Vector3(0.146, 0.041, 0.003)],
+	"floppy35": [Vector3(0.0, 0.2420, 0.2305), Vector3(0.102, 0.0254, 0.003)],
+	"floppy525": [Vector3(0.0, 0.3220, 0.2305), Vector3(0.146, 0.041, 0.003)],
+	EXTRA_SEAT: [Vector3(0.0, PcCaseLayout.EXTRA_BAY_Y, 0.2305), Vector3(0.146, 0.041, 0.003)],
 }
+## The front with its bays cut out (Tools/glb/open_pc_bezel.py): the shell's own is solid behind the drives' faces, and filled their slots.
+const OPEN_BEZEL := "res://imported-assets/consoles/pc_tower/tower_bezel_open.glb"
 
 ## The back wall's outer face, where the case used to draw its own connectors and where a part's flange stands now. A plug's
 ## zone keeps the standoff it was authored with from here (VGA 7.5 mm proud, the PS/2 sockets 2 mm...).
@@ -126,6 +129,7 @@ func _open_the_case() -> void:
 	if closed != null:
 		_case_mat = closed.get_active_material(0)
 		closed.visible = false
+	_open_the_bays(shell)
 	_case_look = Node3D.new()
 	_case_look.name = "OpenCase"
 	add_child(_case_look)
@@ -156,6 +160,17 @@ func _open_the_case() -> void:
 		var n := shell.find_child(stray, true, false) as Node3D if shell != null else null
 		if n != null:
 			n.visible = false
+
+
+func _open_the_bays(shell: Node) -> void:
+	var bezel := shell.find_child("Bezel", true, false) as MeshInstance3D if shell != null else null
+	var scene := load(OPEN_BEZEL) as PackedScene
+	if bezel == null or scene == null:
+		push_warning("[PcModular] no front with open bays: the drives' slots are filled by the shell's own")
+		return
+	var from := scene.instantiate()
+	bezel.mesh = (from.find_child("Bezel", true, false) as MeshInstance3D).mesh
+	from.free()
 
 
 func _wall(wall_name: String, size: Vector3, at: Vector3) -> MeshInstance3D:
@@ -285,8 +300,37 @@ func _panel_moved() -> void:
 		if held != null:
 			held.enabled = open
 			held.set_sockets_enabled(open)
+	_hide_insides()
 	_apply_open_pointer(open)
 	build_changed.emit()
+
+
+var _shut_parts: Array[PcPart] = []
+
+
+## With the panel on, what is inside cannot be seen, and it is most of what this machine draws: the board, cards, memory, disks and drive
+## bodies are not drawn until the panel is off. What shows outside stays (PcPart.set_shut_in). A part that left is always whole again.
+func _hide_insides() -> void:
+	var shut := not panel_off()
+	var now: Array[PcPart] = []
+	if shut:
+		for seat_name: String in _seats:
+			var zone: XRToolsSnapZone = _seats[seat_name]
+			var held := zone.picked_up_object as PcPart if is_instance_valid(zone.picked_up_object) else null
+			if held != null:
+				now.append(held)
+				now.append_array(held.seated_parts())
+	for part: Variant in _shut_parts:
+		if is_instance_valid(part) and not now.has(part):
+			(part as PcPart).set_shut_in(false)
+	for part: PcPart in now:
+		part.set_shut_in(true)
+	if now.size() != _shut_parts.size():
+		print("[PcModular] %d parts inside a %s case: %s" % [now.size(), "shut" if shut else "open", "only what shows outside is drawn" if shut else "all drawn"])
+	_shut_parts = now
+	var psu := _case_look.get_node_or_null("PowerSupply") as Node3D if _case_look != null else null
+	if psu != null:
+		psu.visible = not shut
 
 
 ## Open, the case's pointer target leaves the left side clear (a ray would hit its whole box first and the parts inside
@@ -439,6 +483,7 @@ func refresh() -> void:
 	_build = _collect_build()
 	_problems = PcBuild.problems(_build)
 	_apply_faces()
+	_hide_insides()
 	_apply_connectors()
 	_follow_connectors()
 	_follow_left = FOLLOW_SECONDS
@@ -513,7 +558,7 @@ func _apply_faces() -> void:
 		if kind != "cd":
 			_blank(kind).visible = not present
 			continue
-		# The CD-ROM draws its own face, lamp, jack, volume wheel and tray (PcPartLook._cd_drive): the case's copies stay hidden.
+		# The CD-ROM draws its own face, lamp, jack, volume wheel and tray (PcPartLook._cd_rig): the case's copies stay hidden.
 		for node_name: String in DRIVE_FACES[kind]:
 			var n := shell.find_child(node_name, true, false) as Node3D if shell != null else null
 			if n != null:
@@ -524,9 +569,9 @@ func _apply_faces() -> void:
 		# The carrier stays visible: a disc rides on it.
 		_tray_pivot.visible = present
 		_blank(kind).visible = not present
+	_blank(EXTRA_SEAT).visible = not (seat(EXTRA_SEAT) != null and is_instance_valid(seat(EXTRA_SEAT).picked_up_object))
 	_sync_cd_drive()
 	_sync_floppy_zones()
-	_dress_floppy_slot()
 	# The amber lens below the power light belongs to both hard disk bays.
 	_drive_led.visible = true
 
@@ -568,17 +613,34 @@ func _sync_cd_drive() -> void:
 	_place_eject_button(part)
 
 
-## EJECT stands on the drive's own face when one is seated, else where the case would put it.
+## EJECT is the seated drive's own key: the machine's button stands where it is and wears it, so the drive's copy is put away meanwhile.
+## With no drive it is where the case would put it.
 func _place_eject_button(part: PcPart) -> void:
 	if _eject_btn == null or not is_instance_valid(_eject_btn):
 		return
-	var anchor := part.find_child("EjectButtonAnchor", true, false) as Node3D if part != null else null
-	if anchor != null and anchor.is_inside_tree() and is_inside_tree():
-		_eject_btn.position = to_local(anchor.global_position)
+	var look := part.get_node_or_null("Look") if part != null else null
+	var key := look.get_node_or_null("Eject") as MeshInstance3D if look != null else null
+	if is_instance_valid(_eject_key) and _eject_key != key:
+		_eject_key.visible = true
+	_eject_key = key
+	if key != null and key.is_inside_tree() and is_inside_tree():
+		_eject_btn.position = to_local(key.global_position)
+		key.visible = false
 	else:
 		_eject_btn.position = $Front/EjectButtonAnchor.position
+	var cap := _eject_btn.get_node_or_null("ShellCap") as MeshInstance3D
+	if cap == null:
+		return
+	if _eject_cap == null:
+		_eject_cap = cap.mesh
+		_eject_cap_material = cap.get_surface_override_material(0)
+	cap.mesh = key.mesh if key != null else _eject_cap
+	cap.set_surface_override_material(0, null if key != null else _eject_cap_material)
 
 
+var _eject_key: MeshInstance3D = null
+var _eject_cap: Mesh = null
+var _eject_cap_material: Material = null
 var _cd_rig: Node3D = null
 
 
@@ -877,8 +939,6 @@ func os_disk() -> PcPart:
 const FLOPPY_OUT_M := 0.022
 const FLOPPY_LENGTH_M := 0.094
 const FLOPPY525_LENGTH_M := 0.1333
-## The 5.25 in drive's opening above its middle (PcPartLook._floppy525_face): the disk lies in it, not on the moulding under it.
-const FLOPPY525_MOUTH_Y := 0.0031
 
 
 ## The CD-ROM is the machine's disc drive on every platform, so the primary slot is the tray's well; a platform whose media are
@@ -951,7 +1011,7 @@ func _sync_floppy_zone(kind: String, zone: XRToolsSnapZone) -> void:
 		var at := to_local(drive.global_position)
 		var t := zone.transform
 		t.origin.x = at.x
-		t.origin.y = at.y + (FLOPPY525_MOUTH_Y if kind == "floppy525" else 0.0)
+		t.origin.y = at.y + float(PcPartLook.FLOPPY_MOUTH_Y[kind])
 		zone.transform = t
 	# Only a drive coming or going switches the slot: an eject keeps it shut until a hand has the disk.
 	var left: bool = _floppy_drive_was_in.get(kind, false) and not has
@@ -978,22 +1038,6 @@ func _drop_disk_of_gone_drive(kind: String) -> void:
 
 static func _disk_length(kind: String) -> float:
 	return FLOPPY525_LENGTH_M if kind == "floppy525" else FLOPPY_LENGTH_M
-
-
-## What each floppy drive's mouth shows. Empty it is the recess of the beige face, not a black hole; with a disk in it, the back end of
-## the disk is what stands in it, and that is dark. A drive part's own face is all there is: the case draws no floppy.
-func _dress_floppy_slot() -> void:
-	for kind: String in FLOPPY_SLOTS:
-		var part := _floppy_of_kind(kind)
-		var opening := part.find_child("Opening", true, false) as MeshInstance3D if part != null else null
-		if opening == null:
-			continue
-		var has_disk := _disk_in(kind) != null
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.04, 0.04, 0.045) if has_disk else PcPartLook.FACE_BEIGE.darkened(0.22)
-		mat.roughness = 0.7
-		opening.material_override = mat
-		print("[PcModular] %s drive mouth: %s" % [kind, "a disk in it" if has_disk else "empty"])
 
 
 ## Every disk size has a drive of its own here, so both ejects work.
@@ -1029,7 +1073,6 @@ func configure_cartridge_slot(slot: Node3D) -> void:
 		return
 	for kind: String in FLOPPY_SLOTS:
 		_build_floppy_slot(slot, kind)
-	_dress_floppy_slot()
 	print("[PcModular] floppy drives: a slot each beside the CD tray, %.0f mm of the disk outside the drive" % (FLOPPY_OUT_M * 1000.0))
 
 
@@ -1050,9 +1093,7 @@ func _build_floppy_slot(slot: Node3D, kind: String) -> void:
 		host.call("attach_secondary_slot", zone)
 	zone.has_picked_up.connect(func(_what: Node3D) -> void:
 		if kind == "floppy525":
-			_turn_latch(false)
-		_dress_floppy_slot())
-	zone.has_dropped.connect(_dress_floppy_slot)
+			_turn_latch(false))
 
 
 func drive_slots() -> bool:
@@ -1203,8 +1244,7 @@ func drive_read(kind: StringName) -> void:
 		return
 	var drive := drive_part("cd") if kind == &"cd" else floppy_drive()
 	if drive != null:
-		var lens := "Busy" if kind == &"cd" else "Led"
-		_sfx().read_drive(kind, drive.find_child(lens, true, false) as MeshInstance3D)
+		_sfx().read_drive(kind, drive.find_child("Led", true, false) as MeshInstance3D)
 
 
 func pre_core_finished(media_path: String) -> void:

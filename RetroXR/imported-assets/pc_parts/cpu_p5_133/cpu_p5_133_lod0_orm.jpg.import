@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://cdrqg8q0co73t"
+path.bptc="res://.godot/imported/cpu_p5_133_lod0_orm.jpg-f3d9febddd2874ec2a36b4b210550f4b.bptc.stex"
+path.astc="res://.godot/imported/cpu_p5_133_lod0_orm.jpg-f3d9febddd2874ec2a36b4b210550f4b.astc.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/pc_parts/cpu_p5_133/cpu_p5_133_lod0_orm.jpg"
+dest_files=["res://.godot/imported/cpu_p5_133_lod0_orm.jpg-f3d9febddd2874ec2a36b4b210550f4b.bptc.stex", "res://.godot/imported/cpu_p5_133_lod0_orm.jpg-f3d9febddd2874ec2a36b4b210550f4b.astc.stex"]
+
+[params]
+
+compress/high_quality=true
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

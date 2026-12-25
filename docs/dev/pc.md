@@ -67,8 +67,8 @@ the tower's own shell and sockets with the closed case hidden and replaced by wa
 **Data**: `PcPartCatalog` (rows: board / cpu / ram / video / voodoo / sound / cd / floppy35 / floppy525 / hdd; every
 `cpu_type`, `cycles`, `sblaster`, `svga`, `voodoo` value is dosbox_pure's OWN, held to the core's vocabulary by `pc_build_tests`)
 and `PcBuild` (arithmetic: what a set of part ids is, what is missing as a POST message, which core options and which back-panel
-connectors it yields). **Objects**: `PcPart` (a pickable, one scene `pc_part.tscn`, the id picks the body; built in code by
-`PcPartLook` with stable node names so a GLB can replace it later). **Where things go** (`PcCaseLayout`, all in the case's frame):
+connectors it yields). **Objects**: `PcPart` (a pickable, one scene `pc_part.tscn`, the id picks the model, dressed by
+`PcPartLook`: "The parts' models" below). **Where things go** (`PcCaseLayout`, all in the case's frame):
 the board stands on the +X wall (its up is the case's -X, so the cards stick out toward the open side); `BoardSeat`, `CdBay`,
 `Floppy525Bay`, `Floppy35Bay`, `HddBay0/1` are snap zones under `PcSeats` (group `MOD_ZONE_GROUP`: a save records what is in each);
 the board's own sockets (`Cpu`, `Ram<i>`, `Slot<i>`) are zones under the board part, filtered by `snap_filter` (processor class,
@@ -93,7 +93,7 @@ value any part or memory size can pin): it caught `dosbox_pure_svga = et4000`, w
 without its prefix, so the vocabulary read from them was wrong and every test built on it agreed with it). Memory 4 and 8 ARE offered.
 Rerun it after a core update.
 
-**Known estimates and OWED**: every part size and the layout are estimates; the look is primitive boxes. The seats' feel (the
+**Known estimates and OWED**: the boards' layout is an estimate (the parts are modeled at their real sizes). The seats' feel (the
 board's capture distance, 5 cm, against the cards) in a headset; Quest cost; a part seated in netplay is NOT announced (a
 session boots the host's build only if the host spawns the same parts: same limit as a console stand); the classic card spawn
 still makes the classic tower (decision for the owner: make the modular tower the card default and offer prebuilts, Phase 4).
@@ -175,8 +175,8 @@ in its folder. `pc_modular_tests front/ extra/ ports/ reach/`.
 **Parts**: a loose part is taken from anywhere on its body (`PcPart.give_reach`: a body-sized `reach_box` on the seat's snap zone, the
 zone's ball grown to hold it; the board's zone yields to the parts seated in its own sockets, `_board_gate`); a part is named for what it
 is ("CPU Intel Pentium III 500"), not "RigidBody3D". **The connectors live on the parts and show wherever the part is** (`PcPartLook.connector`):
-the game's own socket models (`vga_jack.res`, `trs_jack.res`, `rca_jack.tscn`, the PS/2 jacks), a procedural DA-15 for the game port (the game has
-no model of it), on the card's bracket / the board's back edge, mouth toward -Z. They are MODELS, not ports: a lead is not plugged into a loose
+on the board's back edge the game's own socket models (the PS/2 jacks) and procedural D-subs, mouth toward -Z; on a card's bracket the
+card model's own sockets, a `Port_<connector>` holder standing at the model's `Out_*` marker. They are MODELS, not ports: a lead is not plugged into a loose
 card (the case's back panel still owns the working sockets and shows each only while the part that brings it is in).
 
 **The BIOS screen** (`PcPost` text, `PreCoreScreen` the picture, `RetroSystem._run_pre_core_screen`, the model's `pre_core_lines`): between the
@@ -191,7 +191,7 @@ reaches `power_on`) and not on `core_start_stand_in`. The text is RetroXR's own 
 The floppy check runs with an empty drive too. The CD tray keeps its own open and close sounds.
 `PcSfx.DriveVoice` plays a separate recorded attack and sustained loop per drive. The WAV importer sets the loop
 points in frames. `Tools/audio/cut_drive_reads.py` prepares the crossfaded loop and the release from each source.
-The two floppy sizes have their own lens, the CD has the Busy light and both HDD bays share the amber case light.
+The two floppy sizes have their own lens, the CD has its own and both HDD bays share the amber case light.
 
 On Linux and Android the archive extension exposes `DiskReadMonitor`. `PcDiskStorage` polls every 60 ms while
 images are mounted, watching the active files (including D:, CUE tracks and staged floppy aliases) for `IN_ACCESS`.
@@ -248,27 +248,45 @@ reads 0 (Linux only, read once, one `[Core]` warning): slower, and it runs. The 
 suite checks the pin FOLLOWS it, not that it is on). OWED: a Windows 98 install through the interpreter at 500000 cycles (speed
 unmeasured), and the same install with the boolean on.
 
+## The parts' models (2026-12-25)
+
+All 35 parts wear models made in RetroXR-models (`generic/pc-boards`, `pc-processors`, `pc-memory`, `pc-cards`, `pc-drives`), brought to
+`imported-assets/pc_parts/<id>/` by that repo's `common/boardkit/export_retroxr.py`: **never edit a file there, and re-run it after a
+change**. Most of a card's or a stick's face is a CC BY-SA photograph of the real one: `LICENSE-pc-parts.md` beside them and the About
+panel must keep crediting them. A new file's `.import` is set by hand as the others' are (the pictures streamed, the ORM ones High
+Quality; the GLBs with no LODs of Godot's).
+
+- **Three levels by distance** (`PcPartLook.LEVEL_ENDS`: 1.2 and 2.6 m), one material a level. What moves on a drive (`Eject`, `Latch`,
+  `Led`, `Opening`, `Tray`) is the closest level's at every distance.
+- **A shut case draws nothing of its insides** (`RetroSystemModelPCModular._hide_insides`, `PcPart.set_shut_in`). The exporter splits each
+  model where the case's wall is: a card's `Bracket`, a board's `IoBlock` (the plate round its sockets) and a drive's `Face` stay; `Board`,
+  `Card`, `Processor`, `Module`, `Body`, the disks and the power supply are not drawn until the panel is off. A Windows 9x PC in
+  `pc_modular_probe`: 182,000 triangles open, 34,000 shut. A part that leaves a shut case is whole again.
+- **An ISA card's parts are on its +X side and a PCI card's on its -X side**, so a PCI slot stands 13.6 mm over
+  (`PcCaseLayout.PCI_SHIFT`) or an ISA card beside a PCI one stands in it. The board models have the same numbers
+  (`generic/pc-boards/layout.py`): change both.
+- **The front has open bays** (`tower_bezel_open.glb`, `Tools/glb/open_pc_bezel.py`): the shell's bezel is a plate right behind the drives'
+  faces, and it filled their slots. An empty bay, the spare one included, wears a `Blank_<kind>`.
+- **A plain color is a 64 pixel cell in a band under each sheet** (the exporter makes it): beside the photographs it took on their green from
+  across a room.
+- **EJECT is the seated CD drive's own key**: the machine's button stands there and wears its mesh (`_place_eject_button`), the drive's copy
+  put away meanwhile.
+- `pc_modular_tests` `shut/` `parts/` `ports/`; `DevTools/models/pc_modular_probe` (windowed, `--build=486|p5|p6`). Quest and headset OWED.
+
 ## The floppy drives' faces (2026-12-10)
 
-A drive part's faceplate is the beige of the shell's own drive faces (`PcPartLook.FACE_BEIGE`, the CD-ROM's), not the grey body. The 5.25
-in drive is drawn after a real one (latch housing with a recess, the latch across it, the slot, a stepped moulding below, the lamp);
-the 3.5 in one has its slot, an eject button and a lamp. **The floppy's mouth is not black while empty**
-(`RetroSystemModelPCModular._dress_floppy_slot`: the slot surface of the shell's `Drive35`/`Drive525` and a drive part's `Opening` take
-a shaded beige, and go dark only while a disk is in, whose back end is then what stands in it; the 3.5 in door is shut empty and aside
-with a disk). **The eject springs a disk out to HALF its length** (`_pop_of`, a hook the classic tower leaves at its old constants).
+A disk lies in its drive's slot (`PcPartLook.FLOPPY_MOUTH_Y`, above the drive's middle). **The eject springs a disk out to HALF its length** (`_pop_of`, a hook the classic tower leaves at its old constants).
 Drives stand 1 mm proud of the case front (`PcCaseLayout.BAYS`, the spare bay's `EXTRA_FRONT_Z` 0.2315). `pc_modular_tests floppy/`.
 **The case is dumb, the drive has and does everything (2026-12-10):** the floppy drives' faces, eject button (3.5 in) and turning latch (5.25 in) are the PART's (`PcPart._build_face_buttons`: VRButtons that call `RetroSystemModelPCModular.drive_button_pressed(kind)`; the shell's floppy faces and levers are never shown, `_build_floppy_controls` is a no-op), and **the disk slot follows the seated floppy drive wherever it is** (`_sync_floppy_zones`: its own bay or the spare one; no drive, no slot). Before, the slot stood at the main bay's height whatever held the drive, so a disk could not be put into a drive in the spare bay. The CD tray is still the case's (`TrayPivot`): the same move for the CD would take the tray model, `MediaTray` and the EJECT anchor into the part.
 
 ## The CD-ROM drive is a part of its own (2026-12-10)
 
-The case is dumb: a drive carries its own model, the case draws nothing of it. A CD-ROM part (`PcPartLook._cd_drive`) wears the beige
-faceplate cut round the tray's opening (`CD_HOLE_*`), the lamp (`Busy`), the headphone jack, the volume wheel, the vents, the anchor the
-EJECT key stands at (`EjectButtonAnchor`) and its tray (`TrayRig/Tray`, the RETRO XR `tray_mobile.glb` at `CD_TRAY_REST`, flush with
-the plate). A loose drive therefore shows its tray in the opening, with no dark hole (the old `Opening` and `PcPart._dress_opening` are
-gone for the CD). The machine's own tray code (`SystemTray`/`MediaTray`) needs a stable `TrayPivot` at build time and slides it, so the
+The case is dumb: a drive carries its own model, the case draws nothing of it. A CD-ROM part has its lamp (`Led`), its EJECT key (`Eject`)
+and its tray (`TrayRig/Tray`, at `CD_TRAY_REST`, flush with the plate: `PcPartLook._cd_rig`), so a loose drive shows its tray in the opening.
+The machine's own tray code (`SystemTray`/`MediaTray`) needs a stable `TrayPivot` at build time and slides it, so the
 case keeps that pivot as an invisible CARRIER (the disc rides on it; the shell's `DriveCD*` faces and its `Tray` stay hidden) and
 `_sync_cd_drive()` puts a `RemoteTransform3D` (`CdTrayFollow`) under it that moves the seated part's `TrayRig`; a drive taken out has
-its rig put back at rest, and EJECT is placed at the part's anchor. Not done: a CD drive in the spare bay (no tray logic there).
+its rig put back at rest, and EJECT is placed at the part's key. Not done: a CD drive in the spare bay (no tray logic there).
 
 
 ## A floppy drive in the spare bay (2026-12-10)
@@ -321,7 +339,7 @@ for the fix to reach the core.** `pc_modular_tests drives/` (a recorder in place
 
 ## The hard disk's sticker: a name and a capacity (2026-12-10)
 
-The white label on a hard disk object (`PcPartLook._sticker_text`, two `Label3D`s lying on its top face, text up toward the back) says
+The white label on a hard disk object (`PcPartLook._sticker_text`, two `Label3D`s lying on the model's own white label, reading along it) says
 what the player wrote and the image's size: `WINDOWS 98 SE` / `500 MB`, `NEW DISK` / `NEW` for a disk with no image yet. The name is
 `PcPart.disk_label`, saved with the part (`disk_label` in the record, next to `disk_id`), upper case, one line, at most
 `PcDisks.LABEL_MAX` (14) characters; it is NOT written into the image's FAT volume label (the core owns that file). The size is the

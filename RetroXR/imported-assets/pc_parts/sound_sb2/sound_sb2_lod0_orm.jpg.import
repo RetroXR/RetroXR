@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://cr2i1mwrk2geb"
+path.bptc="res://.godot/imported/sound_sb2_lod0_orm.jpg-36dbd8f36e07be7a8c29341b300344c5.bptc.stex"
+path.astc="res://.godot/imported/sound_sb2_lod0_orm.jpg-36dbd8f36e07be7a8c29341b300344c5.astc.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/pc_parts/sound_sb2/sound_sb2_lod0_orm.jpg"
+dest_files=["res://.godot/imported/sound_sb2_lod0_orm.jpg-36dbd8f36e07be7a8c29341b300344c5.bptc.stex", "res://.godot/imported/sound_sb2_lod0_orm.jpg-36dbd8f36e07be7a8c29341b300344c5.astc.stex"]
+
+[params]
+
+compress/high_quality=true
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0
