@@ -5,8 +5,8 @@ Moved verbatim out of `CLAUDE.md` on 2026-09-18; `CLAUDE.md` keeps the summary a
 ### Godot 4.8 (2026-12-04): the engine every build ships now
 
 The project moved to 4.8 on 2026-12-04. The engine is upstream 4.8-stable (`6b1d9928da`, merged 2026-12-11; RC 3,
-`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 42 commits in `docs/patches/godot-4.8/series`, on
-branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`9a64e184a3`, the 42nd patch on the 4.8-stable merge `a76bd8e473`; `1ff9cf4aac` and its revert `8f40a583c7` before it come to nothing). Everything
+`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 44 commits in `docs/patches/godot-4.8/series`, on
+branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`2502032964`, the 44th patch on the 4.8-stable merge `a76bd8e473`; `1ff9cf4aac` and its revert `8f40a583c7` before it come to nothing). Everything
 below about the 4.7.2 patches still describes what each one does; how the 4.8 set differs:
 
 - **Carried over unchanged** (12): the discardable scene buffers and their subsampled twins, every clear
@@ -104,6 +104,15 @@ below about the 4.7.2 patches still describes what each one does; how the 4.8 se
   did that for its own materials only, so an override's was compiled as it was first drawn: a freeze of 0.9-1.0 s per lit
   material on a Quest with an empty pipeline cache. Call it on a worker. The menu's 3D tiles use it
   (`MenuThumbBaker.prepare_shaders`; performance.md, "The freeze of ~1 s").
+  And two fixes for foveation on Mesa's Turnip, the open Adreno driver (2026-12-25, the 43rd and 44th; a Quest runs
+  Qualcomm's own driver, not this one):
+  - `subpass-dependency-by-region`: every subpass dependency carries `VK_DEPENDENCY_BY_REGION_BIT`. Without it a
+    dependency covers the whole framebuffer, so Turnip gives up tiled drawing for the pass, and foveation with it. The
+    same change as godotengine/godot#124811 (open). It reaches EVERY Vulkan device.
+  - `pipeline-pass-msaa-no-store`: the render pass made only to create pipelines against no longer stores its
+    multisample attachments. Turnip drops the density map from a pass that does, so its pipelines did not scale to the
+    foveated tiles and MSAA with foveation came out garbled (godotengine/godot#124165), by reading Turnip's source.
+  OWED: neither has run on a Turnip device, and this engine has not run on a Quest.
   And `dependency-release-unhook` (2026-12-16, the 28th): a RELEASE build aborted on quit with a visual node
   leaked past the scene tree (`double free or corruption (!prev)`, the Linux AppImage with a full room; very likely
   the Windows teardown deaths `SceneManager.restart_app` describes). `RenderingServerDefault::_finish` deletes the

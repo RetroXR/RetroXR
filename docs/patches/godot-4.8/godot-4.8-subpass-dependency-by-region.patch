@@ -1,0 +1,35 @@
+From 93b3b3a01640985382fb0dd11329f5e2a615de58 Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Mon, 21 Dec 2026 17:02:17 -0500
+Subject: [PATCH] Vulkan: subpass dependencies are by region
+
+Without VK_DEPENDENCY_BY_REGION_BIT a dependency covers the whole
+framebuffer, so a tiler can't run the scene and tonemap subpasses tile by
+tile. Mesa's Turnip then leaves tiled rendering for the whole pass, and
+foveation with it. Every dependency RenderingDevice makes is between
+framebuffer-space stages of consecutive subpasses.
+
+Same change as godotengine/godot#124811 (open), by David Snopek.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ drivers/vulkan/rendering_device_driver_vulkan.cpp | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/drivers/vulkan/rendering_device_driver_vulkan.cpp b/drivers/vulkan/rendering_device_driver_vulkan.cpp
+index 31763797cd..465a3b769d 100644
+--- a/drivers/vulkan/rendering_device_driver_vulkan.cpp
++++ b/drivers/vulkan/rendering_device_driver_vulkan.cpp
+@@ -5596,6 +5596,9 @@ RDD::RenderPassID RenderingDeviceDriverVulkan::render_pass_create(VectorView<Att
+ 		vk_subpass_dependencies[i].dstStageMask = _rd_to_vk_pipeline_stages(p_subpass_dependencies[i].dst_stages);
+ 		vk_subpass_dependencies[i].srcAccessMask = _rd_to_vk_access_flags(p_subpass_dependencies[i].src_access);
+ 		vk_subpass_dependencies[i].dstAccessMask = _rd_to_vk_access_flags(p_subpass_dependencies[i].dst_access);
++		// A subpass only reads what the previous one wrote at the same pixel. Without this flag the
++		// dependency covers the whole framebuffer, and a tiler can't keep both subpasses in tile memory.
++		vk_subpass_dependencies[i].dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT;
+ 	}
+ 
+ 	VkRenderPassCreateInfo2KHR create_info = {};
+-- 
+2.55.0.windows.3
+
