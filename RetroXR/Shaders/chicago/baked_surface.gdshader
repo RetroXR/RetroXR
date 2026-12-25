@@ -5,17 +5,19 @@ shader_type spatial;
 render_mode unshaded, cull_back, depth_draw_opaque;
 
 #include "res://Shaders/starlight/tonemap.gdshaderinc"
+#include "res://Shaders/starlight/finish.gdshaderinc"
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D light_tex : source_color, filter_linear, repeat_disable;
 uniform float light_range = 4.0;
 uniform float exposure = 1.0;
-// What the player has put on it (chicago_set.gd set_room_option): paint over the texture, or another one's tile size.
-uniform vec3 tint : source_color = vec3(1.0);
-uniform vec2 uv_scale = vec2(1.0);
+
+void vertex() {
+	finish_uv = finish_lay(UV, VERTEX, NORMAL);
+}
 
 void fragment() {
-	vec3 a = texture(albedo_tex, UV * uv_scale).rgb * tint;
+	vec3 a = texture(albedo_tex, finish_uv).rgb * tint;
 	vec3 light = texture(light_tex, UV2).rgb * light_range;
 	ALBEDO = room_tonemap(a * light * exposure);
 }

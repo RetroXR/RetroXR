@@ -5,17 +5,20 @@ shader_type spatial;
 render_mode cull_back, depth_draw_opaque, ambient_light_disabled, specular_disabled;
 
 #include "res://Shaders/starlight/tonemap.gdshaderinc"
+#include "res://Shaders/starlight/finish.gdshaderinc"
 #include "res://Shaders/chicago/shadowed.gdshaderinc"
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D light_tex : source_color, filter_linear, repeat_disable;
 uniform float light_range = 4.0;
 uniform float exposure = 1.0;
-uniform vec3 tint : source_color = vec3(1.0);
-uniform vec2 uv_scale = vec2(1.0);
+
+void vertex() {
+	finish_uv = finish_lay(UV, VERTEX, NORMAL);
+}
 
 void fragment() {
-	vec3 a = texture(albedo_tex, UV * uv_scale).rgb * tint;
+	vec3 a = texture(albedo_tex, finish_uv).rgb * tint;
 	vec3 light = texture(light_tex, UV2).rgb * light_range;
 	vec3 c = room_tonemap(a * light * exposure);
 	EMISSION = c;

@@ -11,6 +11,8 @@
 ##   texture    a tiling picture, with `meters` one tile covers. The others are optional and only a room lit by Godot's
 ##              lights shows them: normal (OpenGL, +Y up), roughness_tex, ao, roughness (a number, 0.9)
 ##   mean       the texture's own average color: what `color` is worked out against. Needed with both.
+##   glow       true: the texture's alpha is fluorescent dye, which shines in a room with blacklights (the arcade). Elsewhere
+##              nothing reads it.
 ##   swatch     a small square picture for the list; a finish without one shows its color, or its texture
 ##
 ## The player's own pictures are finishes too, for any surface (RoomTextures, ids "file:<name>").
@@ -61,6 +63,8 @@ static func _shipped() -> Dictionary:
 		"paint_forest": _paint("Forest Green", Color(0.2, 0.31, 0.24)),
 		"paint_gray": _paint("Soft Gray", Color(0.64, 0.65, 0.66)),
 		"paint_charcoal": _paint("Charcoal", Color(0.24, 0.25, 0.27)),
+		"paint_midnight": _paint("Midnight Violet", Color(0.2, 0.16, 0.29)),
+		"paint_black": _paint("Black", Color(0.12, 0.12, 0.125)),
 		"paper_stripes": _paper("Striped Wallpaper", "paper_stripes", 0.6),
 		"paper_diamonds": _paper("Diamond Wallpaper", "paper_diamonds", 0.5),
 		"paper_plaid": _paper("Plaid Wallpaper", "paper_plaid", 0.5),
@@ -76,6 +80,11 @@ static func _shipped() -> Dictionary:
 		"carpet_blue": _over(_CARPET, "Blue Carpet", Color(0.26, 0.35, 0.5)),
 		"carpet_green": _over(_CARPET, "Green Carpet", Color(0.3, 0.4, 0.31)),
 		"carpet_burgundy": _over(_CARPET, "Burgundy Carpet", Color(0.42, 0.18, 0.2)),
+		"carpet_purple": _over(_CARPET, "Purple Carpet", Color(0.27, 0.18, 0.39)),
+		"carpet_black": _over(_CARPET, "Black Carpet", Color(0.13, 0.13, 0.14)),
+		"carpet_lasers": _neon_carpet("Laser Grid Arcade Carpet", "carpet_lasers"),
+		"carpet_ribbons": _neon_carpet("Neon Ribbons Arcade Carpet", "carpet_ribbons"),
+		"carpet_confetti": _neon_carpet("Confetti Arcade Carpet", "carpet_confetti"),
 		"boards_oak": _over(_OAK, "Oak Boards", MEAN_OAK),
 		"boards_walnut": _over(_OAK, "Walnut Boards", Color(0.36, 0.26, 0.19)),
 		"boards_gray": _over(_OAK, "Gray Washed Boards", Color(0.56, 0.54, 0.51)),
@@ -92,6 +101,11 @@ static func _paint(label: String, color: Color) -> Dictionary:
 
 static func _paper(label: String, file: String, meters: float) -> Dictionary:
 	return {"label": label, "for": WALL, "texture": DIR + file + ".jpg", "meters": meters, "roughness": 0.92,
+		"swatch": SWATCHES + file + ".png"}
+
+
+static func _neon_carpet(label: String, file: String) -> Dictionary:
+	return {"label": label, "for": FLOOR, "texture": DIR + file + ".png", "meters": 1.5, "roughness": 1.0, "glow": true,
 		"swatch": SWATCHES + file + ".png"}
 
 
@@ -130,7 +144,7 @@ static func ids_for(kind: String) -> Array[String]:
 
 
 ## What to put on a surface whose own texture averages `base`: {tint, texture, normal, roughness_tex, ao, roughness,
-## tile}, the textures null for none (paint: the surface keeps its own) and `tile` the meters one covers, across and up.
+## tile, glow}, the textures null for none (paint: the surface keeps its own) and `tile` the meters one covers, across and up.
 ## {} for a finish that is not here, and for the player's own while it is being read (RoomTextures says when it has been).
 static func fit(finish_id: String, base: Color) -> Dictionary:
 	var r := row(finish_id)
@@ -154,7 +168,7 @@ static func fit(finish_id: String, base: Color) -> Dictionary:
 	if r.has("color"):
 		tint = tint_to(r["color"], base if texture == null else r.get("mean", Color.WHITE) as Color)
 	return {"tint": tint, "texture": texture, "normal": maps.get("normal"), "roughness_tex": maps.get("roughness_tex"),
-		"ao": maps.get("ao"), "roughness": float(r.get("roughness", 0.9)), "tile": tile}
+		"ao": maps.get("ao"), "roughness": float(r.get("roughness", 0.9)), "tile": tile, "glow": bool(r.get("glow", false))}
 
 
 ## The tint that makes a texture averaging `mean` average `color`. Multiplied in linear light, as a shader does.
@@ -211,6 +225,8 @@ static func register_mod_finish(finish_id: String, spec: Dictionary, owner_id: S
 			return "a finish is for one of %s; not '%s'" % [", ".join(KINDS), str(kind)]
 	if spec.has("color") and not spec["color"] is Color:
 		return "a finish's color is a Color"
+	if spec.has("glow") and not spec["glow"] is bool:
+		return "a finish's glow is true or false"
 	var has_texture := not str(spec.get("texture", "")).is_empty()
 	if not has_texture and not spec.has("color"):
 		return "a finish is a color (paint), a texture, or both"

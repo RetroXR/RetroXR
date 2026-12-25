@@ -19,6 +19,7 @@ uniform vec3 box_max;
 uniform vec3 reflect_q;
 uniform float light_range = 4.0;
 uniform float exposure = 1.0;
+uniform float rain = 1.0;           // 0: a dry night (starlight_set.gd set_room_option)
 uniform float decal_light = 0.08;   // how lit the lettering's back is: set with the light state
 
 varying vec3 lpos;
@@ -50,11 +51,12 @@ void fragment() {
 	vec4 d1 = texture(rain_tex, g * 0.55);
 	vec4 d2 = texture(rain_tex, g * 0.9 + vec2(0.37, 0.11));
 	// each drop is there for a while and gone for a while, on its own phase
-	float on1 = step(fract(d1.a + t * 0.045), 0.28) * d1.b;
-	float on2 = step(fract(d2.a + t * 0.06), 0.18) * d2.b;
+	float on1 = step(fract(d1.a + t * 0.045), 0.28) * d1.b * rain;
+	float on2 = step(fract(d2.a + t * 0.06), 0.18) * d2.b * rain;
 	vec4 s = texture(streak_tex, vec2(g.x * 0.3, g.y * 0.16));
 	float bead = s.r * smoothstep(0.0, 0.25, fract(s.g * 4.0 + t * 0.35)) * (1.0 - smoothstep(0.25, 0.32, fract(s.g * 4.0 + t * 0.35)));
-	float trail = s.r * 0.12;
+	bead *= rain;
+	float trail = s.r * 0.12 * rain;
 	vec2 bump = (d1.rg - 0.5) * on1 + (d2.rg - 0.5) * on2 * 0.7;
 	vec3 n = normalize(vec3(bump * 0.7, -1.0));             // the glass faces the room (-Z)
 	vec3 v = normalize(lpos - lcam);

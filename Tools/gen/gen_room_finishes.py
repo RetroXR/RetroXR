@@ -1,4 +1,4 @@
-"""The Room Options page's wallpapers, paneling, brick and tile (RoomFinishes, docs/dev/room-layouts.md).
+"""The Room Options page's wallpapers, paneling, brick, tile and arcade carpets (RoomFinishes, docs/dev/room-layouts.md).
 
     python Tools/gen/gen_room_finishes.py            # write every texture and swatch
     python Tools/gen/gen_room_finishes.py brick      # one of them
@@ -6,7 +6,9 @@
 
 Every picture is drawn here from numbers, so there is nothing to license. Each tiles in both directions: patterns are laid
 on a whole number of repeats, and the noise is made in the frequency domain, which repeats by construction.
-Pictures are the right way up (RoomOptions lays them that way) and normal maps are OpenGL's, green up.
+Pictures are the right way up (RoomOptions lays them that way) and normal maps are OpenGL's, green up. An arcade carpet's
+alpha is what glows under a blacklight (RoomFinishes `glow`), so those import with `process/fix_alpha_border` off: on, it
+paints the shapes' colors over the pile round them.
 
 The textures import VRAM compressed on the PLAIN importer: the room shaders work their UVs out from position, so streaming
 would leave them at the smallest mip (performance.md, "Texture streaming").
@@ -23,7 +25,7 @@ SWATCHES = PROJECT / "Textures" / "Rooms" / "finishes"
 ASSETS = PROJECT / "imported-assets"
 MEANS = ["bedroom/materials/Plaster001_1K-JPG_Color.jpg", "bedroom/materials/Carpet016_1K-JPG_Color.jpg",
          "chicago_tower/tex/wall.png", "chicago_tower/tex/ceiling.png", "chicago_tower/tex/floor.png",
-         "chicago_tower/tex/concrete.png"]
+         "chicago_tower/tex/concrete.png", "room_finishes/ceiling_tile.jpg"]
 SWATCH_PX = 64
 
 
@@ -231,13 +233,148 @@ def tile_checker():
     return {"tile_checker.jpg": blend(img, (0.32, 0.31, 0.3), np.clip((0.0014 - seam) / 0.0007, 0, 1))}
 
 
+def ceiling_tile():
+    """A white 2x4 acoustic tile with its half of the T-bar round it: the Starlight Arcade's ceiling under a coat of paint
+    (starlight_set.gd UNDERCOAT). It lies as that room's own black tile does, so its bars are where that one's are."""
+    h, w = 1024, 512
+    cloud, fissure = noise(h, 121, 1.4)[:, :w], noise(h, 122, 0.9)[:, :w]
+    img = canvas(h, (0.83, 0.83, 0.81))[:, :w] * (1 + 0.012 * cloud)[..., None]
+    img = blend(img, (0.5, 0.5, 0.49), np.clip((fissure - 1.55) / 0.35, 0, 1) * 0.7)
+    y, x = np.mgrid[0:h, 0:w] + 0.5
+    edge = np.minimum(np.minimum(x, w - x), np.minimum(y, h - y)) / w * 0.6096
+    img = blend(img, (0.89, 0.89, 0.88), (edge < 0.012).astype(float))
+    return {"ceiling_tile.jpg": blend(img, (0.55, 0.55, 0.54), np.clip(1 - np.abs(edge - 0.0128) / 0.0012, 0, 1))}
+
+
+NEON = {"pink": (1.0, 0.18, 0.62), "cyan": (0.1, 0.84, 1.0), "purple": (0.6, 0.3, 1.0), "yellow": (1.0, 0.82, 0.18),
+        "orange": (1.0, 0.45, 0.14), "green": (0.26, 0.95, 0.5)}
+CARPET_M = 1.5
+
+
+def arcade_carpet(draw, seed, base=(0.15, 0.13, 0.215), size=1024, up=3):
+    """Dark pile with neon shapes in it. `draw(line, fill)` is given two painters that take meters and wrap round the tile."""
+    big = size * up
+    px = big / CARPET_M
+    rgb = Image.new("RGB", (big, big), tuple(int(c * 255) for c in base))
+    glow = Image.new("L", (big, big), 0)
+    inks = (ImageDraw.Draw(rgb), ImageDraw.Draw(glow))
+
+    def around(points, reach):
+        pts = np.asarray(points, dtype=float) * px
+        lo, hi = pts.min(0) - reach * px, pts.max(0) + reach * px
+        for ox in range(int(np.floor(-hi[0] / big)), int(np.ceil((big - lo[0]) / big)) + 1):
+            for oy in range(int(np.floor(-hi[1] / big)), int(np.ceil((big - lo[1]) / big)) + 1):
+                yield [(float(a + ox * big), float(b + oy * big)) for a, b in pts]
+
+    def line(points, color, width, lit=1.0):
+        w = max(1, int(width * px))
+        for pts in around(points, width):
+            for ink, c in zip(inks, (tuple(int(v * 255) for v in color), int(lit * 255))):
+                ink.line(pts, fill=c, width=w, joint="curve")
+                for a, b in (pts[0], pts[-1]):
+                    ink.ellipse([a - w / 2, b - w / 2, a + w / 2, b + w / 2], fill=c)
+
+    def fill(points, color, lit=1.0):
+        for pts in around(points, 0):
+            for ink, c in zip(inks, (tuple(int(v * 255) for v in color), int(lit * 255))):
+                ink.polygon(pts, fill=c)
+
+    draw(line, fill)
+    # shrunk apart: together, Pillow would weigh the colors by the glow and the bare pile has none
+    img = np.asarray(rgb.resize((size, size), Image.BOX).filter(ImageFilter.GaussianBlur(0.7)), dtype=float) / 255
+    lit = np.asarray(glow.resize((size, size), Image.BOX).filter(ImageFilter.GaussianBlur(0.7)), dtype=float) / 255
+    pile = 1 + 0.13 * noise(size, seed, 0.35) + 0.05 * noise(size, seed + 1, 1.2)
+    return np.concatenate([np.clip(img * pile[..., None], 0, 1), lit[..., None]], -1)
+
+
+def carpet_lasers():
+    def draw(line, fill):
+        m = CARPET_M
+        beams = [((1, 1), 0.0, "cyan", 0.009), ((1, 1), 0.06, "purple", 0.005), ((1, 1), 0.75, "pink", 0.009),
+                 ((1, -1), 0.3, "pink", 0.009), ((1, -1), 0.36, "purple", 0.005), ((1, -1), 1.05, "cyan", 0.009),
+                 ((2, 1), 0.42, "yellow", 0.004), ((1, -2), 0.9, "green", 0.004), ((0, 1), 0.55, "purple", 0.004)]
+        for (dx, dy), at, color, width in beams:
+            line([(at, 0.0), (at + dx * m, dy * m)], NEON[color], width)
+        rng = np.random.default_rng(131)
+        for i, color in enumerate(["pink", "cyan", "yellow", "purple", "cyan", "pink", "green"]):
+            x, y, r, turn = rng.uniform(0, m), rng.uniform(0, m), rng.uniform(0.045, 0.085), rng.uniform(0, 2)
+            pts = [(x + r * np.cos(turn + k * 2.0944), y + r * np.sin(turn + k * 2.0944)) for k in range(4)]
+            if i % 3 == 0:
+                fill(pts[:3], NEON[color], 0.8)
+            else:
+                line(pts, NEON[color], 0.007)
+    return {"carpet_lasers.png": arcade_carpet(draw, 132)}
+
+
+def carpet_ribbons():
+    def draw(line, fill):
+        m = CARPET_M
+        t = np.linspace(0, 1, 240)
+        for i, (at, reach, waves, turn, colors) in enumerate([
+                (0.16, 0.10, 2, 0.0, ("pink", "orange", "yellow")), (0.55, 0.13, 1, 1.9, ("cyan", "green", "cyan")),
+                (0.93, 0.09, 3, 0.7, ("purple", "pink", "purple")), (1.28, 0.12, 1, 4.1, ("yellow", "orange", "pink"))]):
+            wave = at + reach * np.sin(2 * np.pi * waves * t + turn) + 0.035 * np.sin(2 * np.pi * (waves + 2) * t + i)
+            for k, color in enumerate(colors):
+                line(list(zip(t * m, wave + (k - 1) * 0.034)), NEON[color], 0.017 if k == 1 else 0.009)
+        rng = np.random.default_rng(141)
+        a = np.linspace(0, 2 * np.pi, 40)
+        for i in range(34):
+            x, y, r = rng.uniform(0, m), rng.uniform(0, m), rng.uniform(0.004, 0.011)
+            fill(list(zip(x + r * np.cos(a), y + r * np.sin(a))), NEON[list(NEON)[i % len(NEON)]])
+    return {"carpet_ribbons.png": arcade_carpet(draw, 142)}
+
+
+def carpet_confetti():
+    def draw(line, fill):
+        m, n = CARPET_M, 7
+        rng = np.random.default_rng(151)
+        names = list(NEON)
+        for row in range(n):
+            for col in range(n):
+                x = (col + 0.5 * (row % 2) + 0.5 + rng.uniform(-0.17, 0.17)) * m / n
+                y = (row + 0.5 + rng.uniform(-0.17, 0.17)) * m / n
+                r, turn = rng.uniform(0.05, 0.074), rng.uniform(0, 2 * np.pi)
+                c, s = np.cos(turn), np.sin(turn)
+                put = lambda pts: [(x + a * c - b * s, y + a * s + b * c) for a, b in pts]
+                one, two = NEON[names[(row + 2 * col) % 6]], NEON[names[(row + 2 * col + 3) % 6]]
+                kind = (row * 3 + col) % 6
+                if kind == 0:      # half a disc on a bar
+                    a = np.linspace(0, np.pi, 24)
+                    fill(put(list(zip(r * 0.8 * np.cos(a), r * 0.8 * np.sin(a)))), one)
+                    line(put([(-r * 0.8, -r * 0.28), (r * 0.8, -r * 0.28)]), two, 0.009)
+                elif kind == 1:    # three bars
+                    for k in (-1, 0, 1):
+                        line(put([(-r * 0.75, k * r * 0.42), (r * 0.75, k * r * 0.42)]), two if k == 0 else one, 0.012)
+                elif kind == 2:    # a triangle in two colors
+                    fill(put([(-r, -r * 0.6), (r, -r * 0.6), (0, r * 0.95)]), one)
+                    fill(put([(-r * 0.42, -r * 0.33), (r * 0.42, -r * 0.33), (0, r * 0.36)]), two)
+                elif kind == 3:    # a zigzag
+                    line(put([(k * r * 0.4, (0.34 if k % 2 else -0.34) * r) for k in range(-3, 4)]), one, 0.013)
+                elif kind == 4:    # a ring round a dot
+                    a = np.linspace(0, 2 * np.pi, 40)
+                    line(put(list(zip(r * 0.72 * np.cos(a), r * 0.72 * np.sin(a)))), one, 0.012)
+                    fill(put(list(zip(r * 0.28 * np.cos(a), r * 0.28 * np.sin(a)))), two)
+                else:              # a checked square
+                    q = r * 0.42
+                    for i in (-1, 0, 1):
+                        for j in (-1, 0, 1):
+                            if (i + j) % 2 == 0:
+                                fill(put([((i - .5) * q, (j - .5) * q), ((i + .5) * q, (j - .5) * q),
+                                          ((i + .5) * q, (j + .5) * q), ((i - .5) * q, (j + .5) * q)]), one if i or j else two)
+    return {"carpet_confetti.png": arcade_carpet(draw, 152)}
+
+
 FINISHES = {"paper_stripes": paper_stripes, "paper_diamonds": paper_diamonds, "paper_plaid": paper_plaid,
-            "paper_squiggles": paper_squiggles, "wood_panel": wood_panel, "brick": brick, "tile_checker": tile_checker}
+            "paper_squiggles": paper_squiggles, "wood_panel": wood_panel, "brick": brick, "tile_checker": tile_checker,
+            "ceiling_tile": ceiling_tile, "carpet_lasers": carpet_lasers, "carpet_ribbons": carpet_ribbons,
+            "carpet_confetti": carpet_confetti}
 # swatch -> (its texture, how much of the tile it shows)
 SWATCH_OF = {"paper_stripes": ("paper_stripes.jpg", 0.5), "paper_diamonds": ("paper_diamonds.jpg", 0.5),
              "paper_plaid": ("paper_plaid.jpg", 0.5), "paper_squiggles": ("paper_squiggles.jpg", 0.5),
              "wood_panel": ("wood_panel.jpg", 0.5), "brick_red": ("brick.jpg", 0.34),
-             "brick_white": ("brick_white.jpg", 0.34), "tile_checker": ("tile_checker.jpg", 1.0)}
+             "brick_white": ("brick_white.jpg", 0.34), "tile_checker": ("tile_checker.jpg", 1.0),
+             "carpet_lasers": ("carpet_lasers.png", 0.5), "carpet_ribbons": ("carpet_ribbons.png", 0.5),
+             "carpet_confetti": ("carpet_confetti.png", 0.44)}
 
 
 def means():
@@ -268,7 +405,7 @@ def main():
         if file in made:
             im = made[file]
             px = int(im.width * part)
-            im.crop((0, 0, px, px)).resize((SWATCH_PX, SWATCH_PX), Image.LANCZOS).save(SWATCHES / (swatch + ".png"))
+            im.convert("RGB").crop((0, 0, px, px)).resize((SWATCH_PX, SWATCH_PX), Image.LANCZOS).save(SWATCHES / (swatch + ".png"))
 
 
 if __name__ == "__main__":

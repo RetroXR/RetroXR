@@ -53,8 +53,8 @@ the owner asked for exactly that when the first try painted `BedroomScene.tscn` 
 ## Room Options (2026-12-25)
 
 A third tab on the SCENE page, after Rooms and Objects: a finish for each wall, the floor and the ceiling, and things
-that can be switched off. **The tab is there only in a room with at least one option** (`TabStrip.show_tab`); the bedroom
-and the high-rise have some, the arcade and passthrough none until a mod adds one.
+that can be switched off. **The tab is there only in a room with at least one option** (`TabStrip.show_tab`); the bedroom,
+the high-rise and the arcade have some, passthrough none until a mod adds one.
 
 | | |
 |---|---|
@@ -76,8 +76,21 @@ and the high-rise have some, the arcade and passthrough none until a mod adds on
   square goes on the same uniform's y.
 - **Repainting on the same bake keeps the bake** (`ShellLighting.change_bake`), or every pick on a headset read 1 MB again;
   its lightmaps are matched mesh by mesh, so the match is made again each time.
-- The high-rise is one model with its own shaders, so its set is TOLD (`set_room_option`, group `room_option_listener`)
-  and turns `tint`, `albedo_tex` and `uv_scale` itself, then has its reflection probes taken again.
+- The high-rise and the arcade are each one model with shaders of its own, so their sets are TOLD (`set_room_option`,
+  group `room_option_listener`) and turn `tint`, `albedo_tex` and `finish_tile` themselves, then have their reflection
+  probes taken again.
+- **A finish there is laid by where the surface is and which way it faces** (`finish.gdshaderinc`), never by the model's
+  UVs: those run backward on two of the high-rise's walls, its floors and its ceilings, and on the arcade's back wall, the
+  strip over its glass and its ceiling, so a picture with writing on it read mirrored (the high-rise's first day). Plaster and boards do not show it. The check is a lettered
+  picture in the textures folder, put on everything (`--set=walls:file:...`), which no headless suite can see.
+- **The arcade's own textures are patterns, so paint does not go on them** (`starlight_set.gd` `UNDERCOAT`): the walls have
+  the racing stripes and the ceiling is black tile. Paint tints a plain plaster and a white 2x4 tile laid as the black one
+  is, and the catalog row's `base` is THAT texture's average. The walls' rubber base is painted in their texture too; under
+  a finish the shader draws it (`cove.gdshaderinc`).
+- **A finish glows under the arcade's blacklights only if its row says `glow`**, which makes the texture's alpha the dye.
+  Any other texture's alpha is 1 all over, and the whole floor would shine. Such a picture imports with
+  `process/fix_alpha_border` off.
+- The neon's colors are no option: their light is in the bake, so new tubes over the old light would look wrong.
 - **A bake does not know a wall was painted**: on a headset a red wall casts no red on the floor. That needs a bake for
   each look, as `bedroom_blue` has.
 - Not offered: the ceiling fan, which carries the room's light (its wall switch stops it already), and anything with a
@@ -97,8 +110,9 @@ Read on the pool, shrunk to 2048 px on a desktop and 1024 on a headset, given mi
 has the encoder. A finish is `file:<path in the folder>`, looked up in what the scan found and never opened by name, so a
 slot or a host cannot name a file outside it. **Another player has no such file and sees the room's own wall.**
 
-`room_options_tests`, `chicago_room_tests --only=options/`; how it looks is `DevTools/room/room_options_probe` (windowed;
-`--set=wall_far:brick_red,floor:boards_oak`, `--page`, `--room=chicago`, `--shell-unshaded` or `--baked` for the
+`room_options_tests`, `chicago_room_tests --only=options/`, `starlight_room_tests --only=options/`; how it looks is
+`DevTools/room/room_options_probe` (windowed;
+`--set=wall_far:brick_red,floor:boards_oak`, `--page`, `--room=chicago` or `arcade`, `--shell-unshaded` or `--baked` for the
 headset's). OWED: a headset, a Quest's time to read a big picture, a real session.
 
 ## Making one

@@ -461,7 +461,8 @@ func register_room_layout(spec: Dictionary) -> bool:
 ## page offers it for the surfaces it is `for`.
 ## Keys: label, for (a list of "wall", "floor", "ceiling"), and color (paint) or texture + meters (how much one tile covers),
 ## with normal, roughness_tex, ao, roughness and swatch (a small square picture for the list) if it has them. A texture
-## with a `color` too is dyed to it, and then needs `mean`, its own average color. The id is kept in saved rooms.
+## with a `color` too is dyed to it, and then needs `mean`, its own average color. `glow` true: its alpha is dye that shines
+## under the arcade's blacklights. The id is kept in saved rooms.
 func register_room_finish(finish_id: String, spec: Dictionary) -> bool:
 	if not _namespaced(finish_id, "room finish id"):
 		return false

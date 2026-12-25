@@ -19,6 +19,9 @@
 shader_type spatial;
 render_mode cull_back, depth_draw_opaque;
 
+#include "res://Shaders/starlight/finish.gdshaderinc"
+#include "res://Shaders/starlight/cove.gdshaderinc"
+
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D light_tex : source_color, filter_linear, repeat_disable;
 uniform float light_range = 4.0;
@@ -27,11 +30,18 @@ uniform float exposure = 1.0;
 uniform float lamp_from = 0.85;
 uniform float lamp_gain = 4.0;
 uniform float bake_fill = 0.0;
+uniform float roughness = 0.9;
 
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 
+void vertex() {
+	finish_uv = finish_lay(UV, VERTEX, NORMAL);
+	cove_at = VERTEX.y;
+}
+
 void fragment() {
-	vec4 a = texture(albedo_tex, UV);
+	vec4 a = texture(albedo_tex, finish_uv);
+	a.rgb = cove_over(a.rgb * tint, 0.001);
 	vec3 baked = texture(light_tex, UV2).rgb;
 	float lamp = smoothstep(lamp_from, min(lamp_from + 0.1, 1.0), dot(baked, LUMA))
 			* (1.0 - smoothstep(0.15, 0.3, (max(a.r, max(a.g, a.b)) - min(a.r, min(a.g, a.b)))
@@ -40,5 +50,5 @@ void fragment() {
 	EMISSION = (a.rgb * a.a * glow + baked * light_range * lamp * lamp_gain
 			+ a.rgb * baked * light_range * bake_fill) * exposure;
 	METALLIC = 0.0;
-	ROUGHNESS = 0.9;
+	ROUGHNESS = roughness;
 }

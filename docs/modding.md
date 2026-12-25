@@ -1033,7 +1033,9 @@ if api.has_method(&"register_room_options"):
 `group` is the heading a row stands under and `hint` a line of help; both are optional. A
 **finish** is a paint (`color`) or a `texture` with the `meters` one tile of it covers, and
 may have `normal`, `roughness_tex`, `ao`, `roughness` and `swatch`, a small square picture for the
-list. Finishes are offered in every room.
+list. `glow: true` says the texture's alpha is fluorescent dye, 0 for none, which shines under the
+Starlight Arcade's blacklights (import such a picture with Fix Alpha Border off). Finishes are
+offered in every room.
 
 To act on an option yourself, put a node of the room in the group `room_option_listener`:
 

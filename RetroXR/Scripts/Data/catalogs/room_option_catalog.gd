@@ -76,6 +76,19 @@ const _ROOMS: Dictionary = {
 		"snowfall": {"type": "switch", "group": "Outside", "label": "Falling Snow",
 			"hint": "The flakes near the windows. The snow on the balcony and over the city stays."},
 	},
+	# As the high-rise's: starlight_set.gd acts on them. `base` is what its paint goes on (its UNDERCOAT), not the room's
+	# own texture.
+	"arcade": {
+		"walls": {"type": "surface", "of": "wall", "group": "Walls, Floor and Ceiling", "label": "Walls",
+			"base": Color(0.865, 0.854, 0.832)},
+		"floor": {"type": "surface", "of": "floor", "group": "Walls, Floor and Ceiling", "label": "Floor"},
+		"ceiling": {"type": "surface", "of": "ceiling", "group": "Walls, Floor and Ceiling", "label": "Ceiling",
+			"base": Color(0.821, 0.825, 0.802)},
+		"rain": {"type": "switch", "group": "Rain and Sound", "label": "Rain",
+			"hint": "On the glass, over the parking lot, and the sound of it. The ground outside stays wet."},
+		"neon_buzz": {"type": "switch", "group": "Rain and Sound", "label": "Neon Buzz",
+			"hint": "The hum of the neon sign."},
+	},
 }
 
 static var _overlay := ModOverlayTable.new(_flat())

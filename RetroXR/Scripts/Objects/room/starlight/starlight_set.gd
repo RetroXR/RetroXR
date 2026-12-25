@@ -20,6 +20,23 @@ const SHADOW_LAYER := 1 << 17
 ## only, so none of these reach it.
 const BACKROOM_LAYER := 1 << 13
 
+## The game's Room Options (set_room_option): option -> the material it is about.
+const OPTION_SURFACES := {"walls": "wall", "floor": "carpet", "ceiling": "ceiling"}
+## What a coat of paint goes on here, where a surface's own texture has a pattern that would show through it (the walls'
+## racing stripes) or is too dark to tint (the ceiling's black tiles): [texture, the meters one tile of it covers, 0 for
+## one drawn to lie as the room's own does]. RoomOptionCatalog's `base` is its average color.
+const UNDERCOAT := {
+	"wall": ["res://imported-assets/chicago_tower/tex/wall.png", 2.0],
+	"ceiling": ["res://imported-assets/room_finishes/ceiling_tile.jpg", 0.0],
+}
+## The rubber base along the foot of the walls, meters (rooms/arcade/params.py BASE_H): the walls' own texture has it
+## painted in, and under a finish the shader draws it (cove.gdshaderinc).
+const COVE := 0.1
+## pt_surface's, for the room's own surfaces.
+const PT_ROUGHNESS := 0.9
+## The option that switches one of room_data.json's sounds -> its name there.
+const OPTION_SOUNDS := {"rain": "rain", "neon_buzz": "neon_buzz"}
+
 ## "" picks by quality: the game's ModQuality where it exists, else Android means mobile.
 @export var force_tier: String = ""
 ## The light state to start in when nothing switches it (the demo); the game's switches set it at once.
@@ -43,6 +60,8 @@ var state := "normal"
 var _mats: Dictionary = {}
 var _lights: Array[Light3D] = []
 var _audio: Array[AudioStreamPlayer3D] = []
+## The sounds the player has switched off, by name (OPTION_SOUNDS).
+var _silenced: Dictionary = {}
 var _env: Environment = null
 var _probe: ReflectionProbe = null
 var _model: Node3D = null
@@ -56,6 +75,7 @@ var _clock_t := 0.0
 
 
 func _ready() -> void:
+	add_to_group(&"room_option_listener")
 	data = JSON.parse_string(FileAccess.get_file_as_string(ROOT + "room_data.json"))
 	tier = _pick_tier()
 	shadows = _pick_shadows()
@@ -367,6 +387,7 @@ func _build_audio() -> void:
 		a.unit_size = 2.0
 		a.position = _v3(d["pos"])
 		a.set_meta("group", d["group"])
+		a.set_meta("sound", str(d["name"]))
 		RoomAmbience.adopt(a)
 		add_child(a)
 		_audio.append(a)
@@ -444,15 +465,19 @@ func _apply_state() -> void:
 	for l: Light3D in _lights:
 		l.visible = on[str(l.get_meta("group"))] and not ((path_traced or flat_shell) and l.has_meta("twin"))
 	for a: AudioStreamPlayer3D in _audio:
-		var want: bool = on[str(a.get_meta("group"))]
+		var want: bool = on[str(a.get_meta("group"))] and not _silenced.has(str(a.get_meta("sound")))
 		if want and not a.playing:
 			a.play()
 		elif not want and a.playing:
 			a.stop()
 	if shadows and not flat_shell:
 		_push_shadow_lights()
+	_recapture()
+
+
+## The probe is UPDATE_ONCE, and toggling the mode asks for one more capture.
+func _recapture() -> void:
 	if _probe != null:
-		# re-capture: the probe is UPDATE_ONCE, and toggling the mode asks for one more capture
 		_probe.update_mode = ReflectionProbe.UPDATE_ALWAYS
 		_probe.set_deferred("update_mode", ReflectionProbe.UPDATE_ONCE)
 
@@ -485,6 +510,56 @@ func _push_shadow_lights() -> void:
 		m.set_shader_parameter("light_pos", pos)
 		m.set_shader_parameter("light_dir", dir)
 		m.set_shader_parameter("light_lum", lum)
+
+
+# ── the player's changes ──────────────────────────────────────────────────────
+
+## What the player has changed about the room (the game's RoomOptions, by its group and this method's name; the demo has
+## none). `finish` is a surface's: {tint, texture, tile, glow, roughness, ...}, {} for the room's own. The materials are
+## this visit's own, so nothing has to be copied. The light in the bake, and the room in the storefront glass's
+## reflection, stay those of the surfaces it was baked with.
+func set_room_option(id: String, value: Variant, finish: Dictionary) -> void:
+	if OPTION_SOUNDS.has(id):
+		if bool(value):
+			_silenced.erase(OPTION_SOUNDS[id])
+		else:
+			_silenced[OPTION_SOUNDS[id]] = true
+		if id == "rain":
+			_set_rain(bool(value))
+		_apply_state()
+	elif OPTION_SURFACES.has(id):
+		_dress(str(OPTION_SURFACES[id]), finish)
+		# what shines in the room shows its new walls
+		_recapture()
+
+
+## The lot is as wet as it was baked; what falls on it, and what is on the glass, stops.
+func _set_rain(on: bool) -> void:
+	for part: String in ["glass", "outside_bg", "outside_fg", "outside_baked"]:
+		if _mats.has(part):
+			# null: back to the shader's own
+			(_mats[part] as ShaderMaterial).set_shader_parameter("rain", null if on else 0.0)
+
+
+func _dress(part: String, finish: Dictionary) -> void:
+	var m := _mats[part] as ShaderMaterial
+	var own := finish.is_empty()
+	var texture := finish.get("texture") as Texture2D
+	var tile: Vector2 = finish.get("tile", Vector2.ZERO)
+	if texture == null and not own and UNDERCOAT.has(part):
+		texture = load(UNDERCOAT[part][0]) as Texture2D
+		tile = Vector2.ONE * float(UNDERCOAT[part][1])
+	elif texture == null:
+		texture = _tex(data["tiers"][tier]["tex"][part])
+		tile = Vector2.ZERO
+	m.set_shader_parameter("albedo_tex", texture)
+	m.set_shader_parameter("finish_tile", tile)
+	m.set_shader_parameter("tint", finish.get("tint", Color.WHITE))
+	m.set_shader_parameter("cove", COVE if part == "wall" and not own else 0.0)
+	# A texture's alpha is what glows under the blacklights only where it was drawn as that. Any other's is 1 all over.
+	m.set_shader_parameter("glow", float(data["glow"].get(part, 0.0)) if own or finish.get("glow", false) else 0.0)
+	# pt_surface only
+	m.set_shader_parameter("roughness", PT_ROUGHNESS if own else float(finish["roughness"]))
 
 
 # ── what moves ────────────────────────────────────────────────────────────────

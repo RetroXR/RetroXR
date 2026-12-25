@@ -9,12 +9,13 @@
 ##
 ## Each `--set` is one room, from its own look: stills of it from the room's two corners. `style` is the room's look, a
 ## switch is `:on` or `:off`. `--room=chicago`; `--layout=<id>` stands a furnished layout in it. `--page` adds the page.
-## `--shell-unshaded` with `--rendering-method mobile` is the headset's walls, and in the high-rise `--baked`.
+## `--shell-unshaded` with `--rendering-method mobile` is the headset's walls, and in the high-rise and the arcade `--baked`.
 extends Node
 
 ## room -> [name, from, to, field of view].
 const CAMERAS := {
 	"bedroom": [["a", Vector3(2.35, 1.75, 1.95), Vector3(-1.7, 0.95, -1.5), 74.0], ["b", Vector3(-2.3, 1.75, -1.9), Vector3(1.7, 0.95, 1.5), 74.0]],
+	"arcade": [["back", Vector3(4.9, 1.7, 3.6), Vector3(-2.6, 1.0, -3.4), 76.0], ["front", Vector3(-4.9, 1.7, -3.4), Vector3(2.4, 1.1, 3.6), 76.0]],
 	"chicago": [["living", Vector3(2.7, 1.75, 2.6), Vector3(-2.6, 0.9, -2.4), 72.0], ["bedroom", Vector3(6.9, 1.75, 2.6), Vector3(3.9, 0.9, -1.6), 72.0]],
 }
 const MENU := preload("res://Scenes/UI/spawn_menu.tscn")
@@ -41,7 +42,10 @@ func _ready() -> void:
 		elif a == "--baked":
 			get_tree().node_added.connect(func(n: Node) -> void:
 				if n.name == &"Set" and "force_dynamic" in n:
-					n.set("force_dynamic", "off"))
+					n.set("force_dynamic", "off")
+				elif n.name == &"Set" and "force_shadows" in n:
+					n.set("force_shadows", "off")
+					n.set("force_tier", "mobile"))
 	get_tree().create_timer(150.0).timeout.connect(func() -> void:
 		print("[optprobe] TIMEOUT")
 		get_tree().quit(1))
@@ -123,7 +127,8 @@ func _shoot_page(root: Node) -> void:
 	view._tabs.current_tab = SpawnMenuSceneView.OPTIONS_TAB
 	await _frames(40)
 	vp.get_texture().get_image().save_png("%s/%s_page.png" % [_out, _room])
-	for control: Control in [view.options_page().control_of("wall_far"), view.options_page().control_of("living_walls")]:
+	for control: Control in [view.options_page().control_of("wall_far"), view.options_page().control_of("living_walls"),
+			view.options_page().control_of("floor") if _room == "arcade" else null]:
 		if control is VRDropdown:
 			(control as VRDropdown)._on_toggle_pressed()
 			await _frames(20)

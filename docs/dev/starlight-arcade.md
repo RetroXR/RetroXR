@@ -72,6 +72,20 @@ carpet.
 
 Headset, Quest cost with the door open and a real two-peer session OWED.
 
+## Room Options
+
+Walls, floor, ceiling, rain and the neon's buzz (`RoomOptionCatalog` "arcade"; `starlight_set.gd` `set_room_option`,
+2026-12-25). The rules of a finish here (laid by facing, `UNDERCOAT`, the rubber base, `glow`) are in
+`room-layouts.md`. The rest:
+
+- **The bake is the room's own whatever is on the walls**: white walls are lit as black ones were, with no light thrown
+  back off them, and the room in the storefront glass's reflection stays the one it was baked with.
+- **Rain off is `rain` 0 on four materials** (`glass`, `outside_bg`, `outside_fg`, `outside_baked`) and the loop muted. The
+  puddles and wet asphalt are in the bake and stay. Back on is `null`, the shader's own default.
+- **A sound the player switched off is in `_silenced`**, which `_apply_state` asks: a light switch plays and stops the
+  same players, and would bring it back.
+- `finish.gdshaderinc` (the high-rise's shaders include it too) and `cove.gdshaderinc` are in `Shaders/starlight/`.
+
 ## Shadows off on a desktop
 
 The shell is drawn from its bake alone and the lights' negative twins go, live (`flat_shell`, 2026-12-24): `chicago-high-rise.md`, "Shadows off", covers all three rooms.

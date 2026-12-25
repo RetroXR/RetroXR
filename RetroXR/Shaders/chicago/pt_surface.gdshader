@@ -8,14 +8,18 @@
 shader_type spatial;
 render_mode cull_back, depth_draw_opaque;
 
+#include "res://Shaders/starlight/finish.gdshaderinc"
+
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float roughness = 0.85;
 uniform float specular = 0.5;
-uniform vec3 tint : source_color = vec3(1.0);
-uniform vec2 uv_scale = vec2(1.0);
+
+void vertex() {
+	finish_uv = finish_lay(UV, VERTEX, NORMAL);
+}
 
 void fragment() {
-	ALBEDO = texture(albedo_tex, UV * uv_scale).rgb * tint;
+	ALBEDO = texture(albedo_tex, finish_uv).rgb * tint;
 	METALLIC = 0.0;
 	ROUGHNESS = roughness;
 	SPECULAR = specular;

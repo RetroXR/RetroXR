@@ -29,7 +29,117 @@ func _ready() -> void:
 	_migration()
 	await _backroom()
 	await _flat()
+	await _options()
 	_finish()
+
+
+# --- options/ -------------------------------------------------------------------
+
+## What the player can change here (RoomOptionCatalog "arcade"), on the real set: it puts the finishes on itself.
+func _options() -> void:
+	if not _wanted("options/"):
+		return
+	var room := Node3D.new()
+	add_child(room)
+	var set_node := (load(SET_SCENE) as PackedScene).instantiate() as Node3D
+	set_node.name = "Set"
+	room.add_child(set_node)
+	await get_tree().process_frame
+	var mats: Dictionary = set_node.get("_mats")
+	var at := func(part: String, param: String) -> Variant: return (mats[part] as ShaderMaterial).get_shader_parameter(param)
+	var rows := {}
+	for r: Dictionary in RoomOptionCatalog.rows_for("arcade"):
+		rows[r["id"]] = r
+	_eq(rows.keys(), SET_SCRIPT.OPTION_SURFACES.keys() + SET_SCRIPT.OPTION_SOUNDS.keys(), "options/the set acts on each option the room lists")
+	var watched := ["albedo_tex", "tint", "finish_tile", "cove", "glow", "roughness"]
+	var own := {}
+	for part: String in SET_SCRIPT.OPTION_SURFACES.values():
+		own[part] = watched.map(func(u: String) -> Variant: return at.call(part, u))
+	var glow: float = at.call("carpet", "glow")
+	_ok(glow > 0.0 and at.call("wall", "glow") > 0.0, "options/the room's own carpet and walls glow")
+
+	var options := RoomOptions.ensure(room, "arcade")
+	options.pick("walls", "paper_stripes")
+	_ok(at.call("wall", "albedo_tex") == RoomFinishes.fit("paper_stripes", Color.WHITE)["texture"]
+		and (at.call("wall", "finish_tile") as Vector2).is_equal_approx(Vector2.ONE * 0.6), "options/the walls are papered, at the paper's own size")
+	_eq(at.call("wall", "cove"), SET_SCRIPT.COVE, "options/and keep the rubber base the room's own wall has painted in")
+	_eq(at.call("wall", "glow"), 0.0, "options/plain paper does not glow: its alpha is 1 all over")
+	_eq(at.call("carpet", "albedo_tex"), own["carpet"][0], "options/the floor is the room's own still")
+
+	for c: Array in [["walls", "wall", "paint_sage"], ["ceiling", "ceiling", "paint_white"]]:
+		options.pick(c[0], c[2])
+		var under: Array = SET_SCRIPT.UNDERCOAT[c[1]]
+		_ok(at.call(c[1], "albedo_tex") == load(under[0]), "options/%s: paint goes on plain ground, not on the pattern" % c[0])
+		_eq(at.call(c[1], "finish_tile"), Vector2.ONE * float(under[1]), "options/%s: laid as it was drawn to be" % c[0])
+		_eq(at.call(c[1], "tint"), RoomFinishes.fit(c[2], rows[c[0]]["base"])["tint"], "options/%s: tinted to the paint" % c[0])
+		var mean := _mean(under[0])
+		var base: Color = rows[c[0]]["base"]
+		_ok(Vector3(mean.r - base.r, mean.g - base.g, mean.b - base.b).length() < 0.01, "options/%s: `base` is that ground's own color" % c[0], str(mean))
+
+	# No paint the game ships is for a floor; a mod's may be.
+	set_node.call("set_room_option", "floor", "x:paint", {"tint": Color.RED, "texture": null, "tile": Vector2.ZERO, "roughness": 0.9})
+	_eq([at.call("carpet", "albedo_tex"), at.call("carpet", "tint")], [own["carpet"][0], Color.RED],
+		"options/a mod's paint for the floor goes on the room's own carpet")
+	options.pick("floor", "carpet_lasers")
+	_eq(at.call("carpet", "glow"), glow, "options/an arcade carpet glows as the room's own does")
+	options.pick("floor", "carpet_black")
+	_eq(at.call("carpet", "glow"), 0.0, "options/a plain one does not")
+
+	var playing := func() -> Dictionary:
+		var out := {}
+		for a: AudioStreamPlayer3D in set_node.get("_audio"):
+			out[a.get_meta("sound")] = a.playing
+		return out
+	_ok(playing.call()["rain"] and playing.call()["neon_buzz"], "options/it rains and the neon buzzes", str(playing.call()))
+	options.pick("rain", false)
+	var wet := ["glass", "outside_bg", "outside_fg", "outside_baked"]
+	_eq(wet.map(func(part: String) -> Variant: return at.call(part, "rain")), [0.0, 0.0, 0.0, 0.0], "options/no rain on the glass or over the lot")
+	_ok(not playing.call()["rain"] and playing.call()["neon_buzz"], "options/nor the sound of it, and the neon still buzzes", str(playing.call()))
+	options.pick("neon_buzz", false)
+	set_node.call("set_spots", false)
+	set_node.call("set_spots", true)
+	_ok(not playing.call()["rain"] and not playing.call()["neon_buzz"], "options/a light switch does not bring either back", str(playing.call()))
+
+	var deaf: Array = []
+	for file: String in ["baked_surface", "baked_surface_shadowed", "pt_surface"]:
+		var has := (load(SET_SCRIPT.SHADERS + file + ".gdshader") as Shader).get_shader_uniform_list().map(func(d: Dictionary) -> String: return d["name"])
+		for u: String in ["tint", "finish_tile", "cove", "glow"] + (["roughness"] if file == "pt_surface" else []):
+			if not has.has(u):
+				deaf.append([file, u])
+	for part: String in wet:
+		if not (mats[part] as ShaderMaterial).shader.get_shader_uniform_list().any(func(d: Dictionary) -> bool: return d["name"] == "rain"):
+			deaf.append([part, "rain"])
+	_eq(deaf, [], "options/every shader the room swaps between draws them")
+
+	options.reset()
+	var fresh := {"tint": Color.WHITE, "finish_tile": Vector2.ZERO, "cove": 0.0, "roughness": SET_SCRIPT.PT_ROUGHNESS}
+	for part: String in own:
+		var changed: Array = []
+		for i in watched.size():
+			# null: nobody had touched it, and the shader's default is the room's own.
+			var was: Variant = own[part][i] if own[part][i] != null else fresh[watched[i]]
+			if at.call(part, watched[i]) != was:
+				changed.append([watched[i], at.call(part, watched[i]), was])
+		_eq(changed, [], "options/%s is the room's own again" % part)
+	_eq(wet.map(func(part: String) -> Variant: return at.call(part, "rain")), [null, null, null, null], "options/and it rains")
+	_ok(playing.call()["rain"] and playing.call()["neon_buzz"], "options/and is heard", str(playing.call()))
+	room.queue_free()
+	await get_tree().process_frame
+
+
+## A picture's average color, in linear light and written back as sRGB: gen_room_finishes.py --means.
+func _mean(path: String) -> Color:
+	var img := Image.load_from_file(ProjectSettings.globalize_path(path))
+	img.convert(Image.FORMAT_RGB8)
+	var sum := Vector3.ZERO
+	var n := 0
+	for y in range(0, img.get_height(), 4):
+		for x in range(0, img.get_width(), 4):
+			var c := img.get_pixel(x, y).srgb_to_linear()
+			sum += Vector3(c.r, c.g, c.b)
+			n += 1
+	sum /= n
+	return Color(sum.x, sum.y, sum.z).linear_to_srgb()
 
 
 # --- flat/ ----------------------------------------------------------------------

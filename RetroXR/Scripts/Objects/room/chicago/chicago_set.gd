@@ -30,11 +30,10 @@ const SHADERS := "res://Shaders/chicago/"
 const BAKED := ["floor", "wall", "ceiling", "trim", "concrete", "kitchen", "snow"]
 ## The bedroom's: each on the living room's texture (its name past the prefix) and the bedroom's lightmap.
 const BAKED_BED := ["bed_floor", "bed_wall", "bed_ceiling", "bed_trim"]
-## The game's Room Options (set_room_option): option -> the material it is about, and the meters one tile of that
-## material's own texture covers (rooms/chicago/build_room.py UV_WALL, UV_FLOOR).
+## The game's Room Options (set_room_option): option -> the material it is about.
 const OPTION_SURFACES := {
-	"living_walls": ["wall", 2.0], "living_floor": ["floor", 2.4], "living_ceiling": ["ceiling", 2.0],
-	"bed_walls": ["bed_wall", 2.0], "bed_floor": ["bed_floor", 2.4], "bed_ceiling": ["bed_ceiling", 2.0],
+	"living_walls": "wall", "living_floor": "floor", "living_ceiling": "ceiling",
+	"bed_walls": "bed_wall", "bed_floor": "bed_floor", "bed_ceiling": "bed_ceiling",
 }
 ## Each room's own meshes in the GLB: hidden with it. The rest (the balcony, the storm, the city) is always drawn.
 const LIVING_PARTS := ["floor", "wall", "ceiling", "trim", "kitchen", "glow_room", "glass"]
@@ -548,13 +547,12 @@ func set_room_option(id: String, value: Variant, finish: Dictionary) -> void:
 		return
 	if not OPTION_SURFACES.has(id):
 		return
-	var part := str(OPTION_SURFACES[id][0])
+	var part := str(OPTION_SURFACES[id])
 	var of := part.trim_prefix("bed_")
 	var own := finish.get("texture") == null
 	var m := _mats[part] as ShaderMaterial
 	m.set_shader_parameter("albedo_tex", _tex(data["tex"][of]) if own else finish["texture"] as Texture2D)
-	var tile: Vector2 = Vector2.ONE if own else finish["tile"]
-	m.set_shader_parameter("uv_scale", Vector2.ONE if own else Vector2.ONE * float(OPTION_SURFACES[id][1]) / tile)
+	m.set_shader_parameter("finish_tile", Vector2.ZERO if own else finish["tile"] as Vector2)
 	m.set_shader_parameter("tint", finish.get("tint", Color.WHITE))
 	m.set_shader_parameter("roughness", float(PT_ROUGHNESS.get(of, 0.85)) if own else float(finish["roughness"]))
 	# what shines in the room shows its new walls

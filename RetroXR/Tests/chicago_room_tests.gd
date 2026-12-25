@@ -290,18 +290,19 @@ func _options() -> void:
 	options.pick("bed_walls", "paper_stripes")
 	_eq(tex.call("bed_wall"), RoomFinishes.fit("paper_stripes", Color.WHITE)["texture"], "options/the bedroom's walls are papered")
 	_eq(tex.call("wall"), own["wall"], "options/and the living room's are not")
-	var scale: Vector2 = (mats["bed_wall"] as ShaderMaterial).get_shader_parameter("uv_scale")
-	_ok(scale.is_equal_approx(Vector2.ONE * 2.0 / 0.6), "options/at the paper's own size", str(scale))
+	var tile: Vector2 = (mats["bed_wall"] as ShaderMaterial).get_shader_parameter("finish_tile")
+	_ok(tile.is_equal_approx(Vector2.ONE * 0.6), "options/at the paper's own size", str(tile))
 	options.pick("living_walls", "paint_forest")
 	_ok(tex.call("wall") == own["wall"] and (mats["wall"] as ShaderMaterial).get_shader_parameter("tint")
 		== RoomFinishes.fit("paint_forest", Color(0.865, 0.854, 0.832))["tint"], "options/paint is over the room's own wall")
+	_eq((mats["wall"] as ShaderMaterial).get_shader_parameter("finish_tile"), Vector2.ZERO, "options/which lies as it did")
 	options.pick("living_floor", "boards_walnut")
 	options.pick("snowfall", false)
 	var flakes := (set_node.get("_model") as Node).find_children("flakes_*", "", true, false)
 	_ok(flakes.size() == 4 and flakes.all(func(n: Node) -> bool: return not (n as Node3D).visible), "options/no snow falls", str(flakes.size()))
 	var deaf: Array = []
 	for part: String in own:
-		for u: String in ["tint", "uv_scale"]:
+		for u: String in ["tint", "finish_tile"]:
 			if not (mats[part] as ShaderMaterial).shader.get_shader_uniform_list().any(func(d: Dictionary) -> bool: return d["name"] == u):
 				deaf.append([part, u])
 	_eq(deaf, [], "options/the shader of every surface draws them")
@@ -310,7 +311,7 @@ func _options() -> void:
 		var m := mats[part] as ShaderMaterial
 		# null: nobody has touched it, and the shader's default is the room's own.
 		_ok(m.get_shader_parameter("albedo_tex") == own[part] and m.get_shader_parameter("tint") in [null, Color.WHITE]
-			and m.get_shader_parameter("uv_scale") in [null, Vector2.ONE], "options/%s is the room's own again" % part)
+			and m.get_shader_parameter("finish_tile") in [null, Vector2.ZERO], "options/%s is the room's own again" % part)
 	_ok(flakes.all(func(n: Node) -> bool: return (n as Node3D).visible), "options/and it snows")
 	room.queue_free()
 	await get_tree().process_frame

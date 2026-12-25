@@ -129,12 +129,11 @@ func _gone(node: Node) -> void:
 func _rows() -> void:
 	if not _wanted("rows/"):
 		return
-	_ok(RoomOptionCatalog.has_options("bedroom") and RoomOptionCatalog.has_options("chicago"),
-		"rows/the bedroom and the high-rise have options")
-	for bare: String in ["arcade", "passthrough", "no_such_room"]:
+	_ok(["bedroom", "chicago", "arcade"].all(RoomOptionCatalog.has_options), "rows/the bedroom, the high-rise and the arcade have options")
+	for bare: String in ["passthrough", "no_such_room"]:
 		_ok(not RoomOptionCatalog.has_options(bare), "rows/%s has none" % bare)
 	var bad: Array = []
-	for room_id: String in ["bedroom", "chicago"]:
+	for room_id: String in ["bedroom", "chicago", "arcade"]:
 		var seen := {}
 		for r: Dictionary in RoomOptionCatalog.rows_for(room_id):
 			if not RoomOptionCatalog.TYPES.has(r["type"]) or str(r.get("label", "")).is_empty() or str(r.get("group", "")).is_empty():
@@ -165,6 +164,8 @@ func _rows() -> void:
 	_eq(broken, [], "rows/every finish has its files, its picture and a name of its own")
 	for kind: String in RoomFinishes.KINDS:
 		_ok(RoomFinishes.ids_for(kind).size() >= 8, "rows/there is a choice of finishes for a %s" % kind)
+	_ok(RoomFinishes.fit("carpet_lasers", Color.WHITE)["glow"] == true and RoomFinishes.fit("carpet_blue", Color.WHITE)["glow"] == false,
+		"rows/an arcade carpet is said to glow, and a plain one not to")
 	_ok(not RoomFinishes.ids_for("floor").has("brick_red") and not RoomFinishes.ids_for("wall").has("carpet_blue"),
 		"rows/a wall is not offered a carpet, nor a floor a brick wall")
 	# Tinted, a surface averages the color asked for: worked out in linear light, as the shader multiplies.
@@ -512,7 +513,7 @@ func _page() -> void:
 		_eq((tab.call() as Button).text, "Room Options", "page/%s: under its name" % theme_id)
 		view._tabs.current_tab = SpawnMenuSceneView.OPTIONS_TAB
 		_ok(view.active_scroll() != null and view.active_scroll() == page.active_scroll(), "page/%s: the stick scrolls it" % theme_id)
-		page.room_override = "arcade"
+		page.room_override = "passthrough"
 		view.show_rooms()
 		_ok(not (tab.call() as Button).visible and view._tabs.is_tab_hidden(2), "page/%s: a room with none has no tab" % theme_id)
 		_eq(view._tabs.current_tab, SpawnMenuSceneView.ROOMS_TAB, "page/%s: and is not left standing on it" % theme_id)
@@ -576,6 +577,7 @@ func _mods() -> void:
 		"t.walls:f": {"label": "F", "for": ["wall"], "texture": good["texture"]},
 		"t.walls:g": {"label": "G", "for": ["wall"], "texture": good["texture"], "meters": 1.0, "color": Color.RED},
 		"t.walls:h": {"label": "H", "for": ["wall"], "color": "red"},
+		"t.walls:i": {"label": "I", "for": ["wall"], "color": Color.RED, "glow": "yes"},
 	}
 	var let_in: Array = []
 	for id: String in refused:
@@ -589,7 +591,7 @@ func _mods() -> void:
 		{"id": "t.walls:door", "type": "surface", "of": "wall", "label": "Door", "meshes": ["Room/EastWall"]},
 	]
 	_ok(api.register_room_options("bedroom", rows), "mods/a mod adds options to one of the game's rooms")
-	_ok(api.register_room_options("arcade", [rows[1]]) and RoomOptionCatalog.has_options("arcade"),
+	_ok(api.register_room_options("passthrough", [rows[1]]) and RoomOptionCatalog.has_options("passthrough"),
 		"mods/also to one that had none, which then has the page")
 	var why := {}
 	for bad: Dictionary in [{"id": "lamp", "type": "switch", "label": "L"}, {"id": "t.walls:x", "type": "knob", "label": "L"},
@@ -620,7 +622,7 @@ func _mods() -> void:
 	_ok(_param(room, "Room/NorthWallE", "albedo_tex") != null, "mods/and its wallpaper goes up")
 	api.withdraw()
 	_ok(not RoomFinishes.has("t.walls:roses") and RoomOptionCatalog.row("bedroom", "t.walls:mood").is_empty()
-		and not RoomOptionCatalog.has_options("arcade"), "mods/a mod that is taken away takes all of it with it")
+		and not RoomOptionCatalog.has_options("passthrough"), "mods/a mod that is taken away takes all of it with it")
 	page.refresh()
 	_ok(page.control_of("t.walls:lamp") == null and page.control_of("wall_window") != null, "mods/also from the page")
 	var saved := options.values()

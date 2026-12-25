@@ -12,6 +12,8 @@ shader_type spatial;
 render_mode cull_back, depth_draw_opaque, ambient_light_disabled, specular_disabled;
 
 #include "res://Shaders/starlight/tonemap.gdshaderinc"
+#include "res://Shaders/starlight/finish.gdshaderinc"
+#include "res://Shaders/starlight/cove.gdshaderinc"
 
 const int MAX_LIGHTS = 24;
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
@@ -33,8 +35,14 @@ uniform vec4 light_dir[MAX_LIGHTS];
 uniform float light_lum[MAX_LIGHTS];
 uniform float cone_attenuation = 1.6;
 
+void vertex() {
+	finish_uv = finish_lay(UV, VERTEX, NORMAL);
+	cove_at = VERTEX.y;
+}
+
 void fragment() {
-	vec4 a = texture(albedo_tex, UV);
+	vec4 a = texture(albedo_tex, finish_uv);
+	a.rgb = cove_over(a.rgb * tint, fwidth(cove_at));
 	vec3 light = texture(light_tex, UV2).rgb * light_range;
 	vec3 c = room_tonemap((a.rgb * light + a.rgb * a.a * glow) * exposure);
 	EMISSION = c;
