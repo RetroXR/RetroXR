@@ -334,7 +334,8 @@ func _build(vr_mode: bool) -> void:
 		QualityManager.set_shadow_quality(int(id)))
 	vbox.add_child(shadow_opt)
 
-	vbox.add_child(MenuStyle.hint("Off is the original look — lights still glow, nothing casts. "
+	vbox.add_child(MenuStyle.hint("Off is the fastest: nothing casts, and the walls, floor and ceiling show light worked out "
+		+ "ahead of time, so a lamp or TV you bring does not light them. "
 		+ "Every room light, TV and handheld screen casts from Low up."))
 
 	# Screen-space AO is a no-op on the mobile backend Quest renders with, so the

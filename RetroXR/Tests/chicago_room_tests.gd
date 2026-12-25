@@ -31,6 +31,7 @@ func _ready() -> void:
 	await _rooms()
 	await _kitchen()
 	await _lit()
+	await _flat()
 	await _path_traced()
 	_finish()
 
@@ -593,6 +594,73 @@ func _lit() -> void:
 			_eq(casting, 0, "lit/off: no light casts (the Quest's lights)")
 		room.queue_free()
 		await get_tree().process_frame
+
+
+# --- flat/ ----------------------------------------------------------------------
+
+## Shadows off on a desktop: the shell is drawn from its bake alone, the lamps stay for what stands in the room, live.
+func _flat() -> void:
+	if not _wanted("flat/"):
+		return
+	var qm := get_node("/root/QualityManager")
+	var was: int = qm.get("shadow_quality")
+	qm.set("shadow_quality", 2)
+	qm.call("apply_shadow_quality")
+	var room := Node3D.new()
+	room.name = "Room"
+	add_child(room)
+	var set_node := (load(SET_SCENE) as PackedScene).instantiate() as Node3D
+	set_node.name = "Set"
+	room.add_child(set_node)
+	await get_tree().process_frame
+	_check_flat(set_node, false, "Shadows on")
+	qm.set("shadow_quality", 0)
+	qm.call("apply_shadow_quality")
+	_check_flat(set_node, true, "Shadows off, live")
+	set_node.call("set_state_name", "off")
+	set_node.call("set_state_name", "both")
+	_check_flat(set_node, true, "...and after the switches are thrown")
+	qm.set("shadow_quality", 2)
+	qm.call("apply_shadow_quality")
+	_check_flat(set_node, false, "Shadows back on")
+	room.queue_free()
+	await get_tree().process_frame
+	qm.set("shadow_quality", 0)
+	qm.call("apply_shadow_quality")
+	room = Node3D.new()
+	room.name = "Room"
+	add_child(room)
+	set_node = (load(SET_SCENE) as PackedScene).instantiate() as Node3D
+	set_node.name = "Set"
+	room.add_child(set_node)
+	await get_tree().process_frame
+	_check_flat(set_node, true, "a room entered with Shadows off")
+	room.queue_free()
+	await get_tree().process_frame
+	qm.set("shadow_quality", was)
+	qm.call("apply_shadow_quality")
+
+
+func _check_flat(set_node: Node3D, flat: bool, when: String) -> void:
+	var mats: Dictionary = set_node.get("_mats")
+	var lit := 0
+	for part: String in BAKED + BAKED_BED:
+		lit += 1 if (mats[part] as ShaderMaterial).shader.resource_path.ends_with("_shadowed.gdshader") else 0
+	_eq(lit, 0 if flat else BAKED.size() + BAKED_BED.size(), "flat/%s: baked surfaces on the lit shader" % when)
+	var twins := 0
+	var lamps := 0
+	var walls := 0
+	for n: Node in set_node.get_children():
+		if n is Light3D and (n as Light3D).visible:
+			if n.has_meta("twin"):
+				twins += 1
+			elif n.has_meta("casts"):
+				lamps += 1
+		elif n is MeshInstance3D and n.name.begins_with("Divider") and (n as MeshInstance3D).visible:
+			walls += 1
+	_ok((twins == 0) == flat, "flat/%s: the twins are %s" % [when, "off" if flat else "on"], str(twins))
+	_ok(lamps > 0, "flat/%s: the lamps still light what stands in the room" % when)
+	_eq(walls, 0 if flat else 3, "flat/%s: the wall that only casts" % when)
 
 
 # --- pt/ ------------------------------------------------------------------------

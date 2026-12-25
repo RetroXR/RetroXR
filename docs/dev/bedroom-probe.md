@@ -65,6 +65,8 @@ nothing at all. Run `--editor --quit` between the overwrite and the render.
 
 ### Quest bedroom lighting comparison
 
+**A desktop with Shadows off uses these lightmaps too** (2026-12-24, live): `chicago-high-rise.md`, "Shadows off".
+
 **The lightmaps are the default on a headset since 2026-12-21** (`ShellLighting.use_bedroom_maps`): the walls, floor
 and ceiling read one 2D lightmap where they read two 3D volumes and a normal map. `--bedroom-volume` puts them back
 on the volume, and so does a sweep step `"bedroom_volume": true`. A wall that no longer matches its bake stays on the

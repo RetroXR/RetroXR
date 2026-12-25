@@ -28,7 +28,44 @@ func _ready() -> void:
 	_room_scene()
 	_migration()
 	await _backroom()
+	await _flat()
 	_finish()
+
+
+# --- flat/ ----------------------------------------------------------------------
+
+## Shadows off on a desktop: the shell from its bake alone, live both ways; the lights stay for what stands in the room.
+func _flat() -> void:
+	if not _wanted("flat/"):
+		return
+	var qm := get_node("/root/QualityManager")
+	var was: int = qm.get("shadow_quality")
+	qm.set("shadow_quality", 2)
+	qm.call("apply_shadow_quality")
+	var set_node := (load(SET_SCENE) as PackedScene).instantiate() as Node3D
+	add_child(set_node)
+	await get_tree().process_frame
+	for step: Array in [[2, false, "Shadows on"], [0, true, "Shadows off, live"], [2, false, "Shadows back on"]]:
+		qm.set("shadow_quality", step[0])
+		qm.call("apply_shadow_quality")
+		var flat: bool = step[1]
+		var mats: Dictionary = set_node.get("_mats")
+		var lit := 0
+		for part: String in SET_SCRIPT.BAKED:
+			lit += 1 if (mats[part] as ShaderMaterial).shader.resource_path.ends_with("_shadowed.gdshader") else 0
+		_eq(lit, 0 if flat else SET_SCRIPT.BAKED.size(), "flat/%s: baked surfaces on the lit shader" % step[2])
+		var twins := 0
+		var lamps := 0
+		for l: Light3D in set_node.get("_lights"):
+			if l.visible:
+				twins += int(l.has_meta("twin"))
+				lamps += int(not l.has_meta("twin"))
+		_ok((twins == 0) == flat, "flat/%s: the twins are %s" % [step[2], "off" if flat else "on"], str(twins))
+		_ok(lamps > 0, "flat/%s: the lights still light what stands in the room" % step[2])
+	set_node.queue_free()
+	await get_tree().process_frame
+	qm.set("shadow_quality", was)
+	qm.call("apply_shadow_quality")
 
 
 # --- catalog/ -------------------------------------------------------------------

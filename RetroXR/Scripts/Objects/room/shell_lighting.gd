@@ -1,9 +1,10 @@
 ## Swaps a room's shell materials to the unshaded variant on a headset, and
 ## feeds them the room's real lights.
 ##
-## Only on mobile VR. On a desktop the shell keeps Godot's lighting: the whole
-## trade here is buying fragment cost back by giving up shadows, probes and
-## clustering, and a desktop GPU is not short of any of them. See
+## On mobile VR, and on a desktop whose Shadows setting is off (`desktop_bake`), live.
+## Any other desktop keeps Godot's lighting on the shell: the whole trade here is
+## buying fragment cost back by giving up shadows, probes and clustering, and a
+## desktop GPU that can cast shadows is not short of any of them. See
 ## `pbr_surface_unshaded.gdshader` for the measurement that motivates it.
 ##
 ## WHAT IT OWNS. Only the shell materials' own light uniforms. It never writes a
@@ -69,6 +70,10 @@ const MAX_LIGHTS := 4
 ## the ground, road and kerbs outside the window are on layer 2, sit far outside
 ## it, and keep the analytic loop.
 @export_flags_3d_render var gi_layers: int = 1
+
+## Whether a desktop with its shadows off puts this room's shell on the bake (QualityManager.baked_walls). The props
+## keep Godot's lights there, so the shell-only lights stay for them. Off for whatever MAKES the bake.
+@export var desktop_bake: bool = true
 
 const BAKE_DIR := "res://Scenes/baked"
 
@@ -165,7 +170,8 @@ static func active() -> bool:
 
 
 func _ready() -> void:
-	if not active():
+	var headset := active()
+	if not headset and not (desktop_bake and QualityManager.is_desktop()):
 		set_process(false)
 		return
 	_room = get_node_or_null(room_path) as Node3D
@@ -176,7 +182,64 @@ func _ready() -> void:
 		return
 	get_tree().node_added.connect(_on_tree_changed)
 	get_tree().node_removed.connect(_on_tree_changed)
-	_load_bake()
+	if headset:
+		_enter(true)
+		return
+	set_process(false)
+	QualityManager.baked_walls_changed.connect(_on_baked_walls_changed)
+	if QualityManager.baked_walls():
+		_on_baked_walls_changed(true)
+
+
+## A desktop's Shadows setting moved. Only a room with a whole bake goes: the four-light loop the others would fall
+## back to on a headset is no better than the lights a desktop already has.
+func _on_baked_walls_changed(on: bool) -> void:
+	if on == _on_bake:
+		return
+	if not on:
+		_leave()
+		return
+	if _volumes.is_empty():
+		_load_bake()
+	if _volumes.is_empty():
+		print("[ShellLighting] %s has no bake: its walls stay lit with Shadows off" % _room.name)
+		return
+	_enter(false)
+
+
+## Whether the shell is on its unshaded shaders now.
+var _on_bake := false
+## The shader each of `_materials` came from, for _leave.
+var _sources: Array[Shader] = []
+
+
+## The shell's materials belong to the room's scene file and outlive the room: left on the bake, the next visit would
+## find no shell to convert, and a lit room its walls unlit.
+func _exit_tree() -> void:
+	if _on_bake and not active():
+		_leave()
+
+
+## Back to Godot's lights, as the room was authored.
+func _leave() -> void:
+	use_bedroom_maps(false)
+	for i in _materials.size():
+		_materials[i].shader = _sources[i]
+	print("[ShellLighting] %d shell material(s) back on Godot's lights in %s" % [_materials.size(), _room.name])
+	_materials.clear()
+	_sources.clear()
+	_layers.clear()
+	_bounds.clear()
+	_baked_surfaces.clear()
+	_gi_state = ""
+	_on_bake = false
+	set_process(false)
+
+
+func _enter(headset: bool) -> void:
+	_on_bake = true
+	if _volumes.is_empty():
+		_load_bake()
 	_convert()
 	_specialize_bedroom()
 	# Logged for the same reason QualityManager logs its resolved state: on a
@@ -188,8 +251,10 @@ func _ready() -> void:
 	if _materials.is_empty():
 		set_process(false)
 		return
-	_retire_shell_lights()
+	if headset:
+		_retire_shell_lights()
 	_refresh()
+	set_process(true)
 	# `--bedroom-volume` keeps the walls on the volume, for a before/after picture.
 	if not OS.get_cmdline_user_args().has("--bedroom-volume"):
 		use_bedroom_maps(true)
@@ -407,6 +472,7 @@ func _convert() -> void:
 			var unshaded: Shader = load(SHELL_SHADERS[mat.shader.resource_path])
 			if unshaded == null:
 				continue
+			_sources.append(mat.shader)
 			mat.shader = unshaded
 			seen[id] = _materials.size()
 			_materials.append(mat)

@@ -573,6 +573,7 @@ func _ready() -> void:
 	await _check_card_held()
 	_check_bedroom_shell()
 	_check_bedroom_maps()
+	await _check_desktop_walls()
 	if DisplayServer.get_name() != "headless":
 		await _check_rendered_lights(volume)
 		await _check_rendered_override()
@@ -808,6 +809,53 @@ func _check_bedroom_shell() -> void:
 	_ok(wall.shader == baked and wall.get_shader_parameter("gi_tint") == Vector3(0.2, 0.3, 0.4),
 		"shell/comparison keeps the current daylight tint")
 	shell.free()
+
+
+## A desktop's Shadows off puts the bedroom's shell on its lightmaps, live, and gives back exactly what it took: the
+## materials are the scene file's own and outlive the room.
+func _check_desktop_walls() -> void:
+	if ShellLighting.active() or not QualityManager.is_desktop():
+		return
+	var was: int = QualityManager.shadow_quality
+	QualityManager.shadow_quality = QualityManager.ShadowQuality.MEDIUM
+	QualityManager.apply_shadow_quality()
+	var room := (load("res://Scenes/BedroomScene.tscn") as PackedScene).instantiate() as Node3D
+	var rig := room.get_node("PlayerRig")
+	room.remove_child(rig)
+	rig.free()
+	add_child(room)
+	await get_tree().process_frame
+	var shell := room.get_node("ShellLighting") as ShellLighting
+	var baked: Dictionary = load("res://Scenes/baked/bedroom_maps.res").get_meta("meshes")
+	var before := _wall_state(room, baked)
+	var dusk := room.get_node("Dusk") as Light3D
+	_ok(before.all(func(w: Array) -> bool: return w[2] == "pbr_surface.gdshader"), "desk/lit walls with Shadows on")
+	QualityManager.shadow_quality = QualityManager.ShadowQuality.OFF
+	QualityManager.apply_shadow_quality()
+	_ok(_wall_state(room, baked).all(func(w: Array) -> bool: return w[2] == "bedroom_lightmap.gdshader"),
+		"desk/Shadows off: every baked wall on its lightmap, live")
+	_ok(shell.is_processing(), "desk/...and following the light switch")
+	_ok(dusk.visible, "desk/...the props keep the lights they had")
+	QualityManager.shadow_quality = QualityManager.ShadowQuality.MEDIUM
+	QualityManager.apply_shadow_quality()
+	_ok(_wall_state(room, baked) == before, "desk/Shadows on again: the same meshes, materials and shaders")
+	_ok(not shell.is_processing(), "desk/...and nothing left running")
+	QualityManager.shadow_quality = QualityManager.ShadowQuality.OFF
+	QualityManager.apply_shadow_quality()
+	remove_child(room)
+	_ok(_wall_state(room, baked) == before, "desk/a room left with Shadows off gives its materials back")
+	room.free()
+	QualityManager.shadow_quality = was
+	QualityManager.apply_shadow_quality()
+
+
+func _wall_state(room: Node3D, baked: Dictionary) -> Array:
+	var out := []
+	for path: NodePath in baked:
+		var mi := room.get_node(path) as MeshInstance3D
+		var mat := mi.get_surface_override_material(0) as ShaderMaterial
+		out.append([mi.mesh, mat, mat.shader.resource_path.get_file()])
+	return out
 
 
 ## The bedroom's lightmaps are the default, and a wall edited since the bake silently falls back to the volume.

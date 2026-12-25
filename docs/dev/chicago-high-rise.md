@@ -181,6 +181,37 @@ How it looks and costs: `DevTools/room/chicago_light_probe` (windowed; `--dynami
 table and a Genesis in the room and a NES on the balcony's table, cameras `table` and `bistro`; `--door=<deg>` stands the bedroom's door open, `--bed=off` darkens it; `--time` times each
 state from the spawn with vsync off). `chicago_room_tests` `lit/`.
 
+### Shadows off: the walls from their bake alone (2026-12-24)
+
+With the game's Shadows at Off nothing casts, so all the lit shell and the negative twins did was work out that nothing
+is in shadow. A desktop then draws every shipped room's walls, floor and ceiling as a Quest does
+(`QualityManager.baked_walls()`: desktop, Shadows Off, no path tracer; `baked_walls_changed` tells the rooms, always
+before `path_tracing_changed`), live both ways:
+
+- **Chicago and the Starlight Arcade** (`flat_shell`): the shell on `baked_surface` / `baked_snow`, the twins hidden, and in
+  Chicago the shadow-only divider too. The lamps STAY for what stands in the room, so the picture is the old Off's to the pixel.
+  A room with its lighting forced (`force_dynamic`, `force_shadows`) does not listen.
+- **The 90s bedroom** (`ShellLighting._enter(false)` / `_leave()`): the shell on the Quest's lightmaps
+  (`bedroom_maps.res`). This one LOOKS different from the old Off: the window's sun patch on the carpet goes, the walls
+  come out a little darker, and a lamp or a TV the player brings no longer lights them. The props keep Godot's lights,
+  `PropLighting` stays the headset's. The materials are the scene file's own and outlive the room, so a room left on its bake
+  puts them back in `_exit_tree`. `bake_shell_gi.gd` switches `desktop_bake` off, or it would bake its own bake.
+
+`DevTools/room/flat_walls_probe` (windowed, `--room=chicago|arcade|bedroom`, Godot's `--gpu-index` for the other GPU)
+photographs and times old Off, new Off and Medium in one process. 1920 x 1080, GPU median ms, an empty room with a table and a Genesis:
+
+| | Medium | Off, walls lit | Off, walls baked |
+|---|---|---|---|
+| Chicago, RTX 5070 Laptop | 1.50 | 1.45 | 1.20 |
+| Starlight Arcade, RTX 5070 Laptop | 1.62 | 1.56 | 1.13 |
+| 90s bedroom, RTX 5070 Laptop | 3.35 | 3.12 | 2.42 |
+| Chicago, Radeon 880M | 7.7 | 7.5 | 7.4 (within the noise) |
+| Starlight Arcade, Radeon 880M | 6.9 | 6.7 | 5.9 |
+| 90s bedroom, Radeon 880M | 16.4 | 15.3 | 13.7 |
+
+Tests: `chicago_room_tests` / `starlight_room_tests` `flat/`, `prop_lighting_tests` `desk/`, `quality_tests` `walls/`. A desktop
+headset (PC VR) and the switch under a running path tracer OWED.
+
 ## Furnished, on a Quest
 
 The `chicago_den` layout from the spawn, turned through eight headings (2026-12-23, `vrsprobe.cfg` `yaw_sweep`, eye buffer

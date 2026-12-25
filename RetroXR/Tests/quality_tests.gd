@@ -54,6 +54,7 @@ func _ready() -> void:
 	_group_page()
 	_group_clamps()
 	_group_persist()
+	_group_walls()
 	_group_device()
 	_group_effective()
 	_group_lights()
@@ -70,6 +71,32 @@ func _ready() -> void:
 ## Group filter on the check's own name, as the other suites do it.
 func _wanted(what: String) -> bool:
 	return _only.is_empty() or what.begins_with(_only)
+
+
+## Shadows off on a desktop puts the rooms' walls on their bake; each change is told once, to whoever listens.
+func _group_walls() -> void:
+	if not _wanted("walls/") or not _live.is_desktop():
+		return
+	var told: Array[bool] = []
+	var hear := func(on: bool) -> void: told.append(on)
+	_live.path_tracing = false
+	_live.set_shadow_quality(QM.ShadowQuality.MEDIUM)
+	_live.baked_walls_changed.connect(hear)
+	_ok(not _live.baked_walls(), "walls/lit while anything casts")
+	_live.set_shadow_quality(QM.ShadowQuality.LOW)
+	_eq(told, [] as Array[bool], "walls/one casting tier to another tells nothing")
+	_live.set_shadow_quality(QM.ShadowQuality.OFF)
+	_ok(_live.baked_walls(), "walls/baked with Shadows off")
+	_live.apply_shadow_quality()
+	_eq(told, [true] as Array[bool], "walls/told once")
+	_live.set_shadow_quality(QM.ShadowQuality.HIGH)
+	_eq(told, [true, false] as Array[bool], "walls/and told as they are lit again")
+	_live.baked_walls_changed.disconnect(hear)
+	var headset := _fresh()
+	headset._desktop = false
+	headset.shadow_quality = QM.ShadowQuality.OFF
+	_ok(not headset.baked_walls(), "walls/a headset's rooms decide by platform, not by this")
+	headset.free()
 
 
 func _fresh() -> Node:

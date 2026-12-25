@@ -33,6 +33,9 @@ var tier := "mobile"
 var shadows := false
 ## The game's Path Tracing is running (NVIDIA's engine fork): the shell is lit for real, not baked (_build_materials).
 var path_traced := false
+## The shell from its bake alone, as the Quest's: the game's Shadows are off, so its lit half could only ever find
+## nothing in shadow. The lights still light what stands in the room; their twins go.
+var flat_shell := false
 var spots_on := true
 var house_on := false
 var state := "normal"
@@ -57,6 +60,7 @@ func _ready() -> void:
 	tier = _pick_tier()
 	shadows = _pick_shadows()
 	path_traced = _pick_path_traced()
+	flat_shell = _pick_flat()
 	_model = (load(ROOT + data["tiers"][tier]["glb"]) as PackedScene).instantiate()
 	add_child(_model)
 	_build_materials()
@@ -76,6 +80,8 @@ func _ready() -> void:
 	var qm := get_node_or_null("/root/QualityManager")
 	if qm != null and qm.has_signal("path_tracing_changed"):
 		qm.connect("path_tracing_changed", _on_path_tracing_changed)
+	if force_shadows == "" and qm != null and qm.has_signal("baked_walls_changed"):
+		qm.connect("baked_walls_changed", _on_baked_walls_changed)
 
 
 func _pick_tier() -> String:
@@ -104,6 +110,27 @@ func _pick_path_traced() -> bool:
 	return qm != null and qm.has_method("effective_path_tracing") and bool(qm.call("effective_path_tracing"))
 
 
+## Whether the game wants the shell from its bake alone; a room with its shadows forced keeps them.
+func _pick_flat() -> bool:
+	var qm := get_node_or_null("/root/QualityManager")
+	return shadows and not path_traced and force_shadows == "" and qm != null and qm.has_method("baked_walls") \
+		and bool(qm.call("baked_walls"))
+
+
+## Live, as the Shadows setting moves (and as the path tracer comes and goes, which this hears of first).
+func _on_baked_walls_changed(on: bool) -> void:
+	var want := shadows and on
+	if want == flat_shell:
+		return
+	flat_shell = want
+	if on and path_traced:
+		_on_path_tracing_changed(false)
+	for part: String in BAKED:
+		(_mats[part] as ShaderMaterial).shader = _shader(_shell_shader())
+	_apply_state()
+	print("[starlight] shell on %s, its lights' twins %s" % [_shell_shader(), "off" if flat_shell or path_traced else "on"])
+
+
 ## Live: a material keeps its parameters and changes only its shader, the twins come and go, and the shell
 ## casts so the props behind it are in its shadow (the bake used to be that shadow).
 func _on_path_tracing_changed(on: bool) -> void:
@@ -123,7 +150,7 @@ func _on_path_tracing_changed(on: bool) -> void:
 func _shell_shader() -> String:
 	if path_traced:
 		return "pt_surface"
-	return "baked_surface_shadowed" if shadows else "baked_surface"
+	return "baked_surface_shadowed" if shadows and not flat_shell else "baked_surface"
 
 
 func _apply_shell_casting(root: Node) -> void:
@@ -415,14 +442,14 @@ func _apply_state() -> void:
 	_env.ambient_light_energy = float(amb[1])
 	var on := {"spots": spots_on, "house": house_on, "always": true}
 	for l: Light3D in _lights:
-		l.visible = on[str(l.get_meta("group"))] and not (path_traced and l.has_meta("twin"))
+		l.visible = on[str(l.get_meta("group"))] and not ((path_traced or flat_shell) and l.has_meta("twin"))
 	for a: AudioStreamPlayer3D in _audio:
 		var want: bool = on[str(a.get_meta("group"))]
 		if want and not a.playing:
 			a.play()
 		elif not want and a.playing:
 			a.stop()
-	if shadows:
+	if shadows and not flat_shell:
 		_push_shadow_lights()
 	if _probe != null:
 		# re-capture: the probe is UPDATE_ONCE, and toggling the mode asks for one more capture

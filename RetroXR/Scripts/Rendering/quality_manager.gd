@@ -299,6 +299,10 @@ const _STREAMLINE_CAPABILITY_DLSS_RR := 2
 ## pre-lit shell) must draw itself unbaked under the tracer, or every wall is a lamp and the frame goes white;
 ## it reads effective_path_tracing() as it builds and listens here after.
 signal path_tracing_changed(on: bool)
+## Whether a desktop draws the rooms' walls, floors and ceilings from their bake alone (baked_walls()), on every change.
+## Always told BEFORE path_tracing_changed, so a room that hears both answers the second from a settled first.
+signal baked_walls_changed(on: bool)
+var _baked_walls_told := false
 ## Desktop window state. Empty resolution means "leave the window where it is".
 var window_mode: String = ""
 var resolution: String = ""
@@ -1484,6 +1488,7 @@ func set_path_tracing(on: bool) -> void:
 	apply_path_tracing()
 	_log_rtx("path tracing %s" % ("on" if on else "off"))
 	save_prefs()
+	_tell_baked_walls()
 	if effective_path_tracing() != was:
 		path_tracing_changed.emit(effective_path_tracing())
 
@@ -2133,6 +2138,23 @@ func shadows_enabled() -> bool:
 	return shadow_quality != ShadowQuality.OFF
 
 
+## A desktop with Shadows off draws the rooms' shells as a headset does, from the baked light with no light loop: nothing
+## casts, so all the lit shell worked out was that nothing is in shadow. What stands in the room keeps the room's lamps.
+## False on a headset, whose rooms decide by platform, and under the path tracer, which wants no bake.
+func baked_walls() -> bool:
+	return _desktop and not shadows_enabled() and not effective_path_tracing()
+
+
+func _tell_baked_walls() -> void:
+	var on := baked_walls()
+	if on == _baked_walls_told:
+		return
+	_baked_walls_told = on
+	print("[Quality] walls %s (shadows %s, path tracing %s)" % ["from their bake alone" if on else "lit",
+		ShadowQuality.keys()[shadow_quality], "on" if effective_path_tracing() else "off"])
+	baked_walls_changed.emit(on)
+
+
 func set_shadow_quality(level: int) -> void:
 	shadow_quality = clampi(level, ShadowQuality.OFF, ShadowQuality.HIGH) as ShadowQuality
 	apply_shadow_quality()
@@ -2162,6 +2184,7 @@ func apply_shadow_quality() -> void:
 
 	for node in root.find_children("*", "Light3D", true, false):
 		configure_light(node as Light3D)
+	_tell_baked_walls()
 
 
 ## Apply the current shadow tier to one light, so a spawned TV or handheld

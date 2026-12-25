@@ -129,6 +129,9 @@ var dynamic := false
 ## Path traced (desktop only, so always with `dynamic`): the shell is its own albedo and the tracer lights it from the
 ## desktop's lamps, which cast; nothing of the bake is kept and the twins are off (_apply_path_traced).
 var path_traced := false
+## The shell from its bake alone, as the Quest's: the game's Shadows are off, so its lit half could only ever find
+## nothing in shadow. The lamps still light what the player brings; their twins and the divider go (_apply_path_traced).
+var flat_shell := false
 
 var _mats: Dictionary = {}
 var _lights: Array[Light3D] = []
@@ -169,7 +172,9 @@ func _ready() -> void:
 	add_to_group(&"prop_volume_bounds")
 	dynamic = pick_dynamic(force_dynamic, OS.has_feature("android"))
 	path_traced = dynamic and pick_path_traced(force_path_traced, _qm_path_traced())
+	flat_shell = _pick_flat()
 	print("[chicago] lighting: %s" % ("path traced, the shell its own albedo and the lamps the light" if path_traced
+		else "the shell baked (Shadows off), the lamps light what stands in the room" if flat_shell
 		else "dynamic, the lamps cast and the shell takes their shadows" if dynamic
 		else "baked, the shell unshaded (the Quest's)"))
 	_model = (load(ROOT + data["glb"]) as PackedScene).instantiate()
@@ -198,6 +203,8 @@ func _ready() -> void:
 	var qm := get_node_or_null("/root/QualityManager")
 	if force_path_traced == "" and qm != null and qm.has_signal("path_tracing_changed"):
 		qm.connect("path_tracing_changed", _on_path_tracing_changed)
+	if force_dynamic == "" and qm != null and qm.has_signal("baked_walls_changed"):
+		qm.connect("baked_walls_changed", _on_baked_walls_changed)
 
 
 ## Lit for real only off a Quest: Android (the Quest's Mobile renderer, the frame time it was measured at) keeps the
@@ -219,6 +226,25 @@ static func pick_path_traced(force: String, qm_says: bool) -> bool:
 func _qm_path_traced() -> bool:
 	var qm := get_node_or_null("/root/QualityManager")
 	return qm != null and qm.has_method("effective_path_tracing") and bool(qm.call("effective_path_tracing"))
+
+
+## Whether the game wants the shell from its bake alone; a forced room (a probe, a test) keeps what it was forced to.
+func _pick_flat() -> bool:
+	var qm := get_node_or_null("/root/QualityManager")
+	return dynamic and not path_traced and force_dynamic == "" and qm != null and qm.has_method("baked_walls") \
+		and bool(qm.call("baked_walls"))
+
+
+## Live, as the Shadows setting moves (and as the path tracer comes and goes, which this hears of first).
+func _on_baked_walls_changed(on: bool) -> void:
+	var want := dynamic and on
+	if want == flat_shell:
+		return
+	flat_shell = want
+	if on:
+		path_traced = false
+	_apply_path_traced()
+	_apply_state()
 
 
 ## Live: each material keeps its parameters and changes only its shader, the twins come and go, and the shell casts
@@ -273,16 +299,16 @@ func _apply_path_traced() -> void:
 		else:
 			l.shadow_enabled = l.has_meta("casts")
 	for mi in _divider:
-		mi.visible = not path_traced        # traced, the walls themselves cast
+		mi.visible = not (path_traced or flat_shell)        # traced, the walls themselves cast; flat, nothing does
 	print("[chicago] path traced %s: shell on %s, %d meshes cast, twins %s" % ["on" if path_traced else "off",
-		"pt_surface" if path_traced else "baked_surface_shadowed" if dynamic else "baked_surface", casting,
-		"off" if path_traced else "on" if dynamic else "none"])
+		_shell_shader("floor"), casting,
+		"off" if path_traced or flat_shell else "on" if dynamic else "none"])
 
 
 func _shell_shader(part: String) -> String:
 	if part == "snow":
-		return "pt_snow" if path_traced else "baked_snow_shadowed" if dynamic else "baked_snow"
-	return "pt_surface" if path_traced else "baked_surface_shadowed" if dynamic else "baked_surface"
+		return "pt_snow" if path_traced else "baked_snow_shadowed" if dynamic and not flat_shell else "baked_snow"
+	return "pt_surface" if path_traced else "baked_surface_shadowed" if dynamic and not flat_shell else "baked_surface"
 
 
 ## A mesh casts in the traced room unless it is a picture of the outside, glass, the storm or a lamp's own lens.
@@ -1171,8 +1197,8 @@ func _apply_lamps() -> void:
 	var on := {"room": room_on and (living_shown or not dynamic), "bed": bed_on and (bed_shown or not dynamic),
 		"balcony": balcony_on, "always": true}
 	for l: Light3D in _lights:
-		l.visible = on[str(l.get_meta("group"))] and not (path_traced and l.has_meta("twin"))
-	if dynamic:
+		l.visible = on[str(l.get_meta("group"))] and not ((path_traced or flat_shell) and l.has_meta("twin"))
+	if dynamic and not flat_shell:
 		_push_shadow_lights(BAKED, false)
 		_push_shadow_lights(BAKED_BED, true)
 

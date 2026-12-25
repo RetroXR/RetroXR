@@ -113,6 +113,9 @@ func _bake(scene_path: String, out_name: String, time: float = -1.0) -> void:
 			if time >= 0.0:
 				tod.time = time
 			print("[bake] time of day %.2f" % tod.time)
+	# The baker reads the authored room: never the bake it is making, whatever this desktop's Shadows setting says.
+	for shell: Node in room.find_children("*", "ShellLighting", true, false):
+		shell.set("desktop_bake", false)
 	add_child(room)
 	# Physics needs a tick before a raycast reports anything, and the room's own
 	# _ready work (blinds duplicating the environment, time of day writing every

@@ -71,3 +71,7 @@ carpet.
   shots `shut` the control, `ajar`, `peek`, `gap`).
 
 Headset, Quest cost with the door open and a real two-peer session OWED.
+
+## Shadows off on a desktop
+
+The shell is drawn from its bake alone and the lights' negative twins go, live (`flat_shell`, 2026-12-24): `chicago-high-rise.md`, "Shadows off", covers all three rooms.
