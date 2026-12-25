@@ -20,6 +20,21 @@ func _get_name() -> String:
 	return "RetroXRBuildStamp"
 
 
+func _supports_platform(platform: EditorExportPlatform) -> bool:
+	return platform is EditorExportPlatformAndroid
+
+
+## Eye tracking, for foveation that follows the eyes (EyeTrackedFoveation), and never
+## required: most headsets have none. Declared here because the OpenXR plugin's own
+## meta_xr_features/eye_tracking counts only with xr/openxr/extensions/
+## eye_gaze_interaction on, which would hand the app the gaze itself.
+func _get_android_manifest_element_contents(_platform: EditorExportPlatform, _debug: bool) -> String:
+	return """
+    <uses-permission android:name="%s" />
+    <uses-feature android:name="oculus.software.eye_tracking" android:required="false" />
+""" % EyeTrackedFoveation.PERMISSION
+
+
 func _export_begin(features: PackedStringArray, is_debug: bool,
 				   _path: String, _flags: int) -> void:
 	if features.has("android"):

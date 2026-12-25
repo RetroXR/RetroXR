@@ -42,3 +42,4 @@ godot-4.8-xr-layer-mipmaps-world-scale.patch
 godot-4.8-mesh-prepare-materials.patch
 godot-4.8-subpass-dependency-by-region.patch
 godot-4.8-pipeline-pass-msaa-no-store.patch
+godot-4.8-eye-tracked-foveation-switch.patch

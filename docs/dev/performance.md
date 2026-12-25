@@ -1092,6 +1092,30 @@ MSAA together (bedroom-probe.md, "What came of it"); it may have been this one t
   foveation without `VRS_XR`) is NOT in our 4.7.2 engine and is not needed for this: subsampled images
   stay off and Meta's method sets `VRS_XR`.
 
+### Foveation that follows the eyes (2026-12-25)
+
+On a headset that tracks eyes (Quest Pro, Meta VR Glasses; no Quest 3 or 3S) the sharp part of the density map moves
+with the gaze: `Scripts/XR/eye_tracked_foveation.gd`, applied from `QualityManager.apply_foveation`, over the engine
+switch in engine-patches.md. Meta's map for it is cut closer round the middle, so it saves more at the same level and
+is WRONG for eyes nobody follows. Hence:
+
+- It is on only with the option on (Graphics > "Foveation Follows Your Eyes", saved as `foveation_eye_tracked`,
+  default on), foveation not Off, AND `com.oculus.permission.EYE_TRACKING` granted. Else the fixed map, as before.
+- The dialog is raised once a run, when consent is all that is missing and the player is in the room (an unanswered
+  one stops an app that is still starting), and again when the player turns the option on.
+  `xr/openxr/extensions/automatically_request_runtime_permissions` is off so the OpenXR plugin does not ask at every
+  launch whatever the option says. That covers spatial data too, which `SpatialPermission` already asks for itself.
+- The gaze never reaches RetroXR: the headset gives the engine an offset for the map.
+- `retroxr_build_stamp`'s export plugin declares the permission. The preset's `meta_xr_features/eye_tracking` does
+  nothing unless `xr/openxr/extensions/eye_gaze_interaction` is on, which would hand the app the gaze: the first
+  export had no permission for that reason. Check an APK with `aapt2 dump permissions`.
+- Log: `[Foveation] eye tracked: ...` says what decided it, and five seconds later whether the headset gives a gaze
+  (it does not while eye tracking is paused in the system).
+
+On a Quest 3 (2026-12-25) it says "not on this headset", asks nothing, and the fixed map runs as before.
+
+**OWED:** a headset that tracks eyes: the dialog, the picture, what it saves, and the refused and paused cases.
+
 ### Foveation on the Quest 3 is a density map, and at eye 0.8 it buys little (2026-11-13, night)
 
 VrApi's `Fov=0` does NOT mean foveation is off: it reports only the RUNTIME's level, which `apply_foveation()` keeps

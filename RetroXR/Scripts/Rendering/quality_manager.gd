@@ -242,6 +242,10 @@ var display_rate: float = 0.0
 ## Whether the quality governor (quality_governor.gd) may step a room's quality down to hold the display rate.
 var auto_adjust: bool = false
 var foveation_level: Foveation = Foveation.HIGH
+## Whether foveation follows the player's gaze where the headset can (EyeTrackedFoveation).
+var foveation_eye_tracked: bool = true
+var _gaze_said := false
+var _awaiting_room := false
 ## Whether the eye images in use were made while Meta's level was above zero: only then do they carry the
 ## headset's density maps. They are made at the first frame (after the first apply_foveation) and again at every
 ## eye buffer resize.
@@ -374,6 +378,7 @@ func _ready() -> void:
 	# lights also with every spawned TV or handheld, so both are configured as
 	# they enter the tree rather than swept for.
 	get_tree().node_added.connect(_on_node_added)
+	get_tree().on_request_permissions_result.connect(_on_permission_answered)
 	if not _desktop and RenderingServer.get_current_rendering_method() == "mobile" and QUALITY_GOVERNOR.enabled:
 		_governor = QUALITY_GOVERNOR.new()
 		_governor.name = "QualityGovernor"
@@ -1875,6 +1880,49 @@ func set_foveation_level(level: int) -> void:
 	save_prefs()
 
 
+func set_foveation_eye_tracked(on: bool) -> void:
+	foveation_eye_tracked = on
+	if on:
+		EyeTrackedFoveation.ask_again()
+	apply_foveation()
+	save_prefs()
+
+
+## Foveation is applied while the game starts, too early for a consent dialog
+## (EyeTrackedFoveation.room_is_up): apply it again once the player can see the room.
+func _ask_for_eyes_in_the_room() -> void:
+	if _awaiting_room:
+		return
+	_awaiting_room = true
+	var scenes := get_node_or_null("/root/SceneManager")
+	if scenes == null:
+		push_warning("[Foveation] no SceneManager: the player is not asked for eye tracking")
+		return
+	await scenes.scene_content_ready
+	var overlay := get_node_or_null("/root/LoadingOverlay")
+	if overlay != null and overlay.is_active():
+		await overlay.overlay_hidden
+	EyeTrackedFoveation.room_is_up = true
+	apply_foveation()
+
+
+## The player answered a consent dialog: eye tracking may be allowed now.
+func _on_permission_answered(permission: String, granted: bool) -> void:
+	if permission == EyeTrackedFoveation.PERMISSION:
+		print("[Foveation] the player %s eye tracking" % ("allowed" if granted else "refused"))
+		apply_foveation()
+
+
+## Whether the headset really gives a gaze: allowed and on, it still has none while the
+## player has eye tracking paused in the system.
+func _say_gaze_soon(xr: XRInterface) -> void:
+	if _gaze_said:
+		return
+	_gaze_said = true
+	await get_tree().create_timer(5.0).timeout
+	print("[Foveation] the headset %s a gaze" % ("gives" if xr.call(&"is_foveation_eye_tracked_valid") else "does not give"))
+
+
 ## The headset's own foveation: Meta's level on the interface, VRS_XR on the root viewport.
 func apply_foveation() -> void:
 	var xr := XRServer.find_interface("OpenXR")
@@ -1885,6 +1933,10 @@ func apply_foveation() -> void:
 		# eye images made at zero have no density maps, and a resize remakes them at the level of the moment,
 		# which would leave the next "on" with nothing to read.
 		xr.set("foveation_level", _meta_level())
+		if EyeTrackedFoveation.apply(xr, foveation_eye_tracked, foveation_level != Foveation.OFF):
+			_say_gaze_soon(xr)
+		elif EyeTrackedFoveation.supported(xr) and not EyeTrackedFoveation.room_is_up:
+			_ask_for_eyes_in_the_room()
 		# After the level: the interface answers "off" while its level is zero.
 		_apply_subsampled(xr)
 	if not _foveation_applied:
@@ -2464,6 +2516,7 @@ func load_prefs() -> void:
 	var auto: Variant = data.get("auto_adjust")
 	if typeof(auto) == TYPE_BOOL:
 		auto_adjust = auto
+	foveation_eye_tracked = JsonStore.get_bool(data, "foveation_eye_tracked", foveation_eye_tracked)
 	foveation_level = clampi(JsonStore.get_int(data, "foveation_level", foveation_level),
 		Foveation.OFF, Foveation.MAX) as Foveation
 	var glow: Variant = data.get("glow_enabled")
@@ -2505,6 +2558,7 @@ func save_prefs() -> void:
 		"display_rate": display_rate,
 		"auto_adjust": auto_adjust,
 		"foveation_level": int(foveation_level),
+		"foveation_eye_tracked": foveation_eye_tracked,
 		"glow_enabled": glow_enabled,
 		"screen_lights_enabled": screen_lights_enabled,
 		"crt_fast": crt_fast,

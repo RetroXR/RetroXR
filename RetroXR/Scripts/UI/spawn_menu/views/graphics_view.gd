@@ -256,6 +256,25 @@ func _build(vr_mode: bool) -> void:
 			+ "the hover outline around an object is hidden by anything in front of it instead "
 			+ "of showing through."))
 
+		if EyeTrackedFoveation.supported(XRServer.find_interface("OpenXR")):
+			var eye_row := HBoxContainer.new()
+			eye_row.add_theme_constant_override("separation", 12)
+			vbox.add_child(eye_row)
+
+			var eye_lbl := Label.new()
+			eye_lbl.text = "Foveation Follows Your Eyes"
+			eye_lbl.add_theme_font_size_override("font_size", 22)
+			eye_lbl.add_theme_color_override("font_color", MenuStyle.COLOR_TITLE)
+			eye_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			eye_row.add_child(eye_lbl)
+
+			eye_row.add_child(VRToggle.create(QualityManager.foveation_eye_tracked, func(on: bool) -> void:
+				QualityManager.set_foveation_eye_tracked(on)))
+
+			vbox.add_child(MenuStyle.hint("Keeps the sharp part of the picture where you look. The "
+				+ "headset asks to allow eye tracking; RetroXR never sees or keeps where you look. "
+				+ "Without it, the middle of each eye stays the sharp part."))
+
 	# The quality governor: a headset only (a desktop has none to switch).
 	if QualityManager.supports_auto_adjust():
 		var auto_row := HBoxContainer.new()

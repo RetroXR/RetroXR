@@ -5,8 +5,8 @@ Moved verbatim out of `CLAUDE.md` on 2026-09-18; `CLAUDE.md` keeps the summary a
 ### Godot 4.8 (2026-12-04): the engine every build ships now
 
 The project moved to 4.8 on 2026-12-04. The engine is upstream 4.8-stable (`6b1d9928da`, merged 2026-12-11; RC 3,
-`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 44 commits in `docs/patches/godot-4.8/series`, on
-branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`2502032964`, the 44th patch on the 4.8-stable merge `a76bd8e473`; `1ff9cf4aac` and its revert `8f40a583c7` before it come to nothing). Everything
+`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 45 commits in `docs/patches/godot-4.8/series`, on
+branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`0f8d63622e`, the 45th patch on the 4.8-stable merge `a76bd8e473`; `1ff9cf4aac` and its revert `8f40a583c7` before it come to nothing). Everything
 below about the 4.7.2 patches still describes what each one does; how the 4.8 set differs:
 
 - **Carried over unchanged** (12): the discardable scene buffers and their subsampled twins, every clear
@@ -170,6 +170,15 @@ The engine was tested before the move on the desktop (145/147 suites, the bedroo
 Forward+ and Mobile) and on a Quest 3 in the player's own Chicago room (four boots with streaming off and on;
 the frame drawn as before). Texture streaming is ON since 2026-12-04, the model textures imported with the
 streamed importer (`performance.md`, "Texture streaming").
+
+### A switch for eye tracked foveation (2026-12-25): `godot-4.8-eye-tracked-foveation-switch.patch`
+
+The engine already had `XR_META_foveation_eye_tracked`, but asked for the eye tracked profile whenever the headset
+could do it, and told a script nothing. `OpenXRInterface` now has `foveation_eye_tracked` (settable while running),
+`is_foveation_eye_tracked_supported()` and `is_foveation_eye_tracked_valid()` (the headset gives a gaze now). The
+device and every image are still made for it once, from what the headset SUPPORTS, so the switch only changes the
+profile and the offsets. On a headset without eye tracking nothing differs. What RetroXR does with it:
+performance.md, "Foveation that follows the eyes".
 
 ### A load's leftover pool run (2026-12-21): `godot-4.8-resource-loader-leftover-run.patch`
 

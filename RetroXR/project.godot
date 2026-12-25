@@ -1217,7 +1217,6 @@ worker_pool/max_threads.android=4
 
 openxr/enabled=true
 openxr/foveation_level=0
-openxr/foveation_eye_tracked=false
 openxr/foveation_with_subsampled_images=false
 openxr/startup_alert=false
 openxr/extensions/hand_tracking=true
@@ -1225,6 +1224,7 @@ openxr/extensions/hand_tracking_unobstructed_data_source=true
 openxr/extensions/hand_tracking_controller_data_source=true
 openxr/extensions/render_model=true
 shaders/enabled=true
+openxr/extensions/automatically_request_runtime_permissions=false
 openxr/extensions/meta/headset_id=true
 openxr/extensions/meta/passthrough=true
 openxr/extensions/meta/scene_api=true

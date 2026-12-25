@@ -1,0 +1,270 @@
+From 0f8d63622e824796a68f107063c52583601de978 Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Fri, 25 Dec 2026 14:14:28 -0500
+Subject: [PATCH] OpenXR: switch eye tracked foveation at run time, and say
+ whether it is supported
+
+The eye tracked profile was asked for whenever the headset could do it, with no
+way back to fixed foveation for a user who has not granted the eye tracking
+permission or does not want it. OpenXRInterface gets `foveation_eye_tracked`
+and says whether the headset supports it and whether it has a gaze now.
+
+The device and the images are still made for it once, on what the headset
+supports, so the switch only changes the profile and the offsets.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../openxr/doc_classes/OpenXRInterface.xml    | 15 +++++++++++
+ .../openxr_fb_foveation_extension.cpp         | 26 +++++++++++++++++--
+ .../openxr_fb_foveation_extension.h           |  7 +++++
+ .../platform/openxr_vulkan_extension.cpp      |  3 ++-
+ modules/openxr/openxr_api.cpp                 | 22 ++++++++++++++++
+ modules/openxr/openxr_api.h                   |  5 ++++
+ modules/openxr/openxr_interface.cpp           | 24 +++++++++++++++++
+ modules/openxr/openxr_interface.h             |  5 ++++
+ 8 files changed, 104 insertions(+), 3 deletions(-)
+
+diff --git a/modules/openxr/doc_classes/OpenXRInterface.xml b/modules/openxr/doc_classes/OpenXRInterface.xml
+index da599b1270..1276bc3015 100644
+--- a/modules/openxr/doc_classes/OpenXRInterface.xml
++++ b/modules/openxr/doc_classes/OpenXRInterface.xml
+@@ -119,6 +119,18 @@
+ 				[b]Note:[/b] This only returns a valid value after OpenXR has been initialized.
+ 			</description>
+ 		</method>
++		<method name="is_foveation_eye_tracked_supported" qualifiers="const">
++			<return type="bool" />
++			<description>
++				Returns [code]true[/code] if the headset can move its foveation with the user's gaze, whether or not it is doing so.
++			</description>
++		</method>
++		<method name="is_foveation_eye_tracked_valid" qualifiers="const">
++			<return type="bool" />
++			<description>
++				Returns [code]true[/code] if foveation is following the user's gaze now. This is [code]false[/code] while the headset has no gaze to give, for example because the user paused eye tracking.
++			</description>
++		</method>
+ 		<method name="is_foveation_supported" qualifiers="const">
+ 			<return type="bool" />
+ 			<description>
+@@ -194,6 +206,9 @@
+ 		<member name="foveation_level" type="int" setter="set_foveation_level" getter="get_foveation_level" default="0">
+ 			The foveation level, from [code]0[/code] (off) to [code]3[/code] (high). The interface must be initialized before this is accessible.
+ 		</member>
++		<member name="foveation_eye_tracked" type="bool" setter="set_foveation_eye_tracked" getter="get_foveation_eye_tracked" default="false">
++			If [code]true[/code], foveation follows the user's gaze where [method is_foveation_eye_tracked_supported] says it can. Set this to [code]false[/code] to use fixed foveation, for example while the user has not granted the eye tracking permission. Requires [member ProjectSettings.xr/openxr/foveation_eye_tracked].
++		</member>
+ 		<member name="foveation_with_subsampled_images" type="bool" setter="set_foveation_with_subsampled_images" getter="get_foveation_with_subsampled_images" default="false">
+ 			If [code]true[/code], enables subsampled images with foveation, which can provide a performance boost on Vulkan.
+ 		</member>
+diff --git a/modules/openxr/extensions/openxr_fb_foveation_extension.cpp b/modules/openxr/extensions/openxr_fb_foveation_extension.cpp
+index ea0a2d531d..980be9fc4b 100644
+--- a/modules/openxr/extensions/openxr_fb_foveation_extension.cpp
++++ b/modules/openxr/extensions/openxr_fb_foveation_extension.cpp
+@@ -201,10 +201,31 @@ void OpenXRFBFoveationExtension::set_foveation_dynamic(XrFoveationDynamicFB p_fo
+ 	update_profile();
+ }
+ 
+-bool OpenXRFBFoveationExtension::is_foveation_eye_tracked_enabled() const {
++bool OpenXRFBFoveationExtension::is_foveation_eye_tracked_supported() const {
+ 	return is_enabled() && meta_foveation_eye_tracked_ext && meta_vulkan_swapchain_create_info_ext && meta_foveation_eye_tracked_properties.supportsFoveationEyeTracked;
+ }
+ 
++void OpenXRFBFoveationExtension::set_foveation_eye_tracked_enabled(bool p_enabled) {
++	if (foveation_eye_tracked_enabled == p_enabled) {
++		return;
++	}
++	foveation_eye_tracked_enabled = p_enabled;
++	if (!p_enabled) {
++		foveation_eye_tracked_valid.clear();
++	}
++
++	// Update profile will do nothing if we're not yet initialized.
++	update_profile();
++}
++
++bool OpenXRFBFoveationExtension::is_foveation_eye_tracked_enabled() const {
++	return foveation_eye_tracked_enabled && is_foveation_eye_tracked_supported();
++}
++
++bool OpenXRFBFoveationExtension::is_foveation_eye_tracked_valid() const {
++	return is_foveation_eye_tracked_enabled() && foveation_eye_tracked_valid.is_set();
++}
++
+ void OpenXRFBFoveationExtension::get_fragment_density_offsets(LocalVector<Vector2i> &r_offsets) {
+ 	// Must be called from rendering thread!
+ 	ERR_NOT_ON_RENDER_THREAD;
+@@ -225,6 +246,7 @@ void OpenXRFBFoveationExtension::get_fragment_density_offsets(LocalVector<Vector
+ 		0, // flags
+ 	};
+ 	XrResult result = xrGetFoveationEyeTrackedStateMETA(openxr_api->get_session(), &state);
++	foveation_eye_tracked_valid.set_to(XR_SUCCEEDED(result) && (state.flags & XR_FOVEATION_EYE_TRACKED_STATE_VALID_BIT_META));
+ 	if (XR_FAILED(result)) {
+ 		print_line("OpenXR: Unable to get foveation offsets [", openxr_api->get_error_string(result), "]");
+ 		return;
+@@ -271,7 +293,7 @@ void OpenXRFBFoveationExtension::_update_profile_rt() {
+ 	}
+ 
+ 	void *next = nullptr;
+-	if (meta_foveation_eye_tracked_ext && meta_vulkan_swapchain_create_info_ext && meta_foveation_eye_tracked_properties.supportsFoveationEyeTracked) {
++	if (is_foveation_eye_tracked_enabled()) {
+ 		meta_foveation_eye_tracked_create_info.next = next;
+ 		next = &meta_foveation_eye_tracked_create_info;
+ 	}
+diff --git a/modules/openxr/extensions/openxr_fb_foveation_extension.h b/modules/openxr/extensions/openxr_fb_foveation_extension.h
+index 88a56e02c3..b355e16b5a 100644
+--- a/modules/openxr/extensions/openxr_fb_foveation_extension.h
++++ b/modules/openxr/extensions/openxr_fb_foveation_extension.h
+@@ -39,6 +39,8 @@
+ #include "openxr_extension_wrapper.h"
+ #include "openxr_fb_update_swapchain_extension.h"
+ 
++#include "core/templates/safe_refcount.h"
++
+ // Always include this as late as possible.
+ #include "../openxr_platform_inc.h" // IWYU pragma: keep.
+ 
+@@ -72,7 +74,10 @@ public:
+ 	XrFoveationDynamicFB get_foveation_dynamic() const;
+ 	void set_foveation_dynamic(XrFoveationDynamicFB p_foveation_dynamic);
+ 
++	bool is_foveation_eye_tracked_supported() const;
++	void set_foveation_eye_tracked_enabled(bool p_enabled);
+ 	bool is_foveation_eye_tracked_enabled() const;
++	bool is_foveation_eye_tracked_valid() const;
+ 	void get_fragment_density_offsets(LocalVector<Vector2i> &r_offsets);
+ 
+ 	void set_foveation_with_subsampled_images_enabled(bool p_enabled);
+@@ -94,6 +99,8 @@ private:
+ 	// Configuration
+ 	XrFoveationLevelFB foveation_level = XR_FOVEATION_LEVEL_NONE_FB;
+ 	XrFoveationDynamicFB foveation_dynamic = XR_FOVEATION_DYNAMIC_DISABLED_FB;
++	bool foveation_eye_tracked_enabled = true;
++	SafeFlag foveation_eye_tracked_valid; // Written on the rendering thread.
+ 	bool foveation_with_subsampled_images_enabled = false;
+ 	bool foveation_with_subsampled_images_active = false;
+ 
+diff --git a/modules/openxr/extensions/platform/openxr_vulkan_extension.cpp b/modules/openxr/extensions/platform/openxr_vulkan_extension.cpp
+index 1f18f62828..9cb7567bc7 100644
+--- a/modules/openxr/extensions/platform/openxr_vulkan_extension.cpp
++++ b/modules/openxr/extensions/platform/openxr_vulkan_extension.cpp
+@@ -208,7 +208,8 @@ bool OpenXRVulkanExtension::use_fragment_density_offsets() {
+ 		return false;
+ 	}
+ 
+-	return fb_foveation->is_foveation_eye_tracked_enabled();
++	// Whether it can be used, not whether it is: the device and every image are made for it once.
++	return fb_foveation->is_foveation_eye_tracked_supported();
+ }
+ 
+ void OpenXRVulkanExtension::get_fragment_density_offsets(LocalVector<VkOffset2D> &r_vk_offsets, const Vector2i &p_granularity) {
+diff --git a/modules/openxr/openxr_api.cpp b/modules/openxr/openxr_api.cpp
+index 109b425cfe..29e0a66423 100644
+--- a/modules/openxr/openxr_api.cpp
++++ b/modules/openxr/openxr_api.cpp
+@@ -3342,6 +3342,28 @@ void OpenXRAPI::set_foveation_dynamic(bool p_foveation_dynamic) {
+ 	}
+ }
+ 
++bool OpenXRAPI::is_foveation_eye_tracked_supported() const {
++	OpenXRFBFoveationExtension *fov_ext = OpenXRFBFoveationExtension::get_singleton();
++	return fov_ext != nullptr && fov_ext->is_foveation_eye_tracked_supported();
++}
++
++bool OpenXRAPI::is_foveation_eye_tracked_valid() const {
++	OpenXRFBFoveationExtension *fov_ext = OpenXRFBFoveationExtension::get_singleton();
++	return fov_ext != nullptr && fov_ext->is_foveation_eye_tracked_valid();
++}
++
++bool OpenXRAPI::get_foveation_eye_tracked() const {
++	OpenXRFBFoveationExtension *fov_ext = OpenXRFBFoveationExtension::get_singleton();
++	return fov_ext != nullptr && fov_ext->is_foveation_eye_tracked_enabled();
++}
++
++void OpenXRAPI::set_foveation_eye_tracked(bool p_enabled) {
++	OpenXRFBFoveationExtension *fov_ext = OpenXRFBFoveationExtension::get_singleton();
++	if (fov_ext != nullptr) {
++		fov_ext->set_foveation_eye_tracked_enabled(p_enabled);
++	}
++}
++
+ bool OpenXRAPI::get_foveation_with_subsampled_images() const {
+ 	OpenXRFBFoveationExtension *fov_ext = OpenXRFBFoveationExtension::get_singleton();
+ 	if (fov_ext != nullptr) {
+diff --git a/modules/openxr/openxr_api.h b/modules/openxr/openxr_api.h
+index 34f8b5bb38..927d665ed4 100644
+--- a/modules/openxr/openxr_api.h
++++ b/modules/openxr/openxr_api.h
+@@ -582,6 +582,11 @@ public:
+ 	bool get_foveation_dynamic() const;
+ 	void set_foveation_dynamic(bool p_foveation_dynamic);
+ 
++	bool is_foveation_eye_tracked_supported() const;
++	bool is_foveation_eye_tracked_valid() const;
++	bool get_foveation_eye_tracked() const;
++	void set_foveation_eye_tracked(bool p_enabled);
++
+ 	bool get_foveation_with_subsampled_images() const;
+ 	void set_foveation_with_subsampled_images(bool p_enabled);
+ 
+diff --git a/modules/openxr/openxr_interface.cpp b/modules/openxr/openxr_interface.cpp
+index dd4df6fd33..d41b07a197 100644
+--- a/modules/openxr/openxr_interface.cpp
++++ b/modules/openxr/openxr_interface.cpp
+@@ -95,6 +95,12 @@ void OpenXRInterface::_bind_methods() {
+ 	ClassDB::bind_method(D_METHOD("set_foveation_dynamic", "foveation_dynamic"), &OpenXRInterface::set_foveation_dynamic);
+ 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "foveation_dynamic"), "set_foveation_dynamic", "get_foveation_dynamic");
+ 
++	ClassDB::bind_method(D_METHOD("is_foveation_eye_tracked_supported"), &OpenXRInterface::is_foveation_eye_tracked_supported);
++	ClassDB::bind_method(D_METHOD("is_foveation_eye_tracked_valid"), &OpenXRInterface::is_foveation_eye_tracked_valid);
++	ClassDB::bind_method(D_METHOD("get_foveation_eye_tracked"), &OpenXRInterface::get_foveation_eye_tracked);
++	ClassDB::bind_method(D_METHOD("set_foveation_eye_tracked", "enabled"), &OpenXRInterface::set_foveation_eye_tracked);
++	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "foveation_eye_tracked"), "set_foveation_eye_tracked", "get_foveation_eye_tracked");
++
+ 	ClassDB::bind_method(D_METHOD("get_foveation_with_subsampled_images"), &OpenXRInterface::get_foveation_with_subsampled_images);
+ 	ClassDB::bind_method(D_METHOD("set_foveation_with_subsampled_images", "enabled"), &OpenXRInterface::set_foveation_with_subsampled_images);
+ 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "foveation_with_subsampled_images"), "set_foveation_with_subsampled_images", "get_foveation_with_subsampled_images");
+@@ -1049,6 +1055,24 @@ void OpenXRInterface::set_foveation_dynamic(bool p_foveation_dynamic) {
+ 	}
+ }
+ 
++bool OpenXRInterface::is_foveation_eye_tracked_supported() const {
++	return openxr_api != nullptr && openxr_api->is_foveation_eye_tracked_supported();
++}
++
++bool OpenXRInterface::is_foveation_eye_tracked_valid() const {
++	return openxr_api != nullptr && openxr_api->is_foveation_eye_tracked_valid();
++}
++
++bool OpenXRInterface::get_foveation_eye_tracked() const {
++	return openxr_api != nullptr && openxr_api->get_foveation_eye_tracked();
++}
++
++void OpenXRInterface::set_foveation_eye_tracked(bool p_enabled) {
++	if (openxr_api != nullptr) {
++		openxr_api->set_foveation_eye_tracked(p_enabled);
++	}
++}
++
+ bool OpenXRInterface::get_foveation_with_subsampled_images() const {
+ 	if (openxr_api == nullptr) {
+ 		return false;
+diff --git a/modules/openxr/openxr_interface.h b/modules/openxr/openxr_interface.h
+index 7882b0e4f2..e2f8879f01 100644
+--- a/modules/openxr/openxr_interface.h
++++ b/modules/openxr/openxr_interface.h
+@@ -172,6 +172,11 @@ public:
+ 	bool get_foveation_dynamic() const;
+ 	void set_foveation_dynamic(bool p_foveation_dynamic);
+ 
++	bool is_foveation_eye_tracked_supported() const;
++	bool is_foveation_eye_tracked_valid() const;
++	bool get_foveation_eye_tracked() const;
++	void set_foveation_eye_tracked(bool p_enabled);
++
+ 	bool get_foveation_with_subsampled_images() const;
+ 	void set_foveation_with_subsampled_images(bool p_enabled);
+ 
+-- 
+2.55.0.windows.3
+

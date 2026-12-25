@@ -24,7 +24,7 @@ const QM := preload("res://Scripts/Rendering/quality_manager.gd")
 ## The live autoload's fields this suite moves, put back as found.
 const LIVE_FIELDS := ["msaa_3d", "post_aa", "shadow_quality", "ao_quality",
 	"frame_cap", "auto_adjust", "glow_enabled", "screen_lights_enabled",
-	"device", "path_tracing", "pt_bounces", "pt_samples", "upscaler", "render_scale", "screen_buffer_scale"]
+	"foveation_eye_tracked", "device", "path_tracing", "pt_bounces", "pt_samples", "upscaler", "render_scale", "screen_buffer_scale"]
 
 var _only := ""
 var _live: Node = null
@@ -60,12 +60,88 @@ func _ready() -> void:
 	_group_lights()
 	_group_auto()
 	_group_governor_line()
+	_group_eyes()
 	_group_up()
 	await _group_rtx()
 	await _group_decals()
 
 	_restore()
 	_finish()
+
+
+## An OpenXR interface as the engine shows it to EyeTrackedFoveation.
+class FakeEyes extends RefCounted:
+	var can := true
+	var foveation_eye_tracked := true
+
+	func is_foveation_eye_tracked_supported() -> bool:
+		return can
+
+
+func _group_eyes() -> void:
+	var asked: Array[String] = []
+	var granted: Array[String] = []
+	var fresh := func() -> void:
+		EyeTrackedFoveation.reset()
+		asked.clear()
+		granted.clear()
+		EyeTrackedFoveation.granted_source = func() -> PackedStringArray: return PackedStringArray(granted)
+		EyeTrackedFoveation.request_sink = func(p: String) -> void: asked.append(p)
+		EyeTrackedFoveation.room_is_up = true
+
+	fresh.call()
+	var plain := FakeEyes.new()
+	plain.can = false
+	_ok(not EyeTrackedFoveation.apply(plain, true, true) and asked.is_empty(),
+		"eyes/a headset that cannot is asked nothing")
+	_ok(not EyeTrackedFoveation.apply(RefCounted.new(), true, true) and not EyeTrackedFoveation.apply(null, true, true)
+		and asked.is_empty(), "eyes/nor an engine without the switch, nor no headset")
+
+	var xr := FakeEyes.new()
+	EyeTrackedFoveation.room_is_up = false
+	_ok(not EyeTrackedFoveation.apply(xr, true, true) and asked.is_empty(), "eyes/nothing asked while the game starts")
+	EyeTrackedFoveation.room_is_up = true
+	_ok(not EyeTrackedFoveation.apply(xr, true, true) and not xr.foveation_eye_tracked,
+		"eyes/fixed foveation until the player allows eye tracking")
+	EyeTrackedFoveation.apply(xr, true, true)
+	_eq(asked, [EyeTrackedFoveation.PERMISSION] as Array[String], "eyes/and asked once a run")
+	EyeTrackedFoveation.ask_again()
+	EyeTrackedFoveation.apply(xr, true, true)
+	_eq(asked.size(), 2, "eyes/again when the player turns it on")
+	granted.append(EyeTrackedFoveation.PERMISSION)
+	_ok(EyeTrackedFoveation.apply(xr, true, true) and xr.foveation_eye_tracked, "eyes/on once allowed")
+	_ok(not EyeTrackedFoveation.apply(xr, false, true) and not xr.foveation_eye_tracked, "eyes/off when the player says so")
+	EyeTrackedFoveation.apply(xr, true, true)
+	_ok(not EyeTrackedFoveation.apply(xr, true, false) and not xr.foveation_eye_tracked, "eyes/off with foveation off")
+	_eq(asked.size(), 2, "eyes/and nothing asked once allowed")
+
+	fresh.call()
+	EyeTrackedFoveation.apply(xr, false, true)
+	EyeTrackedFoveation.apply(xr, true, false)
+	_ok(asked.is_empty(), "eyes/no question while it would do nothing")
+	EyeTrackedFoveation.reset()
+
+	# The live manager holds the question until the room says it is ready.
+	EyeTrackedFoveation.room_is_up = false
+	_live._awaiting_room = false
+	_live._ask_for_eyes_in_the_room()
+	var before := EyeTrackedFoveation.room_is_up
+	get_node("/root/SceneManager").scene_content_ready.emit("none")
+	var overlay := get_node("/root/LoadingOverlay")
+	if overlay.is_active():
+		before = before or EyeTrackedFoveation.room_is_up
+		overlay.overlay_hidden.emit()
+	_ok(not before and EyeTrackedFoveation.room_is_up, "eyes/asked for once the room is ready and the curtain down")
+	_live._awaiting_room = false
+	EyeTrackedFoveation.reset()
+
+	# The plugin's own request at launch would ask whatever the option says.
+	_ok(ProjectSettings.get_setting("xr/openxr/extensions/automatically_request_runtime_permissions", true) == false,
+		"eyes/the OpenXR plugin asks for nothing by itself")
+	_ok(ProjectSettings.get_setting("xr/openxr/foveation_eye_tracked", false) == true, "eyes/the engine asks the headset for it")
+	var qm: Node = QM.new()
+	_ok(qm.foveation_eye_tracked, "eyes/on by default")
+	qm.free()
 
 
 ## Group filter on the check's own name, as the other suites do it.
@@ -211,6 +287,12 @@ func _group_persist() -> void:
 	back.apply_device_defaults()
 	_eq(back.eye_buffer_scale, 1.6, "persist/with a prefs file the device default stands aside")
 	back.free()
+
+	_live.set_foveation_eye_tracked(false)
+	var fixed := _fresh()
+	fixed.load_prefs()
+	_ok(not fixed.foveation_eye_tracked, "persist/foveation that follows the eyes comes back off")
+	fixed.free()
 
 	# A file from when there were presets: High was chosen, then shadows moved. The rows are what counts.
 	var older := FileAccess.open(QM.PREFS_PATH, FileAccess.WRITE)
