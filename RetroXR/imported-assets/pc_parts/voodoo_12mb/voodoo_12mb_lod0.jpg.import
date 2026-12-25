@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://fttnb8uin2s3"
+path.s3tc="res://.godot/imported/voodoo_12mb_lod0.jpg-97f11bb7e515fbe02d9c8f47c6ebddcc.s3tc.stex"
+path.etc2="res://.godot/imported/voodoo_12mb_lod0.jpg-97f11bb7e515fbe02d9c8f47c6ebddcc.etc2.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/pc_parts/voodoo_12mb/voodoo_12mb_lod0.jpg"
+dest_files=["res://.godot/imported/voodoo_12mb_lod0.jpg-97f11bb7e515fbe02d9c8f47c6ebddcc.s3tc.stex", "res://.godot/imported/voodoo_12mb_lod0.jpg-97f11bb7e515fbe02d9c8f47c6ebddcc.etc2.stex"]
+
+[params]
+
+compress/high_quality=false
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

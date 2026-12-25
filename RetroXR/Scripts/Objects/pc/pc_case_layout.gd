@@ -38,7 +38,7 @@ const PANEL_BASIS := Basis(Vector3(0, 0, 1), Vector3(-1, 0, 0), Vector3(0, -1, 0
 const BAYS := {
 	"cd": Vector3(0.0, 0.3635, 0.132),
 	"floppy525": Vector3(0.0, 0.322, 0.130),
-	"floppy35": Vector3(0.0, 0.242, 0.151),
+	"floppy35": Vector3(0.0, 0.242, 0.1525),
 }
 ## The spare bay in the front's gap between the 5.25 inch bay and the 3.5 inch one: a second CD-ROM or floppy drive. A drive's front
 ## stands EXTRA_FRONT_Z (a little proud of the case's fascia, which is solid there), so its seat's depth follows the drive's own.
@@ -69,7 +69,10 @@ static func panel_transform() -> Transform3D:
 const PCB_TOP := 0.0008
 ## Card slots: pitch along the board's X, at this depth (the connector's middle; the bracket is 0.06 behind it).
 const SLOT_PITCH := 0.0203
-const SLOT_X0 := -0.10
+const SLOT_X0 := -0.105
+## An ISA card's parts are on its +X side and a PCI card's on its -X side, so a PCI slot stands over from where an ISA one would,
+## as on a real board: both brackets then fill their own place in the back wall, and an ISA card beside a PCI one clears it.
+const PCI_SHIFT := 0.0136
 const SLOT_Z := -0.06
 ## Memory slots, in the +X half: pitch along X, the stick's long side along Z.
 const RAM_PITCH := 0.013
@@ -83,8 +86,8 @@ static func cpu_socket_at() -> Vector3:
 	return Vector3(CPU_AT.x, PCB_TOP, CPU_AT.z)
 
 
-static func card_slot_at(i: int) -> Vector3:
-	return Vector3(SLOT_X0 + SLOT_PITCH * float(i), PCB_TOP, SLOT_Z)
+static func card_slot_at(i: int, bus: String) -> Vector3:
+	return Vector3(SLOT_X0 + SLOT_PITCH * float(i) + (PCI_SHIFT if bus == "pci" else 0.0), PCB_TOP, SLOT_Z)
 
 
 static func ram_slot_at(i: int) -> Vector3:

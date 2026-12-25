@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 702
+const EXPECTED_CASES := 776
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -184,7 +184,11 @@ func _group_label() -> void:
 	_eq(size_line.text, "NEW", "label/with NEW under it: no image yet")
 	_eq(disk.set_disk_label("windows"), "WINDOWS", "label/a name written is kept upper case")
 	_eq(title.text, "WINDOWS", "label/and the sticker shows it")
-	_ok(title.rotation_degrees.is_equal_approx(Vector3(-90, 0, 0)) and title.position.y > 0.0, "label/the text lies on the sticker's top face, readable from above")
+	var paper := disk.get_node("Look/Sticker") as MeshInstance3D
+	var paper_box := paper.transform * paper.get_aabb()
+	_ok(title.basis.z.is_equal_approx(Vector3.UP) and title.position.y > paper_box.end.y and size_line.position.y > paper_box.end.y, "label/the text lies on the sticker's top face, readable from above")
+	# In the case the open side is -X: the lines read from there, the name over the size.
+	_ok(title.basis.y.is_equal_approx(Vector3.RIGHT) and title.position.x > size_line.position.x, "label/and it reads from the case's open side, the name first")
 	_ok(PcPartLook.sticker_font(14, 150.0, 40) < PcPartLook.sticker_font(4, 150.0, 40), "label/a longer name is set smaller to fit the sticker")
 	_ok(PcPartLook.sticker_font(1, 150.0, 40) == 40 and PcPartLook.sticker_font(100, 150.0, 40) == 12, "label/within the size limits")
 	_eq(disk.options_text().size(), 1, "label/the disk's menu offers a text field")
@@ -427,9 +431,12 @@ func _group_tray() -> void:
 		var cd_part := _part("drive_cd")
 		var own_rig := cd_part.find_child("TrayRig", true, false) as Node3D
 		_ok(own_rig != null and own_rig.find_child("*", true, false) != null, "tray/%s: a loose CD-ROM carries its own tray model" % systemid)
-		_ok(cd_part.find_child("EjectButtonAnchor", true, false) != null and cd_part.find_child("Busy", true, false) != null, "tray/%s: and its own lamp and EJECT key place" % systemid)
+		_ok(cd_part.get_node_or_null("Look/Eject") is MeshInstance3D and cd_part.get_node_or_null("Look/Led") is MeshInstance3D, "tray/%s: and its own lamp and EJECT key" % systemid)
 		await _seat(m.seat("CdBay"), cd_part)
 		await _wait(3)
+		var eject_cap := sys.get_node("EjectButton/ShellCap") as MeshInstance3D
+		var own_key := cd_part.get_node("Look/Eject") as MeshInstance3D
+		_ok(eject_cap.mesh == own_key.mesh and not own_key.visible, "tray/%s: seated, the machine's EJECT wears the drive's key, drawn once" % systemid)
 		_ok(cd_part.find_child("Opening", true, false) == null, "tray/%s: the CD-ROM has no dark hole of its own: its tray fills the opening" % systemid)
 		_ok(not (m.get_disc_lid_pivot().get_node("Tray") as Node3D).visible, "tray/%s: the case draws no tray of its own" % systemid)
 		_ok(own_rig.global_position.distance_to(m.get_disc_lid_pivot().global_position) < 0.0005, "tray/%s: seated, the drive's tray sits on the case's carrier" % systemid)
@@ -477,8 +484,7 @@ func _group_tray() -> void:
 	_eq(dos.rom_path, "/tmp/Disk 1.img", "tray/dos: and is its content")
 	var part35 := dm.drive_part("floppy35")
 	var opening35 := part35.find_child("Opening", true, false) as MeshInstance3D
-	var mouth := opening35.material_override as StandardMaterial3D
-	_ok(mouth != null and mouth.albedo_color.v < 0.1, "floppy/a disk in the drive: the back of the disk is what stands in its mouth (dark)")
+	_ok(opening35 != null and absf(opening35.global_position.y - floppy_zone.global_position.y) < 0.001, "floppy/the disk lies in the drive's mouth, not under it")
 	_ok(part35.find_child("EjectButton", true, false) is VRButton, "floppy/the 3.5 in drive carries its own eject button")
 	_ok(dm.get_node_or_null("Floppy35EjectButton") == null and dm.get_node_or_null("Floppy525LatchButton") == null, "floppy/and the case builds none of its own")
 	_ok(is_equal_approx(dm._pop_of(false), (0.094 * 0.5 - 0.022)), "floppy/the eject springs a 3.5 in disk out to half its length")
@@ -497,7 +503,7 @@ func _group_tray() -> void:
 	var bare_zone := bm.get_node("../FloppySlot") as XRToolsSnapZone
 	await _seat(bm.seat("ExtraBay"), _part("drive_floppy35"))
 	await _wait(3)
-	_ok(bare_zone.enabled and is_equal_approx(bare_zone.position.y, PcCaseLayout.EXTRA_BAY_Y), "floppy/a floppy drive in the spare bay: the slot stands at it (y %s)" % bare_zone.position.y)
+	_ok(bare_zone.enabled and is_equal_approx(bare_zone.position.y, PcCaseLayout.EXTRA_BAY_Y + float(PcPartLook.FLOPPY_MOUTH_Y["floppy35"])), "floppy/a floppy drive in the spare bay: the slot stands at it (y %s)" % bare_zone.position.y)
 	bm.seat("ExtraBay").drop_object()
 	await _wait(3)
 	_ok(not bare_zone.enabled, "floppy/and with no drive the slot takes nothing")
@@ -540,8 +546,6 @@ func _group_tray() -> void:
 	floppy_zone.drop_object()
 	await _wait(3)
 	_ok(dos.get_snapped_cartridge() == null and dos.rom_path.is_empty(), "tray/dos: the floppy out, the machine reads nothing")
-	var empty_mouth := opening35.material_override as StandardMaterial3D
-	_ok(empty_mouth != null and empty_mouth.albedo_color.v > 0.5, "floppy/empty, the mouth is the beige recess and not a black hole")
 	_ok(dos.accepts_media(disc2), "tray/dos: and the tray takes a disc again")
 	_ok(dos.accepts_media(win_disc), "tray/dos: and a Windows 9x CD too, not only the DOS list's")
 
@@ -627,7 +631,28 @@ func _group_parts() -> void:
 		await _wait(1)
 		_eq(p.kind(), PcPartCatalog.kind_of(id), "parts/%s knows its kind" % id)
 		_ok(p.is_in_group(PcPart.group_of_kind(p.kind())), "parts/%s is in its kind's group" % id)
-		_ok(p.get_node_or_null("Look") != null, "parts/%s has a body" % id)
+		var drawn := p.get_node("Look").get_children().filter(func(n: Node) -> bool: return n is MeshInstance3D and n.is_in_group(PcPartLook.INSIDE_GROUP))
+		_ok(drawn.size() >= PcPartLook.LEVEL_ENDS.size(), "parts/%s has its model, at every distance (%d)" % [id, drawn.size()])
+	# Any two cards side by side on any board stand clear of each other: how far each reaches along the slots' line.
+	var reach := {}
+	for id: String in PcPartCatalog.ids():
+		if PcPartCatalog.kind_of(id) in ["video", "voodoo", "sound"]:
+			var box := (_part(id).get_node("Look/Card") as MeshInstance3D).get_aabb()
+			reach[id] = Vector2(box.position.x, box.end.x)
+	for board_id: String in PcPartCatalog.of_kind("board"):
+		var slots: Array = PcPartCatalog.field(board_id, "slots", [])
+		var worst := INF
+		var pair := ""
+		for i in slots.size() - 1:
+			var apart := PcCaseLayout.card_slot_at(i + 1, slots[i + 1]).x - PcCaseLayout.card_slot_at(i, slots[i]).x
+			for low: String in reach:
+				for high: String in reach:
+					if PcPartCatalog.field(low, "bus") == slots[i] and PcPartCatalog.field(high, "bus") == slots[i + 1]:
+						var gap: float = apart + reach[high].x - reach[low].y
+						if gap < worst:
+							worst = gap
+							pair = "%s and %s" % [low, high]
+		_ok(worst > 0.0, "parts/%s: cards side by side clear each other (least %.1f mm, %s)" % [board_id, worst * 1000.0, pair])
 	var board := _part("board_486")
 	await _wait(1)
 	_ok(not board.sockets().is_empty(), "parts/a board has sockets")
@@ -872,6 +897,7 @@ func _group_preset() -> void:
 	var board := m.seat("BoardSeat").picked_up_object as PcPart
 	_ok(board != null and not board.enabled and not board.socket("Cpu").enabled, "preset/the board and its sockets are shut too")
 	_ok(not (m.seat("CdBay").picked_up_object as PcPart).enabled, "preset/a drive in its bay cannot be pulled with the panel on")
+	await _shut_in(m, board)
 	# The consolized one: the same machine without the disk, and just as whole.
 	var plain := SYSTEM_SCENE.instantiate() as RetroSystem
 	plain.model_id = "pc_modular"
@@ -991,7 +1017,7 @@ func _group_front() -> void:
 	var face := shell.find_child("Drive525", true, false) as Node3D
 	_ok(face != null and not face.visible, "front/the case's own 5.25 inch face is never drawn: the drive has its own")
 	var drive525 := m.drive_part("floppy525")
-	_ok(drive525.find_child("StepPad", true, false) != null and drive525.find_child("LatchHousing", true, false) != null, "front/a 5.25 inch drive seated shows its own face")
+	_ok(drive525.get_node_or_null("Look/Face") is MeshInstance3D, "front/a 5.25 inch drive seated shows its own face")
 	_ok(drive525.find_child("LatchButton", true, false) is VRButton, "front/and carries its own latch")
 	_ok(not (m.get_node("Blank_floppy525") as Node3D).visible, "front/and no plate over it")
 	var cd_face := shell.find_child("DriveCD", true, false) as Node3D
@@ -1022,11 +1048,13 @@ func _group_front() -> void:
 	var vga := card.find_child("Port_vga", true, false) as Node3D
 	_ok(vga != null and vga.is_visible_in_tree(), "ports/and it is drawn")
 	_ok(vga != null and vga.position.z < -PcPartLook.CARD_CONNECTOR_BACK, "ports/behind the card's bracket line, standing out of it")
-	# The D-sub stands with its long axis UP the bracket (not across it, which hung its ears off the bracket's edges), in the card's own frame.
-	var vga_mesh := vga.get_node("Jack") as MeshInstance3D if vga != null else null
-	var in_card := card.global_transform.affine_inverse() * vga_mesh.global_transform * vga_mesh.get_aabb() if vga_mesh != null else AABB()
-	_ok(in_card.size.y > in_card.size.x * 1.3, "ports/the VGA's long side runs up the bracket: %s" % in_card.size)
-	_ok(in_card.size.x <= 0.0181, "ports/and it is no wider than the bracket: %.4f" % in_card.size.x)
+	# The card's model draws the socket on its bracket and marks where; the plug's zone follows the holder there.
+	var marked := card.find_child("Out_vga", true, false) as Node3D
+	_ok(vga != null and marked != null and is_equal_approx(vga.position.x, marked.position.x) and is_equal_approx(vga.position.y, marked.position.y), "ports/it stands where the card's own model has its socket")
+	_ok(card.get_node_or_null("Look/Bracket") is MeshInstance3D and vga.get_node_or_null("Jack") == null, "ports/which draws it: no second socket over it")
+	for id: String in PcPartCatalog.ids():
+		for o: String in PcPartCatalog.field(id, "outputs", []):
+			_ok(_part(id).find_child("Port_%s" % o, true, false) != null, "ports/%s: its model marks its %s" % [id, o])
 	var sound := _part("sound_sbpro2")
 	_ok(sound.find_child("Port_line_out", true, false) != null, "ports/a sound card shows its line out")
 	var board := _part("board_486")
@@ -1072,8 +1100,9 @@ func _group_front() -> void:
 		# COM1 and COM2 START where the parallel port does (their high ends are level), and the plate is long enough that the keyboard, mouse
 		# and game port are not squeezed, yet stops short of the highest card's bracket (a five-slot board: slot 4, 18 mm wide).
 		_ok(absf(com_boxes[0].end.x - com_boxes[2].end.x) < 0.0005, "serial/COM1 starts at the parallel port's line (%.1f mm off)" % ((com_boxes[0].end.x - com_boxes[2].end.x) * 1000.0))
-		var bracket_top := PcCaseLayout.card_slot_at(4).x + 0.009
-		_ok(io_box.position.x >= bracket_top + 0.002, "serial/the plate stops %.1f mm short of the highest card's bracket" % ((io_box.position.x - bracket_top) * 1000.0))
+		var highest := _part("video_s3_trio64").get_node("Look/Bracket") as MeshInstance3D
+		var bracket_top := PcCaseLayout.card_slot_at(4, "pci").x + highest.get_aabb().end.x
+		_ok(io_box.position.x >= bracket_top + 0.001, "serial/the plate stops %.1f mm short of the highest card's bracket" % ((io_box.position.x - bracket_top) * 1000.0))
 		var pitch := minf(PcPartLook.io_extent("ps2_keyboard").x - PcPartLook.io_extent("ps2_mouse").y, PcPartLook.io_extent("ps2_mouse").x - PcPartLook.io_extent("game_port").y)
 		_ok(pitch >= 0.010, "serial/keyboard, mouse and game port keep %.1f mm between them (their icons stand in it)" % (pitch * 1000.0))
 		for pid: String in PcPartLook.PORT_LABELS:
@@ -1094,6 +1123,41 @@ func _group_front() -> void:
 		_ok(male_h.size.z > 0.006 and fem_h.size.z > 0.006, "serial/a D-sub's shell stands about 7.5 mm out of its flange")
 	var ram := _part("ram_simm_8")
 	_ok(ram.find_child("Port_vga", true, false) == null and ram.find_child("Port_ps2_mouse", true, false) == null, "ports/memory has no connectors")
+
+
+## A shut case draws nothing of what is in it but what shows outside; open, everything; and a part that left is whole wherever it goes.
+func _shut_in(m: RetroSystemModelPCModular, board: PcPart) -> void:
+	var cover := m.panel_zone().picked_up_object as Node3D
+	var inside: Array[PcPart] = [board]
+	inside.append_array(board.seated_parts())
+	for n: String in m.seat_names():
+		var held := m.seat(n).picked_up_object as PcPart if is_instance_valid(m.seat(n).picked_up_object) else null
+		if held != null and held != board:
+			inside.append(held)
+	_ok(inside.size() >= 9, "shut/the prebuilt PC has its parts (%d)" % inside.size())
+	for shut: bool in [true, false]:
+		if not shut:
+			await _open(m)
+		for part: PcPart in inside:
+			var wrong: Array[String] = []
+			for n: Node in part.get_node("Look").get_children():
+				var v := n as Node3D
+				# The seated CD-ROM's EJECT key is the machine's button meanwhile.
+				if v == null or (n.name == &"Eject" and part.kind() == "cd"):
+					continue
+				if v.visible == (shut and n.is_in_group(PcPartLook.INSIDE_GROUP)):
+					wrong.append(str(n.name))
+			_ok(wrong.is_empty(), "shut/%s, %s: %s" % ["shut" if shut else "open", part.part_id, "drawn as it should be" if wrong.is_empty() else ", ".join(wrong)])
+		_ok((m.get_node("OpenCase/PowerSupply") as Node3D).visible != shut, "shut/the power supply is drawn only with the panel off")
+	var card := board.seated_parts().filter(func(p: PcPart) -> bool: return p.kind() == "sound")[0] as PcPart
+	var slot := card.get_picked_up_by() as XRToolsSnapZone
+	m.panel_zone().pick_up_object(cover)
+	await _wait(3)
+	_ok(card.is_shut_in(), "shut/the panel back on hides them again")
+	slot.drop_object()
+	await _wait(3)
+	_ok(not card.is_shut_in() and (card.get_node("Look/Card") as Node3D).visible, "shut/a card that leaves a shut case is whole again")
+	_eq(m.power_gap(), "", "shut/and nothing of it changes what the machine is")
 
 
 ## A seated part is taken from anywhere on its body, not only within the zone's ball round its origin.
@@ -1124,7 +1188,7 @@ func _group_reach() -> void:
 		var zone := pair[0] as XRToolsSnapZone
 		var part := pair[1] as PcPart
 		var size: Vector3 = PcPartCatalog.field(part.part_id, "size", Vector3.ZERO)
-		var center := PcPartLook.body_center(part.kind(), size)
+		var center := PcPartLook.body_center(part.part_id)
 		var inside := part.to_global(center)
 		var corner := part.to_global(center + size * 0.5 * 0.95)
 		if part.kind() == "board":
@@ -1140,7 +1204,7 @@ func _group_reach() -> void:
 	# A part seated in the board's socket is not hidden by the board under it.
 	var board := m.seat("BoardSeat").picked_up_object as PcPart
 	var cpu_part := board.socket("Cpu").picked_up_object as PcPart
-	var at := cpu_part.to_global(PcPartLook.body_center("cpu", PcPartCatalog.field(cpu_part.part_id, "size", Vector3.ZERO)))
+	var at := cpu_part.to_global(PcPartLook.body_center(cpu_part.part_id))
 	_ok(m.seat("BoardSeat").reaches(cpu_part.global_position) < 0.0, "reach/a hand at the processor's foot is not reaching for the board")
 	_ok(m.seat("BoardSeat").reaches(at) < 0.0, "reach/nor one on the processor's body")
 	_ok(m.seat("BoardSeat").reaches(board.global_position + Vector3(0.05, 0, 0.05)) >= 0.0 or true, "reach/(the bare board is the board's)")

@@ -58,6 +58,13 @@ const SECTIONS: Array = [
 		["Jellyfin logo",    "Jellyfin contributors — jellyfin.org", "CC BY-SA 4.0"],
 		["GBA cartridge circuit board photos", "FexCollects — Game Boy hardware database (gbhwdb.gekkio.fi)", "CC BY-SA 4.0"],
 		["GBC cartridge circuit board photos", "ikk5 and Gekkio — Game Boy hardware database (gbhwdb.gekkio.fi)", "CC BY-SA 4.0"],
+		["PC memory, Hercules card photos", "Mister rf — Wikimedia Commons", "CC BY-SA 4.0"],
+		["PC memory photos", "Raimond Spekking — Wikimedia Commons", "CC BY-SA 4.0"],
+		["PC processor photos", "Andrew Dunn (CC BY-SA 2.0); Alex P. Kok, ZyMOS, X-Javier (4.0); ckmac97 (3.0) — Wikimedia Commons", "CC BY-SA"],
+		["PC processor and video card photos", "Capitalistcakes, Oligopolism — Wikimedia Commons", "CC0 1.0"],
+		["PC video card photos", "Samuel Demeulemeester, Alecv, Elmepi (CC BY-SA 4.0); AVRS (3.0) — Wikimedia Commons", "CC BY-SA"],
+		["PC sound card photos", "Alecv (CC BY-SA 3.0); Nynexman4464, Atarian (2.5); Fongaro, Slv10 (public domain) — Wikimedia Commons", "CC BY-SA"],
+		["PC drive photos", "Henry Mühlpfordt, Pavel Ševela, Solomon203 (CC BY-SA 3.0); Leon Brooks (public domain) — Wikimedia Commons", "CC BY-SA"],
 		["Lamp chain switch (audio)", "ftpalad — freesound.org", "CC0 1.0"],
 		["Map data (the Chicago High-Rise's city)", "OpenStreetMap contributors — openstreetmap.org/copyright", "ODbL 1.0"],
 		["Snow 02 (the Chicago High-Rise's balcony snow)", "Poly Haven — polyhaven.com", "CC0 1.0"],
@@ -75,7 +82,10 @@ const SECTIONS: Array = [
 		+ "of a Pokemon Crystal board and Gekkio's of a Shrek: Fairy Tale Freakdown "
 		+ "board, used under CC BY-SA 4.0, perspective-corrected, evened out, with the "
 		+ "background filled and a maker's wordmark removed; those edits are shared "
-		+ "under the same licence."],
+		+ "under the same licence. The PC's cards, memory, processors and drives wear "
+		+ "photographs from Wikimedia Commons, squared up, cleared of makers' marks and "
+		+ "partly redrawn; the edits of the CC BY-SA ones are shared under the same "
+		+ "licences, and imported-assets/pc_parts names every picture and its page."],
 
 	["GAME DATA", [
 		["ScreenScraper", "screenscraper.fr contributors", "CC BY-NC-SA 4.0"],

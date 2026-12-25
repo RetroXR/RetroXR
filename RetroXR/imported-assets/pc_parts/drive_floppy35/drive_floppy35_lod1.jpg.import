@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://dfer7f8yghuyq"
+path.s3tc="res://.godot/imported/drive_floppy35_lod1.jpg-67e8608785b1ab8549d1810816c3f0c7.s3tc.stex"
+path.etc2="res://.godot/imported/drive_floppy35_lod1.jpg-67e8608785b1ab8549d1810816c3f0c7.etc2.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/pc_parts/drive_floppy35/drive_floppy35_lod1.jpg"
+dest_files=["res://.godot/imported/drive_floppy35_lod1.jpg-67e8608785b1ab8549d1810816c3f0c7.s3tc.stex", "res://.godot/imported/drive_floppy35_lod1.jpg-67e8608785b1ab8549d1810816c3f0c7.etc2.stex"]
+
+[params]
+
+compress/high_quality=false
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

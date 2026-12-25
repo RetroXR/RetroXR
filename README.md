@@ -216,7 +216,7 @@ Oculus-SDK-licensed parts of the godot-openxr-vendors Meta plugin, which stay un
 `libretro-godot` is a separate MIT submodule, begun as a fork of SKurdt's SK.Libretro.Godot.
 
 Bundled libraries and assets keep their own licences (MIT, BSD, Apache-2.0, zlib, LGPL-2.1
-libVLC, GPL-2.0+ VLC plugins, GPL FreeSurround, CC0, CC BY 4.0, CC BY-SA 4.0). Attribution is a
+libVLC, GPL-2.0+ VLC plugins, GPL FreeSurround, CC0, CC BY 4.0, CC BY-SA). Attribution is a
 licence condition for the CC BY and CC BY-SA assets: the credits are in the app under
 OPTIONS → ABOUT, and each asset directory carries its own `LICENSE-*` file. Controller models
 in your hands come from the XR runtime, so no headset vendor's art ships here.

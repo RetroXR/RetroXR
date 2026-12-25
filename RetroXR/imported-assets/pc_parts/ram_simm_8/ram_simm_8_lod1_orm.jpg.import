@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://drdq1ott03ixb"
+path.bptc="res://.godot/imported/ram_simm_8_lod1_orm.jpg-7877bfd0c6cd27d4d9af1a75c35152ae.bptc.stex"
+path.astc="res://.godot/imported/ram_simm_8_lod1_orm.jpg-7877bfd0c6cd27d4d9af1a75c35152ae.astc.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/pc_parts/ram_simm_8/ram_simm_8_lod1_orm.jpg"
+dest_files=["res://.godot/imported/ram_simm_8_lod1_orm.jpg-7877bfd0c6cd27d4d9af1a75c35152ae.bptc.stex", "res://.godot/imported/ram_simm_8_lod1_orm.jpg-7877bfd0c6cd27d4d9af1a75c35152ae.astc.stex"]
+
+[params]
+
+compress/high_quality=true
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

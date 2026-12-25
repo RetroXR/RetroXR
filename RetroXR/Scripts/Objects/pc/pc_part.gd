@@ -90,10 +90,9 @@ func _ready() -> void:
 
 ## A floppy drive's own controls, on its own face: the 3.5 in drive's eject button and the 5.25 in drive's turning latch. The case
 ## is dumb: it builds none, a drive brings what it has and tells the case it was pressed (RetroSystemModelPCModular.drive_button_pressed).
-const FACE_BUTTONS := {
-	"floppy35": ["Eject", Vector3(0.016, 0.009, 0.012)],
-	"floppy525": ["Latch", Vector3(0.030, 0.012, 0.012)],
-}
+const FACE_BUTTONS := {"floppy35": "Eject", "floppy525": "Latch"}
+## How far past its key a face button is pressed (each side), and how thick it is at least: the keys are 6 mm tall.
+const FACE_BUTTON_MARGIN := 0.0015
 const LATCH_OPEN_TURN := PI * 0.5
 const LATCH_TURN_SEC := 0.16
 
@@ -104,18 +103,20 @@ func _build_face_buttons() -> void:
 	if not FACE_BUTTONS.has(_kind):
 		return
 	var look := get_node_or_null("Look") as Node3D
-	var spec: Array = FACE_BUTTONS[_kind]
-	var mesh := look.find_child(str(spec[0]), true, false) as MeshInstance3D if look != null else null
+	var key: String = FACE_BUTTONS[_kind]
+	var mesh := look.find_child(key, true, false) as MeshInstance3D if look != null else null
 	if mesh == null:
-		push_warning("[PcPart] %s: no %s on its face to make a button of" % [part_id, spec[0]])
+		push_warning("[PcPart] %s: no %s on its face to make a button of" % [part_id, key])
 		return
 	var b := VRButton.new()
-	b.name = str(spec[0]) + "Button"
+	b.name = key + "Button"
 	b.position = mesh.position
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
-	shape.size = spec[1]
+	var box := mesh.get_aabb().grow(FACE_BUTTON_MARGIN)
+	shape.size = box.size
 	col.shape = shape
+	col.position = box.get_center()
 	b.add_child(col)
 	mesh.get_parent().remove_child(mesh)
 	mesh.name = "ButtonMesh"
@@ -161,6 +162,27 @@ func turn_latch(open: bool) -> void:
 
 func kind() -> String:
 	return _kind
+
+
+var _shut_in := false
+
+
+## Shut in a case, nothing of a part is drawn but what shows outside it: a card's bracket, a board's sockets and their plate, a drive's face
+## (PcPartLook.INSIDE_GROUP is the rest). The case says when, and says so again when the part leaves it (RetroSystemModelPCModular).
+func set_shut_in(on: bool) -> void:
+	if on == _shut_in:
+		return
+	_shut_in = on
+	var look := get_node_or_null("Look")
+	if look == null:
+		return
+	for n: Node in look.get_children():
+		if n.is_in_group(PcPartLook.INSIDE_GROUP):
+			(n as Node3D).visible = not on
+
+
+func is_shut_in() -> bool:
+	return _shut_in
 
 
 # ── a hard disk's sticker ───────────────────────────────────────────────────────────────────
@@ -418,7 +440,7 @@ func _build() -> void:
 		return
 	var size: Vector3 = r["size"]
 	mass = clampf(size.x * size.y * size.z * 900.0, 0.03, 1.2)
-	var centre := PcPartLook.body_center(_kind, size)
+	var centre := PcPartLook.body_center(part_id)
 	var col := get_node_or_null("CollisionShape3D") as CollisionShape3D
 	if col == null:
 		col = CollisionShape3D.new()
@@ -476,7 +498,7 @@ func _build_board_sockets(r: Dictionary) -> void:
 	var slots: Array = r["slots"]
 	for i in slots.size():
 		var bus := str(slots[i])
-		_zone("Slot%d" % i, PcCaseLayout.card_slot_at(i), Basis.IDENTITY, CARD_GROUP, _accepts_card.bind(bus))
+		_zone("Slot%d" % i, PcCaseLayout.card_slot_at(i, bus), Basis.IDENTITY, CARD_GROUP, _accepts_card.bind(bus))
 
 
 func _accepts_cpu(obj: Node3D) -> bool:
@@ -519,7 +541,7 @@ static func give_reach(zone: XRToolsSnapZone, part: PcPart, gate := Callable()) 
 	var size: Vector3 = PcPartCatalog.field(part.part_id, "size", Vector3.ZERO)
 	if size == Vector3.ZERO:
 		return
-	var center := PcPartLook.body_center(part.kind(), size)
+	var center := PcPartLook.body_center(part.part_id)
 	var core := AABB(center - size * 0.5, size)
 	zone.reach_core = core
 	zone.reach_box = core.grow(REACH_MARGIN)

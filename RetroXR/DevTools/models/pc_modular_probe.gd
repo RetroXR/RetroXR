@@ -71,7 +71,8 @@ func _shot(shot_name: String, from: Vector3, at: Vector3) -> void:
 			(n as VisualInstance3D).visible = false
 	_cam.position = from
 	_cam.look_at(at, Vector3.UP)
-	await _wait(3)
+	# The models' textures stream in: a picture taken at once is of their smallest copies.
+	await _wait(45)
 	await RenderingServer.frame_post_draw
 	if out_dir.is_empty():
 		return
@@ -158,6 +159,20 @@ func _run() -> void:
 	await _shot("12_inlet_back", base + Vector3(0.0, 0.12, -0.55), base + Vector3(0.05, 0.08, -0.22))
 	await _shot("13_inlet_side", base + Vector3(-0.45, 0.10, -0.12), base + Vector3(0.05, 0.075, -0.19))
 	await _shot("14_io_back", base + Vector3(0.12, 0.27, -0.55), base + Vector3(0.05, 0.27, -0.22))
+	# Shut again: what is inside is not drawn, and nothing outside may change for it. The same view, open and shut.
+	for shut: bool in [false, true]:
+		if shut:
+			m.panel_zone().pick_up_object(panel_node as Node3D)
+			await _wait(20)
+		var tag := "shut" if shut else "open"
+		await _shot("25_%s_front" % tag, shut_cam, base + Vector3(0, 0.21, 0))
+		print("[probe] %s: %d draw calls, %d triangles" % [tag, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
+		await _shot("26_%s_back" % tag, base + Vector3(-0.15, 0.3, -0.62), base + Vector3(0, 0.22, -0.2))
+		await _shot("27_%s_face" % tag, base + Vector3(-0.2, 0.36, 0.55), base + Vector3(0, 0.30, 0.2))
+	m.panel_zone().drop_object()
+	(panel_node as Node3D).global_position = base + Vector3(-0.5, 0.0, 0.0)
+	await _wait(5)
 	# The CD tray, out (the eject button's own path, SystemTray.press_eject), seen from the front and the side.
 	(sys.get("_disc_tray") as Object).call("press_eject")
 	await get_tree().create_timer(1.3).timeout
@@ -192,6 +207,16 @@ func _run() -> void:
 	cd_loose.global_position = Vector3(-1.2 + 0.7, 1.0, 3.0)
 	await _wait(3)
 	await _shot("19_loose_cd", Vector3(-0.5, 1.05, 3.5), Vector3(-0.5, 1.0, 3.1))
+	# A hard disk's label, as it is read, and a 5.25 inch drive with its latch open.
+	var hdd_loose := _part("hdd_disk")
+	hdd_loose.set_disk_label("WINDOWS 98 SE")
+	hdd_loose.global_position = Vector3(-0.1, 1.0, 3.0)
+	var drive525 := _part("drive_floppy525")
+	drive525.global_position = Vector3(0.2, 1.0, 3.0)
+	drive525.turn_latch(true)
+	await _wait(20)
+	await _shot("28_disk_label", Vector3(-0.27, 1.16, 3.0), Vector3(-0.08, 1.0, 3.0))
+	await _shot("29_latch_open", Vector3(0.2, 1.05, 3.4), Vector3(0.2, 1.0, 3.1))
 	await _screen("8_bios_with_disks", m.pre_core_lines("/roms/win9x/Win98.iso"))
 	m.seat("HddBay0").drop_object()
 	m.seat("HddBay1").drop_object()

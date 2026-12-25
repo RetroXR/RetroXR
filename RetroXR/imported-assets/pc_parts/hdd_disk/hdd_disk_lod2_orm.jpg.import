@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://bjlxbe1ok7ua8"
+path.bptc="res://.godot/imported/hdd_disk_lod2_orm.jpg-da0689ac6103b458a6ac6f487d9518df.bptc.stex"
+path.astc="res://.godot/imported/hdd_disk_lod2_orm.jpg-da0689ac6103b458a6ac6f487d9518df.astc.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/pc_parts/hdd_disk/hdd_disk_lod2_orm.jpg"
+dest_files=["res://.godot/imported/hdd_disk_lod2_orm.jpg-da0689ac6103b458a6ac6f487d9518df.bptc.stex", "res://.godot/imported/hdd_disk_lod2_orm.jpg-da0689ac6103b458a6ac6f487d9518df.astc.stex"]
+
+[params]
+
+compress/high_quality=true
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0
