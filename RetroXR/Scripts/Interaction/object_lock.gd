@@ -69,6 +69,29 @@ static func set_locked(node: Node, locked: bool) -> void:
 		body.freeze = bool(prev.get("freeze", false))
 
 
+## For whatever else parks a body: a sheet stuck to a wall (SurfaceStick), a device left floating (FloatLock, RetroSystem).
+## Use it instead of writing `freeze`. A locked body stays frozen whichever way it goes, and what changes is what unlocking
+## gives back. Written straight to the body, a restore locked a rug first and stuck it to the floor after, so unlocking it
+## gave back the "loose" from before it was stuck, and it fell through the floor it lay on. `mode` -1 keeps the body's own.
+static func set_parked(body: RigidBody3D, parked: bool, mode := -1) -> void:
+	if not is_locked(body):
+		if mode >= 0:
+			body.freeze_mode = mode as RigidBody3D.FreezeMode
+		body.freeze = parked
+		return
+	var prev: Dictionary = body.get_meta(META_PREV, {})
+	prev["freeze"] = parked
+	if mode >= 0:
+		prev["freeze_mode"] = mode
+	body.set_meta(META_PREV, prev)
+
+
+## The freeze mode a body has of its own, whether or not it is locked (STATIC) now.
+static func own_freeze_mode(body: RigidBody3D) -> int:
+	return int((body.get_meta(META_PREV, {}) as Dictionary).get("freeze_mode", body.freeze_mode)) if is_locked(body) \
+		else body.freeze_mode
+
+
 static func toggle(node: Node) -> bool:
 	set_locked(node, not is_locked(node))
 	return is_locked(node)

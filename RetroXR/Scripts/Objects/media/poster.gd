@@ -379,10 +379,10 @@ func _process(delta: float) -> void:
 		if is_stuck():
 			_stick.peel(true)
 	# Preview whenever something is HOLDING it and it is not already stuck.
-	# `freeze` is the predicate every hold sets — hand, snap zone and beam alike —
+	# SurfaceStick.is_held is true for every hold — hand, snap zone and beam alike —
 	# so this shows the landing for a hand placement too, and it does not depend
 	# on a controller being found.
-	_update_preview(delta, sticks and freeze and not is_stuck())
+	_update_preview(delta, sticks and _stick != null and _stick.is_held())
 	_desktop_resize(delta)
 	_refresh_outline()
 	var rotator := _rotating_controller_for(holder)
@@ -517,8 +517,12 @@ func toggle_options_ui(camera: Node3D) -> void:
 
 
 ## Take it off the surface without picking it up — the menu's own verb, for a
-## poster that is out of reach.
+## poster that is out of reach. Asking for it is asking for the lock off too: a
+## locked one would come off and hang where it was, held by nothing.
 func peel() -> void:
+	if ObjectLock.is_locked(self):
+		print("[Poster] %s: peeled while locked in place; unlocked" % name)
+		ObjectLock.set_locked(self, false)
 	if _stick != null:
 		_stick.peel()
 	_show_flat()
@@ -584,7 +588,7 @@ func _on_highlight(_p: Node3D, on: bool) -> void:
 func _refresh_outline() -> void:
 	if _outline == null:
 		return
-	var want := _highlight_requested or (freeze and not is_stuck())
+	var want := _highlight_requested or (_stick != null and _stick.is_held())
 	if is_instance_valid(outline_drawn_by):
 		_outline.visible = false
 		outline_drawn_by.call("show_outline", want)
@@ -680,7 +684,7 @@ const KEY_SHRINK := KEY_Q
 
 
 func _desktop_resize(delta: float) -> void:
-	if not freeze or is_stuck():
+	if _stick == null or not _stick.is_held():
 		return
 	# Not while a text field has focus, or naming a save slot resizes whatever is
 	# in your hand. The typing guard suspends scroll and movement for the same

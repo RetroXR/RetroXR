@@ -92,6 +92,8 @@ func _ready() -> void:
 		await _living_carry_in_shelf()
 	if _group("shelf"):
 		await _wall_shelf()
+	if _group("lock"):
+		await _locked_piece()
 	if _group("desk"):
 		await _desk()
 	if _group("table"):
@@ -1787,6 +1789,60 @@ func _wall_shelf() -> void:
 		"shelf/ back from a save it hangs, and the clock stands on it (%s)" % on.global_position)
 	back.free()
 	on.free()
+	wall.free()
+
+
+## Locked in place, as a furnished room's furniture is: a hand opens its drawers all the same, by the grip as by the
+## trigger, and the piece stays put; a hung one goes on hanging once it is unlocked, and can be taken down.
+func _locked_piece() -> void:
+	var sp := ScenePersistence.new()
+	var chest := sp.deserialize_object({"type": "mission_chest", "position": [2, 0, 3], "rotation": [0, 0, 0],
+		"locked": true}) as DrawerFurniture
+	add_child(chest)
+	await _ticks(3)
+	var stood := chest.global_transform
+	for by: Array in [["trigger", 0.9, 0.0], ["grip", 0.0, 0.9]]:
+		var d := chest.drawers()[0]
+		d.set_value(0.0)
+		await _ticks(3)
+		var start := d.global_position
+		_place(start)
+		await _ticks(3)
+		_buttons(by[1], by[2])
+		await _ticks(3)
+		for i in 40:
+			_place(start + chest.global_basis.z * (0.005 * (i + 1)))
+			await get_tree().physics_frame
+		_buttons(0.0, 0.0)
+		_place(FAR)
+		await _ticks(10)
+		_ok(d.open_distance() > 0.15 and chest.drawer_body(0).position.z > 0.15,
+			"lock/ a hand's %s opens a locked chest's drawer (%.0f mm)" % [by[0], d.open_distance() * 1000.0])
+	_ok(not chest.is_picked_up() and not chest.can_pick_up(null) and chest.global_transform.is_equal_approx(stood),
+		"lock/ and the chest has not moved")
+	var box := _loose_box(chest.global_transform * chest.drawer_seat_local(0) + Vector3(0, 0.03, 0))
+	for i in 40:
+		await get_tree().physics_frame
+	_ok(not box.freeze and not chest.carry().is_latched(box), "lock/ what lies in it is loose, not carried")
+	box.free()
+	chest.free()
+
+	var wall := _slab(StaticBody3D.new(), Vector3(6, 3, 0.2), Vector3(0, 1.5, -8.1))
+	await _ticks(2)
+	var shelf := sp.deserialize_object({"type": "wall_shelf", "position": [0, 1.5, -7.998], "rotation": [0, 0, 0],
+		"stuck": true, "locked": true}) as DrawerFurniture
+	add_child(shelf)
+	await _ticks(5)
+	_ok(shelf.is_stuck() and shelf.freeze and not shelf.can_pick_up(null), "lock/ a wall shelf comes back hung and locked")
+	ObjectLock.set_locked(shelf, false)
+	for i in 20:
+		await get_tree().physics_frame
+	_ok(shelf.is_stuck() and shelf.freeze and absf(shelf.global_position.y - 1.5) < 0.0005,
+		"lock/ unlocked, it goes on hanging (y %.3f)" % shelf.global_position.y)
+	shelf.picked_up.emit(shelf)
+	_ok(not shelf.is_stuck() and shelf.freeze_mode == RigidBody3D.FREEZE_MODE_KINEMATIC and not shelf.restore_freeze,
+		"lock/ and comes down in a hand (mode %d)" % shelf.freeze_mode)
+	shelf.free()
 	wall.free()
 
 

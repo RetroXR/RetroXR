@@ -1083,6 +1083,19 @@ func _group_getup() -> void:
 				"getup: %s %s against the wall gets up in the room, on the floor (head at %s)" % [row[0], (p["eye"] as Node).name, str(cam)])
 		seat.free()
 		await _frames(1)
+	# Locked in place, as a furnished room's seats are: sat on and got up from all the same, and it stays put.
+	for id: String in ["sofa_overstuffed", "bed_captain", "chair_desk"]:
+		var fixed := _furniture(id, Vector3(-0.5, 0.0, 0.0))
+		ObjectLock.set_locked(fixed, true)
+		await _frames(2)
+		var stood := fixed.global_transform
+		_press_place(fixed.places()[0])
+		var on := fixed.is_occupied()
+		_press_place(fixed.places()[0])
+		_ok(on and not fixed.is_occupied() and not fixed.can_pick_up(null) and fixed.global_transform.is_equal_approx(stood),
+			"getup: a locked %s is sat on and got up from, and stays where it is" % id)
+		fixed.free()
+		await _frames(1)
 	# In the open the stand point is where the player gets up, as before.
 	var open := _furniture("stool_mission", Vector3(-0.5, 0.0, 0.0))
 	await _frames(2)

@@ -226,6 +226,7 @@ func _ready() -> void:
 		_test_descendant_index()
 	if _want_group("lock"):
 		_test_lock_freeze_mode()
+		await _test_lock_over_a_park()
 	_restore()
 
 	_finish()
@@ -246,6 +247,64 @@ func _test_lock_freeze_mode() -> void:
 	ObjectLock.set_locked(body, false)
 	_ok(not body.freeze and body.freeze_mode == RigidBody3D.FREEZE_MODE_KINEMATIC,
 		"lock/unlocked, it has its own mode back (mode %d, frozen %s)" % [body.freeze_mode, body.freeze])
+	body.free()
+
+
+## Something else parks a body after it was locked, as every restore does: a rug sticks to the floor, a device floats.
+## Unlocking gives back THAT, not the loose body from before it (a furnished room's rug fell through the floor).
+func _test_lock_over_a_park() -> void:
+	var ground := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	(shape.shape as BoxShape3D).size = Vector3(4, 0.2, 4)
+	ground.add_child(shape)
+	add_child(ground)
+	ground.global_position = Vector3(60, -0.1, 0)
+	var rug := ScenePersistence.new().deserialize_object({"type": "poster", "position": [60, 0.002, 0],
+		"rotation": [-90, 0, 0], "image_path": "res://imported-assets/room_layouts/bedroom_90s/90s_bedroom_rug.jpg",
+		"size_scale": 4.0, "stuck": true, "locked": true}) as Poster
+	add_child(rug)
+	for i in 8:
+		await get_tree().physics_frame
+	var stick := rug.get_node("SurfaceStick") as SurfaceStick
+	_ok(rug.is_stuck() and ObjectLock.is_locked(rug) and rug.freeze and not rug.can_pick_up(null),
+		"lock/a rug comes back stuck to the floor and locked")
+	_ok(not stick.is_held(), "lock/locked is not held")
+	ObjectLock.set_locked(rug, false)
+	for i in 20:
+		await get_tree().physics_frame
+	_ok(rug.is_stuck() and rug.freeze and absf(rug.global_position.y - 0.002) < 0.0005 and rug.can_pick_up(null),
+		"lock/unlocked, it lies where it lay and can be taken (y %.3f, frozen %s)" % [rug.global_position.y, rug.freeze])
+	# Taken up: the mode its scene gives it, not the lock's.
+	stick.peel(true)
+	var own := (load(rug.scene_file_path) as PackedScene).instantiate() as RigidBody3D
+	_eq(rug.freeze_mode, own.freeze_mode, "lock/taken up, it has its own freeze mode")
+	own.free()
+	# Its menu's Peel, locked and stuck: off, and nobody's to unlock.
+	stick.try_stick()
+	ObjectLock.set_locked(rug, true)
+	rug.peel()
+	_ok(not rug.is_stuck() and not ObjectLock.is_locked(rug) and not rug.freeze, "lock/peeled from its menu, it is loose and unlocked")
+	# Locked where it hangs in the air, no hand has it: no outline, no resizing by the hand's keys.
+	rug.global_position = Vector3(60, 1.5, 0)
+	ObjectLock.set_locked(rug, true)
+	_ok(rug.freeze and not rug.is_stuck() and not stick.is_held(), "lock/locked in the air, it is not held either")
+	rug.free()
+	ground.free()
+
+	var body := XRToolsPickable.new()
+	ObjectLock.set_locked(body, true)
+	add_child(body)
+	var afloat := FloatLock.attach(body, true)
+	for i in 2:
+		await get_tree().process_frame
+	ObjectLock.set_locked(body, false)
+	_ok(body.freeze, "lock/a floating device, unlocked, floats on")
+	ObjectLock.set_locked(body, true)
+	afloat.set_enabled(false)
+	_ok(body.freeze, "lock/floating switched off, a locked one stays put")
+	ObjectLock.set_locked(body, false)
+	_ok(not body.freeze, "lock/and drops once it is unlocked")
 	body.free()
 
 
@@ -1852,6 +1911,16 @@ const LAYOUT := "t.layouts:den"
 const NOT_IN_A_LAYOUT := ["system", "retro_controller", "cartridge", "disc", "port_cover"]
 
 
+## What a shipped layout locks in place: its furniture and its rugs (posters lying on the floor). What stands on the
+## furniture and hangs on the walls is the player's to take.
+func _locked_in_a_layout(o: Dictionary) -> bool:
+	var type := str(o["type"])
+	if type == "poster":
+		return absf(float(o["rotation"][0]) + 90.0) < 5.0 and float(o["position"][1]) < 0.05
+	return type in ScenePersistence.LIVING_ROOM_IDS or type in ScenePersistence.SEAT_FURNITURE_IDS \
+		or type in ["table", "nightstand", "mission_nightstand", "mission_chest", "wall_shelf", "corkboard"]
+
+
 ## The room's covers once its cover slots have settled: how many slots there are, how many hold a cover, and how many
 ## covers are in the room at all.
 func _layout_covers() -> Dictionary:
@@ -1892,6 +1961,13 @@ func _test_layouts() -> void:
 			if str(o["type"]) in NOT_IN_A_LAYOUT or not ScenePersistence._is_known_type(str(o["type"])):
 				barred.append(o["type"])
 		_eq(barred, [], tag + "holds no console and no unknown type")
+		var wrong: Array = []
+		var locks := 0
+		for o: Dictionary in objects:
+			locks += int(bool(o.get("locked", false)))
+			if bool(o.get("locked", false)) != _locked_in_a_layout(o):
+				wrong.append("%s %s" % [o["type"], o["id"]])
+		_eq(wrong, [], tag + "locks its furniture and rugs in place, and nothing else")
 		var bad: Array = []
 		_stray_strings(doc, bad)
 		_eq(bad, [], tag + "names nothing of a mod's or a player's, and every file it names is here")
@@ -1906,9 +1982,14 @@ func _test_layouts() -> void:
 		_eq([covers["there"], covers["seated"]], [covers["slots"], covers["slots"]],
 			tag + "has one cover on each cover slot and none loose")
 		var blank := 0
+		var fixed := 0
 		for n: Node in get_tree().get_nodes_in_group("spawned"):
+			if n is XRToolsPickable and ObjectLock.is_locked(n) and (n as XRToolsPickable).freeze \
+					and not (n as XRToolsPickable).can_pick_up(null):
+				fixed += 1
 			if n is Poster and (n as Poster)._texture == null:
 				blank += 1
+		_ok(locks > 0 and fixed == locks, tag + "stands with them locked (%d of %d)" % [fixed, locks])
 		_eq(blank, 0, tag + "every poster shows its picture")
 		sp.clear_scene(self)
 		for i in range(20):

@@ -19,6 +19,16 @@ player's manifest: `ScenePersistence.get_slots()` puts the room's layouts after 
 - **No console in a shipped layout**: most console models are mods and a new player has none. No path into anybody's
   library either. `scene_tests` `layouts/` checks both for every shipped layout, that every file it names is here, and
   that it loads whole.
+- **Its furniture and rugs are LOCKED IN PLACE** (`"locked": true`, the object menu's own lock, `ObjectLock`; 2026-12-25), so
+  a hand reaching for what stands on a shelf cannot bring the shelf. Drawers, doors and seats work all the same, and the
+  menu unlocks a piece. What stands on the furniture and hangs on the walls is not locked; a wall shelf and a corkboard
+  are, as they hold things. `make_room_layout.py` locks by ScenePersistence's own lists (`--leave-unlocked`), and
+  `scene_tests` `layouts/` holds every shipped one to it. **A locked piece never settles**: it stands where the file puts
+  it, so a hand-written pose must be a settled one (the apartment's furniture was written 1 to 4 mm up, its floor rocker
+  19 mm and level).
+- **Whatever parks a body goes through `ObjectLock.set_parked`, never a bare `freeze`** (SurfaceStick, FloatLock,
+  RetroSystem's floating). A restore locks first and sticks after, so the lock remembered "loose", and unlocking a rug
+  dropped it through its floor. "Is it held" is `SurfaceStick.is_held()`: a locked body is frozen too.
 - **A poster's `image_path` may be a `res://` picture** (`Poster._load_image` goes through ResourceLoader: in an export an
   imported picture is no FILE). It is GPU-compressed, where a player's own picture is resident as RGBA. In a session a
   `res://` picture is left alone on a peer (`NetObjectSync._resolve_file_fields`): every install has it.

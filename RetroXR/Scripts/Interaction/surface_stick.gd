@@ -97,7 +97,7 @@ static func attach(body: RigidBody3D, ray: RayCast3D) -> SurfaceStick:
 func _bind(body: RigidBody3D, ray: RayCast3D) -> void:
 	_body = body
 	_ray = ray
-	_orig_freeze_mode = body.freeze_mode
+	_orig_freeze_mode = ObjectLock.own_freeze_mode(body)
 	set_physics_process(true)
 
 
@@ -105,12 +105,16 @@ func is_stuck() -> bool:
 	return is_instance_valid(target)
 
 
+## Whether something is holding it: `freeze` is the one predicate every hold sets (see the class comment). A locked body is
+## frozen too, and nothing can hold it.
+func is_held() -> bool:
+	return is_instance_valid(_body) and _body.freeze and not is_stuck() and not ObjectLock.is_locked(_body)
+
+
 func _physics_process(_delta: float) -> void:
 	if not is_instance_valid(_body):
 		return
-	# `freeze` is the one predicate every hold sets — see the class comment.
-	var held := _body.freeze and not is_stuck()
-	if held:
+	if is_held():
 		_was_held = true
 		return
 	if _was_held:
@@ -239,8 +243,7 @@ func stick_to(collider: Node3D, point: Vector3, normal: Vector3) -> void:
 	# the host costs nothing.
 	_body.linear_velocity = Vector3.ZERO
 	_body.angular_velocity = Vector3.ZERO
-	_body.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
-	_body.freeze = true
+	ObjectLock.set_parked(_body, true, RigidBody3D.FREEZE_MODE_STATIC)
 	if not walls_only and _body.get_parent() != host:
 		_body.reparent(host, true)
 	if host is CollisionObject3D:
@@ -277,10 +280,9 @@ func peel(held: bool = false) -> void:
 		var scene := _body.get_tree().current_scene if _body.is_inside_tree() else null
 		if scene != null and not walls_only and _body.get_parent() != scene:
 			_body.reparent(scene, true)
-		_body.freeze_mode = _orig_freeze_mode as RigidBody3D.FreezeMode
+		ObjectLock.set_parked(_body, held, _orig_freeze_mode)
 		_body.restore_freeze = false
 		if not held:
-			_body.freeze = false
 			_body.sleeping = false
 		_body.reset_physics_interpolation()
 	stuck_changed.emit(null)
@@ -349,8 +351,7 @@ func repark() -> void:
 		return
 	_body.linear_velocity = Vector3.ZERO
 	_body.angular_velocity = Vector3.ZERO
-	_body.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
-	_body.freeze = true
+	ObjectLock.set_parked(_body, true, RigidBody3D.FREEZE_MODE_STATIC)
 
 
 ## The node a poster should hang off: the nearest ancestor that is a spawned object

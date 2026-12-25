@@ -1774,7 +1774,7 @@ func set_ignore_gravity(on: bool) -> void:
 	if on:
 		_freeze_in_place()
 	elif not is_picked_up():
-		freeze = false
+		ObjectLock.set_parked(self, false)
 		sleeping = false
 	NetworkManager.report_event(NetEvents.Event.EV_SYS_GRAVITY, {"sys": self, "on": on})
 
@@ -1789,7 +1789,7 @@ func _freeze_in_place() -> void:
 	if ignore_gravity and not is_picked_up():
 		linear_velocity = Vector3.ZERO
 		angular_velocity = Vector3.ZERO
-		freeze = true
+		ObjectLock.set_parked(self, true)
 
 
 ## Show/hide+park the video-out cables per the video_out_enabled toggle.

@@ -13,6 +13,11 @@ a multiple of 4 so that the GPU can compress them). Give their .import files the
   - anything holding a file from your library (a game, a book, a tape), always: nobody else has it;
   - a lead left hanging because the thing it was plugged into went. (A player whose tape went only loses the tape.)
 
+The furniture and the rugs are LOCKED IN PLACE (the object menu's own lock), so that nobody drags a bed across the room
+reaching for what stands on it; what lies on the furniture and hangs on the walls stays free to take. --leave-unlocked
+keeps the locks as you saved them. A locked piece stands exactly where the file puts it and never settles, which a saved
+room has done already.
+
 It ends with an error if a path into your own folders is still in the file.
 """
 import argparse
@@ -36,6 +41,37 @@ REFERENCE_LISTS = ("sockets", "cards", "expansions", "extra_tvs")
 # taken out of the record, never set to null: null says the player had that cover OFF, and a slot not named gets a
 # fresh cover when the room loads (CoverSlots, ArcadeCoinEntries).
 SLOT_RECORDS = ("cover_slots", "port_covers", "coin_entries", "cell_slots")
+
+
+# What is furniture, by ScenePersistence's own lists, and the pieces it names one at a time.
+FURNITURE_LISTS = ("LIVING_ROOM_IDS", "SEAT_FURNITURE_IDS")
+FURNITURE = ("table", "nightstand", "mission_nightstand", "mission_chest", "wall_shelf", "corkboard")
+PERSISTENCE = Path(__file__).resolve().parent.parent / "RetroXR/Scripts/Data/scene_persistence.gd"
+
+
+def furniture_types() -> set:
+    source = PERSISTENCE.read_text(encoding="utf-8")
+    types = set(FURNITURE)
+    for name in FURNITURE_LISTS:
+        types.update(re.findall(r'"(\w+)"', re.search(rf"^const {name} := \[(.*?)\]", source, re.M | re.S).group(1)))
+    return types
+
+
+def is_rug(entry: dict) -> bool:
+    """A poster lying on the floor, face up."""
+    return entry["type"] == "poster" and entry.get("stuck", False) and abs(entry["rotation"][0] + 90.0) < 5.0 \
+        and abs(entry["position"][1]) < 0.05
+
+
+def lock_furniture(objects: list) -> list:
+    """Lock every piece of furniture and every rug; the types of what was locked."""
+    types = furniture_types()
+    out = []
+    for o in objects:
+        if (o["type"] in types or is_rug(o)) and not o.get("locked", False):
+            o["locked"] = True
+            out.append("rug" if is_rug(o) else o["type"])
+    return out
 
 
 def saves_root() -> Path:
@@ -128,6 +164,7 @@ def main() -> None:
     ap.add_argument("out", type=Path, help="a folder inside RetroXR/")
     ap.add_argument("--keep-mod-objects", action="store_true")
     ap.add_argument("--keep-systems", action="store_true")
+    ap.add_argument("--leave-unlocked", action="store_true")
     a = ap.parse_args()
 
     slot = json.loads(find_slot(a.room, a.slot).read_text(encoding="utf-8"))
@@ -165,6 +202,8 @@ def main() -> None:
             o["image_path"] = f"{base}/{name}"
             print(f"picture: {name}")
     slot["objects"] = [forget(o, gone) for o in kept]
+    if not a.leave_unlocked:
+        print("locked in place: " + (", ".join(lock_furniture(slot["objects"])) or "nothing"))
     text = json.dumps(slot, indent="\t", ensure_ascii=False) + "\n"
     stray = [s for s in re.findall(r'"([^"]*)"', text) if re.match(r"^([A-Za-z]:[\\/]|/|user://)", s)]
     if stray:

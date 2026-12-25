@@ -1000,7 +1000,9 @@ slots (register that room first). The tool leaves out what other players would n
 have: files from your library always, consoles unless `--keep-systems`, and things
 that come from a mod unless `--keep-mod-objects` (list those mods in your
 `dependencies`; without one, its things are simply missing from the room). Posters'
-pictures are copied beside the layout. An older RetroXR has no
+pictures are copied beside the layout, and the furniture and rugs are locked in place
+(a player unlocks a piece from its menu; `--leave-unlocked` keeps your save's own
+locks). An older RetroXR has no
 `register_room_layout`: call it behind `api.has_method(&"register_room_layout")`.
 
 A **room option** is a row on the SCENE tab's Room Options page: something the player can

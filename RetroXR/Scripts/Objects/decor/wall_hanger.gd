@@ -59,7 +59,7 @@ func _process(_delta: float) -> void:
 		stick.aim_direction = -holder.global_basis.z
 		if stick.is_stuck():
 			stick.peel(true)
-	var hit: Dictionary = stick.predict() if _body.freeze and not stick.is_stuck() else {}
+	var hit: Dictionary = stick.predict() if stick.is_held() else {}
 	_ghost.visible = not hit.is_empty()
 	if _ghost.visible:
 		_ghost.global_transform = stick.pose_for(hit) * Transform3D(Basis.IDENTITY, _ghost.get_meta(&"centre"))

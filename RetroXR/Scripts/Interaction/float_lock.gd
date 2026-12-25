@@ -52,7 +52,7 @@ func set_enabled(on: bool) -> void:
 	if on:
 		_park()
 	elif is_instance_valid(_body) and not _held():
-		_body.freeze = false
+		ObjectLock.set_parked(_body, false)
 		_body.sleeping = false
 	changed.emit(enabled)
 
@@ -70,7 +70,7 @@ func _park() -> void:
 		return
 	_body.linear_velocity = Vector3.ZERO
 	_body.angular_velocity = Vector3.ZERO
-	_body.freeze = true
+	ObjectLock.set_parked(_body, true)
 
 
 func _held() -> bool:

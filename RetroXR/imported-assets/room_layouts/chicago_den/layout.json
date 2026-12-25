@@ -14,6 +14,7 @@
 				0,
 				0
 			],
+			"locked": true,
 			"image_path": "res://imported-assets/room_layouts/chicago_den/rug_triangles.jpg",
 			"size_scale": 7.4,
 			"fit_mode": 0,
@@ -33,6 +34,7 @@
 				0,
 				0
 			],
+			"locked": true,
 			"image_path": "res://imported-assets/room_layouts/chicago_den/rug_bluegray.jpg",
 			"size_scale": 4.8,
 			"fit_mode": 0,
@@ -44,14 +46,15 @@
 			"type": "tv_stand_wall_unit",
 			"position": [
 				-3.3,
-				0.004,
+				0.0,
 				0.325
 			],
 			"rotation": [
-				0,
-				90,
-				0
-			]
+				0.0,
+				90.0,
+				0.0
+			],
+			"locked": true
 		},
 		{
 			"id": 3,
@@ -102,56 +105,60 @@
 			"type": "sofa_overstuffed",
 			"position": [
 				0.12,
-				0.004,
+				0.003,
 				0.325
 			],
 			"rotation": [
-				0,
-				-90,
-				0
-			]
+				0.0,
+				-90.0,
+				0.0
+			],
+			"locked": true
 		},
 		{
 			"id": 5,
 			"type": "pouf",
 			"position": [
 				-1.4,
-				0.004,
+				0.003,
 				0.325
 			],
 			"rotation": [
-				0,
-				0,
-				0
-			]
+				0.0,
+				0.0,
+				0.0
+			],
+			"locked": true
 		},
 		{
 			"id": 6,
 			"type": "bean_bag",
 			"position": [
 				-1.75,
-				0.004,
+				0.003,
 				1.72
 			],
 			"rotation": [
-				0,
-				-122,
-				0
-			]
+				0.0,
+				-122.0,
+				0.0
+			],
+			"locked": true
 		},
 		{
 			"id": 7,
 			"type": "floor_rocker",
 			"position": [
-				-1.35,
-				0.004,
-				-0.92
+				-1.3526,
+				-0.015,
+				-0.9188
 			],
 			"rotation": [
-				0,
-				-58,
-				0
-			]
+				-4.75,
+				-57.97,
+				0.04
+			],
+			"locked": true
 		},
 		{
 			"id": 8,
@@ -186,42 +193,45 @@
 			"type": "bookshelf_cube",
 			"position": [
 				3.385,
-				0.004,
+				0.0,
 				0.6
 			],
 			"rotation": [
-				0,
-				-90,
-				0
-			]
+				0.0,
+				-90.0,
+				0.0
+			],
+			"locked": true
 		},
 		{
 			"id": 11,
 			"type": "computer_desk_mission",
 			"position": [
 				3.262,
-				0.004,
+				0.0,
 				2.1
 			],
 			"rotation": [
-				0,
-				-90,
-				0
-			]
+				0.0,
+				-90.0,
+				0.0
+			],
+			"locked": true
 		},
 		{
 			"id": 12,
 			"type": "chair_desk",
 			"position": [
 				2.62,
-				0.004,
+				0.0,
 				2.06
 			],
 			"rotation": [
-				0,
-				78,
-				0
-			]
+				0.0,
+				78.0,
+				0.0
+			],
+			"locked": true
 		},
 		{
 			"id": 13,
@@ -643,42 +653,45 @@
 			"type": "bed_captain_navy",
 			"position": [
 				6.335,
-				0.004,
+				0.003,
 				0.935
 			],
 			"rotation": [
-				0,
-				-90,
-				0
-			]
+				0.0,
+				-90.0,
+				0.0
+			],
+			"locked": true
 		},
 		{
 			"id": 41,
 			"type": "nightstand",
 			"position": [
-				7.33,
-				0,
+				7.3299,
+				-0.0016,
 				2.1
 			],
 			"rotation": [
-				0,
-				-90,
-				0
-			]
+				-0.18,
+				-90.0,
+				0.12
+			],
+			"locked": true
 		},
 		{
 			"id": 42,
 			"type": "mission_chest",
 			"position": [
 				4.005,
-				0.004,
+				0.0,
 				0.9
 			],
 			"rotation": [
-				0,
-				90,
-				0
-			]
+				0.0,
+				90.0,
+				0.0
+			],
+			"locked": true
 		},
 		{
 			"id": 43,
@@ -764,7 +777,8 @@
 				0,
 				130,
 				0
-			]
+			],
+			"locked": true
 		},
 		{
 			"id": 47,
