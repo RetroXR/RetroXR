@@ -1092,6 +1092,44 @@ MSAA together (bedroom-probe.md, "What came of it"); it may have been this one t
   foveation without `VRS_XR`) is NOT in our 4.7.2 engine and is not needed for this: subsampled images
   stay off and Meta's method sets `VRS_XR`.
 
+### Glow and foveation together (2026-12-25)
+
+Godot's manual (OpenXR Settings, "Foveation Level") says foveation "is disabled if post effects are used such as glow",
+naming no renderer. Read in the engine, that is the COMPATIBILITY renderer, whose glow draws the room into a buffer of
+its own that the headset's foveation is not on. RetroXR is on Mobile, where the density map is bound to the main pass
+either way and glow refuses only the subsampled images (the class reference says exactly that). Measured on a Quest 3,
+the headset's own level 3, `"fov_load": 60`, the starting view (28 draws), GPU ms, two rounds each:
+
+| | foveation OFF | foveation 3 | saved |
+|---|---:|---:|---:|
+| glow on | 9.64, 9.70 | 5.76, 5.55 | 4.0 |
+| glow off (subsampled) | 9.27, 9.48 | 3.69, 3.73 | 5.7 |
+
+So glow keeps about 70% of the saving. Without the load, foveation on, VrApi's App time is 3.5 ms with glow and 2.45 without.
+
+### A Quest does warn an app about heat (2026-12-25, logged, nothing acts on it)
+
+`OpenXRInterface.cpu_level_changed` / `gpu_level_changed` (`XR_EXT_performance_settings`; the names mislead, they carry
+a warning level and not a clock) reach an app on a Quest 3. Measured with a bare listener app and the runtime's own
+switch, `adb shell setprop debug.oculus.forceThermal N` (`''` to clear), sub domain THERMAL (2) every time:
+
+| forced state | warning | what the headset did (an empty scene) |
+|---|---|---|
+| 1 | GPU normal -> warning | nothing: 72 fps, same clocks |
+| 2 | nothing new | half the frame rate (45 of 90; the display went 72 -> 90 Hz, unexplained) |
+| 3 | CPU normal -> warning | clocks capped, CPU 4 -> 3 and GPU 3 -> 2; back to 72 Hz, 36 fps |
+| 4 | CPU and GPU warning -> impaired | the same |
+| cleared | both -> normal | full rate again within 5 s |
+
+Each arrived within ~20 ms of the runtime's `perfmgr: New thermal state`. Android's own
+`cmd thermalservice override-status` moves none of it. **OWED:** a really hot headset: how long there is between
+the first warning and the halved frame rate, which is the time quality could be lowered in. `HeatLog` is there to
+find out: a `[Heat]` line for every warning, for the frame rate falling under 80% of the display's rate after one (with
+how long that took) and for the end of it, each with the room and the quality in force. Warnings go to
+`user://logs/godot.log` at once (`run-as com.xenu.retroxr cat files/logs/godot.log`; the last five runs are kept), so
+a long session is not lost with logcat. `quality_tests --only=heat`. The levels themselves (`set_cpu_level`, `set_gpu_level`) are not used: the menu rows
+for them went on 2026-11-29.
+
 ### Foveation that follows the eyes (2026-12-25)
 
 On a headset that tracks eyes (Quest Pro, Meta VR Glasses; no Quest 3 or 3S) the sharp part of the density map moves

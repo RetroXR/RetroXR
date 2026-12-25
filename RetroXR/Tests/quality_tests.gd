@@ -61,6 +61,7 @@ func _ready() -> void:
 	_group_auto()
 	_group_governor_line()
 	_group_eyes()
+	_group_heat()
 	_group_up()
 	await _group_rtx()
 	await _group_decals()
@@ -142,6 +143,79 @@ func _group_eyes() -> void:
 	var qm: Node = QM.new()
 	_ok(qm.foveation_eye_tracked, "eyes/on by default")
 	qm.free()
+
+
+## An OpenXR interface that warns, and the quality manager HeatLog reads.
+class FakeHeat extends RefCounted:
+	@warning_ignore("unused_signal")
+	signal cpu_level_changed(reason: int, from: int, to: int)
+	@warning_ignore("unused_signal")
+	signal gpu_level_changed(reason: int, from: int, to: int)
+
+
+class FakeHeatQuality extends Node:
+	var eye_buffer_scale := 1.75
+	var msaa_3d := 1
+	var foveation_level := 3
+	var governor := {"on": true, "level": 2, "steps": 6}
+
+	func effective_display_rate() -> float:
+		return 72.0
+
+	func governor_status() -> Dictionary:
+		return governor
+
+
+func _group_heat() -> void:
+	var governor := QM.QUALITY_GOVERNOR
+	var curtain_was: int = governor.curtain_up
+	governor.curtain_up = 0
+	var xr := FakeHeat.new()
+	var qm := FakeHeatQuality.new()
+	var log := HeatLog.new()
+	var now := [100.0]
+	log.qm = qm
+	log.clock = func() -> float: return now[0]
+	# Outside the tree on purpose: frames are handed over by hand.
+	_ok(not log.listen(RefCounted.new()) and not log.listen(null), "heat/no warnings to hear is said, not an error")
+	_ok(log.listen(xr), "heat/it listens where there are")
+
+	var frames := func(fps: float, seconds: float) -> void:
+		for i in int(fps * seconds) + 1:
+			log._process(1.0 / fps)
+	xr.gpu_level_changed.emit(2, 0, 1)
+	_ok(log.lines.size() == 1 and log.lines[0].contains("GPU normal -> warning (heat)"), "heat/the first warning is written",
+		str(log.lines))
+	_ok(log.lines[0].contains("of 72") and log.lines[0].contains("eye 1.75x") and log.lines[0].contains("MSAA 1")
+		and log.lines[0].contains("foveation 3") and log.lines[0].contains("Auto Adjust step 2 of 6"),
+		"heat/with what the room was asking", str(log.lines))
+	frames.call(72.0, 5.0)
+	_eq(log.lines.size(), 1, "heat/nothing more while the frame rate holds")
+	now[0] = 130.0
+	governor.curtain_up = 1
+	frames.call(20.0, 5.0)
+	_eq(log.lines.size(), 1, "heat/a loading screen's frames are not judged")
+	governor.curtain_up = 0
+	frames.call(36.0, 6.0)
+	_ok(log.lines.size() == 2 and log.lines[1].contains("fell to 36") and log.lines[1].contains("30 s after"),
+		"heat/a fall is written once, and how long it took", str(log.lines))
+	now[0] = 160.0
+	xr.cpu_level_changed.emit(2, 0, 1)
+	_ok(log.lines.size() == 3 and log.lines[2].contains("CPU normal -> warning") and log.lines[2].contains("60 s after"),
+		"heat/the other chip's warning, from the same start", str(log.lines))
+	xr.gpu_level_changed.emit(2, 1, 0)
+	_eq(log.lines.size(), 4, "heat/one chip calm is not all calm")
+	now[0] = 190.0
+	xr.cpu_level_changed.emit(2, 1, 0)
+	_ok(log.lines.size() == 6 and log.lines[5].contains("back to normal after 90 s") and log.lines[5].contains("had fallen"),
+		"heat/and the end of it", str(log.lines))
+	qm.governor = {}
+	xr.gpu_level_changed.emit(2, 0, 2)
+	_ok(log.lines.size() == 7 and log.lines[6].contains("normal -> impaired") and log.lines[6].contains("Auto Adjust off")
+		and not log.lines[6].contains("after the first"), "heat/a second spell starts afresh", str(log.lines))
+	log.free()
+	qm.free()
+	governor.curtain_up = curtain_was
 
 
 ## Group filter on the check's own name, as the other suites do it.

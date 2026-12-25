@@ -1702,6 +1702,17 @@ func device_from_id(raw: String) -> Device:
 	return Device.UNKNOWN
 
 
+## Write down the headset's heat warnings (HeatLog). Called once OpenXR is up.
+func listen_for_heat(xr: Object) -> void:
+	var heat := HeatLog.new()
+	heat.name = "HeatLog"
+	heat.qm = self
+	if heat.listen(xr):
+		add_child(heat)
+	else:
+		heat.free()
+
+
 ## Apply this device's own starting points, over the headset's or the desktop's.
 ##
 ## Does nothing once a prefs file exists: a device default decides where a player

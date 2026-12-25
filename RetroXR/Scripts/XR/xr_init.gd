@@ -44,6 +44,7 @@ func _ready() -> void:
 		QualityManager.apply_eye_buffer_scale()
 		# A live setting; applied here so a launch starts where the saved one says.
 		QualityManager.apply_foveation()
+		QualityManager.listen_for_heat(xr_interface)
 		# Enable XR rendering — this also signals desktop support nodes to disable
 		# themselves (xr_start_shim.gd returns get_viewport().use_xr).
 		get_viewport().use_xr = true
