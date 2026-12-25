@@ -42,6 +42,37 @@ static func click(ctrl: XRController3D, down: bool,
 		CLICK_DOWN_MS if down else CLICK_UP_MS, key)
 
 
+## Whether the player wants detailed haptics (OPTIONS > General).
+static func detailed() -> bool:
+	return AppPrefs.detailed_haptics
+
+
+## Play a shaped effect on [param ctrl], or its plain pulse where the headset has no
+## parametric haptics or the player switched them off. [param strength] multiplies it,
+## and the player's haptics setting does too.
+static func play(ctrl: XRController3D, effect: HapticEffect, strength: float = 1.0,
+		key: StringName = &"effect") -> void:
+	if not is_instance_valid(ctrl):
+		return
+	if detailed() and driver().play(ctrl.tracker, effect.scaled(strength * XRToolsUserSettings.haptics_scale)):
+		return
+	pulse(ctrl, clampf(effect.fallback_magnitude * strength, 0.0, 1.0), effect.fallback_ms, key)
+
+
+## What plays effects and two-motor rumble, made on first use and handed to the
+## rumble manager, which asks it before every pulse.
+static func driver() -> HapticDriver:
+	var there := XRToolsRumbleManager.driver as HapticDriver
+	if there == null:
+		there = HapticDriver.new()
+		if Engine.has_singleton("ParametricHaptics"):
+			there.bridge = Engine.get_singleton("ParametricHaptics")
+		else:
+			print("[Haptics] no haptics-godot library on this platform: plain pulses")
+		XRToolsRumbleManager.driver = there
+	return there
+
+
 ## The controller driving [param node] — a pointer or pickup function, which the
 ## rig parents to its XRController3D. Null for anything with no controller behind
 ## it (the desktop reticle), which is exactly the case that must not rumble.

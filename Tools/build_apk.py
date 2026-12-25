@@ -96,7 +96,7 @@ ANDROID_STAMP = ".retroxr_android_commit"   # the engine commit the Android temp
 
 # The natives the APK must carry, as release.yml's "Check the APK" step lists them.
 NATIVES = ("liblibretro_godot", "libarchive_godot", "libverlet_rope", "libpaper_godot",
-           "libgrab_godot", "libvlc_godot", "libgodot-pdfium", "libmetaxr-audio",
+           "libgrab_godot", "libhaptics_godot", "libvlc_godot", "libgodot-pdfium", "libmetaxr-audio",
            "libgodotopenxrvendors", "libvlc.so", "libpdfium.so", "libMetaXRAudioUnity.so")
 
 # What the import pass may print without it being our change (the same list as CI).

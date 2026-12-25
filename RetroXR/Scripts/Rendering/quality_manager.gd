@@ -544,6 +544,8 @@ func _run_vrs_probe() -> void:
 		get_tree().root.msaa_3d = m as Viewport.MSAA
 	if bool(cfg.get("fov_pattern", false)) or cfg.has("fov_load"):
 		_probe_foveation_pattern(int(cfg.get("fov_load", 0)))
+	if bool(cfg.get("haptics", false)):
+		await _probe_haptics()
 	if cfg.has("power_on"):
 		# Switch on the room's machine of this systemid (its media already in it)
 		# and log its core's frame rate each second, so a core's cost in the ROOM
@@ -641,6 +643,34 @@ func _run_vrs_probe() -> void:
 		await _probe_bisect_children(String(cfg["bisect_children"]), int(cfg.get("frames", 60)))
 	if cfg.has("report") or _probe_profile_transfers:
 		_probe_report(maxi(int(cfg.get("report", 72)), 1))
+
+
+## Every shaped effect on both controllers, then the two motors swept from the big
+## one to the small one, and whether the headset's runtime took each. How they feel
+## is a hand's to say.
+func _probe_haptics() -> void:
+	var driver := Haptics.driver()
+	var effects := {"cartridge": HapticEffect.cartridge_insert(), "arcade_press": HapticEffect.arcade_press(),
+		"arcade_release": HapticEffect.arcade_release(), "knob_detent": HapticEffect.knob_detent(),
+		"knob_end": HapticEffect.knob_end()}
+	for hand: StringName in HapticDriver.HANDS:
+		print("[VRSProbe] haptics %s: available=%s detailed=%s" % [hand, driver.available(hand), Haptics.detailed()])
+		for what: String in effects:
+			print("[VRSProbe] haptics %s %s taken=%s" % [hand, what, driver.play(hand, effects[what])])
+			await get_tree().create_timer(0.8).timeout
+	var motors := MotorRumbleEvent.new()
+	motors.indefinite = true
+	XRToolsRumbleManager.add(&"vrsprobe", motors, HapticDriver.HANDS.keys())
+	var held := 0
+	for i in 180:
+		motors.weak = i / 179.0
+		motors.strong = 1.0 - motors.weak
+		motors.magnitude = XRToolsRumbleManager.combine_magnitudes(motors.weak, motors.strong)
+		await get_tree().process_frame
+		if driver.streaming(&"left_hand") and driver.streaming(&"right_hand"):
+			held += 1
+	XRToolsRumbleManager.clear(&"vrsprobe")
+	print("[VRSProbe] haptics rumble: streamed on both hands for %d of 180 frames" % held)
 
 
 func _probe_power_on(systemid: String) -> void:

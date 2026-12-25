@@ -113,6 +113,9 @@ var core_language: String = ""
 ## Whether a fingertip presses the buttons on pads, handhelds and the like
 ## (ControlPoke). On by default; read every frame, so a change takes at once.
 var poke_controls:    bool = true
+## Whether controllers play shaped effects and a pad's two motors apart (Haptics.play,
+## HapticDriver) where the headset can; off, every one is the plain pulse.
+var detailed_haptics: bool = true
 ## How a hand holds a stylus or the Pico's pen, in degrees off the hold it comes with, down the controller's handle:
 ## its tip tilted forward, and turned to the right (the left hand's is mirrored). The holding hand's stick sets them
 ## (HeldToolTurn) and OPTIONS > General shows them.
@@ -801,6 +804,7 @@ func load_prefs() -> void:
 	xr_display_mode = _prefs_xr_display_mode(data, "xr_display_mode", xr_display_mode)
 	controller_hands = JsonStore.get_bool(data, "controller_hands", controller_hands)
 	poke_controls    = JsonStore.get_bool(data, "poke_controls",    poke_controls)
+	detailed_haptics = JsonStore.get_bool(data, "detailed_haptics", detailed_haptics)
 	# New keys: "stylus_hide_hand", "stylus_tilt" and "stylus_turn" were written on every save while the defaults were
 	# off, 0 and 0, whether chosen or not.
 	stylus_hide_hand = JsonStore.get_bool(data, "stylus_hand_hidden", stylus_hide_hand)
@@ -906,6 +910,7 @@ func _prefs_dict() -> Dictionary:
 		"xr_display_mode":  xr_display_mode,
 		"controller_hands": controller_hands,
 		"poke_controls":    poke_controls,
+		"detailed_haptics": detailed_haptics,
 		"stylus_hand_hidden": stylus_hide_hand,
 		"stylus_hold_tilt": stylus_tilt,
 		"stylus_hold_turn": stylus_turn,

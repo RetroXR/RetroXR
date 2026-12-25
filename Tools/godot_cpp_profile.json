@@ -36,6 +36,8 @@
     "Node3D",
     "OS",
     "Object",
+    "OpenXRAPIExtension",
+    "OpenXRExtensionWrapper",
     "PhysicsDirectSpaceState3D",
     "PhysicsPointQueryParameters3D",
     "PhysicsRayQueryParameters3D",

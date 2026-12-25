@@ -963,6 +963,11 @@ func _build_hud_options(vbox: VBoxContainer) -> void:
 	)
 
 	if MenuStyle.is_vr_mode():
+		# Shaped haptics against the plain pulse (default on). Read at every effect.
+		_toggle_row(vbox, "Detailed Controller Vibration", AppPrefs.detailed_haptics, func(on: bool) -> void:
+			AppPrefs.detailed_haptics = on
+			AppPrefs.save_prefs()
+		)
 		_stylus_rows(vbox)
 
 	# The blue outline on an object held in a VR hand (default off).

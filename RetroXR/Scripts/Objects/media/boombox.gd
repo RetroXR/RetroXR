@@ -217,6 +217,8 @@ func _dress_knob(part_name: String, changed: Callable) -> VRKnob:
 	if _model.part(part_name) == null:
 		push_warning("[%s] %s: the model has no %s" % [TAG, name, part_name])
 		return null
+	# One with stops is felt going into them.
+	knob.haptics = knob.detents > 0
 	knob.transform = _model.part_transform(part_name, self)
 	var pivot := knob.get_node("KnobPivot") as Node3D
 	var turned := pivot.rotation

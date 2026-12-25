@@ -21,6 +21,10 @@ const ALL_TRACKERS := [&"all"]
 # A Queue Per Haptic device (Dictionary<StringName, XRToolsRumbleManagerQueue>)
 var _queues: Dictionary = {}
 
+## LOCAL PATCH (RetroXR): plays shaped haptics (HapticDriver), or null. Asked for each
+## tracker every frame; while it has the hand, no pulse here may cancel what it plays.
+var driver: RefCounted = null
+
 
 ## Add support for is_xr_class
 func is_xr_class(xr_name: String) -> bool:
@@ -75,6 +79,7 @@ func _process(delta: float) -> void:
 
 		# default to noXRToolsRumbleManagerQueuensure it's a float, or it rounds to all or nothing!)
 		var magnitude: float = 0.0
+		var loudest: XRToolsRumbleEvent = null
 
 		# Iterate over the events
 		for key in haptic_queue.events.keys():
@@ -95,9 +100,14 @@ func _process(delta: float) -> void:
 			# If it's of greater magnitude, update left magnitude to be set
 			if event.magnitude > magnitude:
 				magnitude = event.magnitude
+				loudest = event
 
 		# scale the final magnitude
 		magnitude *= XRToolsUserSettings.haptics_scale
+
+		# LOCAL PATCH (RetroXR)
+		if driver != null and driver.take(tracker_name, loudest, magnitude):
+			continue
 
 		# Make that tracker rumble
 		if magnitude > 0 and XRServer.primary_interface:

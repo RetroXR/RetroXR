@@ -77,7 +77,6 @@ const SYMBOL_FONT_PATH := "res://fonts/SymbolsNerdFont-Regular.ttf"
 const PIVOT_NAME := "KnobPivot"
 ## Haptics: one rumble key for every knob (one hand turns one knob at a time).
 const HAPTIC_KEY := &"vr_knob"
-const HAPTIC_MS := 10
 ## Detent ticks closer together than this are dropped, so a fast swipe stays a
 ## run of ticks rather than a buzz. End stops and the centre are never dropped.
 const DETENT_MIN_GAP_MS := 30
@@ -558,7 +557,7 @@ func _feel(before: float) -> void:
 					magnitude = detent_magnitude
 	if magnitude <= 0.0:
 		return
-	Haptics.pulse(ctrl, magnitude, HAPTIC_MS, HAPTIC_KEY)
+	Haptics.play(ctrl, HapticEffect.knob_end() if arrived else HapticEffect.knob_detent(), magnitude, HAPTIC_KEY)
 	detent_felt.emit(magnitude)
 
 

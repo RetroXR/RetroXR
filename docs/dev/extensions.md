@@ -34,10 +34,10 @@ for a missing one rather than failing.
 - CI is not affected: `release.yml` builds the android extensions from source on every run.
   This bites **locally exported** builds only, which is what sideloading a debug APK is.
 
-### Sibling GDExtensions (archive-godot, verlet-rope, vlc-godot, godot-pdfium, metaxr-audio, surround-godot, paper-godot, grab-godot)
+### Sibling GDExtensions (archive-godot, verlet-rope, vlc-godot, godot-pdfium, metaxr-audio, surround-godot, paper-godot, grab-godot, haptics-godot)
 
 (`extensions/qr-scanner-android/` is there too, but it is a Gradle/Kotlin Android plugin, not a
-GDExtension: CLAUDE.md "Android plugin".) Eight other C++ GDExtensions live beside libretro-godot in `extensions/`, each with the same layout
+GDExtension: CLAUDE.md "Android plugin".) Nine other C++ GDExtensions live beside libretro-godot in `extensions/`, each with the same layout
 (`extensions/<name>/` with `SConstruct` + `SConscript` + `src/`, reusing `../libretro-godot/godot-cpp`,
 deploying to `RetroXR/<name>/`). Build each **from its own directory** (each has its own
 `VariantDir('Temp')`), or all at once with `Tools/build.py`.
@@ -126,6 +126,12 @@ deploying to `RetroXR/<name>/`). Build each **from its own directory** (each has
   python Tools/build.py android --only paper-godot
   "$godot" --headless --path RetroXR res://DevTools/perf/paper_sheet_probe.tscn   # numbers, timings
   ```
+
+- **haptics-godot** — `Xenu::ParametricHaptics`, an `OpenXRExtensionWrapper` for
+  `XR_EXT_haptic_parametric` (`haptics.md`). Its initialization level is CORE, not SCENE as the
+  others': OpenXR asks its wrappers what they want at SERVERS. The OpenXR headers it compiles
+  against are the engine's, copied to `thirdparty/openxr/` with their license. No runtime
+  dependency; without a headset it is there and says unsupported.
 
 - **grab-godot** — `Xenu::GrabDriverTick`, the per-physics-tick half of godot-xr-tools'
   `XRToolsGrabDriver` (`addons/godot-xr-tools/objects/grab_points/grab_driver.gd`, which

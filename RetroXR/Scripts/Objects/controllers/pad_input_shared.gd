@@ -97,7 +97,7 @@ class Rumble:
 	## Keyed on the owner rather than on a tracker, so transferring hands
 	## mid-rumble clears the old hand instead of leaving it buzzing.
 	var _owner: Node
-	var _event: XRToolsRumbleEvent = null
+	var _event: MotorRumbleEvent = null
 	var _pad_active: bool = false
 
 	func _init(owner: Node) -> void:
@@ -131,9 +131,13 @@ class Rumble:
 		# XRToolsRumbleManager re-pulses each tick until it is cleared.
 		if not hands.is_empty():
 			if _event == null:
-				_event = XRToolsRumbleEvent.new()
+				_event = MotorRumbleEvent.new()
 				_event.indefinite = true
+				# Makes the driver the manager asks, so the two motors are felt apart.
+				Haptics.driver()
 			_event.magnitude = combined
+			_event.weak = weak
+			_event.strong = strong
 			var trackers: Array = []
 			for hand: XRController3D in hands:
 				trackers.append(hand.tracker)

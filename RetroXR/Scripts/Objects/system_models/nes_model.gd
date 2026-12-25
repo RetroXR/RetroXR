@@ -1159,6 +1159,10 @@ func play_cartridge_insert(cartridge: Node3D, slot: Node3D) -> void:
 	if not _hand_did_it():
 		return
 	_play_sfx(_sfx_cart_insert, "cart_insert")
+	var cart := cartridge as RetroCartridge
+	var hand := cart.hand_that_let_go() if cart != null else null
+	if hand != null:
+		Haptics.play(hand, HapticEffect.cartridge_insert())
 	# Make sure the flap is up, then slide the cart home from where its ghost was
 	# standing. XRTools has already snapped/frozen it at the seat, and the start is
 	# read back off the zone rather than written down, so the ghost and the slide

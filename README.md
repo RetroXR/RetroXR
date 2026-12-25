@@ -141,8 +141,8 @@ pip install --user scons
 python Tools/build.py windows               # or linux, macos, android; --target release, --only <name>
 ```
 
-That builds the nine GDExtensions (`libretro-godot`, `archive-godot`, `verlet-rope`, `vlc-godot`,
-`godot-pdfium`, `metaxr-audio`, `surround-godot`, `paper-godot`, `grab-godot`) and prints a
+That builds the ten GDExtensions (`libretro-godot`, `archive-godot`, `verlet-rope`, `vlc-godot`,
+`godot-pdfium`, `metaxr-audio`, `surround-godot`, `paper-godot`, `grab-godot`, `haptics-godot`) and prints a
 pass/fail table. A fresh clone will not run without them. Needs MSVC, GCC/Clang, the Xcode
 command-line tools, or for Android the NDK (`ANDROID_NDK_ROOT` set, `ANDROID_HOME` empty). Linux
 links the system libVLC (`vlc-devel` to build, `vlc-libs` to run); macOS skips `vlc-godot` and

@@ -50,6 +50,15 @@ var _spawned: Array[Node] = []
 var _hands: Array[Dictionary] = []
 
 
+## What the caps asked the controllers to play (haptics_tests has the rest).
+class SpyDriver:
+	extends HapticDriver
+	var played: Array[HapticEffect] = []
+	func play(_tracker: StringName, effect: HapticEffect) -> bool:
+		played.append(effect)
+		return true
+
+
 func _ready() -> void:
 	suite_tag = "hand"
 	for a in OS.get_cmdline_user_args():
@@ -274,10 +283,17 @@ func _group_caps() -> void:
 	var input: ArcadeInput = r["input"]
 	var h := _hand()
 	var B := ArcadeProfiles.BUTTON_BITS
+	var spy := SpyDriver.new()
+	var driver_was := XRToolsRumbleManager.driver
+	var detailed_was := AppPrefs.detailed_haptics
+	XRToolsRumbleManager.driver = spy
+	AppPrefs.detailed_haptics = true
 	_tip_at(h, _cap_top(panel, "Btn1"))
 	_step(panel, [h])
 	_ok(panel.hand_buttons() == _bit(B[0]) and panel.hands_active(),
 		"caps: a fingertip on the face of button 1 presses button 1 (and only it)")
+	_ok(spy.played.size() == 1 and spy.played[0].clicks.size() == HapticEffect.arcade_press().clicks.size()
+		and spy.played[0].length() == HapticEffect.arcade_press().length(), "caps: and it feels like an arcade button going down")
 	_tip_at(h, _cap_top(panel, "Btn1") + _right(panel) * 0.001)
 	_step(panel, [h])
 	_ok(panel.hand_buttons() == _bit(B[0]), "caps: the press holds while the finger stays")
@@ -292,6 +308,10 @@ func _group_caps() -> void:
 	_ok(panel.hand_buttons() == _bit(B[0]), "caps: a finger that has just gone keeps it down for CONTACT_GRACE (a dropped frame)")
 	_step(panel, [h], 0.04)
 	_ok(panel.hand_buttons() == 0 and not panel.hands_active(), "caps: and then it is up")
+	_ok(spy.played.size() == 2 and spy.played[1].length() == HapticEffect.arcade_release().length(),
+		"caps: and is felt coming up, once", "%d played" % spy.played.size())
+	XRToolsRumbleManager.driver = driver_was
+	AppPrefs.detailed_haptics = detailed_was
 	# Sliding from a cap to the next without lifting: no gap between.
 	_tip_at(h, _cap_top(panel, "Btn1"))
 	_step(panel, [h])

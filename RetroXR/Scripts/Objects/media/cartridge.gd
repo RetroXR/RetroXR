@@ -183,6 +183,29 @@ func is_clamped() -> bool:
 	return host != null and host.is_tray_down()
 
 
+## How long after letting go a hand still feels what the cartridge does: a bay's
+## snap zone takes it within a tick or two of the release.
+const LET_GO_MS := 500
+
+var _let_go_by: WeakRef = null
+var _let_go_at := 0
+
+
+func _on_released(_what: Node3D, by: Node3D) -> void:
+	var ctrl := Haptics.controller_of(by)
+	if ctrl != null:
+		_let_go_by = weakref(ctrl)
+		_let_go_at = Time.get_ticks_msec()
+
+
+## The controller that has just let go of this, or null: the mouse, a peer or a
+## restored room put it where it is, or it was let go too long ago.
+func hand_that_let_go() -> XRController3D:
+	if _let_go_by == null or Time.get_ticks_msec() - _let_go_at > LET_GO_MS:
+		return null
+	return _let_go_by.get_ref() as XRController3D
+
+
 ## The clamp again, for a route that reaches the cart directly rather than through
 ## the socket holding it.
 func can_pick_up(by: Node3D) -> bool:
@@ -221,6 +244,7 @@ func _ready() -> void:
 		PicoStoryware.dress(self)
 	picked_up.connect(_on_picked_up)
 	dropped.connect(_on_dropped)
+	released.connect(_on_released)
 
 
 # ── e-Reader cards ────────────────────────────────────────────────────────────

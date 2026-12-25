@@ -424,7 +424,7 @@ func _fingers(ctrl: XRController3D, id: int, tip: Vector3, delta: float) -> void
 		poke.held += 1
 		_pressing[id] = poke
 		_lost[id] = 0.0
-		Haptics.click(ctrl, true, HAPTIC_KEY)
+		Haptics.play(ctrl, HapticEffect.arcade_press(), 1.0, HAPTIC_KEY)
 		PokeTip.claim_box_face(ctrl, poke.mesh, tip, poke.out(), PokeTip.CONTACT_ENGAGED)
 		return
 	# Nothing pressed: the disc of the fingertip still lands on the cap it is about to press.
@@ -459,7 +459,7 @@ func _lift(ctrl: XRController3D, id: int) -> void:
 		return
 	poke.held = maxi(0, poke.held - 1)
 	if is_instance_valid(ctrl):
-		Haptics.click(ctrl, false, HAPTIC_KEY)
+		Haptics.play(ctrl, HapticEffect.arcade_release(), 1.0, HAPTIC_KEY)
 
 
 ## A hand that is no longer there (freed, inactive) holds and presses nothing.

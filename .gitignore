@@ -124,6 +124,14 @@ RetroXR/grab-godot/*.lib
 RetroXR/grab-godot/*.pdb
 extensions/grab-godot/Temp/
 extensions/grab-godot/*.pdb
+# haptics-godot build artifacts
+RetroXR/haptics-godot/~*
+RetroXR/haptics-godot/*.exp
+RetroXR/haptics-godot/*.ilk
+RetroXR/haptics-godot/*.lib
+RetroXR/haptics-godot/*.pdb
+extensions/haptics-godot/Temp/
+extensions/haptics-godot/*.pdb
 
 # ── Compiled GDExtensions ─────────────────────────────────────────────────────
 # Our own six libraries are BUILD OUTPUT and are not carried in the repo — run
@@ -165,6 +173,9 @@ RetroXR/paper-godot/*paper_godot.*.dylib
 RetroXR/grab-godot/*grab_godot.*.dll
 RetroXR/grab-godot/*grab_godot.*.so
 RetroXR/grab-godot/*grab_godot.*.dylib
+RetroXR/haptics-godot/*haptics_godot.*.dll
+RetroXR/haptics-godot/*haptics_godot.*.so
+RetroXR/haptics-godot/*haptics_godot.*.dylib
 # The plain names release exports ship (Tools/build.py release_names).
 RetroXR/libretro-godot/*libretro_godot.dll
 RetroXR/libretro-godot/*libretro_godot.so
@@ -193,6 +204,9 @@ RetroXR/paper-godot/*paper_godot.dylib
 RetroXR/grab-godot/*grab_godot.dll
 RetroXR/grab-godot/*grab_godot.so
 RetroXR/grab-godot/*grab_godot.dylib
+RetroXR/haptics-godot/*haptics_godot.dll
+RetroXR/haptics-godot/*haptics_godot.so
+RetroXR/haptics-godot/*haptics_godot.dylib
 
 # Windows ReplaceFile() backups. The Win32 call that swaps a file in place leaves
 # the old copy behind as `~<name>~RF<hex>.TMP`, and something re-writes the OpenXR

@@ -6,7 +6,7 @@
     python Tools/build.py linux --only vlc-godot
     python Tools/build.py macos --target debug
 
-Nine extensions live in extensions/ and each needs its OWN scons invocation.
+Ten extensions live in extensions/ and each needs its OWN scons invocation.
 They share one profiled `godot-cpp` static library, which this script builds once
 per platform/target before linking the extensions with `build_library=no`. Each
 extension also has its own `VariantDir('Temp')`, so it still builds from its own
@@ -63,6 +63,7 @@ EXTENSIONS = [
     ("surround-godot", "extensions/surround-godot", "RetroXR/surround-godot", ALL_PLATFORMS),
     ("paper-godot", "extensions/paper-godot", "RetroXR/paper-godot", ALL_PLATFORMS),
     ("grab-godot", "extensions/grab-godot", "RetroXR/grab-godot", ALL_PLATFORMS),
+    ("haptics-godot", "extensions/haptics-godot", "RetroXR/haptics-godot", ALL_PLATFORMS),
 ]
 
 ARCH = {
