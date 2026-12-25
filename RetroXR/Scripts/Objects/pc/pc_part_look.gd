@@ -37,7 +37,7 @@ static func build(root: Node3D, part_id: String) -> void:
 	# The sized disks of the first build are the one disk there is now, under an older name.
 	var model := "hdd_disk" if kind == "hdd" else part_id
 	for level in LEVEL_ENDS.size():
-		_level(root, model, level)
+		add_level(root, model, level)
 	match kind:
 		"board":
 			_board_sockets(root)
@@ -52,7 +52,8 @@ static func build(root: Node3D, part_id: String) -> void:
 		led.material_override = _lens()
 
 
-static func _level(root: Node3D, model: String, level: int) -> void:
+## One level of a model, under `root` (the case's own insides are built by it too, PcCaseInsides).
+static func add_level(root: Node3D, model: String, level: int) -> void:
 	var path := MODELS % [model, model, level]
 	var scene := load(path) as PackedScene if ResourceLoader.exists(path) else null
 	if scene == null:

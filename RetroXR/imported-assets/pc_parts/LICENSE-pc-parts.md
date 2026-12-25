@@ -1,6 +1,6 @@
 # The PC parts' pictures
 
-Made in RetroXR-models (`generic/pc-boards`, `pc-processors`, `pc-memory`, `pc-cards`, `pc-drives`) and brought here by its
+Made in RetroXR-models (`generic/pc-boards`, `pc-processors`, `pc-memory`, `pc-cards`, `pc-drives`, `pc-case`) and brought here by its
 `common/boardkit/export_retroxr.py`: change the models there, never these files.
 
 The cards', chips' and labels' faces are made from the photographs below, squared up, cleared of what stands on them and of makers'

@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://cmgy1648dhjgq"
+path.s3tc="res://.godot/imported/pc_chassis_lod1.jpg-9a95affc28f103ca016c5f09e9fab92e.s3tc.stex"
+path.etc2="res://.godot/imported/pc_chassis_lod1.jpg-9a95affc28f103ca016c5f09e9fab92e.etc2.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/pc_parts/pc_chassis/pc_chassis_lod1.jpg"
+dest_files=["res://.godot/imported/pc_chassis_lod1.jpg-9a95affc28f103ca016c5f09e9fab92e.s3tc.stex", "res://.godot/imported/pc_chassis_lod1.jpg-9a95affc28f103ca016c5f09e9fab92e.etc2.stex"]
+
+[params]
+
+compress/high_quality=false
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

@@ -37,7 +37,7 @@ to RetroXR: give one whose ES-DE folder differs a `LEGACY` entry (ES-DE's
 A new platform needs a `SystemInfo` descriptor too (`RetroXR/SystemInfo/<id>.tres`; RomM
 maps a platform only to a systemid that has one), its media in `MediaDimensions`
 (`DISC_DIAMETERS` for a disc, `FLOPPY_SYSTEMS` for a computer on the PC tower), a
-computer in `SystemModelRegistry._COMPUTER_PLATFORMS`, and an icon when BAXY's Systematic set
+computer in `SystemModelRegistry._SHARED_TOWER_PLATFORMS`, and an icon when BAXY's Systematic set
 draws it (`Textures/SystemIcons/ATTRIBUTIONS.txt`). The 2026-11-05 merge's platforms got
 theirs, all but one: **`model2` has NO descriptor on purpose.** ES-DE's `model2` folder is
 one of `FOLDER_ALIASES["arcade"]`, where MAME plays those sets in the cabinet, and

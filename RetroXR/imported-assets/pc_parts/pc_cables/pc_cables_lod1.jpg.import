@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://dfxhtbv3iwwio"
+path.s3tc="res://.godot/imported/pc_cables_lod1.jpg-4e6ed8e27dad9e1bd4ad0e98ce44d0af.s3tc.stex"
+path.etc2="res://.godot/imported/pc_cables_lod1.jpg-4e6ed8e27dad9e1bd4ad0e98ce44d0af.etc2.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/pc_parts/pc_cables/pc_cables_lod1.jpg"
+dest_files=["res://.godot/imported/pc_cables_lod1.jpg-4e6ed8e27dad9e1bd4ad0e98ce44d0af.s3tc.stex", "res://.godot/imported/pc_cables_lod1.jpg-4e6ed8e27dad9e1bd4ad0e98ce44d0af.etc2.stex"]
+
+[params]
+
+compress/high_quality=false
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

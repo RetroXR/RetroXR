@@ -2,7 +2,7 @@
 ##
 ## The classic tower (RetroSystemModelPCTower) is one piece: its drives, its sockets and its picture are
 ## drawn into the shell and never change. This model is the same case, OPENED: the shell's closed box
-## is replaced by four panels and a side that comes off (a CoverSlots cover on the -X side, the
+## is replaced by four panels lined with bare steel (PcCaseInsides) and a side that comes off (a CoverSlots cover on the -X side, the
 ## battery door's arrangement), and what is inside is the player's:
 ##
 ##   BoardSeat   the motherboard, standing on the +X wall (PcPart; its processor, memory and card
@@ -46,19 +46,12 @@ const DRIVE_FACES := {
 	"floppy35": ["Drive35", "Drive35Door", "Drive35Led"],
 	"floppy525": ["Drive525", "Drive525Led"],
 }
-## The power supply block: 140 x 80 x 140 mm, on the floor against the back wall, under the board and behind the inlet.
-const PSU_SIZE := Vector3(0.14, 0.08, 0.14)
-## y 0.049: the mains inlet's housing (y 0.0639..0.0861) stands inside the block with 3 mm to spare, not flush with its top.
-const PSU_AT := Vector3(0.015, 0.049, -0.146)
 ## The shell's own bay plates (tower_mobile.glb): hidden, the drive faces and Blank_<kind> replace them.
 const SHELL_BLANKS := ["Bay35Blank", "Bay525Blank"]
-## Where a blank plate goes when a drive is missing: the face's middle (case frame) and size.
-const BLANKS := {
-	"cd": [Vector3(0.0, 0.3635, 0.2305), Vector3(0.146, 0.041, 0.003)],
-	"floppy35": [Vector3(0.0, 0.2420, 0.2305), Vector3(0.102, 0.0254, 0.003)],
-	"floppy525": [Vector3(0.0, 0.3220, 0.2305), Vector3(0.146, 0.041, 0.003)],
-	EXTRA_SEAT: [Vector3(0.0, PcCaseLayout.EXTRA_BAY_Y, 0.2305), Vector3(0.146, 0.041, 0.003)],
-}
+## The case from outside (_build_shell).
+const SHELL_MODEL := "pc_shell"
+## The mains inlet's mouth on `Back` (common/boardkit/iec.py: a 3 mm collar on the supply's 0.9 mm plate).
+const INLET_MOUTH_Z := -0.2239
 ## The front with its bays cut out (Tools/glb/open_pc_bezel.py): the shell's own is solid behind the drives' faces, and filled their slots.
 const OPEN_BEZEL := "res://imported-assets/consoles/pc_tower/tower_bezel_open.glb"
 
@@ -75,8 +68,6 @@ const FOLLOWED := {
 const FOLLOWED_CONTROLLER := [["ps2_keyboard", ""], ["ps2_mouse", ""], ["game_port", ""]]
 ## The silkscreen icons the shell draws on the wall (Back/): the parts carry their own now (PcPartLook.glyph), so these stay hidden.
 const WALL_GLYPHS := ["MouseLabel", "KeyboardLabel", "VgaLabel", "SpeakerLabel", "GameLabel"]
-## The fan in the back wall moves to the other side of it (the board's sockets are at the top, on the board's side): metres along X.
-const FAN_SHIFT_X := -0.09
 ## What a zone draws of a socket (the part has the real one): hidden, the zone and its highlight stay.
 const SOCKET_VISUALS := ["VgaJack", "TrsJack", "DviSocket", "DisplayPortSocket", "MiniDisplayPortSocket"]
 ## How long after a change the zones keep re-reading the parts' connectors (a part is carried into its seat for a moment).
@@ -90,8 +81,10 @@ var _build: Dictionary = {}
 var _problems: Array[String] = []
 var _panel_zone: XRToolsSnapZone = null
 var _case_look: Node3D = null
+var _insides: PcCaseInsides = null
+var _shell_look: Node3D = null
+var _panel_meshes: Array[MeshInstance3D] = []
 var _blanks: Dictionary = {}
-var _case_mat: Material = null
 var _settled := false
 var _controller_zones: Array = []
 var _av_ports: Array = []
@@ -105,7 +98,6 @@ func _ready() -> void:
 	super._ready()
 	_open_the_case()
 	_hide_case_sockets()
-	_move_fan()
 	_build_seats()
 	_build_panel()
 	get_tree().create_timer(SETTLE_SECONDS).timeout.connect(func() -> void:
@@ -121,39 +113,20 @@ func _ready() -> void:
 
 # ── the open case ───────────────────────────────────────────────────────────────────────────
 
-## Hide the shell's closed box and draw its walls (the shell's own material, so the colour is the tower's), leaving the
-## left side to the cover.
+## Hide the shell's closed box and draw the case that opens: its cover and back (_build_shell), leaving the left side to the panel.
 func _open_the_case() -> void:
 	var shell := get_node_or_null("Shell")
 	var closed := shell.find_child("Case", true, false) as MeshInstance3D if shell != null else null
 	if closed != null:
-		_case_mat = closed.get_active_material(0)
 		closed.visible = false
 	_open_the_bays(shell)
 	_case_look = Node3D.new()
 	_case_look.name = "OpenCase"
 	add_child(_case_look)
-	var x := PcCaseLayout.CASE_HALF_X
-	var depth := 0.437
-	var mid_z := -0.0015
-	_wall("Floor", Vector3(x * 2.0, 0.006, depth), Vector3(0, 0.003, mid_z))
-	_wall("Roof", Vector3(x * 2.0, 0.006, depth), Vector3(0, PcCaseLayout.CASE_HEIGHT - 0.003, mid_z))
-	_wall("WallRight", Vector3(0.004, PcCaseLayout.CASE_HEIGHT, depth), Vector3(x - 0.002, PcCaseLayout.CASE_HEIGHT * 0.5, mid_z))
-	_wall("WallBack", Vector3(x * 2.0, PcCaseLayout.CASE_HEIGHT, 0.004), Vector3(0, PcCaseLayout.CASE_HEIGHT * 0.5, -0.218))
-	# The power supply: a black block low at the back, behind the mains inlet (the inlet is its socket). It is the
-	# case's own and is not a part: nothing seats in it and it cannot be taken out.
-	var psu := MeshInstance3D.new()
-	psu.name = "PowerSupply"
-	var psu_mesh := BoxMesh.new()
-	psu_mesh.size = PSU_SIZE
-	psu.mesh = psu_mesh
-	var psu_mat := StandardMaterial3D.new()
-	psu_mat.albedo_color = Color(0.06, 0.06, 0.065)
-	psu_mat.roughness = 0.55
-	psu_mat.metallic = 0.3
-	psu.material_override = psu_mat
-	psu.position = PSU_AT
-	_case_look.add_child(psu)
+	_build_shell(shell)
+	# What is inside is the case's own and is not a part: bare steel, the drive cage, the power supply behind the mains inlet, and the cables.
+	_insides = PcCaseInsides.new()
+	_case_look.add_child(_insides)
 	# The shell's own bay blanks sit behind and between the drive faces: a drive seated or not, a plate of ours
 	# (Blank_<kind>) or the drive's own face is what shows, so nothing else is drawn on the front.
 	for stray: String in SHELL_BLANKS:
@@ -173,21 +146,40 @@ func _open_the_bays(shell: Node) -> void:
 	from.free()
 
 
-func _wall(wall_name: String, size: Vector3, at: Vector3) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	mi.name = wall_name
-	var bm := BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
-	if _case_mat != null:
-		mi.material_override = _case_mat
-	else:
-		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(0.784, 0.745, 0.651)
-		mi.material_override = m
-	mi.position = at
-	_case_look.add_child(mi)
-	return mi
+## The outside: RetroXR-models' generic/pc-case `pc_shell`, in the case's frame. `Cover` (roof and right side) and `Back` are the case's,
+## `Panel` is worn by the side that comes off (_dress_panel), a `Blank_<kind>` closes a bay with no drive in it. The tower's own fan, screws
+## and mains inlet are drawn on `Back`.
+func _build_shell(shell: Node) -> void:
+	_shell_look = Node3D.new()
+	_shell_look.name = "Outside"
+	_case_look.add_child(_shell_look)
+	for level in PcPartLook.LEVEL_ENDS.size():
+		PcPartLook.add_level(_shell_look, SHELL_MODEL, level)
+	for n: Node in _shell_look.get_children():
+		var part_name := PcCaseInsides.base_name(str(n.name))
+		if part_name == "Panel":
+			_panel_meshes.append(n as MeshInstance3D)
+			(n as MeshInstance3D).visible = false
+		elif part_name.begins_with("Blank_"):
+			var kind := part_name.trim_prefix("Blank_")
+			if not _blanks.has(kind):
+				_blanks[kind] = Node3D.new()
+				(_blanks[kind] as Node3D).name = part_name
+				add_child(_blanks[kind])
+			_shell_look.remove_child(n)
+			n.owner = null
+			(_blanks[kind] as Node3D).add_child(n)
+	for stray: String in ["FanGrille", "FanHole", "Screws"]:
+		var drawn := shell.find_child(stray, true, false) as Node3D if shell != null else null
+		if drawn != null:
+			drawn.visible = false
+	var inlet := get_node_or_null("Back/PowerInletVisual") as Node3D
+	if inlet != null:
+		inlet.visible = false
+	# The lead's plug is as wide as the inlet's collar and stops against it, where the back sheet's inlet has its mouth.
+	var inlet_seat := get_node_or_null("Back/PowerInlet") as Node3D
+	if inlet_seat != null:
+		inlet_seat.position.z = INLET_MOUTH_Z
 
 
 # ── seats ───────────────────────────────────────────────────────────────────────────────────
@@ -275,11 +267,20 @@ func _build_panel() -> void:
 	_panel_moved.call_deferred()
 
 
-## The panel is plain plastic until it is the case's colour.
+## The panel is a plain block until it wears the case's own side: the meshes are copies, for a panel can be put on another PC.
 func _dress_panel(what: Node3D) -> void:
-	var mesh := what.get_node_or_null("Mesh") as MeshInstance3D
-	if mesh != null and _case_mat != null:
-		mesh.material_override = _case_mat
+	var block := what.get_node_or_null("Mesh") as MeshInstance3D
+	if block == null or what.has_node("Look") or _panel_meshes.is_empty():
+		return
+	var look := Node3D.new()
+	look.name = "Look"
+	look.transform = PcCaseLayout.panel_transform().affine_inverse()
+	what.add_child(look)
+	for mi: MeshInstance3D in _panel_meshes:
+		var copy := mi.duplicate() as MeshInstance3D
+		copy.visible = true
+		look.add_child(copy)
+	block.visible = false
 
 
 ## Whether the side panel is off: the insides are the player's.
@@ -328,9 +329,8 @@ func _hide_insides() -> void:
 	if now.size() != _shut_parts.size():
 		print("[PcModular] %d parts inside a %s case: %s" % [now.size(), "shut" if shut else "open", "only what shows outside is drawn" if shut else "all drawn"])
 	_shut_parts = now
-	var psu := _case_look.get_node_or_null("PowerSupply") as Node3D if _case_look != null else null
-	if psu != null:
-		psu.visible = not shut
+	if _insides != null:
+		_insides.set_shut(shut)
 
 
 ## Open, the case's pointer target leaves the left side clear (a ray would hit its whole box first and the parts inside
@@ -484,6 +484,7 @@ func refresh() -> void:
 	_problems = PcBuild.problems(_build)
 	_apply_faces()
 	_hide_insides()
+	_apply_cables()
 	_apply_connectors()
 	_follow_connectors()
 	_follow_left = FOLLOW_SECONDS
@@ -499,6 +500,23 @@ func refresh() -> void:
 		print("[PcModular] %s: a part came out while it ran (%s) -- it stops" % [host.name, ", ".join(PackedStringArray(_problems))])
 		host.call("power_off")
 	build_changed.emit()
+
+
+## The cables the seated parts need.
+func _apply_cables() -> void:
+	if _insides == null:
+		return
+	var seated: Dictionary = {}
+	for seat_name: String in _seats:
+		var zone: XRToolsSnapZone = _seats[seat_name]
+		var held := zone.picked_up_object as PcPart if is_instance_valid(zone.picked_up_object) else null
+		if held != null:
+			seated[seat_name] = held.part_id
+	_insides.show_for(seated)
+
+
+func insides() -> PcCaseInsides:
+	return _insides
 
 
 func current_build() -> Dictionary:
@@ -644,28 +662,8 @@ var _eject_cap_material: Material = null
 var _cd_rig: Node3D = null
 
 
-func _blank(kind: String) -> MeshInstance3D:
-	var existing := _blanks.get(kind) as MeshInstance3D
-	if existing != null:
-		return existing
-	var spec: Array = BLANKS[kind]
-	var mi := MeshInstance3D.new()
-	mi.name = "Blank_" + kind
-	var bm := BoxMesh.new()
-	bm.size = spec[1]
-	mi.mesh = bm
-	# The tower's own plastic, so a missing drive is a plate of the front and not a darker thing in it.
-	if _case_mat != null:
-		mi.material_override = _case_mat
-	else:
-		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(0.70, 0.66, 0.58)
-		m.roughness = 0.6
-		mi.material_override = m
-	mi.position = spec[0]
-	add_child(mi)
-	_blanks[kind] = mi
-	return mi
+func _blank(kind: String) -> Node3D:
+	return _blanks[kind]
 
 
 ## The parts bring their own connectors (PcPartLook.connector), poking out of the back wall, so the case draws none of its own:
@@ -687,14 +685,6 @@ func _hide_case_sockets() -> void:
 			var v := zone.get_node_or_null(visual) as Node3D
 			if v != null:
 				v.visible = false
-
-
-## The fan grille and its hole, to the side of the back wall the board's sockets are not on.
-func _move_fan() -> void:
-	for node_name: String in ["FanGrille", "FanHole"]:
-		var fan := get_node_or_null("Shell/%s" % node_name) as Node3D
-		if fan != null:
-			fan.position.x += FAN_SHIFT_X
 
 
 func _process(delta: float) -> void:

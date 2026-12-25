@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://bvwwrfhk4bqs0"
+path.bptc="res://.godot/imported/pc_shell_lod2_orm.jpg-716c639cb1beb9d1c4b1ae2f33185a5b.bptc.stex"
+path.astc="res://.godot/imported/pc_shell_lod2_orm.jpg-716c639cb1beb9d1c4b1ae2f33185a5b.astc.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/pc_parts/pc_shell/pc_shell_lod2_orm.jpg"
+dest_files=["res://.godot/imported/pc_shell_lod2_orm.jpg-716c639cb1beb9d1c4b1ae2f33185a5b.bptc.stex", "res://.godot/imported/pc_shell_lod2_orm.jpg-716c639cb1beb9d1c4b1ae2f33185a5b.astc.stex"]
+
+[params]
+
+compress/high_quality=true
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

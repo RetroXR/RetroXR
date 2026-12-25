@@ -151,6 +151,9 @@ func _run() -> void:
 	await _wait(5)
 	print("[probe] build: %s -- gap: '%s'" % [PcBuild.summary(m.current_build()), m.power_gap()])
 	await _shot("3_built_side", open_cam, base + Vector3(0, 0.21, 0))
+	await _shot("28_cables_board", base + Vector3(-0.42, 0.32, 0.02), base + Vector3(0.04, 0.24, 0.0))
+	await _shot("29_cables_drives", base + Vector3(-0.32, 0.40, -0.16), base + Vector3(0, 0.29, 0.05))
+	await _shot("30_disks", base + Vector3(-0.34, 0.14, -0.05), base + Vector3(0, 0.06, 0.08))
 	await _shot("4_built_front", base + Vector3(0.05, 0.4, 0.8), base + Vector3(0, 0.25, 0))
 	await _shot("5_front_close", base + Vector3(0.0, 0.33, 0.55), base + Vector3(0, 0.29, 0.2))
 	await _shot("23_reset_and_power", base + Vector3(0.03, 0.14, 0.46), base + Vector3(0.03, 0.122, 0.234))
@@ -168,8 +171,26 @@ func _run() -> void:
 		await _shot("25_%s_front" % tag, shut_cam, base + Vector3(0, 0.21, 0))
 		print("[probe] %s: %d draw calls, %d triangles" % [tag, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
+		await _shot("31_%s_back_full" % tag, base + Vector3(-0.12, 0.28, -1.0), base + Vector3(0, 0.21, -0.2))
+		await _shot("32_%s_back_low" % tag, base + Vector3(-0.1, 0.12, -0.55), base + Vector3(-0.005, 0.10, -0.22))
+		await _shot("33_%s_back_right" % tag, base + Vector3(0.6, 0.45, -0.65), base + Vector3(0, 0.21, 0))
 		await _shot("26_%s_back" % tag, base + Vector3(-0.15, 0.3, -0.62), base + Vector3(0, 0.22, -0.2))
 		await _shot("27_%s_face" % tag, base + Vector3(-0.2, 0.36, 0.55), base + Vector3(0, 0.30, 0.2))
+	# A mains lead in the inlet: its plug's nose goes into the recess and the shoulder stops at the collar.
+	var lead := (load("res://Scenes/Objects/cables/power_cord.tscn") as PackedScene).instantiate() as PowerCord
+	lead.position = base + Vector3(0.055, 0.1, -0.5)
+	add_child(lead)
+	_keep.append(lead)
+	await _wait(5)
+	var inlet := m.get_node("Back/PowerInlet") as XRToolsSnapZone
+	inlet.pick_up_object(lead.appliance_plug)
+	await _wait(40)
+	print("[probe] mains lead seated: %s, plug at %s" % [inlet.has_snapped_object(), str(m.to_local(lead.appliance_plug.global_position))])
+	await _shot("34_inlet_lead", base + Vector3(-0.06, 0.12, -0.42), base + Vector3(0.045, 0.07, -0.22))
+	await _shot("35_inlet_lead_side", base + Vector3(0.22, 0.16, -0.33), base + Vector3(0.055, 0.075, -0.23))
+	inlet.drop_object()
+	_keep.erase(lead)
+	lead.queue_free()
 	m.panel_zone().drop_object()
 	(panel_node as Node3D).global_position = base + Vector3(-0.5, 0.0, 0.0)
 	await _wait(5)
@@ -180,7 +201,7 @@ func _run() -> void:
 	await _shot("18_tray_out_side", base + Vector3(-0.85, 0.5, 0.35), base + Vector3(0, 0.38, 0.2))
 	(sys.get("_disc_tray") as Object).call("press_eject")
 	await get_tree().create_timer(1.3).timeout
-	var psu_node := m.get_node("OpenCase/PowerSupply") as Node3D
+	var psu_node := m.get_node("OpenCase/Insides/PowerSupply") as Node3D
 	await _shot("15_psu_from_open_side", base + Vector3(-0.30, 0.18, -0.05), base + Vector3(0.03, 0.06, -0.19))
 	psu_node.visible = false
 	await _shot("16_wall_no_psu", base + Vector3(-0.30, 0.18, -0.05), base + Vector3(0.03, 0.06, -0.19))
