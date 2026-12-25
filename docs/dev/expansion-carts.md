@@ -1165,11 +1165,10 @@ option off.
   they type; hatari has no minus on its row. The model keeps what it sent for each key held, and lets
   that go. The console keys are atari800's F2 (OPTION), F3 (SELECT), F4 (START), F5 (RESET, the warm
   start), F6 (HELP), so a physical keyboard has them too.
-- **SHIFT or CONTROL held on atari800 for more than about a second comes out inverted from then on,
-  until libretro-godot is changed.** The core toggles SHIFT on each edge it sees, and its
-  `retro_get_system_av_info` forgets which keys were down; `Wrapper::RefreshCoreDebug` calls that once
-  a second for the Debug tab. Reading `m_system_av_info` there instead ends it (tried 2026-12-24: the
-  probe's `X=USR(58487)` comes out right). OWED in the extension and its binaries.
+- **SHIFT or CONTROL held on atari800 came out inverted from then on, before libretro-godot
+  c52f581.** The core toggles SHIFT on each edge it sees, and its `retro_get_system_av_info` forgets
+  which keys were down; `Wrapper::RefreshCoreDebug` called that once a second for the Debug tab, and
+  now reads `m_system_av_info`. An extension library built before that commit still has the fault.
 - **SIO is a daisy chain** (`lead_chain`): the 1050 (`atari_1050`) and the 1010 (`atari_1010`) each
   have two sockets and a cable loose at both ends, and `UnitLead.resolve_chain` joins every unit that
   reaches a computer through however many cables. Pulling one parts all past it.
