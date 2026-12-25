@@ -346,7 +346,7 @@ func _lcd_material_for(lit_itself: bool, tex: Texture2D) -> ShaderMaterial:
 
 
 ## The panel as it looks switched on, both lightings (the menu's switch picks
-## either): [mesh, material, key] each, for ModelWarmer.warm_screens_of to draw
+## either): [mesh, material, key] each, for ModelWarmer.warm_screens_of to compile
 ## once before the first power-on. Unwarmed, that first draw stalled a Quest 3
 ## about a second (Game Boy, 2026-11-21).
 func powered_on_screens(tex: Texture2D) -> Array:

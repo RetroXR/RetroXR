@@ -13,9 +13,9 @@
 ##
 ## The stand-ins are warmed by instantiating and drawing them, above. The imported
 ## shells load their GLB threaded first — a plain load() of the NES GLB blocked
-## the Quest 3 main thread for 6.9 s — and are then drawn once like the stand-ins,
-## because the draw has its own cost (the Atari's first draw is 266 ms of shader
-## compile on-device). See warm_shells().
+## the Quest 3 main thread for 6.9 s — and what they are drawn with is then
+## compiled on a worker, never by drawing them: they are warmed with the player
+## already in the room, and a draw waits for its shaders. See warm_shells().
 ##
 ## Everything that needs a shell asset goes through acquire(): a coroutine that
 ## joins the in-flight threaded load instead of blocking on it. A menu spawn or a
@@ -288,7 +288,7 @@ static func _draw_once(sv: SubViewport, tree: SceneTree, id: String) -> bool:
 
 
 ## Pull each bespoke shell's GLB into the resource cache off the main thread,
-## then pay each shell model's build-and-first-draw, offscreen.
+## then build each shell model once and compile what it is drawn with on a worker.
 ##
 ## A shell's model loads its GLB with a plain load() inside _ready(), so that cost
 ## lands on whichever frame the player spawns one. Measured on a Quest 3 with
@@ -304,9 +304,10 @@ static func _draw_once(sv: SubViewport, tree: SceneTree, id: String) -> bool:
 ##     are warmed would just move the same seven seconds into startup; loading on
 ##     the loader threads leaves the room drawing throughout.
 ##
-## The draw pass at the end exists because the load is not the whole cost: with
-## the GLB fully cached, the Atari's first draw still blocked 266 ms on-device
-## compiling its materials' pipelines. Paid here, a spawn is ~70 ms.
+## The shaders are the rest of it: with the GLB fully cached, the Atari's first
+## draw still blocked 266 ms on-device compiling its materials' pipelines. Each
+## model used to be drawn once offscreen for that, which only moved the wait into
+## the room, and compiled for that small one-eyed picture besides (2026-12-25).
 ##
 ## The shells were originally left out of warming as "1.1 GiB of texture memory
 ## between them, which a Quest cannot spare". That figure does not survive
@@ -339,15 +340,25 @@ static func warm_shells(host: Node) -> void:
 		return
 
 	var sv := _make_warm_viewport(host)
+	sv.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	var bespoke: Array = SystemModelRegistry.bespoke_ids()
-	warm_phase = "shell draws"
+	warm_phase = "shell shaders"
 	warm_total = bespoke.size()
 	warm_done = 0
+	var looks := []
 	for id: String in bespoke:
-		await _draw_once(sv, tree, id)
+		var model: RetroSystemModel = SystemModelRegistry.instantiate(SystemModelRegistry.row_for(id))
+		if model != null:
+			sv.add_child(model)
+			await tree.process_frame    # what it puts on a frame after its _ready
+			looks.append_array(ShaderAhead.looks_of(model))
+			model.queue_free()
 		warm_done += 1
 	sv.queue_free()
-	await tree.process_frame
+	var compiling := Time.get_ticks_msec()
+	await ShaderAhead.compile(func() -> Array: return looks, "console shells")
+	print("[ModelWarmer] what %d shells are drawn with (%d meshes) compiled in %d ms, off the main thread"
+		% [bespoke.size(), looks.size(), Time.get_ticks_msec() - compiling])
 
 	_shells_finished = true
 	print("[ModelWarmer] %d shells warmed in %.2f s  (+%.1f MiB texture)"
@@ -364,19 +375,23 @@ static func warm_shells(host: Node) -> void:
 # held the headset 76 frames (~1 s) from the frame its picture appeared, and
 # every later power-on was free. So each handheld hands its powered-on looks over
 # as it enters the tree, and each one (by shader, mesh kind and vertex format) is
-# drawn once offscreen, a frame apiece.
+# compiled once on a worker. They were drawn offscreen instead until 2026-12-25,
+# which held the room 1.3 s and 2.6 s for the two an install had not seen.
 
-## Looks waiting to be drawn: [mesh, material, key, owner name].
+## Looks waiting to be compiled: [mesh, material, key and owner].
 static var _screen_queue: Array = []
-## Keys drawn or queued this process.
+## Keys compiled or queued this process.
 static var _screens_seen: Dictionary = {}
+## The compiled looks' materials, kept: a StandardMaterial3D's shader goes with
+## the last material that has it, and its handheld may be thrown away.
+static var _screens_held: Array[Material] = []
 static var _screens_draining := false
 ## Stands in for the core's picture.
 static var _screen_tex: ImageTexture = null
 
 
-## Queue `model`'s powered-on screens (its powered_on_screens()) for one
-## offscreen draw each, skipping any look already drawn this process.
+## Queue `model`'s powered-on screens (its powered_on_screens()) to be compiled,
+## skipping any look this process has had.
 static func warm_screens_of(model: Node) -> void:
 	if not loads_threaded() or not is_instance_valid(model) or not model.is_inside_tree() \
 			or not model.has_method("powered_on_screens"):
@@ -395,7 +410,8 @@ static func warm_screens_of(model: Node) -> void:
 		if _screens_seen.has(key):
 			continue
 		_screens_seen[key] = true
-		_screen_queue.append([screen.mesh, mat, key, str(model.name)])
+		# A copy, so that what is kept holds no picture of a game.
+		_screen_queue.append([screen.mesh, mat.duplicate(), "%s (%s)" % [key, model.name]])
 		added += 1
 	if added > 0 and not _screens_draining:
 		_drain_screens()
@@ -407,23 +423,17 @@ static func _surface_format(mesh: Mesh) -> int:
 	return 0
 
 
-## Coroutine: draw the queue, one look a frame, then put the viewport away.
+## Coroutine: compile what is queued, and whatever is queued meanwhile.
 static func _drain_screens() -> void:
 	_screens_draining = true
-	var tree := _tree()
-	var sv := _make_warm_viewport(tree.root)
-	sv.name = "ScreenWarmViewport"
+	await ShaderAhead.room_drawn()
 	while not _screen_queue.is_empty():
-		var entry: Array = _screen_queue.pop_front()
-		var mi := MeshInstance3D.new()
-		mi.mesh = entry[0]
-		mi.material_override = entry[1]
-		sv.add_child(mi)
-		var t := Time.get_ticks_usec()
-		await tree.process_frame
-		await RenderingServer.frame_post_draw
-		mi.queue_free()
-		print("[ModelWarmer] powered-on screen %s (%s) drawn: %.0f ms"
-			% [entry[2], entry[3], float(Time.get_ticks_usec() - t) / 1000.0])
-	sv.queue_free()
+		var looks := _screen_queue
+		_screen_queue = []
+		var began := Time.get_ticks_msec()
+		await ShaderAhead.compile(func() -> Array: return looks, "powered-on screens")
+		for look: Array in looks:
+			_screens_held.append(look[1])
+		print("[ModelWarmer] powered-on screens compiled in %d ms, off the main thread: %s" % [
+			Time.get_ticks_msec() - began, ", ".join(looks.map(func(look: Array) -> String: return look[2]))])
 	_screens_draining = false

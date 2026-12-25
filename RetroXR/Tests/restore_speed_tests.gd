@@ -17,6 +17,8 @@ func _ready() -> void:
 		_hooks()
 	if _wanted("outline/"):
 		await _outline()
+	if _wanted("looks/"):
+		_looks()
 	if _wanted("materials/"):
 		_materials()
 	if _wanted("prefetch/"):
@@ -176,6 +178,39 @@ func _outline() -> void:
 	cap.queue_free()
 	holder.queue_free()
 	await get_tree().process_frame
+
+
+## What ShaderAhead.looks_of says a model is drawn with: missed here, it is compiled with the picture waiting.
+func _looks() -> void:
+	var own := StandardMaterial3D.new()
+	var after := StandardMaterial3D.new()
+	own.next_pass = after
+	var put_on := StandardMaterial3D.new()
+	var over := StandardMaterial3D.new()
+	var mesh := ArrayMesh.new()
+	for i in 2:
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, BoxMesh.new().get_mesh_arrays())
+		mesh.surface_set_material(i, own)
+	var root := Node3D.new()
+	var plain := MeshInstance3D.new()
+	plain.mesh = mesh
+	root.add_child(plain)
+	root.add_child(MeshInstance3D.new())
+	_ok(ShaderAhead.looks_of(root) == [[mesh, [own, own]], [mesh, [after, after]]],
+		"looks/a mesh's own materials, then their next passes; nothing for a node with no mesh")
+	plain.set_surface_override_material(1, put_on)
+	var looks := ShaderAhead.looks_of(plain)
+	_ok(looks.size() == 2 and looks[0] == [mesh, [own, put_on]] and looks[1][1][0] == after and looks[1][1][1] == null,
+		"looks/one put over a surface, by surface", str(looks))
+	plain.material_override = put_on
+	plain.material_overlay = over
+	_ok(ShaderAhead.looks_of(plain) == [[mesh, [put_on, put_on]], [mesh, [over, over]]], "looks/one put over the whole, and an overlay")
+	var many := MultiMeshInstance3D.new()
+	many.multimesh = MultiMesh.new()
+	many.multimesh.mesh = mesh
+	_ok(ShaderAhead.looks_of(many) == [[mesh, [own, own]], [mesh, [after, after]]], "looks/a multimesh's mesh")
+	many.free()
+	root.free()
 
 
 func _materials() -> void:

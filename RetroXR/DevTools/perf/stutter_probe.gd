@@ -10,6 +10,7 @@
 ##   tiles  a few systems' pages with live 3D on: filling, then at rest
 ##   clicks every page, sub-tab and a few systems of the menu clicked in turn, twice over (what is built at the first
 ##          visit, and what every visit costs), the worst last as a table
+##   power  a Game Boy Advance's screen lit for the first time
 ##   mods   real packs downloaded and installed through the MODS tab, from the
 ##          stand-in catalogue (Tools/probe_modio_server.py), on the Browse page,
 ##          on Installed, and with the menu closed
@@ -358,7 +359,14 @@ func _run() -> void:
 	_say("%s %s, %s | xr %s | budget %.1f ms, late over %.1f | debug build %s | %d mods running" % [OS.get_name(),
 		OS.get_model_name(), RenderingServer.get_video_adapter_name(), get_tree().root.use_xr, _budget(), _late_ms,
 		OS.is_debug_build(), Mods.all_mods().filter(func(r: ModRecord) -> bool: return r.loaded).size()])
+	# The first seconds, for as long as the boot's own warm-up runs beside them (ModelWarmer, OutlineShaders).
+	_begin()
 	await _wait(8.0)
+	for i in 40:
+		if ModelWarmer._shells_finished and not ModelWarmer._screens_draining and OutlineShaders.is_ready():
+			break
+		await _wait(1.0)
+	_end("room, as it opens")
 	_begin()
 	await _wait(4.0)
 	_end("room, menu closed")
@@ -368,6 +376,7 @@ func _run() -> void:
 			"tiles": await _leg_tiles(ctl)
 			"mods": await _leg_mods(ctl)
 			"clicks": await _leg_clicks(ctl)
+			"power": await _leg_power()
 			_: _say("no leg named %s" % leg)
 	_say("DONE")
 	_finish(0)
@@ -654,6 +663,22 @@ func _shown_tabs(menu: Control) -> TabContainer:
 
 const CLICK_SYSTEMS := ["nes", "psx", "snes"]
 const CLICK_GAMES := ["nes", "gba", "psx", "arcade"]
+
+
+## A handheld's screen as it first lights up, both ways it can: what ModelWarmer.warm_screens_of compiles ahead.
+func _leg_power() -> void:
+	var tex := ImageTexture.create_from_image(Image.create(240, 160, false, Image.FORMAT_RGBA8))
+	var model := SystemModelRegistry.instantiate(SystemModelRegistry.row_for("game_boy_advance"))
+	get_tree().current_scene.add_child(model)
+	var eye := get_viewport().get_camera_3d()
+	model.global_transform = eye.global_transform * Transform3D(Basis(Vector3.RIGHT, PI / 2.0), Vector3(0, 0, -0.35))
+	await _wait(3.0)
+	for look: Array in model.call("powered_on_screens", tex):
+		_begin()
+		(look[0] as MeshInstance3D).material_override = look[1]
+		await _wait(1.5)
+		_end("Game Boy Advance on: %s" % look[2])
+	model.queue_free()
 
 
 func _leg_clicks(ctl: Node3D) -> void:

@@ -12,7 +12,6 @@ extends RefCounted
 ## (MeshStorage::_mesh_surface_generate_vertex_format). A third, normals without tangents, is never met: the engine adds
 ## tangents to any surface that has normals.
 const LAYOUTS: Array[bool] = [false, true]
-const ROOM_WAIT_MSEC := 60000
 
 static var _asked := false
 static var _ready := false
@@ -30,16 +29,8 @@ static func is_ready() -> bool:
 	return _ready
 
 
-## Coroutine. Not before the room shows: which pipelines are wanted (stereo, foveated, how many samples) is only known to
-## the renderer once it has drawn that way.
 static func _compile() -> void:
-	var tree := Engine.get_main_loop() as SceneTree
-	var asked := Time.get_ticks_msec()
-	await tree.process_frame
-	while not SceneManager.is_scene_content_ready(SceneManager.current_scene_id) \
-			and Time.get_ticks_msec() - asked < ROOM_WAIT_MSEC:
-		await tree.process_frame
-	await tree.process_frame
+	await ShaderAhead.room_drawn()
 	var shaders := PickableHighlight.shaders_drawn()
 	var began := Time.get_ticks_msec()
 	await ShaderAhead.compile(func() -> Array:

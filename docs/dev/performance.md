@@ -2561,9 +2561,17 @@ There are only two layouts (attributes compressed or not: the engine adds tangen
 11 s in the background (0.3 s later), and something aimed at sooner still waits. `restore_speed_tests` `outline/ahead`;
 `stutter_probe` now says the pipelines of a whole stretch, since one made in a frame that was not late was in no line.
 
-**Still open: a Quest freezes for 1.3-3.0 s two or three times in the first seconds of the room after an install** (the main
-thread waiting on a busy render thread; the same with and without the above; none once the caches are filled). Not looked into.
-What is left of a repeat (~86 ms) is spread over ~600 nodes entering the tree, the largest single piece 14 ms.
+**A Quest froze for 1.3-3.0 s two or three times in the first seconds of the room after an install; the longest frame there is
+66 ms now** (Quest 3, 2026-12-25, one run each; 28 ms once the caches are filled, where nothing froze before either). It was
+`ModelWarmer`'s own warm-up: once the room is up it DREW each shell, and each handheld's screen as it looks switched on, in a
+small viewport, and a draw waits for its shaders. The Game Boy Advance's two screen looks (`picture`, `picture_lit`) held it 1.3
+and 2.6 s. That viewport is one-eyed and has no MSAA, so part of what was waited for was of no use to the room. Nothing is
+drawn now: `ShaderAhead.looks_of` lists what a model wears and `ShaderAhead.compile` has a worker make it, the way the room draws
+(6.7 s in the background after an install, 0.2 s later). The shells wear nothing their GLB's load had not compiled (18 ms).
+A screen's material is a COPY that is kept: a `StandardMaterial3D`'s shader goes with the last material that has it.
+`stutter_probe` measures from the moment the room opens ("room, as it opens"; it used to sit those seconds out), and its `power`
+leg lights a Game Boy Advance's screen: 11 ms on the PC with an empty cache, 823 with the warm-up's screens left out.
+What is left of a cabinet spawned again (~86 ms) is spread over ~600 nodes entering the tree, the largest single piece 14 ms.
 
 ## The autosave's room picture (Quest 3, 2026-12-23)
 

@@ -853,12 +853,12 @@ static func stand_in_ids() -> Array:
 
 
 ## The rows whose models carry external assets — the bespoke shells, the other
-## half of stand_in_ids(). Only rows whose assets are present: ModelWarmer draws
-## each of these once at boot, after their GLBs arrive, because first draw has
-## its own cost (266 ms of pipeline compile for the Atari on a Quest 3).
+## half of stand_in_ids(). Only rows whose assets are present: ModelWarmer builds
+## each of these once at boot, after their GLBs arrive, to compile what it is
+## drawn with (266 ms of the Atari's first draw on a Quest 3).
 ##
-## Not a shipped row a mod has replaced in place (_warms_shipped): drawing it
-## would draw the MOD's model, which the boot warm leaves to its first spawn.
+## Not a shipped row a mod has replaced in place (_warms_shipped): that would
+## build the MOD's model, which the boot warm leaves to its first spawn.
 static func bespoke_ids() -> Array:
 	var out: Array = []
 	for id: String in _ROWS:
