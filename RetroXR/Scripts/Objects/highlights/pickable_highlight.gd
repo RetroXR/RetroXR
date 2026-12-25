@@ -107,8 +107,16 @@ var _is_located:       bool = false
 var _ray_grabber:      Node = null
 
 
+## The shaders an outline made now is drawn with, the bent ones too: what OutlineShaders compiles ahead.
+static func shaders_drawn() -> Array[Shader]:
+	if QualityManager.stencil_safe():
+		return [OUTLINE_MASK_SHADER, OUTLINE_SHADER, OUTLINE_MASK_BENT_SHADER, OUTLINE_BENT_SHADER]
+	return [OUTLINE_HULL_PRIMER_SHADER, OUTLINE_HULL_SHADER, OUTLINE_HULL_PRIMER_BENT_SHADER, OUTLINE_HULL_BENT_SHADER]
+
+
 func _ready() -> void:
 	set_process(false)
+	OutlineShaders.prepare()
 
 	_outline_material = ShaderMaterial.new()
 	_outline_material.render_priority = MASK_RENDER_PRIORITY + 1

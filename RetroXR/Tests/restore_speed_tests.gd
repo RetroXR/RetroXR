@@ -137,6 +137,26 @@ func _outline() -> void:
 		"outline/visible outline switches to the shared smoothed mesh")
 	body.highlight_updated.emit(body, false)
 	_ok(overlay != null and not overlay.visible, "outline/and hidden again when the hover ends")
+	# What OutlineShaders compiles ahead is what is drawn: its layouts are the meshes', its shaders the outlines'.
+	for i in OutlineShaders.LAYOUTS.size():
+		var quad := OutlineShaders.quad(OutlineShaders.LAYOUTS[i])
+		_ok(OutlineShaders.layout_of(quad.surface_get_format(0)) == i, "outline/ahead: quad %d is laid out as it says" % i)
+	if refined:
+		_ok(OutlineShaders.layout_of((overlay.mesh as ArrayMesh).surface_get_format(0)) == 0, "outline/ahead: the smoothed copy is one of them")
+	var cabinet := (load("res://Scenes/Objects/system_models/arcade_cabinet.tscn") as PackedScene).instantiate()
+	var strange := PackedStringArray()
+	var met := {}
+	for node: MeshInstance3D in cabinet.find_children("*", "MeshInstance3D", true, false):
+		var mesh := node.mesh as ArrayMesh
+		for s in (mesh.get_surface_count() if mesh != null else 0):
+			var at := OutlineShaders.layout_of(mesh.surface_get_format(s))
+			met[at] = true
+			if at < 0:
+				strange.append("%s %d" % [node.name, s])
+	cabinet.free()
+	_ok(not met.is_empty() and strange.is_empty(), "outline/ahead: and so is all a cabinet is built of", ", ".join(strange))
+	var worn: Array[Shader] = [hl._mask_material.shader, hl._outline_material.shader]
+	_ok(worn.all(func(s: Shader) -> bool: return PickableHighlight.shaders_drawn().has(s)), "outline/ahead: with the shaders a highlight wears")
 	# A control's outline: the same, through WidgetOutline.
 	var cap := MeshInstance3D.new()
 	cap.mesh = BoxMesh.new()
@@ -145,6 +165,8 @@ func _outline() -> void:
 	add_child(holder)
 	var wo := WidgetOutline.attach(holder)
 	wo.set_source(cap)
+	worn = [(wo.material_override as ShaderMaterial).shader, wo._outline_material.shader]
+	_ok(worn.all(func(s: Shader) -> bool: return PickableHighlight.shaders_drawn().has(s)), "outline/ahead: ...and a control's outline")
 	_ok(wo.mesh == null, "outline/a widget outline is not traced when it is given its source")
 	wo.sync(false)
 	_ok(wo.mesh == null and not wo.visible, "outline/...nor while it stays hidden")

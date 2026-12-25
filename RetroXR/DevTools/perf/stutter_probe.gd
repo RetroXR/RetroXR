@@ -180,7 +180,19 @@ func _wait(seconds: float) -> void:
 	await get_tree().create_timer(seconds).timeout
 
 
+## The renderer's counts of pipelines made, by COMPILES, as the stretch being measured began.
+var _compiled_at_begin := PackedInt64Array()
+
+
+func _compile_counts() -> PackedInt64Array:
+	var out := PackedInt64Array()
+	for i in COMPILES.size():
+		out.append(int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_CANVAS + i)))
+	return out
+
+
 func _begin() -> void:
+	_compiled_at_begin = _compile_counts()
 	_frames.clear()
 	_notes.clear()
 	_notes_ms.clear()
@@ -207,6 +219,13 @@ func _end(what: String) -> void:
 			over += ms - _budget()
 	_say("%-44s %4d frames, p50 %5.1f p99 %6.1f max %7.1f ms | late %3d, %6.0f ms lost" % [what, n,
 		sorted[n / 2], sorted[mini(n - 1, int(n * 0.99))], sorted[n - 1], late, over])
+	# Of the whole stretch: a frame that made some and was not late is not in the notes below.
+	var made := PackedStringArray()
+	var counts := _compile_counts()
+	for i in COMPILES.size():
+		if counts[i] > _compiled_at_begin[i]:
+			made.append("%d %s" % [counts[i] - _compiled_at_begin[i], COMPILES[i]])
+	_say("    pipelines made: " + ("none" if made.is_empty() else ", ".join(made)))
 	for note in _notes:
 		_say("    " + note)
 	if _loads != null:

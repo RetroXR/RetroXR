@@ -141,8 +141,7 @@ var _half := Vector2.ZERO
 ## install waited 84 and 117 ms of its frame for them on a Quest 3 (2026-12-25).
 static func prepare() -> void:
 	var tree := Engine.get_main_loop() as SceneTree
-	if _glyph_kept != null or tree == null or not ModelWarmer.loads_threaded() \
-			or not RenderingServer.has_method(&"mesh_prepare_materials"):
+	if _glyph_kept != null or tree == null or not ShaderAhead.available():
 		return
 	if _preparing:
 		while _preparing:
@@ -151,24 +150,14 @@ static func prepare() -> void:
 	_preparing = true
 	var began := Time.get_ticks_msec()
 	var kept := _shader
-	var made := {}
-	var land := func(shader: Shader, look: StandardMaterial3D) -> void:
-		made["shader"] = shader
-		made["glyph"] = look
-	BackgroundTask.start(func() -> void:
-		var shader := kept if kept != null else _make_shader()
+	var pairs: Array = await ShaderAhead.compile(func() -> Array:
 		var glow := ShaderMaterial.new()
-		glow.shader = shader
-		var look := _glyph_look()
-		for mat: Material in [glow, look]:
-			RenderingServer.call(&"mesh_prepare_materials", _quad_like(mat == look).get_rid(), [mat.get_rid()])
-		land.call_deferred(shader, look), true, "arcade panel glow")
-	while made.is_empty():
-		await tree.process_frame
+		glow.shader = kept if kept != null else _make_shader()
+		return [[_quad_like(false), glow], [_quad_like(true), _glyph_look()]], "arcade panel glow")
 	# A panel built meanwhile made its own: that one stays.
 	if _shader == null:
-		_shader = made["shader"]
-	_glyph_kept = made["glyph"]
+		_shader = (pairs[0][1] as ShaderMaterial).shader
+	_glyph_kept = pairs[1][1]
 	_preparing = false
 	print("[Arcade] the panel glow's shaders made in %d ms, off the main thread" % (Time.get_ticks_msec() - began))
 

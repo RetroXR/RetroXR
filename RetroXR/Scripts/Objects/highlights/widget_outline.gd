@@ -61,6 +61,7 @@ static func attach(owner_node: Node3D) -> WidgetOutline:
 
 
 func _init() -> void:
+	OutlineShaders.prepare()
 	# An outline is not part of the object's geometry, and this one is a
 	# MeshInstance3D parented to the widget — so PickableHighlight._collect_overlays
 	# walked straight into it and built a SECOND outline tracing the first. Eleven

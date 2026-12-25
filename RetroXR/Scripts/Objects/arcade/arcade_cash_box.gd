@@ -519,30 +519,21 @@ static func prepare() -> void:
 	var began := Time.get_ticks_msec()
 	var kept := _steel
 	var baked := PropLighting.converting()
-	var made := {}
-	var land := func(mesh: ArrayMesh, mat: StandardMaterial3D, unshaded: StandardMaterial3D) -> void:
-		made["mesh"] = mesh
-		made["steel"] = mat
-		made["unshaded"] = unshaded
-	BackgroundTask.start(func() -> void:
+	var pairs: Array = await ShaderAhead.compile(func() -> Array:
 		var mat := kept if kept != null else _make_steel()
-		var mesh := tray_mesh(TRAY, mat)
-		var unshaded: StandardMaterial3D = null
+		var drawn := mat
 		if baked:
-			unshaded = mat.duplicate() as StandardMaterial3D
-			unshaded.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		var drawn := unshaded if baked else mat
-		if RenderingServer.has_method(&"mesh_prepare_materials"):
-			RenderingServer.call(&"mesh_prepare_materials", mesh.get_rid(), [drawn.get_rid()])
-		land.call_deferred(mesh, mat, unshaded), true, "arcade cash box")
-	while made.is_empty():
-		await tree.process_frame
+			drawn = mat.duplicate() as StandardMaterial3D
+			drawn.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		return [[tray_mesh(TRAY, mat), drawn]], "arcade cash box")
 	# A cabinet built meanwhile made its own: that one stays.
+	var tray: ArrayMesh = pairs[0][0]
 	if _steel == null:
-		_steel = made["steel"]
+		_steel = tray.surface_get_material(0)
 	if _tray_drawn == null:
-		_tray_drawn = made["mesh"]
-	_steel_unshaded = made["unshaded"]
+		_tray_drawn = tray
+	if baked:
+		_steel_unshaded = pairs[0][1]
 	_preparing = false
 	print("[Arcade] the cash box and its shaders made in %d ms, off the main thread (steel %s)" % [
 		Time.get_ticks_msec() - began, "unshaded, for the room's bake" if baked else "lit"])

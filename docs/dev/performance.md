@@ -2532,8 +2532,8 @@ Quest 3, after (13.9 ms budget; debug build, four mod packs; no build without th
 line came later than these): first / repeat DualShock 2 82-113 / 59, dogbone 61 / 58, NES cartridge 28 / 29, NES 40 / 30,
 N64 363 / 72, RETRO XR TV 74 / 51, ceramic lamp 29 / 29, arcade cabinet 224-226 / 86-101.
 
-**The cabinet's FIRST spawn after an install froze a Quest for 3.0 s; it is one frame of 152 ms now** (empty shader and
-pipeline caches; 162 with them filled, where it was 224). It was shaders, compiled where they stood because the main thread
+**The cabinet's FIRST spawn after an install froze a Quest for 3.0 s; it is one frame of 146-152 ms now** (empty shader and
+pipeline caches; 144-162 with them filled, where it was 224). It was shaders, compiled where they stood because the main thread
 asked for them the moment they were made: any call that reads something back from the renderer (`Node.duplicate()` on a mesh
 does, through its instance parameters) first waits for whatever has just come in to be drawable, hidden things too.
 - The cash box's steel is made in code (triplanar, normal mapped). `ArcadeCashBox.prepare` makes the tray and compiles its
@@ -2547,8 +2547,22 @@ does, through its instance parameters) first waits for whatever has just come in
 - Compiles queue behind each other, so a wait is as long as the queue: the material named by a stopwatch is the one asked
   for, not always the one being compiled. The files in `user://shader_cache` carry the time each was finished.
 
-After an install the cabinet comes about 4.4 s after the press instead of 6.4, the picture moving meanwhile (0.24 s once the
-caches are filled). Still there: the first time a cabinet is AIMED at after an install, its outline's shaders cost 269 ms (31 after).
+- **A mesh made in code on a worker is not in the renderer when its maker returns**: its calls stand in the renderer's queue.
+  Asked about in the same job it is "Parameter mesh is null" and nothing is compiled, silently but for that line.
+  `ShaderAhead.compile` makes on one job, waits for a call queued behind the mesh's own, and compiles on a second: use it.
+
+After an install the cabinet comes about 4.6 s after the press instead of 6.4, the picture moving meanwhile (0.27 s once the
+caches are filled).
+
+**The first thing AIMED at after an install cost 269 ms; it is 36 now** (Quest 3, 2026-12-25, a cabinet; one run each). All
+outlines share a few shaders, compiled as the first overlay was made, once for each vertex layout: 20 pipelines in that frame.
+There are only two layouts (attributes compressed or not: the engine adds tangents wherever there are normals), so
+`OutlineShaders` compiles them for two quads once the room is up, asked by the first outline made. After an install that takes
+11 s in the background (0.3 s later), and something aimed at sooner still waits. `restore_speed_tests` `outline/ahead`;
+`stutter_probe` now says the pipelines of a whole stretch, since one made in a frame that was not late was in no line.
+
+**Still open: a Quest freezes for 1.3-3.0 s two or three times in the first seconds of the room after an install** (the main
+thread waiting on a busy render thread; the same with and without the above; none once the caches are filled). Not looked into.
 What is left of a repeat (~86 ms) is spread over ~600 nodes entering the tree, the largest single piece 14 ms.
 
 ## The autosave's room picture (Quest 3, 2026-12-23)
