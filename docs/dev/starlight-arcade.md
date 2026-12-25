@@ -80,6 +80,10 @@ Walls, floor, ceiling, rain and the neon's buzz (`RoomOptionCatalog` "arcade"; `
 
 - **The bake is the room's own whatever is on the walls**: white walls are lit as black ones were, with no light thrown
   back off them, and the room in the storefront glass's reflection stays the one it was baked with.
+- **A wall finish goes over the big neon sign's board too** (`SIGN_BOARD`, a black box 25 mm proud of the back wall). It is
+  12 triangles of the trim's mesh, so the first finish splits them out into a second surface (`_split_sign_board`), which
+  then wears the walls' own material; the room's own walls give it the trim's again. Painted and not taken away, because
+  the neon's light is baked on it and the wall behind it is baked dark.
 - **Rain off is `rain` 0 on four materials** (`glass`, `outside_bg`, `outside_fg`, `outside_baked`) and the loop muted. The
   puddles and wet asphalt are in the bake and stay. Back on is `null`, the shader's own default.
 - **A sound the player switched off is in `_silenced`**, which `_apply_state` asks: a light switch plays and stops the

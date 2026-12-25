@@ -58,8 +58,17 @@ func _options() -> void:
 	var glow: float = at.call("carpet", "glow")
 	_ok(glow > 0.0 and at.call("wall", "glow") > 0.0, "options/the room's own carpet and walls glow")
 
+	var trim := set_node.get("_model").find_child("trim", true, false) as MeshInstance3D
+	var whole := _surface_sizes(trim.mesh)
+	_eq([whole.size(), trim.get_active_material(0)], [1, mats["trim"]], "options/the sign's board is a part of the trim")
+
 	var options := RoomOptions.ensure(room, "arcade")
 	options.pick("walls", "paper_stripes")
+	_eq(_surface_sizes(trim.mesh), [whole[0] - 12, 12], "options/under a finish it is a surface of its own, a box of 12 triangles")
+	_eq([trim.get_active_material(0), trim.get_active_material(1)], [mats["trim"], mats["wall"]], "options/which wears what the wall does")
+	var face: AABB = _bounds(trim.mesh, 1)
+	_ok(face.position.distance_to(SET_SCRIPT.SIGN_BOARD.position) < 0.002 and face.size.distance_to(SET_SCRIPT.SIGN_BOARD.size) < 0.004,
+		"options/the whole of it", str(face))
 	_ok(at.call("wall", "albedo_tex") == RoomFinishes.fit("paper_stripes", Color.WHITE)["texture"]
 		and (at.call("wall", "finish_tile") as Vector2).is_equal_approx(Vector2.ONE * 0.6), "options/the walls are papered, at the paper's own size")
 	_eq(at.call("wall", "cove"), SET_SCRIPT.COVE, "options/and keep the rubber base the room's own wall has painted in")
@@ -112,6 +121,7 @@ func _options() -> void:
 	_eq(deaf, [], "options/every shader the room swaps between draws them")
 
 	options.reset()
+	_eq([trim.get_active_material(0), trim.get_active_material(1)], [mats["trim"], mats["trim"]], "options/the sign's board is black again")
 	var fresh := {"tint": Color.WHITE, "finish_tile": Vector2.ZERO, "cove": 0.0, "roughness": SET_SCRIPT.PT_ROUGHNESS}
 	for part: String in own:
 		var changed: Array = []
@@ -125,6 +135,22 @@ func _options() -> void:
 	_ok(playing.call()["rain"] and playing.call()["neon_buzz"], "options/and is heard", str(playing.call()))
 	room.queue_free()
 	await get_tree().process_frame
+
+
+## Triangles, by surface.
+func _surface_sizes(mesh: Mesh) -> Array:
+	return range(mesh.get_surface_count()).map(func(i: int) -> int: return (mesh.surface_get_arrays(i)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3)
+
+
+## Of the points a surface's triangles use (it shares the other's arrays).
+func _bounds(mesh: Mesh, surface: int) -> AABB:
+	var arrays := mesh.surface_get_arrays(surface)
+	var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var out := AABB(at[index[0]], Vector3.ZERO)
+	for i in index:
+		out = out.expand(at[i])
+	return out
 
 
 ## A picture's average color, in linear light and written back as sRGB: gen_room_finishes.py --means.

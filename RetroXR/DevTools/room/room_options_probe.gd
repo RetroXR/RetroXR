@@ -15,7 +15,8 @@ extends Node
 ## room -> [name, from, to, field of view].
 const CAMERAS := {
 	"bedroom": [["a", Vector3(2.35, 1.75, 1.95), Vector3(-1.7, 0.95, -1.5), 74.0], ["b", Vector3(-2.3, 1.75, -1.9), Vector3(1.7, 0.95, 1.5), 74.0]],
-	"arcade": [["back", Vector3(4.9, 1.7, 3.6), Vector3(-2.6, 1.0, -3.4), 76.0], ["front", Vector3(-4.9, 1.7, -3.4), Vector3(2.4, 1.1, 3.6), 76.0]],
+	"arcade": [["back", Vector3(4.9, 1.7, 3.6), Vector3(-2.6, 1.0, -3.4), 76.0], ["front", Vector3(-4.9, 1.7, -3.4), Vector3(2.4, 1.1, 3.6), 76.0],
+		["sign", Vector3(1.3, 1.6, -0.9), Vector3(-0.1, 1.95, -4.5), 66.0]],
 	"chicago": [["living", Vector3(2.7, 1.75, 2.6), Vector3(-2.6, 0.9, -2.4), 72.0], ["bedroom", Vector3(6.9, 1.75, 2.6), Vector3(3.9, 0.9, -1.6), 72.0]],
 }
 const MENU := preload("res://Scenes/UI/spawn_menu.tscn")

@@ -32,6 +32,9 @@ const UNDERCOAT := {
 ## The rubber base along the foot of the walls, meters (rooms/arcade/params.py BASE_H): the walls' own texture has it
 ## painted in, and under a finish the shader draws it (cove.gdshaderinc).
 const COVE := 0.1
+## The black board the big neon sign is mounted on, a box in the trim's mesh (rooms/arcade/build_room.py build_signs,
+## "main"). Under a finish it wears the walls' (_dress_sign_board).
+const SIGN_BOARD := AABB(Vector3(-1.98, 1.2512, -4.5), Vector3(3.96, 1.6576, 0.025))
 ## pt_surface's, for the room's own surfaces.
 const PT_ROUGHNESS := 0.9
 ## The option that switches one of room_data.json's sounds -> its name there.
@@ -65,6 +68,8 @@ var _silenced: Dictionary = {}
 var _env: Environment = null
 var _probe: ReflectionProbe = null
 var _model: Node3D = null
+## The trim, once the sign's board is a surface of its own in it.
+var _sign_board: MeshInstance3D = null
 var _hands: Dictionary = {}
 var _flicker: GeometryInstance3D = null
 var _blink: GeometryInstance3D = null
@@ -560,6 +565,49 @@ func _dress(part: String, finish: Dictionary) -> void:
 	m.set_shader_parameter("glow", float(data["glow"].get(part, 0.0)) if own or finish.get("glow", false) else 0.0)
 	# pt_surface only
 	m.set_shader_parameter("roughness", PT_ROUGHNESS if own else float(finish["roughness"]))
+	if part == "wall":
+		_dress_sign_board(not own)
+
+
+## A finish goes over the big sign's board with the rest of the wall: it is laid by place, so the pattern runs on across
+## it, and the board has the neon's glow in its own part of the lightmap. The room's own walls leave it black.
+func _dress_sign_board(papered: bool) -> void:
+	if _sign_board == null and papered:
+		_split_sign_board()
+	if _sign_board != null:
+		_sign_board.set_surface_override_material(1, _mats["wall" if papered else "trim"])
+
+
+## Take the board's triangles out of the trim into a second surface. Only once a finish asks for it: the room's own
+## walls need no second draw.
+func _split_sign_board() -> void:
+	var trim := _model.find_child("trim", true, false) as MeshInstance3D
+	if trim == null:
+		push_warning("[starlight] no trim mesh: the sign's board stays black")
+		return
+	var arrays := trim.mesh.surface_get_arrays(0)
+	var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var box := SIGN_BOARD.grow(0.002)
+	var rest := PackedInt32Array()
+	var board := PackedInt32Array()
+	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	for t in range(0, index.size(), 3):
+		var tri := index.slice(t, t + 3)
+		if box.has_point(at[tri[0]]) and box.has_point(at[tri[1]]) and box.has_point(at[tri[2]]):
+			board.append_array(tri)
+		else:
+			rest.append_array(tri)
+	if board.is_empty():
+		push_warning("[starlight] the sign's board is not where SIGN_BOARD says: it stays black")
+		return
+	var mesh := ArrayMesh.new()
+	for part: PackedInt32Array in [rest, board]:
+		arrays[Mesh.ARRAY_INDEX] = part
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	trim.mesh = mesh
+	trim.set_surface_override_material(0, _mats["trim"])
+	_sign_board = trim
+	print("[starlight] the sign's board is a surface of its own: %d of the trim's %d triangles" % [board.size() / 3, index.size() / 3])
 
 
 # ── what moves ────────────────────────────────────────────────────────────────
