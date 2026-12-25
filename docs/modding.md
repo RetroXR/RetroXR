@@ -305,6 +305,16 @@ model scene with the same empties seats everything with no number restated:
   so a model's own caps are pressed and typed with; legends and the CAPS LOCK lamp are drawn
   only on the built body.
 
+### A clear cover over a screen is dark
+
+Give the see-through lens in front of a handheld's or a set's picture a near-black color
+(20, 22, 22, or black) at a low alpha, never white. A white part at 6% alpha looks clear on an
+empty bench, and in a lit room it takes the room's light and lays it over the picture as gray
+haze: measured on a Quest in the Chicago room, black came out at 70 of 255 on a Game Boy
+Advance SP and at 90 on a Game Boy Advance (10%), and Self-Lit Screen does not help, because
+the haze is in front of the screen. The same cover in near-black leaves black at 0 and still
+shines, since a surface's shine does not come from its color.
+
 ### A machine that is its game
 
 A Game & Watch plays one game and takes nothing else. Such a model names it on its row:

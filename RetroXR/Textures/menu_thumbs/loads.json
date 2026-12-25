@@ -2042,6 +2042,13 @@
 		"res://imported-assets/connectors/barrel_plug/barrel_plug_5525_grain_normal.png",
 		"res://Shaders/cable.gdshader"
 	],
+	"token:as:usa:power_brick:nokia_ac_adapter": [
+		"res://Scenes/Objects/power/power_brick.tscn",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://imported-assets/connectors/barrel_plug/barrel_plug_3513.glb",
+		"res://imported-assets/connectors/barrel_plug/barrel_plug_3513_grain_normal.png",
+		"res://Shaders/cable.gdshader"
+	],
 	"token:as:usa:power_brick:ps2_slim_ac_adapter": [
 		"res://Scenes/Objects/power/power_brick.tscn",
 		"res://Scenes/Objects/cables/iec_c8_port.tscn",
@@ -2344,6 +2351,12 @@
 		"res://Scenes/Objects/batteries/battery_aaa.tscn",
 		"res://imported-assets/batteries/battery_aaa.glb",
 		"res://imported-assets/batteries/battery_aaa_label_aaa.png"
+	],
+	"token:battery_bl5c": [
+		"res://Scenes/Objects/batteries/battery_bl5c.tscn"
+	],
+	"token:battery_bl6c": [
+		"res://Scenes/Objects/batteries/battery_bl6c.tscn"
 	],
 	"token:battery_c": [
 		"res://Scenes/Objects/batteries/battery_c.tscn",
@@ -3567,7 +3580,6 @@
 		"res://Shaders/gb_printer_paper.gdshader",
 		"res://Scenes/Objects/cables/link_port.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
-		"res://Scenes/Objects/port_cover.tscn",
 		"res://Scenes/Objects/cell_slot.tscn"
 	],
 	"token:gc_gba_cable": [
