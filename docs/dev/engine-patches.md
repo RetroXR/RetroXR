@@ -112,7 +112,9 @@ below about the 4.7.2 patches still describes what each one does; how the 4.8 se
   - `pipeline-pass-msaa-no-store`: the render pass made only to create pipelines against no longer stores its
     multisample attachments. Turnip drops the density map from a pass that does, so its pipelines did not scale to the
     foveated tiles and MSAA with foveation came out garbled (godotengine/godot#124165), by reading Turnip's source.
-  OWED: neither has run on a Turnip device, and this engine has not run on a Quest.
+  Run on a Quest 3 (2026-12-25, the Chicago room, unattended): 72 fps with foveation at level 3, both eyes clean, the
+  foveated edges as stepped as in the previous engine's captures, no engine error the old one did not log. OWED: neither
+  has run on a Turnip device, and no game has been played in a headset on this engine.
   And `dependency-release-unhook` (2026-12-16, the 28th): a RELEASE build aborted on quit with a visual node
   leaked past the scene tree (`double free or corruption (!prev)`, the Linux AppImage with a full room; very likely
   the Windows teardown deaths `SceneManager.restart_app` describes). `RenderingServerDefault::_finish` deletes the
