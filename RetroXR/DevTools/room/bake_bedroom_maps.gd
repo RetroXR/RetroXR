@@ -4,7 +4,7 @@ extends RefCounted
 # furniture or player rig enters the tree. Each chart includes its end texels.
 const SIZE := 512
 const DENSITY := 18.0
-const BASE := "res://Scenes/baked/bedroom_"
+const DIR := "res://Scenes/baked/"
 var charts := []
 var meshes := {}
 var cursor := Vector2i.ZERO
@@ -14,7 +14,9 @@ var low: Vector3
 var extent: Vector3
 
 
-func bake(room: Node3D) -> Error:
+## `bake_name` is the volumes' and the maps' (a RoomLook's id for one of the room's other looks).
+func bake(room: Node3D, bake_name := "bedroom") -> Error:
+	var base := DIR + bake_name + "_"
 	for node in room.find_children("*", "MeshInstance3D", true, false):
 		var mi := node as MeshInstance3D
 		if not (mi.mesh is BoxMesh or mi.mesh is PlaneMesh):
@@ -67,8 +69,8 @@ func bake(room: Node3D) -> Error:
 	var result := Resource.new()
 	result.set_meta("meshes", meshes)
 	for state in ["on", "off"]:
-		var irr := load(BASE + "gi_" + state + "_irr.res") as Image
-		var dir := load(BASE + "gi_" + state + "_dir.res") as Image
+		var irr := load(base + "gi_" + state + "_irr.res") as Image
+		var dir := load(base + "gi_" + state + "_dir.res") as Image
 		dims = irr.get_meta("gi_dims")
 		low = irr.get_meta("gi_min")
 		extent = irr.get_meta("gi_size")
@@ -89,7 +91,7 @@ func bake(room: Node3D) -> Error:
 			return ERR_INVALID_DATA
 		result.set_meta(state, atlas)
 	print("[bedroom maps] %d meshes, %d charts" % [meshes.size(), charts.size()])
-	return ResourceSaver.save(result, BASE + "maps.res", ResourceSaver.FLAG_COMPRESS)
+	return ResourceSaver.save(result, base + "maps.res", ResourceSaver.FLAG_COMPRESS)
 
 
 func _sample(img: Image, a: Vector3i, b: Vector3i, t: Vector3) -> Color:

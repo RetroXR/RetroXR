@@ -193,7 +193,7 @@ func _ready() -> void:
 	var shader: Shader = load(PROP_SHADER)
 	if shader == null:
 		return
-	_vertex_enabled = shell.gi_bake == "bedroom" and OS.get_cmdline_user_args().has("--vertex-props")
+	_vertex_enabled = shell.gi_bake.begins_with("bedroom") and OS.get_cmdline_user_args().has("--vertex-props")
 	_start(room, shader, volume)
 	shell.bake_volume_changed.connect(_on_volume_changed)
 	print("[PropLighting] %d prop material(s) on the bake in %s, %d metal" % [_converted, room.name, _metals])
@@ -326,7 +326,8 @@ func _give_back(base: BaseMaterial3D, entry: Dictionary) -> void:
 ## The features scripts switch on a material they keep, as one number. Changing any makes the engine bind its own
 ## shader again, which undoes LIVE.
 static func _look(base: BaseMaterial3D) -> int:
-	return int(base.emission_enabled) | int(base.normal_enabled) << 1 | base.transparency << 2 | base.cull_mode << 5
+	return int(base.emission_enabled) | int(base.normal_enabled) << 1 | base.transparency << 2 | base.cull_mode << 5 \
+		| int(base.vertex_color_use_as_albedo) << 7 | int(base.vertex_color_is_srgb) << 8
 
 
 ## Probe switch (sweep step `"kept_unshaded": true`): false draws kept materials in their flat color, to price the bake.
@@ -405,7 +406,7 @@ var _live_shaders: Dictionary = {}
 
 
 func _live_shader(base: BaseMaterial3D) -> Shader:
-	var from := _shader if base.cull_mode == BaseMaterial3D.CULL_BACK else _double_sided()
+	var from := _shader_for(base)
 	if base.normal_texture == null or not base.normal_enabled:
 		from = _without_normal_map(from)
 	var key := from.get_instance_id()
@@ -507,7 +508,8 @@ func _restore(id: int) -> void:
 ## Whether `shader` is one PropLighting put on: the prop shader or any variant built from it. A variant left off
 ## this list strands its props on the bake when they leave the room (prop_lighting_tests caught the NO_NORMAL_MAP one).
 func _is_ours(shader: Shader) -> bool:
-	return shader == _shader or shader == _surface or shader == _double or _no_normal.values().has(shader) or shader == _vertex_shader
+	return shader == _shader or shader == _surface or shader == _double or _no_normal.values().has(shader) \
+		or _colored.values().has(shader) or shader == _vertex_shader
 
 
 func _exit_tree() -> void:
@@ -600,7 +602,7 @@ func _shared_material(src: BaseMaterial3D) -> ShaderMaterial:
 	var id := src.get_instance_id()
 	var mat: ShaderMaterial = _materials[id].get_ref() if _materials.has(id) else null
 	if mat == null:
-		mat = _translate(src, _shader if src.cull_mode == BaseMaterial3D.CULL_BACK else _double_sided(), _volume)
+		mat = _translate(src, _shader_for(src), _volume)
 		_materials[id] = weakref(mat)
 	return mat
 
@@ -614,8 +616,7 @@ func _adopt(mi: MeshInstance3D, i: int) -> bool:
 	var painted := mi.get_surface_override_material(i) as BaseMaterial3D
 	if painted == null or not (mi.get_meta(META_ADOPT, []) as Array).has(i) or not _supported(painted):
 		return false
-	var adopted := _translate(painted,
-		_shader if painted.cull_mode == BaseMaterial3D.CULL_BACK else _double_sided(), _volume)
+	var adopted := _translate(painted, _shader_for(painted), _volume)
 	_materials[painted.get_instance_id()] = weakref(adopted)
 	mi.set_surface_override_material(i, adopted)
 	_converted += 1
@@ -638,7 +639,7 @@ func _supported(src: BaseMaterial3D, constant_emission := false) -> bool:
 		and src.depth_draw_mode == BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY \
 		and src.texture_filter == BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS \
 		and src.texture_repeat and not src.uv1_triplanar and not src.uv2_triplanar \
-		and not src.vertex_color_use_as_albedo and (constant_emission or not src.emission_enabled) \
+		and (constant_emission or not src.emission_enabled) \
 		and not src.grow and not src.proximity_fade_enabled \
 		and src.distance_fade_mode == BaseMaterial3D.DISTANCE_FADE_DISABLED \
 		and src.billboard_mode == BaseMaterial3D.BILLBOARD_DISABLED and src.next_pass == null
@@ -728,6 +729,28 @@ func _surface_shader() -> Shader:
 ## double-sided material (`cull_mode` DISABLED). Those were left on Godot's lighting -- 834 of the 1,100-odd lit
 ## materials still drawn in the Starlight Arcade on a Quest 3 (2026-11-13), and lit materials were most of its frame.
 var _double: Shader
+
+
+## The prop shader, or the variant of it `src` needs, before the one without tangents.
+func _shader_for(src: BaseMaterial3D) -> Shader:
+	var shader := _shader if src.cull_mode == BaseMaterial3D.CULL_BACK else _double_sided()
+	return _vertex_colored(shader, src.vertex_color_is_srgb) if src.vertex_color_use_as_albedo else shader
+
+
+## Variants that multiply by the mesh's vertex colors (the shader's note on VERTEX_COLOR), by [base shader's id, sRGB].
+var _colored: Dictionary = {}
+
+
+func _vertex_colored(shader: Shader, srgb: bool) -> Shader:
+	var key := [shader.get_instance_id(), srgb]
+	if not _colored.has(key):
+		var head := "shader_type spatial;"
+		var variant := Shader.new()
+		variant.code = head + NL + "#define VERTEX_COLOR" + (NL + "#define VERTEX_COLOR_SRGB" if srgb else "") \
+			+ shader.code.substr(head.length())
+		_colored[key] = variant
+		print("[PropLighting] prop shader with vertex colors built (%d so far)" % _colored.size())
+	return _colored[key]
 
 
 func _double_sided() -> Shader:

@@ -1538,6 +1538,7 @@ const FURNITURE := [
 	["Brass Bed (Queen)",     "bed_brass"],
 	["Waterbed (Queen)",      "bed_waterbed"],
 	["Wooden Bed (Twin)",     "bed_wooden"],
+	["Plaid Wooden Bed (Twin)", "bed_wooden_plaid"],
 	["Race Car Bed (Twin)",   "bed_racecar"],
 	# Floor stands, so a satellite is at ear height instead of on the carpet.
 	# The height named is to the plate a cabinet stands on.

@@ -516,7 +516,7 @@ const COMPUTER_DESK_CORNER_SCENE := "res://Scenes/Objects/furniture/computer_des
 const COMPUTER_DESK_MISSION_SCENE := "res://Scenes/Objects/furniture/computer_desk_mission.tscn"
 # The RETRO XR seats and beds (ContractSeat, built from their contracts): RetroXR-models generic/seating, generic/beds.
 const SEAT_FURNITURE_IDS := ["sofa_midcentury", "sofa_overstuffed", "sofa_futon", "stool_mission", "stool_midcentury",
-	"chair_desk", "chair_papasan", "pouf", "bed_captain", "bed_brass", "bed_waterbed", "bed_wooden", "bed_racecar",
+	"chair_desk", "chair_papasan", "pouf", "bed_captain", "bed_brass", "bed_waterbed", "bed_wooden", "bed_wooden_plaid", "bed_racecar",
 	"bed_captain_navy", "floor_cushion_square", "floor_cushion_round", "zabuton", "flip_chair", "floor_pillow", "floor_rocker", "bean_bag"]
 const SOFA_MIDCENTURY_SCENE  := "res://Scenes/Objects/furniture/sofa_midcentury.tscn"
 const SOFA_OVERSTUFFED_SCENE := "res://Scenes/Objects/furniture/sofa_overstuffed.tscn"
@@ -538,6 +538,7 @@ const BED_CAPTAIN_NAVY_SCENE := "res://Scenes/Objects/furniture/bed_captain_navy
 const BED_BRASS_SCENE        := "res://Scenes/Objects/furniture/bed_brass.tscn"
 const BED_WATERBED_SCENE     := "res://Scenes/Objects/furniture/bed_waterbed.tscn"
 const BED_WOODEN_SCENE       := "res://Scenes/Objects/furniture/bed_wooden.tscn"
+const BED_WOODEN_PLAID_SCENE := "res://Scenes/Objects/furniture/bed_wooden_plaid.tscn"
 const BED_RACECAR_SCENE      := "res://Scenes/Objects/furniture/bed_racecar.tscn"
 const RETRO_MOUSE_SCENE      := "res://Scenes/Objects/peripherals/retro_mouse.tscn"
 const SNES_MOUSE_SCENE       := "res://Scenes/Objects/peripherals/snes_mouse.tscn"
@@ -887,6 +888,7 @@ const PLAIN_SCENES := {
 	"bed_brass": BED_BRASS_SCENE,
 	"bed_waterbed": BED_WATERBED_SCENE,
 	"bed_wooden": BED_WOODEN_SCENE,
+	"bed_wooden_plaid": BED_WOODEN_PLAID_SCENE,
 	"bed_racecar": BED_RACECAR_SCENE,
 	# Pose only: the hub has no state of its own. Which lead is in which of its
 	# sockets is recorded by each LEAD, naming this hub and "PortN".
@@ -1123,6 +1125,7 @@ static func flush_pending_writes() -> void:
 func load_slot_async(root: Node, slot_id: String) -> bool:
 	if slot_id == "clean":
 		clear_scene(root)
+		_restore_look(root, "")
 		return true
 	if RoomLayouts.is_layout_slot(slot_id) and RoomLayouts.path_of_slot(slot_id).is_empty():
 		push_warning("[ScenePersistence] '%s' is not a layout this install has (its mod is gone or off)" % slot_id)
@@ -1145,6 +1148,7 @@ func load_slot_async(root: Node, slot_id: String) -> bool:
 	_restore_switches(root, _read_switches(path))
 	_restore_doors(root, JsonStore.read_dict(path).get("doors", []))
 	var room_state := JsonStore.read_dict(path)
+	_restore_look(root, room_state.get("look", ""))
 	_restore_blinds(root, room_state.get("blinds", []))
 	_restore_clocks(root, room_state.get("time_of_day", []))
 	var spawned: Dictionary = await instantiate_objects_async(root, objects)
@@ -1419,6 +1423,9 @@ func _snapshot(root: Node) -> Dictionary:
 	var clocks := _collect_clocks(root)
 	if not clocks.is_empty():
 		out["time_of_day"] = clocks
+	var look := _room_look(root)
+	if look != null and not look.look.is_empty():
+		out["look"] = look.look
 	return out
 
 
@@ -1613,6 +1620,23 @@ func _restore_blinds(root: Node, blinds: Variant) -> void:
 		if not is_finite(tilt):
 			tilt = node.tilt
 		node.apply_state(drop, tilt)
+
+
+## The room's paint job (RoomLook), of which a room has one at most.
+func _room_look(root: Node) -> RoomLook:
+	for node: Node in _in_tree_order(root, LOOK_GROUP):
+		if node is RoomLook:
+			return node as RoomLook
+	return null
+
+
+## A slot that names no look is the room as authored: every slot written before there were any, and Clean Room.
+func _restore_look(root: Node, id: Variant) -> void:
+	var look := _room_look(root)
+	if look != null:
+		look.set_look(id if id is String else "")
+	elif id is String and not (id as String).is_empty():
+		print("[ScenePersistence] look '%s' skipped: this room has no other looks" % id)
 
 
 ## The room's time-of-day clock (TimeOfDay, the bedroom's lever), keyed by path.
@@ -3155,6 +3179,8 @@ const SWITCH_GROUP := &"persisted_light_switch"
 ## WindowBlinds and TimeOfDay join these in _init, as LightSwitch joins SWITCH_GROUP.
 const BLINDS_GROUP := &"persisted_window_blinds"
 const CLOCK_GROUP := &"persisted_time_of_day"
+## RoomLook joins this one the same way.
+const LOOK_GROUP := &"persisted_room_look"
 const INDEXED_TYPES: Array[String] = ["VRHinge", "VRKnob", "VRSlider"]
 ## Off: every object walks its own subtree, as before. A kill switch and a control leg.
 static var index_descendants := true

@@ -169,7 +169,10 @@ The engine puts its own shader back when a feature is switched on the material,
 and sends no signal, so PropLighting looks at emission every frame and at
 transparency, culling and normal mapping every 0.25 s. A lit lamp keeps the
 engine's shader for its glow. A surface the prop shader cannot draw
-(transparent, vertex colored, triplanar) is still unshaded. Native emission and custom shaders can still
+(transparent, triplanar) is still unshaded. Vertex colors are drawn since 2026-12-24
+(`VERTEX_COLOR`, a variant only the materials that use them pay for): shading painted
+into a mesh's vertices kept its material off the bake at its raw color, and the
+burgundy bean bag was pink on a Quest. Native emission and custom shaders can still
 produce their own effects. A visible light node in a probe log therefore
 doesn't imply a real-time light pass. The shading census counts material
 entries and can include both an override and its active surface.

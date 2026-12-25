@@ -33,6 +33,8 @@ func _ready() -> void:
 	_ok(lighting._room_lights.has(spot.get_instance_id()), "room/late mod light is detached too")
 	var shared_native := StandardMaterial3D.new()
 	shared_native.vertex_color_use_as_albedo = true
+	# Something the prop shader cannot draw, so the material stays its own.
+	shared_native.uv1_triplanar = true
 	var a := _mesh(shared_native)
 	var b := _mesh(null)
 	b.material_override = shared_native
@@ -467,6 +469,36 @@ func _ready() -> void:
 		and prop_code.count("#ifndef NO_NORMAL_MAP") == 3
 		and prop_code.find("mat3(v_world_tangent, v_world_binormal, n)") > prop_code.rfind("#ifndef NO_NORMAL_MAP"),
 		"tangents/the shader guards its varyings, its vertex writes and its normal map")
+
+	# Shading painted into a mesh's vertices multiplies the albedo. Such a material used to stay off the bake and draw
+	# its raw color: the burgundy bean bag was pink on a Quest.
+	var vcol_src := StandardMaterial3D.new()
+	vcol_src.vertex_color_use_as_albedo = true
+	var vcol_srgb_src := StandardMaterial3D.new()
+	vcol_srgb_src.vertex_color_use_as_albedo = true
+	vcol_srgb_src.vertex_color_is_srgb = true
+	var vcol_kept := StandardMaterial3D.new()
+	vcol_kept.vertex_color_use_as_albedo = true
+	var vcol_mesh := _mesh(vcol_src)
+	var vcol_srgb := _mesh(vcol_srgb_src)
+	var vcol_worn := _mesh(null)
+	vcol_worn.material_override = vcol_kept
+	for part in [vcol_mesh, vcol_srgb, vcol_worn]:
+		room.add_child(part)
+	await get_tree().process_frame
+	var vcol_mat := vcol_mesh.get_surface_override_material(0) as ShaderMaterial
+	var vcol_srgb_mat := vcol_srgb.get_surface_override_material(0) as ShaderMaterial
+	_ok(vcol_mat != null and vcol_mat.shader.code.contains("#define VERTEX_COLOR\n")
+		and not vcol_mat.shader.code.contains("#define VERTEX_COLOR_SRGB") and lighting._is_ours(vcol_mat.shader),
+		"vertex color/a painted mesh goes on the bake and keeps its painted shading")
+	_ok(vcol_srgb_mat != null and vcol_srgb_mat.shader.code.contains("#define VERTEX_COLOR_SRGB"),
+		"vertex color/sRGB vertex colors are converted")
+	_ok(PropLighting.is_live(vcol_kept), "vertex color/a material its owner keeps is on the bake too")
+	_ok(plain_mat != null and not plain_mat.shader.code.contains("#define VERTEX_COLOR"),
+		"vertex color/a mesh without them pays nothing for it")
+	var tint_at := prop_code.find("base *= COLOR.rgb;")
+	_ok(tint_at > prop_code.find("#ifdef VERTEX_COLOR\n") and tint_at < prop_code.find("vec3 colour = "),
+		"vertex color/the shader multiplies the albedo before it is lit")
 
 	# An override its owner OFFERS (CartridgeColor's plain shell colour) goes on the bake like a mesh material, and a
 	# repaint offered again is translated afresh; one nobody offered stays the object's own.

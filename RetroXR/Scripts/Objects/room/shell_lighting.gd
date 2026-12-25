@@ -260,6 +260,33 @@ func _enter(headset: bool) -> void:
 		use_bedroom_maps(true)
 
 
+## Onto another bake, for a room that changes its paint and lights (RoomLook). `repaint` swaps the materials and is
+## called while the shell wears its own shaders, so the new ones are converted as a room's own are.
+func change_bake(bake: String, repaint: Callable) -> void:
+	var was_on := _on_bake
+	if was_on:
+		_leave()
+	repaint.call()
+	if bake != gi_bake:
+		gi_bake = bake
+		_volumes = {}
+		_maps = {}
+	_mapped_materials.clear()
+	_mapped_meshes.clear()
+	if not was_on:
+		return
+	_load_bake()
+	if _volumes.is_empty() and not active():
+		print("[ShellLighting] no bake '%s': the walls stay lit with Shadows off" % bake)
+		return
+	_enter(active())
+
+
+## The bedroom, in whichever of its looks: its walls have lightmaps and a shader of their own.
+func _is_bedroom() -> bool:
+	return gi_bake.begins_with("bedroom")
+
+
 var _maps := {}
 var _mapped_materials := {}
 var _mapped_meshes := {}
@@ -270,12 +297,13 @@ var _maps_on := false
 ## (bake_bedroom_maps.gd), one 2D read for two 3D ones. It gives up the plaster's normal map. A mesh that no longer
 ## matches its bake, or a missing file, keeps the volume.
 func use_bedroom_maps(enabled: bool) -> void:
-	if gi_bake != "bedroom" or _gi_state.is_empty() or enabled == _maps_on:
+	if not _is_bedroom() or _gi_state.is_empty() or enabled == _maps_on:
 		return
 	if _maps.is_empty():
-		var data := load("res://Scenes/baked/bedroom_maps.res")
+		var file := "%s/%s_maps.res" % [BAKE_DIR, gi_bake]
+		var data: Resource = load(file) if ResourceLoader.exists(file) else null
 		if data == null:
-			push_warning("[ShellLighting] no bedroom_maps.res: the walls stay on the volume")
+			push_warning("[ShellLighting] no %s: the walls stay on the volume" % file)
 			return
 		var meshes: Dictionary = data.get_meta("meshes")
 		for path: NodePath in meshes:
@@ -483,7 +511,7 @@ func _convert() -> void:
 ## Wait for _convert to union the layers of all users of a shared material.
 ## Keep the general shader for other rooms and surfaces outside the bake.
 func _specialize_bedroom() -> void:
-	if gi_bake != "bedroom" or not _volumes.has("on") or not _volumes.has("off"):
+	if not _is_bedroom() or not _volumes.has("on") or not _volumes.has("off"):
 		return
 	for i in _materials.size():
 		var mat := _materials[i]

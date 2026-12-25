@@ -23,6 +23,33 @@ player's manifest: `ScenePersistence.get_slots()` puts the room's layouts after 
   imported picture is no FILE). It is GPU-compressed, where a player's own picture is resident as RGBA. In a session a
   `res://` picture is left alone on a peer (`NetObjectSync._resolve_file_fields`): every install has it.
 
+## The room's other looks (`RoomLook`, 2026-12-24)
+
+A slot or a layout may name a **look**: another paint job for its room. `"look": "bedroom_blue"` has one slate-blue wall
+behind the bed, the others off-white, a grayer carpet and a whiter ceiling light. **It stands beside the room as authored
+and never replaces it**: a slot that names none (every slot from before) and Clean Room are the room as it was made, and
+the owner asked for exactly that when the first try painted `BedroomScene.tscn` itself.
+
+- `Scripts/Objects/room/room_look.gd` is a node in the room; `LOOKS` says which meshes, tints and light colors. A tint is
+  over the room's own plaster and carpet, so a look brings no texture. `paint` names ONE mesh of a paint and every mesh
+  wearing that material follows; `own` is a mesh by itself.
+- **The meshes wear COPIES.** The scene file's materials outlive the room, so a tint written into one would be there on the
+  next visit.
+- **A look's id is persisted, and names its bake** (`Scenes/baked/<id>_gi_*.res`, `<id>_maps.res`; about 1 MB). Paint is not in a
+  bake, a light's color is: after changing a look's `lights` run both, one after the other:
+
+```bash
+"$godot" --headless --path RetroXR res://DevTools/room/bake_shell_gi.tscn -- --look=bedroom_blue
+"$godot" --headless --path RetroXR res://DevTools/models/bedroom_probe.tscn -- --bake-maps --look=bedroom_blue
+```
+
+  Two bakes of the same room are the same pixels in different BYTES (Godot writes a fresh resource id): compare the images.
+- `ShellLighting.change_bake` swaps it in a standing room, on a headset and on a desktop with Shadows off.
+- In a session it goes to a late joiner with the blinds and the time (`_capture_room_state`, kind `look`).
+- There is no control for it in the room or the menu: a slot has a look because it was made from a layout that has one.
+
+`scene_tests --only=look`. OWED: a headset, a Quest's load time with the second bake, a session.
+
 ## Making one
 
 Furnish the room in the game, save it, then:
@@ -37,7 +64,8 @@ then a row in `RoomLayouts._LAYOUTS` (the probe needs the row; give it any pictu
 out and why. The pictures' `.import` files want the streamed importer (tools.md); the card goes in `Textures/Rooms/`.
 A mod registers its own with `ModApi.register_room_layout` (docs/modding.md).
 
-Shipped: `bedroom_90s` (the first launch's) and `chicago_den`, the Chicago High-Rise as a game den with its bedroom. Its
+Shipped: `bedroom_90s` (the first launch's), `bedroom_90s_blue` ("Blue Bedroom": the same furniture in the room's
+`bedroom_blue` look, the plaid bed and a 2.4 m rug painted by Codex) and `chicago_den`, the Chicago High-Rise as a game den with its bedroom. Its
 rugs and pictures were painted by Codex. Its rugs come first in the file, since the furniture stands on them; spots for an
 arcade cabinet (left of the wall unit, by the entry), consoles and a computer are left empty.
 

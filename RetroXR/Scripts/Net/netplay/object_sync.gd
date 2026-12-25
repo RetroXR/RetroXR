@@ -419,6 +419,9 @@ func _capture_room_state(root: Node) -> Array:
 	for node: Node in root.find_children("*", "TimeOfDay", true, false):
 		out.append({"path": str(root.get_path_to(node)), "kind": "time",
 			"value": float((node as TimeOfDay).time)})
+	for node: Node in get_tree().get_nodes_in_group(ScenePersistence.LOOK_GROUP):
+		if node is RoomLook and root.is_ancestor_of(node):
+			out.append({"path": str(root.get_path_to(node)), "kind": "look", "value": (node as RoomLook).look})
 	# The room's own doors; one inside a spawned object rides with that object.
 	for node: Node in get_tree().get_nodes_in_group(VRDoor.GROUP):
 		var door := node as VRDoor
@@ -460,6 +463,9 @@ func _apply_room_state(root: Node, records: Array) -> void:
 					node.set_drop_remote(drop)
 				if rec.has("tilt") and node.has_method("set_tilt_remote"):
 					node.set_tilt_remote(float(rec["tilt"]))
+			"look":
+				if node is RoomLook and rec.get("value") is String:
+					(node as RoomLook).set_look(rec["value"])
 			"time":
 				var value := float(rec.get("value", NAN))
 				if node.has_method("net_set_time") and is_finite(value):

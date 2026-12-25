@@ -2459,6 +2459,19 @@
 		"res://imported-assets/furniture/beds/bed_wooden_mobile_lod2_bedding_stripes_256.jpg",
 		"res://imported-assets/furniture/beds/bed_wooden_mobile_lod2_oak_256.jpg"
 	],
+	"token:bed_wooden_plaid": [
+		"res://Scenes/Objects/furniture/bed_wooden_plaid.tscn",
+		"res://imported-assets/furniture/beds/bed_wooden_plaid_mobile.glb",
+		"res://imported-assets/furniture/beds/bed_wooden_plaid_mobile_bedding_navy_plaid_1024.jpg",
+		"res://imported-assets/furniture/beds/bed_wooden_plaid_mobile_oak_1024.jpg",
+		"res://imported-assets/furniture/beds/bed_wooden_plaid_mobile_wood_normal_1024.jpg",
+		"res://imported-assets/furniture/beds/bed_wooden_plaid_mobile_lod1.glb",
+		"res://imported-assets/furniture/beds/bed_wooden_plaid_mobile_lod1_bedding_navy_plaid_512.jpg",
+		"res://imported-assets/furniture/beds/bed_wooden_plaid_mobile_lod1_oak_512.jpg",
+		"res://imported-assets/furniture/beds/bed_wooden_plaid_mobile_lod2.glb",
+		"res://imported-assets/furniture/beds/bed_wooden_plaid_mobile_lod2_bedding_navy_plaid_256.jpg",
+		"res://imported-assets/furniture/beds/bed_wooden_plaid_mobile_lod2_oak_256.jpg"
+	],
 	"token:bookshelf_cube": [
 		"res://Scenes/Objects/furniture/bookshelf_cube.tscn",
 		"res://imported-assets/furniture/living-room/bookshelf_cube_mobile.glb",

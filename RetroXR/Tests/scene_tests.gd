@@ -18,7 +18,7 @@ extends "res://Tests/test_suite.gd"
 ## set_active_slot() writes user://scenes/prefs.json. Both are snapshotted at the
 ## start and put back at the end, so a red run cannot cost anyone their room.
 
-const GROUPS := ["slots", "boot", "ready", "transition", "autosave", "reload", "carry", "restart", "overlap", "curtain", "fixture", "switch", "blinds", "power", "cords", "vlc", "manifest", "stack"]
+const GROUPS := ["slots", "boot", "ready", "transition", "autosave", "reload", "carry", "restart", "overlap", "curtain", "fixture", "switch", "blinds", "look", "power", "cords", "vlc", "manifest", "stack"]
 ## A room id no real room has, for the carry: its file lives in a folder of its
 ## own under user://scenes, deleted at the end, never the player's.
 const CARRY_ROOM := "__scene_selftest_carry"
@@ -188,6 +188,8 @@ func _ready() -> void:
 		await _test_switch()
 	if _want_group("blinds"):
 		await _test_blinds_and_time()
+	if _want_group("look"):
+		await _test_look()
 	if _want_group("power"):
 		await _test_power()
 	if _want_group("cords"):
@@ -1212,6 +1214,157 @@ func _test_blinds_and_time() -> void:
 		"blinds/the bedroom still authors blinds and a time-of-day clock")
 
 
+# -- The room's other looks ----------------------------------------------------
+
+## A stand-in for the bedroom: a few of its meshes and its ceiling light, under the names RoomLook goes by.
+func _look_room() -> Node3D:
+	var room := Node3D.new()
+	var paints := {}
+	for row: Array in [["Room", "WestWallN", "wall"], ["Room", "NorthWallW", "wall"], ["Room", "EastWall", "wall"],
+			["Room", "Ceiling", "ceiling"], ["Floor", "MeshInstance3D", "carpet"], ["Room", "Trim", "trim"]]:
+		if not paints.has(row[2]):
+			var mat := ShaderMaterial.new()
+			mat.shader = load("res://Shaders/pbr_surface.gdshader")
+			mat.set_shader_parameter("shell", true)
+			mat.set_shader_parameter("tint", Color(0.5, 0.5, 0.5))
+			paints[row[2]] = mat
+		if not room.has_node(row[0]):
+			var holder := Node3D.new()
+			holder.name = row[0]
+			room.add_child(holder)
+		var mi := MeshInstance3D.new()
+		mi.name = row[1]
+		mi.mesh = BoxMesh.new()
+		mi.set_surface_override_material(0, paints[row[2]])
+		room.get_node(row[0]).add_child(mi)
+	var globe := OmniLight3D.new()
+	globe.name = "FanGlobeLight"
+	globe.light_color = Color(1.0, 0.85, 0.62)
+	room.add_child(globe)
+	var bounce := OmniLight3D.new()
+	bounce.name = "FloorBounce"
+	globe.add_child(bounce)
+	var shell := ShellLighting.new()
+	shell.name = "Shell"
+	shell.gi_bake = "bedroom"
+	room.add_child(shell)
+	var look := RoomLook.new()
+	look.name = "RoomLook"
+	look.shell_lighting_path = NodePath("../Shell")
+	room.add_child(look)
+	return room
+
+
+## A look is a paint job a slot carries: the room's own paint, light and bake are what it goes back to.
+func _test_look() -> void:
+	var sp := ScenePersistence.new("bedroom")
+	var room := _look_room()
+	add_child(room)
+	await get_tree().process_frame
+	var look := room.get_node("RoomLook") as RoomLook
+	var shell := room.get_node("Shell") as ShellLighting
+	var west := room.get_node("Room/WestWallN") as MeshInstance3D
+	var north := room.get_node("Room/NorthWallW") as MeshInstance3D
+	var east := room.get_node("Room/EastWall") as MeshInstance3D
+	var trim := room.get_node("Room/Trim") as MeshInstance3D
+	var globe := room.get_node("FanGlobeLight") as Light3D
+	var own_wall := west.get_surface_override_material(0) as ShaderMaterial
+	var own_trim := trim.get_surface_override_material(0)
+	var spec: Dictionary = RoomLook.LOOKS["bedroom_blue"]
+	var tint := func(mi: MeshInstance3D) -> Color:
+		return (mi.get_surface_override_material(0) as ShaderMaterial).get_shader_parameter("tint")
+	_ok(not sp._snapshot(room).has("look"), "look/the room as authored writes no look")
+
+	look.set_look("bedroom_blue")
+	_eq(tint.call(east), spec["own"]["Room/EastWall"], "look/the wall of its own gets its own paint")
+	_eq([tint.call(west), tint.call(north)], [spec["paint"]["Room/WestWallN"], spec["paint"]["Room/WestWallN"]],
+		"look/every other mesh in that paint follows the one named")
+	_ok(trim.get_surface_override_material(0) == own_trim, "look/a mesh in no named paint is left alone")
+	_eq(own_wall.get_shader_parameter("tint"), Color(0.5, 0.5, 0.5),
+		"look/the room's own material is not painted: it outlives the room")
+	_eq(globe.light_color, spec["lights"]["FanGlobeLight"], "look/the ceiling light changes color")
+	_eq(shell.gi_bake, "bedroom_blue", "look/the shell goes to the look's bake")
+
+	# Through JSON, as a slot file is.
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(sp._snapshot(room)))
+	_eq(snap.get("look"), "bedroom_blue", "look/a slot records it")
+	var nm := Node.new()
+	add_child(nm)
+	var sync := NetObjectSync.new()
+	nm.add_child(sync)
+	sync.set_process(false)
+	var told := sync._capture_room_state(room)
+
+	_ok(await sp.load_slot_async(room, "clean"), "look/Clean Room loads")
+	_ok(west.get_surface_override_material(0) == own_wall and east.get_surface_override_material(0) == own_wall,
+		"look/Clean Room has the room's own materials back")
+	_eq(globe.light_color, Color(1.0, 0.85, 0.62), "look/and its own ceiling light")
+	_eq([shell.gi_bake, look.look], ["bedroom", ""], "look/and its own bake")
+
+	sync._apply_room_state(room, told)
+	_eq(look.look, "bedroom_blue", "look/a late joiner stands in the host's look")
+	sp._restore_look(room, "")
+	sp._restore_look(room, snap["look"])
+	_eq([look.look, tint.call(east)], ["bedroom_blue", spec["own"]["Room/EastWall"]], "look/a slot brings it back")
+	sp._restore_look(room, "no_such_look")
+	_eq([look.look, shell.gi_bake], ["", "bedroom"], "look/one this version does not have is the authored room")
+	sp._restore_look(room, 7)
+	var plain := Node3D.new()
+	add_child(plain)
+	sp._restore_look(plain, "bedroom_blue")
+	plain.queue_free()
+	_eq(look.look, "", "look/junk, or a room without looks, changes nothing")
+
+	# On the bake (a headset, or a desktop with Shadows off): the new paint is converted and the walls change bake.
+	shell._on_baked_walls_changed(true)
+	_ok(shell._on_bake and west.get_surface_override_material(0) == own_wall
+		and own_wall.shader.resource_path != "res://Shaders/pbr_surface.gdshader", "look/the walls are on the bake")
+	var warm: Texture3D = shell.volume_for_props()["irr"]
+	look.set_look("bedroom_blue")
+	var blue := east.get_surface_override_material(0) as ShaderMaterial
+	_ok(shell._on_bake and shell.volume_for_props()["irr"] != warm, "look/a look on the bake changes the bake")
+	_ok(shell._materials.has(blue) and blue.shader.resource_path != "res://Shaders/pbr_surface.gdshader"
+		and blue.get_shader_parameter("tint") == spec["own"]["Room/EastWall"], "look/and its paint is on it")
+	_eq(own_wall.shader.resource_path, "res://Shaders/pbr_surface.gdshader",
+		"look/the room's own material is off the bake while nothing wears it")
+	look.set_look("")
+	_ok(shell._on_bake and shell._materials.has(own_wall) and not shell._materials.has(blue),
+		"look/taking it off puts the room's own paint back on its bake")
+	# Shadows turned on, the look changed, Shadows off again: the bake it left is not the one it comes back to.
+	shell._on_baked_walls_changed(false)
+	var left := [shell._volumes, shell._maps]
+	look.set_look("bedroom_blue")
+	shell._on_baked_walls_changed(true)
+	_ok(not is_same(shell._volumes, left[0]) and not is_same(shell._maps, left[1]) and not shell._volumes.is_empty(),
+		"look/one put on while the walls are lit has its own bake when they are not")
+	shell._on_baked_walls_changed(false)
+	nm.queue_free()
+	room.queue_free()
+	await get_tree().process_frame
+
+	# What the looks name is in the shipped room, and each has a bake of its own.
+	var shipped := (load("res://Scenes/BedroomScene.tscn") as PackedScene).instantiate()
+	var dress := shipped.get_node_or_null("RoomLook") as RoomLook
+	_ok(dress != null and dress.get_node_or_null(dress.shell_lighting_path) is ShellLighting,
+		"look/the bedroom has its looks and they find its shell")
+	for id: String in RoomLook.LOOKS:
+		var missing: Array = []
+		var row: Dictionary = RoomLook.LOOKS[id]
+		for path: String in (row["paint"] as Dictionary).keys() + (row["own"] as Dictionary).keys():
+			var mi := shipped.get_node_or_null(path) as MeshInstance3D
+			if mi == null or not mi.get_surface_override_material(0) is ShaderMaterial:
+				missing.append(path)
+		for path: String in row["lights"]:
+			if not shipped.get_node_or_null(path) is Light3D:
+				missing.append(path)
+		for kind: String in ["gi_on_irr", "gi_on_dir", "gi_off_irr", "gi_off_dir", "maps"]:
+			var file := "res://Scenes/baked/%s_%s.res" % [id, kind]
+			if not ResourceLoader.exists(file):
+				missing.append(file)
+		_eq(missing, [], "look/%s: everything it names is here, its bake too" % id)
+	shipped.free()
+
+
 # ── A machine's core must not outlive the machine ─────────────────────────────
 
 ## Leaving the tree has to stop the core. clear_scene was the only path that
@@ -1733,6 +1886,7 @@ func _test_layouts() -> void:
 		_eq(int(doc.get("version", 0)), ScenePersistence.VERSION, tag + "is this build's slot version")
 		var objects: Array = doc.get("objects", [])
 		_ok(objects.size() > 0, tag + "has something in it")
+		_ok(not doc.has("look") or RoomLook.LOOKS.has(doc["look"]), tag + "wears a look there is, or none")
 		var barred: Array = []
 		for o: Dictionary in objects:
 			if str(o["type"]) in NOT_IN_A_LAYOUT or not ScenePersistence._is_known_type(str(o["type"])):
@@ -2021,7 +2175,7 @@ const _BUILT_TYPES := ["light_gun", "ray_gun", "xenu.robotgamer:robot",
 	"coffee_table_mission", "coffee_table_midcentury", "coffee_table_glass", "coffee_table_pine",
 	"computer_desk_laminate", "computer_desk_corner", "computer_desk_mission",
 	"sofa_midcentury", "sofa_overstuffed", "sofa_futon", "stool_mission", "stool_midcentury", "chair_desk",
-	"chair_papasan", "pouf", "bed_captain", "bed_captain_navy", "bed_brass", "bed_waterbed", "bed_wooden", "bed_racecar",
+	"chair_papasan", "pouf", "bed_captain", "bed_captain_navy", "bed_brass", "bed_waterbed", "bed_wooden", "bed_wooden_plaid", "bed_racecar",
 	"floor_cushion_square", "floor_cushion_round", "zabuton", "flip_chair", "floor_pillow", "floor_rocker", "bean_bag",
 	"lamp_ceramic", "lamp_oak", "lamp_touch", "lamp_swing_arm", "lamp_gooseneck", "lamp_halogen",
 	"boombox_silver", "boombox_cd", "boombox_red", "plant_pothos", "plant_snake", "plant_cactus", "plant_rubber",

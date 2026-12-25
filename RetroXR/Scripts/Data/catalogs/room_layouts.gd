@@ -22,6 +22,13 @@ const _LAYOUTS: Dictionary = {
 		"path": "res://imported-assets/room_layouts/bedroom_90s/layout.json",
 		"thumbnail": "res://Textures/Rooms/bedroom_90s.png",
 	},
+	# The same room in its other look (RoomLook "bedroom_blue", which the file names): a blue wall, plaid on the bed.
+	"bedroom_90s_blue": {
+		"room": "bedroom",
+		"name": "Blue Bedroom",
+		"path": "res://imported-assets/room_layouts/bedroom_90s_blue/layout.json",
+		"thumbnail": "res://Textures/Rooms/bedroom_90s_blue.png",
+	},
 	"chicago_den": {
 		"room": "chicago",
 		"name": "Furnished Apartment",

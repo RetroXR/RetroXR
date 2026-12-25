@@ -138,7 +138,11 @@ func _run() -> void:
 		return
 	var room := SCENE.instantiate()
 	if OS.get_cmdline_user_args().has("--bake-maps"):
-		var err: Error = load("res://DevTools/room/bake_bedroom_maps.gd").new().bake(room)
+		var bake_name := "bedroom"
+		for arg in OS.get_cmdline_user_args():
+			if arg.begins_with("--look="):
+				bake_name = arg.get_slice("=", 1)
+		var err: Error = load("res://DevTools/room/bake_bedroom_maps.gd").new().bake(room, bake_name)
 		room.free()
 		print("[probe] bedroom maps: ", error_string(err))
 		get_tree().quit(err)

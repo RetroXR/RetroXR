@@ -148,7 +148,14 @@ varying vec3 v_room;
 varying vec4 v_direction;
 #endif
 
+// VERTEX_COLOR (PropLighting._vertex_colored): the material multiplies its albedo by the mesh's vertex colors, which
+// a model's painted-in shading arrives as. Left out, such a material stayed off the bake and drew its raw color: the
+// burgundy bean bag was pink on a Quest (2026-12-24). VERTEX_COLOR_SRGB: they are sRGB, not a glTF's linear ones.
 void vertex() {
+#ifdef VERTEX_COLOR_SRGB
+	COLOR.rgb = mix(pow((COLOR.rgb + vec3(0.055)) / 1.055, vec3(2.4)), COLOR.rgb / 12.92,
+		lessThan(COLOR.rgb, vec3(0.04045)));
+#endif
 	UV = UV * uv1_scale.xy + uv1_offset.xy;
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	v_world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
@@ -210,6 +217,9 @@ void fragment() {
 	}
 #ifdef SURFACE_UV
 	base = mix(base, albedo_color.rgb, paint_over);
+#endif
+#ifdef VERTEX_COLOR
+	base *= COLOR.rgb;
 #endif
 
 #ifdef VERTEX_GI

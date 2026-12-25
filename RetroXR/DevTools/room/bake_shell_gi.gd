@@ -38,7 +38,8 @@
 ##
 ## Run it windowed or headless — it is physics and arithmetic, no rendering:
 ##   godot --headless --path RetroXR res://DevTools/room/bake_shell_gi.tscn
-## `-- --time=0..1` bakes the bedroom at another time of day; see _bake.
+## `-- --time=0..1` bakes the bedroom at another time of day; see _bake. `-- --look=<id>` bakes one of the room's other
+## looks (RoomLook) into files of its own.
 extends Node
 
 const OUT_DIR := "res://Scenes/baked"
@@ -89,6 +90,7 @@ func _ready() -> void:
 	var scene := "res://Scenes/BedroomScene.tscn"
 	var name := "bedroom"
 	var time := -1.0
+	var look := ""
 	for a in args:
 		if a.begins_with("--scene="):
 			scene = a.substr(8)
@@ -96,14 +98,17 @@ func _ready() -> void:
 			name = a.substr(7)
 		elif a.begins_with("--time="):
 			time = clampf(float(a.substr(7)), 0.0, 1.0)
-	await _bake(scene, name, time)
+		elif a.begins_with("--look="):
+			look = a.substr(7)
+			name = look
+	await _bake(scene, name, time, look)
 	get_tree().quit(0)
 
 
 ## `time` below zero bakes TimeOfDay at the time the scene authors. A headset
 ## wall is the volume and nothing else, so the lever never reaches it: whatever
 ## time is baked is the time the walls show at every position of the lever.
-func _bake(scene_path: String, out_name: String, time: float = -1.0) -> void:
+func _bake(scene_path: String, out_name: String, time: float = -1.0, look: String = "") -> void:
 	var room: Node3D = load(scene_path).instantiate() as Node3D
 	var seed := _strip_player(room)
 	for node in room.find_children("*", "", true, false):
@@ -117,6 +122,11 @@ func _bake(scene_path: String, out_name: String, time: float = -1.0) -> void:
 	for shell: Node in room.find_children("*", "ShellLighting", true, false):
 		shell.set("desktop_bake", false)
 	add_child(room)
+	for dress: Node in room.find_children("*", "RoomLook", true, false):
+		(dress as RoomLook).set_look(look)
+		if (dress as RoomLook).look != look:
+			push_error("[bake] the room has no look '%s'" % look)
+			return
 	# Physics needs a tick before a raycast reports anything, and the room's own
 	# _ready work (blinds duplicating the environment, time of day writing every
 	# light) has to land before the lights are read.

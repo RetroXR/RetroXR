@@ -2,7 +2,7 @@
 
 `Seat` (`Scripts/Objects/room/seat.gd`, extends `XRToolsPickable` like `Table`) is somewhere the player sits. **The seats in the room are the RETRO XR furniture (2026-11-12),
 built from their models' contracts by `ContractSeat`** (`Scripts/Objects/room/contract_seat.gd`): three sofas (`sofa_midcentury`, `sofa_overstuffed`, `sofa_futon`), two stools
-(`stool_mission`, `stool_midcentury`), `chair_desk`, `chair_papasan`, `pouf`, five beds (`bed_captain` (and `bed_captain_navy`, the same bed in navy and teal), `bed_brass`, `bed_waterbed` queens; `bed_wooden`, `bed_racecar` twins),
+(`stool_mission`, `stool_midcentury`), `chair_desk`, `chair_papasan`, `pouf`, five beds (`bed_captain` (and `bed_captain_navy`, the same bed in navy and teal), `bed_brass`, `bed_waterbed` queens; `bed_wooden` (and `bed_wooden_plaid`, the same bed under a navy plaid comforter), `bed_racecar` twins),
 and seven FLOOR seats (2026-11-14, the bean bag 2026-12-22: `floor_cushion_square`, `floor_cushion_round`, `zabuton`, `flip_chair`, `floor_pillow`, `floor_rocker`, `bean_bag`), modelled in RetroXR-models
 `generic/seating` and `generic/beds` (`imported-assets/furniture/{seating,beds}/`, sizes estimated). Spawn menu > Objects. `ScenePersistence.SEAT_FURNITURE_IDS` lists them. The six primitive seats
 (racing seat, stool, chair, floor cushion, sofa, bed) were taken out the same day; the chair and sofa are TEST FIXTURES (`Tests/fixtures/seat_{chair,sofa}.tscn`, baked by
