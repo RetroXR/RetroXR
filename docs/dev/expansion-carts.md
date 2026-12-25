@@ -944,7 +944,7 @@ systemid `amiga` (unchanged; PUAE, `puae`/`puae2021`; **`puae` is RetroXR's buil
 `RetroSystemModel` built in code from RetroXR-models' measured anchors (commit 99a527715):
 `amiga500_wedge` (`RetroSystemModelAmiga500`, the default) and `amiga1000_desktop`
 (`RetroSystemModelAmiga1000`). Both rows `yields`; the ids are persisted. The Amiga was a
-`_COMPUTER_PLATFORMS` tower machine before: `RETIRED_ON` keeps `pc_tower` loadable for
+`_SHARED_TOWER_PLATFORMS` tower machine before: `RETIRED_ON` keeps `pc_tower` loadable for
 it. A mod row may say which stand-in it `replaces` (`SystemModelRegistry`): `xenu.amiga500`
 naming `amiga500_wedge` leaves the A1000 offered; a mod row with no `replaces` hides every
 yielding row of its platform, as before (`mod_tests registry/`).

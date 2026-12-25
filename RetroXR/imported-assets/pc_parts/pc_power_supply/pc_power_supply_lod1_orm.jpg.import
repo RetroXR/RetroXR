@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://n0fw4drtkf8d"
+path.bptc="res://.godot/imported/pc_power_supply_lod1_orm.jpg-5d9a4d10429b014b0f4aea8eb06458d9.bptc.stex"
+path.astc="res://.godot/imported/pc_power_supply_lod1_orm.jpg-5d9a4d10429b014b0f4aea8eb06458d9.astc.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/pc_parts/pc_power_supply/pc_power_supply_lod1_orm.jpg"
+dest_files=["res://.godot/imported/pc_power_supply_lod1_orm.jpg-5d9a4d10429b014b0f4aea8eb06458d9.bptc.stex", "res://.godot/imported/pc_power_supply_lod1_orm.jpg-5d9a4d10429b014b0f4aea8eb06458d9.astc.stex"]
+
+[params]
+
+compress/high_quality=true
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

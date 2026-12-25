@@ -260,8 +260,8 @@ Quality; the GLBs with no LODs of Godot's).
   `Led`, `Opening`, `Tray`) is the closest level's at every distance.
 - **A shut case draws nothing of its insides** (`RetroSystemModelPCModular._hide_insides`, `PcPart.set_shut_in`). The exporter splits each
   model where the case's wall is: a card's `Bracket`, a board's `IoBlock` (the plate round its sockets) and a drive's `Face` stay; `Board`,
-  `Card`, `Processor`, `Module`, `Body`, the disks and the power supply are not drawn until the panel is off. A Windows 9x PC in
-  `pc_modular_probe`: 182,000 triangles open, 34,000 shut. A part that leaves a shut case is whole again.
+  `Card`, `Processor`, `Module`, `Body`, the disks and the case's own insides (below) are not drawn until the panel is off. A Windows 9x PC in
+  `pc_modular_probe`: 182,000 triangles open, 34,000 shut, before the case had its cables. A part that leaves a shut case is whole again.
 - **An ISA card's parts are on its +X side and a PCI card's on its -X side**, so a PCI slot stands 13.6 mm over
   (`PcCaseLayout.PCI_SHIFT`) or an ISA card beside a PCI one stands in it. The board models have the same numbers
   (`generic/pc-boards/layout.py`): change both.
@@ -272,6 +272,40 @@ Quality; the GLBs with no LODs of Godot's).
 - **EJECT is the seated CD drive's own key**: the machine's button stands there and wears its mesh (`_place_eject_button`), the drive's copy
   put away meanwhile.
 - `pc_modular_tests` `shut/` `parts/` `ports/`; `DevTools/models/pc_modular_probe` (windowed, `--build=486|p5|p6`). Quest and headset OWED.
+
+### The case's insides: steel, power supply, cables (2026-12-25)
+
+`PcCaseInsides` (`Scripts/Objects/pc/pc_case_insides.gd`) draws RetroXR-models' `generic/pc-case`: the bare steel with the drive cage, the power
+supply and the cables. **All three models are in the CASE's own frame, so the game places nothing**, and a cable runs from a header of the
+boards to a drive's connector: move a seat (`PcCaseLayout`), a header (`generic/pc-boards/layout.py`; the three boards have IDE and floppy
+headers at the same places) or a drive's connector, and the cables must be built again.
+
+- **A cable is one node, drawn while what it joins is seated** (`cables_for(seated)`, pure; `RetroSystemModelPCModular._apply_cables` calls it
+  from `refresh()`). CD-ROMs hang on the second IDE header, disks on the first, every floppy drive on one ribbon (`FddMid...` + `FddHop...`,
+  its wires crossed before the last drive). A drive with no board has no cables. An AT board has its two plugs and a mains switch on a cable,
+  the Pentium II/III board the ATX plug and no such cable.
+- **They are models, not `VerletRope` cords**: nothing in the case moves them and nobody plugs them.
+- Visual only: no collision, so a hand reaches the seats through cage and cables as before.
+- The soft shadows are the models' vertex colors. A shut case draws none of it (`set_shut`): in `pc_modular_probe` 281,000-323,000 triangles open
+  (every pass counted), 35,000-36,000 shut.
+- `pc_modular_tests cables/` (every set of parts there can be has its cables in the model). Quest and headset OWED.
+
+### The case's outside (2026-12-25)
+
+The modular PC's cover, back, removable side and bay plates are one model, `pc_shell` (RetroXR-models `generic/pc-case`, in the case's frame),
+put up by `RetroSystemModelPCModular._build_shell`. The front is still the shared tower's bezel, and the classic tower is untouched.
+
+- `Cover` and `Back` are the case's. **`Panel` is never drawn by the case**: `_dress_panel` copies it onto the side panel's own part, which
+  still has its plain block (hidden) for a size. Each `Blank_<kind>` is shown while its bay is empty.
+- The tower scene's `FanGrille`, `FanHole`, `Screws` and `PowerInletVisual` are hidden: `Back` draws its own.
+- **The mains inlet and the monitor outlet come from RetroXR-models' `common/boardkit/iec.py`**, a faceted builder on the sizes of
+  `common/iec_inlet.py` (the game's own is `ConnectorShapes.iec_inlet`). The lead's plug stops against the inlet's collar, so `PowerInlet` moves to
+  `INLET_MOUTH_Z`: change the collar and that number together.
+- The outlet and the red 115/230 V selector are drawn only: neither does anything.
+- A slot's cover lies 1.6 mm behind the back sheet, so a card's bracket covers it and nothing is switched.
+- The far level's back is a picture alone; what is modeled up close is painted under itself. Move a socket and move its painting too.
+- `pc_modular_probe`: a shut PC is 45,000-47,000 triangles (every pass counted) in 112-115 draws; it was about 35,000 in 130-133.
+  `pc_modular_tests gap/ shut/`. Quest and headset OWED.
 
 ## The floppy drives' faces (2026-12-10)
 

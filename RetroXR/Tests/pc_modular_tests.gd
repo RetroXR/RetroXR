@@ -14,7 +14,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 776
+const EXPECTED_CASES := 796
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
@@ -797,8 +797,10 @@ func _group_gap() -> void:
 	_ok(zk.global_position.y > zm.global_position.y and zm.global_position.y > zg.global_position.y,
 		"gap/the board's sockets stand keyboard, then mouse, then the game port, from the top")
 	_ok(zk.global_position.y > m.global_position.y + 0.25, "gap/and at the top of the back, not the middle")
-	var fan := m.get_node("Shell/FanGrille") as Node3D
-	_ok(fan.position.x < -0.05, "gap/the fan is on the side of the back wall the board's sockets are not (%.3f)" % fan.position.x)
+	for stray: String in ["Shell/FanGrille", "Shell/Screws", "Back/PowerInletVisual"]:
+		_ok(not (m.get_node(stray) as Node3D).visible, "gap/the shell's own %s is not drawn over the back sheet's" % stray)
+	_ok((m.get_node("OpenCase/Outside/Back") as MeshInstance3D).visible, "gap/the back sheet is")
+	_ok((m.get_node("OpenCase/Outside/Panel") as MeshInstance3D).visible == false, "gap/the case draws no side of its own where the panel goes")
 	var wall_glyphs := ["MouseLabel", "KeyboardLabel", "VgaLabel", "SpeakerLabel", "GameLabel"].filter(func(n: String) -> bool: return (m.get_node("Back/%s" % n) as Node3D).visible)
 	_ok(wall_glyphs.is_empty(), "gap/the wall draws no icon of its own: %s" % str(wall_glyphs))
 	var kb_holder := holders["ps2_keyboard"] as Node3D
@@ -898,6 +900,7 @@ func _group_preset() -> void:
 	_ok(board != null and not board.enabled and not board.socket("Cpu").enabled, "preset/the board and its sockets are shut too")
 	_ok(not (m.seat("CdBay").picked_up_object as PcPart).enabled, "preset/a drive in its bay cannot be pulled with the panel on")
 	await _shut_in(m, board)
+	await _cables(m)
 	# The consolized one: the same machine without the disk, and just as whole.
 	var plain := SYSTEM_SCENE.instantiate() as RetroSystem
 	plain.model_id = "pc_modular"
@@ -993,16 +996,12 @@ func _group_front() -> void:
 	reset_key.button_pressed.connect(func() -> void: presses[0] += 1)
 	reset_key.button_pressed.emit()
 	_eq(presses[0], 1, "reset/a press is announced")
-	_ok(m.get_node_or_null("OpenCase/Cage") == null, "front/the open case has no slab standing in it")
-	var psu := m.get_node_or_null("OpenCase/PowerSupply") as MeshInstance3D
-	_ok(psu != null and psu.visible, "front/the case has its power supply, a block of its own")
+	var psu := m.insides().get_node_or_null("PowerSupply/Supply") as MeshInstance3D
+	_ok(psu != null and psu.is_visible_in_tree() == m.panel_off(), "front/the case has its power supply")
 	if psu != null:
 		var box := psu.get_aabb()
-		var top := psu.position.y + box.size.y * 0.5
-		_ok(top < PcCaseLayout.BOARD_AT.y - 0.11, "front/the power supply stands under the board (%.3f)" % top)
-		_ok(psu.position.y - box.size.y * 0.5 >= 0.0 and psu.position.z - box.size.z * 0.5 >= PcCaseLayout.CASE_BACK_Z - 0.01,
-			"front/and inside the case")
-		_ok(psu.get_parent().get_parent() == m and psu.get_node_or_null("../../Seats") == null, "front/it is not a seat")
+		_ok(box.end.y < PcCaseLayout.BOARD_AT.y - 0.11, "front/the power supply stands under the board (%.3f)" % box.end.y)
+		_ok(box.position.y >= 0.0 and box.position.z >= PcCaseLayout.CASE_BACK_Z, "front/and inside the case")
 	for stray: String in ["Bay35Blank", "Bay525Blank"]:
 		var n := shell.find_child(stray, true, false) as Node3D
 		_ok(n == null or not n.visible, "front/the shell's own %s plate is not drawn" % stray)
@@ -1125,6 +1124,59 @@ func _group_front() -> void:
 	_ok(ram.find_child("Port_vga", true, false) == null and ram.find_child("Port_ps2_mouse", true, false) == null, "ports/memory has no connectors")
 
 
+## The cables follow what is seated: which ones a set of parts has, that the model has each of them, and that the case draws exactly those.
+func _cables(m: RetroSystemModelPCModular) -> void:
+	var some := func(seated: Dictionary) -> Array[String]: return PcCaseInsides.cables_for(seated)
+	_eq(some.call({}), ["Spare"] as Array[String], "cables/an empty case has the supply's spare leads")
+	_eq(some.call({"CdBay": "drive_cd", "HddBay0": "hdd_disk"}), ["Spare"] as Array[String], "cables/a drive with no board is joined to nothing")
+	var at: Array[String] = some.call({"BoardSeat": "board_486"})
+	_ok(at.has("PowerBoard486") and at.has("MainsSwitch"), "cables/an AT board has its two plugs and a mains switch on a cable")
+	var atx: Array[String] = some.call({"BoardSeat": "board_p6"})
+	_ok(atx.has("PowerBoardP6") and not atx.has("MainsSwitch"), "cables/an ATX board has the one plug and no mains switch")
+	var one: Array[String] = some.call({"BoardSeat": "board_p5", "Floppy35Bay": "drive_floppy35"})
+	_ok(one.has("FddF35") and not one.has("FddMidF35"), "cables/a lone floppy drive is on the crossed end")
+	var two: Array[String] = some.call({"BoardSeat": "board_p5", "Floppy35Bay": "drive_floppy35", "Floppy525Bay": "drive_floppy525"})
+	_ok(two.has("FddMidF525") and two.has("FddHopF525_F35") and not two.has("FddF35"), "cables/two share one ribbon, crossed before the last")
+	var disks: Array[String] = some.call({"BoardSeat": "board_p5", "HddBay0": "hdd_disk", "HddBay1": "hdd_disk"})
+	_ok(disks.has("IdeHdd1") and disks.has("IdeHopHdd") and not disks.has("IdeHdd0"), "cables/two disks share one ribbon")
+	# Every set of parts there can be has all its cables in the model.
+	var missing: Dictionary = {}
+	for board: String in PcCaseInsides.BOARD_POWER:
+		for cd: String in ["", "drive_cd"]:
+			for f525: String in ["", "drive_floppy525"]:
+				for f35: String in ["", "drive_floppy35"]:
+					for extra: String in ["", "drive_cd", "drive_floppy525", "drive_floppy35"]:
+						for disks_in in 4:
+							var set_of := {"BoardSeat": board, "CdBay": cd, "Floppy525Bay": f525, "Floppy35Bay": f35, "ExtraBay": extra,
+								"HddBay0": "hdd_disk" if disks_in & 1 else "", "HddBay1": "hdd_disk" if disks_in & 2 else ""}
+							for c: String in PcCaseInsides.cables_for(set_of):
+								if not m.insides().has_cable(c):
+									missing[c] = true
+	_ok(missing.is_empty(), "cables/every set of parts has its cables in the model (%s)" % ", ".join(missing.keys()))
+	for b: String in PcPartCatalog.of_kind("board"):
+		_ok(PcCaseInsides.BOARD_POWER.has(b), "cables/%s has a power lead" % b)
+	# The case itself: a drive taken out takes its cables with it.
+	var cover := m.panel_zone().picked_up_object as Node3D
+	await _open(m)
+	var seated: Dictionary = {}
+	for n: String in m.seat_names():
+		if is_instance_valid(m.seat(n).picked_up_object):
+			seated[n] = (m.seat(n).picked_up_object as PcPart).part_id
+	_eq(m.insides().drawn(), PcCaseInsides.cables_for(seated), "cables/the case draws those of what is in it")
+	_ok(m.insides().drawn().has("IdeCd"), "cables/the CD-ROM's ribbon among them")
+	var cd_part := m.seat("CdBay").picked_up_object as PcPart
+	m.seat("CdBay").drop_object()
+	await _wait(3)
+	_ok(not m.insides().drawn().has("IdeCd") and not m.insides().drawn().has("PowerCd"), "cables/a CD-ROM taken out leaves neither")
+	var ribbon := m.insides().get_node("Cables/IdeCd") as MeshInstance3D
+	_ok(not ribbon.visible, "cables/and its ribbon is not drawn")
+	m.seat("CdBay").pick_up_object(cd_part)
+	await _wait(3)
+	_ok(ribbon.visible and m.insides().drawn().has("PowerCd"), "cables/put back, both are")
+	m.panel_zone().pick_up_object(cover)
+	await _wait(3)
+
+
 ## A shut case draws nothing of what is in it but what shows outside; open, everything; and a part that left is whole wherever it goes.
 func _shut_in(m: RetroSystemModelPCModular, board: PcPart) -> void:
 	var cover := m.panel_zone().picked_up_object as Node3D
@@ -1135,6 +1187,11 @@ func _shut_in(m: RetroSystemModelPCModular, board: PcPart) -> void:
 		if held != null and held != board:
 			inside.append(held)
 	_ok(inside.size() >= 9, "shut/the prebuilt PC has its parts (%d)" % inside.size())
+	var side := cover.get_node_or_null("Look/Panel") as MeshInstance3D
+	_ok(side != null and side.visible and not (cover.get_node("Mesh") as Node3D).visible, "shut/the panel wears the case's side, not a plain block")
+	if side != null:
+		var drawn := m.global_transform.affine_inverse() * side.global_transform
+		_ok(drawn.is_equal_approx(Transform3D.IDENTITY), "shut/and it stands where the case has it (%s)" % str(drawn.origin))
 	for shut: bool in [true, false]:
 		if not shut:
 			await _open(m)
@@ -1148,7 +1205,7 @@ func _shut_in(m: RetroSystemModelPCModular, board: PcPart) -> void:
 				if v.visible == (shut and n.is_in_group(PcPartLook.INSIDE_GROUP)):
 					wrong.append(str(n.name))
 			_ok(wrong.is_empty(), "shut/%s, %s: %s" % ["shut" if shut else "open", part.part_id, "drawn as it should be" if wrong.is_empty() else ", ".join(wrong)])
-		_ok((m.get_node("OpenCase/PowerSupply") as Node3D).visible != shut, "shut/the power supply is drawn only with the panel off")
+		_ok(m.insides().visible != shut, "shut/the steel, the power supply and the cables are drawn only with the panel off")
 	var card := board.seated_parts().filter(func(p: PcPart) -> bool: return p.kind() == "sound")[0] as PcPart
 	var slot := card.get_picked_up_by() as XRToolsSnapZone
 	m.panel_zone().pick_up_object(cover)

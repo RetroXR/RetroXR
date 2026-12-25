@@ -165,7 +165,7 @@ const FLOPPY_525_SYSTEMS: Dictionary = {
 ## onto a connector.
 ##
 ## This is every platform the PC tower is hardware for (SystemModelRegistry's
-## _COMPUTER_PLATFORMS) except scummvm, win, win9x and fmtowns, whose games shipped on CD and
+## _SHARED_TOWER_PLATFORMS) except scummvm, win, win9x and fmtowns, whose games shipped on CD and
 ## which appear in DISC_DIAMETERS above, plus the C64, the VIC-20, the C128, the Atari 800XL,
 ## the 520ST and the MSX, whose disks go in drives of their own. Listed rather than derived for the reason the registry
 ## lists them too: this is a const table and SystemInfo is a loaded resource, so a
