@@ -1,0 +1,66 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/peripherals/n64_mouse.gd" id="1_n64mouse"]
+[ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="2_pickhigh"]
+[ext_resource type="PackedScene" path="res://Scenes/Objects/hand_poses/hand_rounded_right.tscn" id="3_rhand"]
+[ext_resource type="PackedScene" path="res://Scenes/Objects/hand_poses/hand_rounded_left.tscn" id="4_lhand"]
+
+; The N64 Mouse (N64Mouse) at the real mouse's sizes (RetroXR-models nintendo/n64/mouse: 58.5 x 33.2 x
+; 110 mm, the cord leaving the -Z end). N64Mouse._build_shell draws the stand-in under MouseVisual/Model;
+; a mod replaces that node with the real shell.
+[sub_resource type="BoxShape3D" id="BoxShape3D_mouse"]
+size = Vector3(0.0585, 0.0332, 0.11)
+
+; Larger than the shell: only what the laser has to hit to select the mouse.
+[sub_resource type="BoxShape3D" id="BoxShape3D_pointer"]
+size = Vector3(0.1, 0.07, 0.15)
+
+[sub_resource type="PhysicsMaterial" id="PhysMat_mouse"]
+bounce = 0.25
+friction = 0.4
+
+[node name="N64Mouse" type="RigidBody3D" groups=["hand_held_device"]]
+collision_layer = 4
+collision_mask = 196613
+physics_material_override = SubResource("PhysMat_mouse")
+freeze_mode = 1
+continuous_cd = true
+script = ExtResource("1_n64mouse")
+plug_mesh_path = ""
+systemid = "n64"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0166, 0)
+shape = SubResource("BoxShape3D_mouse")
+
+; RetroMouse glues THIS node to the surface while the mouse is in use: the model sits on
+; its origin, its feet on y = 0.
+[node name="MouseVisual" type="Node3D" parent="."]
+
+[node name="Model" type="Node3D" parent="MouseVisual"]
+
+; Where the cord leaves the -Z end: the model's CordExit (0, 3.1, -53.3 mm).
+[node name="CableAttachPoint" type="Node3D" parent="MouseVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0031, -0.0533)
+
+[node name="SurfaceRay" type="RayCast3D" parent="."]
+target_position = Vector3(0, -0.1, 0)
+collision_mask = 5
+
+[node name="PickableHighlight" type="Node3D" parent="."]
+script = ExtResource("2_pickhigh")
+
+[node name="PointerArea" type="StaticBody3D" parent="."]
+collision_layer = 1048576
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PointerArea"]
+shape = SubResource("BoxShape3D_pointer")
+
+[node name="HandRight" parent="." instance=ExtResource("3_rhand")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0)
+visible = false
+
+[node name="HandLeft" parent="." instance=ExtResource("4_lhand")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0)
+visible = false

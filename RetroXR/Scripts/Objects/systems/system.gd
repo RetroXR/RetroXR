@@ -4154,6 +4154,7 @@ func _on_options_ready(_categories: Dictionary, definitions: Dictionary, current
 	# nothing until the port has a device on it.
 	_ports.reannounce_all()
 	_ports.reapply_pad_types()
+	_warn_n64_mouse()
 	if _options_panel.visible:
 		_options_panel.refresh()
 
@@ -5893,6 +5894,37 @@ func _warn_vru_speech(core: String) -> void:
 	var toast := _machine_toast()
 	if toast != null:
 		toast.show_notice(_display_name(), str(gap["title"]), str(gap["text"]),
+			AchievementToast.ACCENT_NOTICE)
+
+
+## The port of an N64 Mouse the running core would read as a plain pad, or -1: a core that names what a
+## port takes and has no mouse among it (mupen64plus-next before the RetroXR fork's v11).
+func n64_mouse_unread_port() -> int:
+	var ctrls := get_port_controllers()
+	for i in ctrls.size():
+		if not (is_instance_valid(ctrls[i]) and ctrls[i] is N64Mouse):
+			continue
+		var devices: Array = []
+		for entry: Dictionary in _ports.controller_info:
+			if int(entry.get("port", -1)) == i:
+				devices.append_array(entry.get("controllers", []))
+		var reads := devices.is_empty() or devices.any(func(dev: Dictionary) -> bool:
+			return (int(dev.get("id", 0)) & RETRO_DEVICE_MASK) == RETRO_DEVICE_MOUSE)
+		if not reads:
+			return i
+	return -1
+
+
+## Says so when the core cannot see an N64 Mouse: the game starts, and the pointer never moves.
+func _warn_n64_mouse() -> void:
+	var port := n64_mouse_unread_port()
+	if port < 0:
+		return
+	push_warning("[N64Mouse] %s: the running core lists no mouse for port %d, so it reads a plain controller" % [name, port + 1])
+	var toast := _machine_toast()
+	if toast != null:
+		toast.show_notice(_display_name(), "This core has no N64 mouse",
+			"The game sees a controller in socket %d instead. ParaLLEl N64 reads the mouse." % (port + 1),
 			AchievementToast.ACCENT_NOTICE)
 
 

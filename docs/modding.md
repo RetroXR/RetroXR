@@ -918,6 +918,10 @@ RetroXR-models `mouse-1351-plug` sizes: the D 6 mm out, the 24 mm hood) and size
 anywhere under `MouseVisual` sink when pressed. Plugged in, the machine tells VICE a 1351 is
 in that port (`vice_joyport_type` 3, `vice_joyport`).
 
+**The Nintendo 64 Mouse** (`N64Mouse`, spawn id `n64_mouse`, on the N64's card) is dressed the same way
+(`api.dress(&"N64Mouse", key, cb)`; the same nodes and names). With no `plug_mesh_path` its plug is the plain
+one every N64 pad here wears; a mod that puts an N64 plug's model on it turns it half round about Z, as on a pad.
+
 `lead_length`, `lead_color`, `lead_plug_model` (a GLB on the plug, with `lead_plug_transform`
 in the plug's frame: in along +Z, cord out along -Z, key +Y; a `CordExit` empty
 in it is where the cord leaves) and the names above are shell fields of

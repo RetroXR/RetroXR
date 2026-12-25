@@ -1,0 +1,163 @@
+From b3b75163e3529ad8dc77dcf5cb41b5bc1c419c22 Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Fri, 25 Dec 2026 13:43:40 -0800
+Subject: [PATCH] libretro: the N64 Mouse (NUS-017) on any controller port
+
+RETRO_DEVICE_MOUSE was an id this core did not know, so the port stayed a
+standard controller. The core has had the mouse's joybus flavor all along
+(g_mouse_controller_flavor, relative counters, no pak); nothing asked for it.
+
+A port set to a mouse now builds its channel with that flavor and reads the
+frontend's mouse on the same port: left is A, right is B, the deltas clamped
+to a signed byte with up positive. It has no expansion port, so a pak option
+on its socket is left out. As with the VRU, what the port answers as is
+chosen when content loads.
+
+Checked with a bare ROM that asks each port (RetroXR DevTools/cores/
+n64_port_rom.py): type 0200, status 00, both buttons, signed deltas, and the
+same answers as parallel-n64.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../emulate_game_controller_via_libretro.c    | 21 ++++++++++++
+ libretro/libretro.c                           | 33 ++++++++++++++++---
+ mupen64plus-core/src/api/m64p_plugin.h        |  1 +
+ mupen64plus-core/src/main/main.c              |  8 ++++-
+ 4 files changed, 58 insertions(+), 5 deletions(-)
+
+diff --git a/custom/mupen64plus-core/plugin/emulate_game_controller_via_libretro.c b/custom/mupen64plus-core/plugin/emulate_game_controller_via_libretro.c
+index 58fc21a..2192f29 100644
+--- a/custom/mupen64plus-core/plugin/emulate_game_controller_via_libretro.c
++++ b/custom/mupen64plus-core/plugin/emulate_game_controller_via_libretro.c
+@@ -310,6 +310,21 @@ static void inputGetKeys_reuse(int16_t analogX, int16_t analogY, int Control, BU
+    }
+ }
+ 
++static int clamp_mouse_delta(int v)
++{
++   return v > 127 ? 127 : (v < -128 ? -128 : v);
++}
++
++/* The N64 Mouse: left is A, right is B, and the axes are how far it moved since
++ * the last read, up and right positive. The frontend's delta is one a frame. */
++static void inputGetKeys_mouse( int Control, BUTTONS *Keys )
++{
++   Keys->A_BUTTON = input_cb(Control, RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_LEFT) != 0;
++   Keys->B_BUTTON = input_cb(Control, RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_RIGHT) != 0;
++   Keys->X_AXIS = clamp_mouse_delta(input_cb(Control, RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_X));
++   Keys->Y_AXIS = clamp_mouse_delta(-input_cb(Control, RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_Y));
++}
++
+ void inputGetKeys_default( int Control, BUTTONS *Keys )
+ {
+    unsigned i;
+@@ -319,6 +334,12 @@ void inputGetKeys_default( int Control, BUTTONS *Keys )
+    int16_t analogY    = 0;
+    Keys->Value        = 0;
+ 
++   if (Control >= 0 && Control < 4 && pad_types[Control] == CONT_TYPE_MOUSE)
++   {
++      inputGetKeys_mouse(Control, Keys);
++      return;
++   }
++
+    if (libretro_supports_bitmasks)
+       ret = input_cb(Control, RETRO_DEVICE_JOYPAD,
+             0, RETRO_DEVICE_ID_JOYPAD_MASK);
+diff --git a/libretro/libretro.c b/libretro/libretro.c
+index d58b8dd..9c8fec1 100644
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -436,15 +436,16 @@ static void setup_variables(void)
+         { "Controller", RETRO_DEVICE_JOYPAD },
+         { "RetroPad", RETRO_DEVICE_JOYPAD },
+         { "Voice Recognition Unit", RETRO_DEVICE_N64_VRU },
++        { "Mouse", RETRO_DEVICE_MOUSE },
+     };
+ 
+     /* One table serves all four ports, so the VRU is offered on each. Only
+      * socket 4 is any use: both games that listen look for it there. */
+     static const struct retro_controller_info ports[] = {
+-        { port, 3 },
+-        { port, 3 },
+-        { port, 3 },
+-        { port, 3 },
++        { port, 4 },
++        { port, 4 },
++        { port, 4 },
++        { port, 4 },
+         { 0, 0 }
+     };
+ 
+@@ -1120,6 +1121,19 @@ void update_controllers()
+             pad_pak_types[3] = p4_pak;
+     }
+ 
++    /* A mouse has no expansion port: a pak option left on its socket is the
++     * controller's that was there before. */
++    {
++        unsigned i;
++        for (i = 0; i < 4; ++i)
++        {
++            if (pad_types[i] != CONT_TYPE_MOUSE)
++                continue;
++            if (controller[i].control)
++                controller[i].control->Plugin = PLUGIN_NONE;
++        }
++    }
++
+     /* The Voice Recognition Unit. Which socket holds one is the port's device,
+      * "Voice Recognition Unit" in the controller list, not an option. */
+     {
+@@ -2635,6 +2649,17 @@ void retro_set_controller_port_device(unsigned in_port, unsigned device) {
+                }
+                break;
+ 
++            case RETRO_DEVICE_MOUSE:
++               /* The N64 Mouse (NUS-017). What the port answers as is chosen
++                * when the joybus channels are built, as for the VRU. */
++               pad_types[in_port] = CONT_TYPE_MOUSE;
++               pad_present[in_port] = 1;
++               if (controller[in_port].control){
++                   controller[in_port].control->Present = 1;
++                   controller[in_port].control->Type = CONT_TYPE_MOUSE;
++               }
++               break;
++
+             case RETRO_DEVICE_JOYPAD:
+             default:
+                /* An id this core does not know is a pad, which is how every
+diff --git a/mupen64plus-core/src/api/m64p_plugin.h b/mupen64plus-core/src/api/m64p_plugin.h
+index 76671fd..8d6f190 100644
+--- a/mupen64plus-core/src/api/m64p_plugin.h
++++ b/mupen64plus-core/src/api/m64p_plugin.h
+@@ -139,6 +139,7 @@ typedef struct {
+ /*** Controller types ****/
+ #define CONT_TYPE_STANDARD          0
+ #define CONT_TYPE_VRU               1
++#define CONT_TYPE_MOUSE             2
+ 
+ typedef struct {
+     int Present;
+diff --git a/mupen64plus-core/src/main/main.c b/mupen64plus-core/src/main/main.c
+index 14ca13d..1ec01f5 100644
+--- a/mupen64plus-core/src/main/main.c
++++ b/mupen64plus-core/src/main/main.c
+@@ -1675,7 +1675,13 @@ m64p_error main_run(void)
+              * Use the rom db to know if other peripherals are compatibles (VRU, mouse, train, ...)
+              */
+             const struct game_controller_flavor* cont_flavor =
+-                &g_standard_controller_flavor;
++                (Controls[i].Type == CONT_TYPE_MOUSE)
++                    ? &g_mouse_controller_flavor
++                    : &g_standard_controller_flavor;
++
++            /* the mouse has no expansion port */
++            if (Controls[i].Type == CONT_TYPE_MOUSE)
++                Controls[i].Plugin = PLUGIN_NONE;
+ 
+             joybus_devices[i] = &g_dev.controllers[i];
+             ijoybus_devices[i] = &g_ijoybus_device_controller;
+-- 
+2.56.1
+

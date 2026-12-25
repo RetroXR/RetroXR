@@ -205,6 +205,8 @@ const _PERIPHERALS: Dictionary = {
 		{"kind": "peripheral", "label": "Rumble Pak", "spawn": "rumble_pak"},
 		{"kind": "peripheral", "label": "Controller Pak", "spawn": "controller_pak"},
 		{"kind": "peripheral", "label": "Transfer Pak", "spawn": "transfer_pak"},
+		# NUS-017, for any controller port (N64Mouse).
+		{"kind": "peripheral", "label": "N64 Mouse", "spawn": "n64_mouse"},
 		{"kind": "peripheral", "label": "Voice Recognition Unit", "spawn": "n64_vru"},
 		# The two holders the VRU's microphone was sold with: one over a controller's
 		# middle grip, one worn round the neck (N64VruMicHolder).

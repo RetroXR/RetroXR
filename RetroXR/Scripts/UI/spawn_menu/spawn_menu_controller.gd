@@ -28,6 +28,7 @@ const PS1_DUALSHOCK_SCENE   := preload("res://Scenes/Objects/controllers/playsta
 const RETRO_MOUSE_SCENE     := preload("res://Scenes/Objects/peripherals/retro_mouse.tscn")
 # The Super NES Mouse: its own shell and connector, and it fits only a SNES.
 const SNES_MOUSE_SCENE      := preload("res://Scenes/Objects/peripherals/snes_mouse.tscn")
+const N64_MOUSE_SCENE       := preload("res://Scenes/Objects/peripherals/n64_mouse.tscn")
 const C1351_MOUSE_SCENE     := preload("res://Scenes/Objects/peripherals/c1351_mouse.tscn")
 const AMIGA500_MOUSE_SCENE  := preload("res://Scenes/Objects/peripherals/amiga500_mouse.tscn")
 const AMIGA1000_MOUSE_SCENE := preload("res://Scenes/Objects/peripherals/amiga1000_mouse.tscn")
@@ -1861,6 +1862,8 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 			obj = RETRO_MOUSE_SCENE.instantiate() as Node3D
 		"snes_mouse":
 			obj = SNES_MOUSE_SCENE.instantiate() as Node3D
+		"n64_mouse":
+			obj = N64_MOUSE_SCENE.instantiate() as Node3D
 		"c1351_mouse":
 			obj = C1351_MOUSE_SCENE.instantiate() as Node3D
 		"amiga500_mouse":

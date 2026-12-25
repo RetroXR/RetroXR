@@ -7690,6 +7690,15 @@
 		"res://imported-assets/connectors/scart_plug/scart_plug_grain_normal.png",
 		"res://Shaders/cable.gdshader"
 	],
+	"token:n64_mouse": [
+		"res://Scenes/Objects/peripherals/n64_mouse.tscn",
+		"res://Scenes/Objects/hand_poses/hand_rounded_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_rounded_left.tscn"
+	],
 	"token:n64_rf_modulator": [
 		"res://Scenes/Objects/system_models/nintendo_64/n64_rf_modulator.tscn",
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
