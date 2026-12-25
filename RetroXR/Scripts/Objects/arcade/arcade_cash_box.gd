@@ -90,7 +90,9 @@ func setup(cabinet: Node3D, coins: Array) -> void:
 	if _tray == null:
 		_tray = MeshInstance3D.new()
 		_tray.name = CASH_BOX
-		_tray.mesh = tray_mesh(TRAY)
+		if _tray_drawn == null:
+			_tray_drawn = tray_mesh(TRAY)
+		_tray.mesh = _tray_drawn
 		_tray.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_vault.add_child(_tray)
 		_tray.position = Vector3(0.0, VAULT_WALL + 0.001, -VAULT_DEPTH * 0.5)
@@ -343,8 +345,11 @@ func _physics_process(_delta: float) -> void:
 ## a loose box where the cabinet had stood, inside the next one put there.
 func _exit_tree() -> void:
 	# (the slot has let go of it on its own way out by now: the box last seated is remembered)
+	# Asked before the cast: casting a freed object is an error of its own.
+	if not is_instance_valid(_seated):
+		return
 	var box := _seated as Node
-	if box == null or not is_instance_valid(box) or box.is_queued_for_deletion():
+	if box == null or box.is_queued_for_deletion():
 		return
 	if (box as XRToolsPickable).is_picked_up() and not (box as XRToolsPickable).get_picked_up_by() is XRToolsSnapZone:
 		return
@@ -479,6 +484,11 @@ static func steel() -> StandardMaterial3D:
 	m.uv1_scale = Vector3(12.0, 12.0, 12.0)
 	_steel = m
 	return m
+
+
+## The one cash box every cabinet draws: made in code it has no name to be known by, so a tray of its own had its hull
+## worked out again on each cabinet spawned (MeshArraysCache.answer), 75 ms of a desktop frame.
+static var _tray_drawn: ArrayMesh = null
 
 
 ## An open tray of 1.5 mm sheet in its own frame, its middle at the origin's x and z and its floor at y 0: the floor, four walls

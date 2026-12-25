@@ -30,6 +30,11 @@ static func of_system(model_id: String, systemid: String, fresh := true) -> Pack
 		for unit in default_units(systemid):
 			for path in of_expansion(unit):
 				_add(out, path)
+	# An arcade cabinet deals a token out of each coin slot, and a new one comes with a coin entry unit in each door.
+	if ArcadeProfiles.is_cabinet_system(SystemIds.canonical(systemid)):
+		_add(out, ArcadeCoinModule.TOKEN_PATH)
+		if fresh:
+			_add(out, ArcadeCoinEntry.model_path(ArcadeCoins.TOKEN))
 	return out
 
 
@@ -53,6 +58,15 @@ static func of_expansion(expansion_id: String, variant := "") -> PackedStringArr
 		_add(out, str(level[0]))
 	_add(out, ExpansionCatalog.shell_albedo_for(shell, variant))
 	_add(out, ExpansionCatalog.panel_of(expansion_id))
+	return out
+
+
+## An object a mod registered (a pad, a gun, a lead): its scene, and with it every model and script the scene names.
+## Read by a plain load() in the frame of the spawn, and dropped with the last copy, a DualShock 2 was 60 ms and 20 MB
+## of video memory on a desktop EVERY time (2026-12-25).
+static func of_mod_object(type: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	_add(out, ScenePersistence.mod_object_scene(type))
 	return out
 
 

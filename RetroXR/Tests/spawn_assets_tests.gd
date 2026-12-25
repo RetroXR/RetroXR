@@ -46,10 +46,13 @@ func _ready() -> void:
 	ResourceLoader.add_resource_format_loader(_recorder, true)
 	_control()
 	await _build("n64", _system.bind("nintendo_64", "n64"), SpawnAssets.of_system("nintendo_64", "n64"))
+	await _build("arcade", _system.bind("arcade_cabinet_generic", "arcade"), SpawnAssets.of_system("arcade_cabinet_generic", "arcade"))
 	await _build("dreamcast", _system.bind("", "dreamcast"), SpawnAssets.of_system("", "dreamcast"))
 	await _build("fds_ram_adapter", _unit.bind("fds_ram_adapter"), SpawnAssets.of_expansion("fds_ram_adapter"))
 	await _build("nintendo_64dd", _unit.bind("nintendo_64dd"), SpawnAssets.of_expansion("nintendo_64dd"))
 	await _build_tv("retroxr_crt")
+	await _mod_object()
+	await _cash_box()
 	ResourceLoader.remove_resource_format_loader(_recorder)
 	_finish()
 
@@ -123,6 +126,63 @@ func _build(what: String, make: Callable, paths: PackedStringArray) -> void:
 	_ok(not paths.is_empty() and Array(paths).all(func(p: String) -> bool: return ModelWarmer.is_held(p)),
 		"kept/%s: every file on its list is held" % what)
 	await _raise(what, make)
+
+
+## An object a mod registered, through the menu controller's own spawn: read ahead and kept when it is put in the room,
+## and not kept for a tile's picture of it. The stand-in scene is one nothing else here has read.
+func _mod_object() -> void:
+	const TYPE := "test.spawn_assets:thing"
+	const SCENE := "res://Scenes/Objects/controllers/famicom/famicom_four_players_adaptor.tscn"
+	_eq(ScenePersistence.register_mod_object(TYPE, SCENE, "test.spawn_assets"), "", "mod/ registered")
+	_eq(SpawnAssets.of_mod_object(TYPE), PackedStringArray([SCENE]), "mod/ its scene is on its list")
+	_ok(SpawnAssets.of_mod_object("nes_controller").is_empty(), "mod/ a shipped object is no mod's")
+	_ok(not ModelWarmer.is_held(SCENE), "mod/control: nothing holds the scene yet")
+	var ctl := Node3D.new()
+	ctl.set_script(preload("res://Scripts/UI/spawn_menu/spawn_menu_controller.gd"))
+	var got: Array = []
+	var take := func(obj: Node3D, _type: String) -> void: got.append(obj)
+	await ctl.call("_on_spawn_requested", "mod:" + TYPE, take)
+	_ok(got.size() == 1 and not ModelWarmer.is_held(SCENE), "mod/ a picture of it is built and its files are let go")
+	for obj: Node in got:
+		obj.free()
+	# Not in a room, so a real spawn stops once the files are in: what it had read is what is asked here.
+	await ctl.call("_on_spawn_requested", "mod:" + TYPE)
+	_ok(ModelWarmer.is_held(SCENE), "mod/ a real spawn reads its files ahead and keeps them")
+	_recorder.read.clear()
+	var again := ScenePersistence._instantiate_mod_object(TYPE)
+	_ok(again != null and _recorder.taken().is_empty(), "mod/ and building it reads nothing", str(_recorder.taken()))
+	if again != null:
+		again.free()
+	ctl.free()
+	var keeper := ScenePersistence.new()
+	_ok(keeper._entry_asset_paths({"type": TYPE}).has(SCENE), "mod/ a room's restore reads it ahead too")
+	ScenePersistence.drop_mod_objects("test.spawn_assets")
+
+
+## A cabinet's cash box is made in code, so no cache knows it: every cabinet draws one mesh, and its hull is the exact one.
+func _cash_box() -> void:
+	var trays: Array[Mesh] = []
+	for i in 2:
+		var cab := _system("arcade_cabinet_generic", "arcade")
+		add_child(cab)
+		for f in 4:
+			await get_tree().process_frame
+		var tray := cab.find_child(ArcadeCashBox.CASH_BOX, true, false) as MeshInstance3D
+		if tray != null:
+			trays.append(tray.mesh)
+		cab.queue_free()
+		await get_tree().process_frame
+	_ok(trays.size() == 2 and trays[0] == trays[1], "cash/ two cabinets draw one cash box", str(trays))
+	if trays.is_empty():
+		return
+	_ok(not CoverSlots._is_detailed(trays[0]), "cash/ six flat sheets are not simplified")
+	var hull := MeshArraysCache.hull_shape(trays[0], CoverSlots._is_detailed(trays[0]))
+	var box := AABB(hull.points[0], Vector3.ZERO)
+	for p in hull.points:
+		box = box.expand(p)
+	var want := trays[0].get_aabb()
+	_ok((box.position - want.position).length() < 0.0005 and (box.size - want.size).length() < 0.0005,
+		"cash/ and its hull is as big as it is drawn", "%s / %s" % [box, want])
 
 
 func _build_tv(shell: String) -> void:

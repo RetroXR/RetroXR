@@ -2377,6 +2377,9 @@ func _entry_asset_paths(entry: Variant) -> Array:
 	var rec := entry as Dictionary
 	if loads_in_background():
 		out.append_array(_entry_scene_paths(rec))
+	for path in SpawnAssets.of_mod_object(str(rec.get("type", ""))):
+		if ResourceLoader.exists(path):
+			out.append(path)
 	match str(rec.get("type", "")):
 		"system":
 			# A saved bespoke console names a GLB that may still be warming at boot.

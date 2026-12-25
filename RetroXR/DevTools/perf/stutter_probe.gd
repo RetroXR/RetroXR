@@ -367,7 +367,7 @@ func _leg_spawn(ctl: Node3D) -> void:
 			if i < 2:
 				_scripts("%s-%s" % [token, ["cold", "warm"][i]], true)
 			var t := Time.get_ticks_usec()
-			await ctl.call("_on_spawn_requested", token)
+			await _spawn(ctl, token)
 			var took := (Time.get_ticks_usec() - t) / 1000.0
 			await get_tree().process_frame
 			await get_tree().process_frame
@@ -384,6 +384,20 @@ func _leg_spawn(ctl: Node3D) -> void:
 				if not before.has(node):
 					node.queue_free()
 			await _wait(0.6)
+
+
+## One thing through the menu's own path: a token of the menu's, or `rom:<systemid>:<file>`, a game's cartridge or disc
+## out of the data root's `roms/<systemid>/`, as its tile spawns it.
+func _spawn(ctl: Node3D, token: String) -> void:
+	if token.begins_with("rom:"):
+		var parts := token.split(":", true, 2)
+		var path := DataPaths.media_root("roms/%s/%s" % [parts[1], parts[2]])
+		if not FileAccess.file_exists(path):
+			_say("no %s: nothing spawned for %s" % [path, token])
+			return
+		await ctl.call("_on_spawn_cartridge_requested", path, parts[2].get_basename(), parts[1])
+		return
+	await ctl.call("_on_spawn_requested", token)
 
 
 ## The first time the spawned thing is pointed at: its outline is made then, not as it is built.

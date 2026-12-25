@@ -1794,6 +1794,11 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 		# metadata stamp both come from ScenePersistence's own registry.
 		SpawnCatalog.TokenKind.MOD:
 			var mod_type: String = parsed["mod_type"]
+			# A real one only: a tile's picture is of any mod object there is, and what is read here is kept.
+			if not capture.is_valid():
+				await SpawnAssets.acquire(SpawnAssets.of_mod_object(mod_type), type)
+				if not is_inside_tree():
+					return
 			var prop := ScenePersistence._instantiate_mod_object(mod_type)
 			if prop == null:
 				push_warning("[mods] cannot spawn '%s' — no such registered object" % mod_type)

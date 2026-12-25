@@ -2508,6 +2508,35 @@ written and compiles it again. The probe quits by itself at the end; do not `for
 self time, total and calls, added up. Native time counts as the calling function's own. Hold the model's files first
 (`SpawnAssets.acquire`), or a probe that frees each copy measures the file being read again.
 
+### Mod objects and the arcade cabinet (2026-12-25)
+
+Two causes the first pass had not reached, both paid on EVERY spawn:
+
+- **A mod's object was read by a plain `load()` in the frame of its spawn and dropped with the last copy.** It is read
+  ahead and kept now (`SpawnAssets.of_mod_object`), by the menu and by a room's restore; a tile's picture of one keeps nothing.
+- **The cabinet's cash box is a mesh made in code**, so no cache knew it and its simplified hull was worked out again each
+  time (75 ms on a desktop). All cabinets draw one tray, and a cover slot takes the exact hull of a mesh under
+  `CoverSlots.PLAIN_VERTS`: simplifying six flat sheets cost 23-26 ms against 0.1-1.2 and fitted worse.
+- The cabinet's coin entry unit was read from the package on every spawn too (6 MB of video memory). `SpawnAssets.of_system`
+  names it and the token now. It did not move the worst frame.
+
+Worst frame, `stutter_probe`, desktop with 57 mods (6.1 ms budget), first / repeat:
+
+| | before | after |
+|---|---:|---:|
+| DualShock 2 (`xenu.ds2`) | 114 / 48 ms | 42 / 24 ms |
+| NES dogbone pad | 91 / 30 | 49 / 27 |
+| Arcade cabinet, repeat | 112 | 50-52 |
+
+Quest 3, after (13.9 ms budget; debug build, four mod packs; no build without the fixes was measured, and the coin entry
+line came later than these): first / repeat DualShock 2 82-113 / 59, dogbone 61 / 58, NES cartridge 28 / 29, NES 40 / 30,
+N64 363 / 72, RETRO XR TV 74 / 51, ceramic lamp 29 / 29, arcade cabinet 224-226 / 86-101.
+
+**Still open: the cabinet's FIRST spawn after an install freezes a Quest for 3.0 s.** It is shaders being compiled:
+deleting `user://shader_cache` and `user://vulkan` brings it back (3009 ms), deleting the shadow mesh cache does not
+(224 ms). About 0.6 s of it is in the building and 2.1 s in the deferred part after it. Which shaders was not looked at.
+What is left of a repeat (~86 ms) is spread over ~600 nodes entering the tree, the largest single piece 14 ms.
+
 ## The autosave's room picture (Quest 3, 2026-12-23)
 
 Every periodic autosave that found a change also drew the slot's card picture (`SceneThumbnail`): the whole room again,

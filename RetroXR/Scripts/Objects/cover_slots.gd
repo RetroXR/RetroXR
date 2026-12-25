@@ -183,7 +183,22 @@ static func wear(cover: PortCover, part: MeshInstance3D, out: Vector3) -> void:
 	cover.add_child(shell)
 	# Seated, the pointer finds it by what it draws, not by its box.
 	if part.mesh != null:
-		cover.set_pointer_hull(MeshArraysCache.hull_shape(part.mesh, true), placed)
+		cover.set_pointer_hull(MeshArraysCache.hull_shape(part.mesh, _is_detailed(part.mesh)), placed)
+
+
+## Has a part more points than its hull should? Simplifying is a convex decomposition: it pays for itself on a scanned lid,
+## and on a cabinet's cash box (six flat sheets) it took 23 ms for a hull that did not fit where the exact one takes 1.
+const PLAIN_VERTS := 512
+
+
+static func _is_detailed(mesh: Mesh) -> bool:
+	var am := mesh as ArrayMesh
+	if am == null:
+		return true
+	var verts := 0
+	for s in am.get_surface_count():
+		verts += am.surface_get_array_len(s)
+	return verts > PLAIN_VERTS
 
 
 ## The object a node belongs to, for a mod's script deep inside it: the nearest
