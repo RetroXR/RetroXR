@@ -1,0 +1,254 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/system_models/ngage_model.gd" id="1_model"]
+[ext_resource type="Script" path="res://Scripts/Objects/widgets/vr_spring_return_slider.gd" id="2_slider"]
+[ext_resource type="PackedScene" path="res://Scenes/Objects/cables/dmg_dc_port.tscn" id="3_dcport"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_shell"]
+albedo_color = Color(0.33, 0.35, 0.38, 1)
+roughness = 0.45
+metallic = 0.2
+
+[sub_resource type="StandardMaterial3D" id="Mat_panel"]
+albedo_color = Color(0.1, 0.1, 0.12, 1)
+roughness = 0.35
+metallic = 0
+
+[sub_resource type="StandardMaterial3D" id="Mat_key"]
+albedo_color = Color(0.52, 0.54, 0.56, 1)
+roughness = 0.45
+metallic = 0
+
+[sub_resource type="StandardMaterial3D" id="Mat_pad"]
+albedo_color = Color(0.22, 0.23, 0.25, 1)
+roughness = 0.5
+metallic = 0
+
+[sub_resource type="StandardMaterial3D" id="Mat_dark"]
+albedo_color = Color(0.012, 0.012, 0.014, 1)
+roughness = 0.7
+metallic = 0
+
+[sub_resource type="StandardMaterial3D" id="Mat_screen"]
+albedo_color = Color(0.03, 0.035, 0.03, 1)
+roughness = 0.08
+metallic = 0
+
+[sub_resource type="BoxMesh" id="Box_0"]
+size = Vector3(0.1176, 0.021, 0.068)
+
+[sub_resource type="BoxMesh" id="Box_1"]
+size = Vector3(0.041, 0.0004, 0.05)
+
+[sub_resource type="QuadMesh" id="Quad_screen"]
+size = Vector2(0.0347, 0.041)
+
+[sub_resource type="BoxMesh" id="Box_2"]
+size = Vector3(0.01, 0.0004, 0.0014)
+
+[sub_resource type="CylinderMesh" id="Cyl_3"]
+top_radius = 0.0086
+bottom_radius = 0.0086
+height = 0.0008
+radial_segments = 24
+rings = 1
+
+[sub_resource type="BoxMesh" id="Box_4"]
+size = Vector3(0.01548, 0.002, 0.005332)
+
+[sub_resource type="BoxMesh" id="Box_5"]
+size = Vector3(0.005332, 0.00196, 0.01548)
+
+[sub_resource type="BoxMesh" id="Box_6"]
+size = Vector3(0.0068, 0.0014, 0.006)
+
+[sub_resource type="BoxMesh" id="Box_7"]
+size = Vector3(0.007, 0.0014, 0.0045)
+
+[sub_resource type="BoxMesh" id="Box_8"]
+size = Vector3(0.0064, 0.0014, 0.0045)
+
+[sub_resource type="BoxMesh" id="Box_9"]
+size = Vector3(0.009, 0.0014, 0.0045)
+
+[sub_resource type="BoxMesh" id="Box_10"]
+size = Vector3(0.0076, 0.0014, 0.0054)
+
+[sub_resource type="CylinderMesh" id="Cyl_11"]
+top_radius = 0.0029
+bottom_radius = 0.0029
+height = 0.0014
+radial_segments = 24
+rings = 1
+
+[sub_resource type="BoxShape3D" id="Shape_power"]
+size = Vector3(0.008, 0.008, 0.01)
+
+[sub_resource type="BoxMesh" id="Box_12"]
+size = Vector3(0.0024, 0.004, 0.008)
+
+[sub_resource type="BoxMesh" id="Box_13"]
+size = Vector3(0.026, 0.003, 0.0008)
+
+[node name="NGageQDPrimitive" type="Node3D"]
+script = ExtResource("1_model")
+qd = true
+
+[node name="HandheldBody" type="MeshInstance3D" parent="."]
+visible = false
+mesh = SubResource("Box_0")
+surface_material_override/0 = SubResource("Mat_shell")
+
+[node name="ScreenBezel" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0003, 0.0107, -0.0006)
+mesh = SubResource("Box_1")
+surface_material_override/0 = SubResource("Mat_panel")
+
+[node name="HandheldScreen" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -0.0003, 0.0111, -0.0016)
+mesh = SubResource("Quad_screen")
+surface_material_override/0 = SubResource("Mat_screen")
+
+[node name="Earpiece" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0003, 0.0109, -0.024)
+mesh = SubResource("Box_2")
+surface_material_override/0 = SubResource("Mat_dark")
+
+[node name="PadDisc" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.03505, 0.0109, -0.0084)
+mesh = SubResource("Cyl_3")
+surface_material_override/0 = SubResource("Mat_panel")
+
+[node name="DpadBar1" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.03505, 0.0119, -0.0084)
+mesh = SubResource("Box_4")
+surface_material_override/0 = SubResource("Mat_pad")
+
+[node name="DpadBar2" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.03505, 0.0119, -0.0084)
+mesh = SubResource("Box_5")
+surface_material_override/0 = SubResource("Mat_pad")
+
+[node name="Key1" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0275, 0.0112, -0.013)
+mesh = SubResource("Box_6")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="Key2" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0357, 0.0112, -0.013)
+mesh = SubResource("Box_6")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="Key3" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0439, 0.0112, -0.013)
+mesh = SubResource("Box_6")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="Key4" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0275, 0.0112, -0.0047)
+mesh = SubResource("Box_6")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="Key5" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0357, 0.0112, -0.0047)
+mesh = SubResource("Box_6")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="Key6" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0439, 0.0112, -0.0047)
+mesh = SubResource("Box_6")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="Key7" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0275, 0.0112, 0.0036)
+mesh = SubResource("Box_6")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="Key8" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0357, 0.0112, 0.0036)
+mesh = SubResource("Box_6")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="Key9" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0439, 0.0112, 0.0036)
+mesh = SubResource("Box_6")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="KeyStar" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0275, 0.0112, 0.0119)
+mesh = SubResource("Box_6")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="Key0" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0357, 0.0112, 0.0119)
+mesh = SubResource("Box_6")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="KeyHash" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0439, 0.0112, 0.0119)
+mesh = SubResource("Box_6")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="KeyClear" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0365, 0.0112, -0.0215)
+mesh = SubResource("Box_7")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="KeyEdit" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0278, 0.0112, -0.0212)
+mesh = SubResource("Box_8")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="KeySoftRight" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0278, 0.0112, 0.0212)
+mesh = SubResource("Box_7")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="KeyEnd" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0372, 0.0112, 0.0212)
+mesh = SubResource("Box_9")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="KeySoftLeft" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0278, 0.0112, 0.0212)
+mesh = SubResource("Box_7")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="KeySend" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0372, 0.0112, 0.0212)
+mesh = SubResource("Box_9")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="KeyMenu" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.034, 0.0112, 0.0122)
+mesh = SubResource("Box_10")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="KeyOK" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.026, 0.0112, 0.0029)
+mesh = SubResource("Cyl_11")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="PowerSwitch" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0592, 0.001, -0.004)
+collision_layer = 1048577
+script = ExtResource("2_slider")
+axis_local = Vector3(-1, 0, 0)
+travel = 0.001
+engage_radius = 0.02
+
+[node name="KnobMesh" type="MeshInstance3D" parent="PowerSwitch"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+mesh = SubResource("Box_12")
+surface_material_override/0 = SubResource("Mat_pad")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PowerSwitch"]
+shape = SubResource("Shape_power")
+
+[node name="CardMouth" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0105, 0.0012, 0.0338)
+mesh = SubResource("Box_13")
+surface_material_override/0 = SubResource("Mat_dark")
+
+[node name="DcInPort" parent="." instance=ExtResource("3_dcport")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0.012, 0, -0.034)

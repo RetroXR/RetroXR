@@ -268,6 +268,9 @@ because nothing in it could ever be plugged in. The Arcade Room and the bedroom 
 - **Handhelds.** Cells in EVERY bay, or a live DC adapter where the hardware runs off one,
   or a built-in pack (GBA SP, DS, 3DS, PSP: treated as always charged, so the machine is
   always powered; their jack only charges, so it is not an inlet).
+  **The N-Gages** (`ngage.md`, 2026-12-24) are between the two: a pack that comes OUT (`BL5C`, `BL6C`, flat
+  packs) and a jack that only charges it (row key `charges_only`), so an empty bay is a dead phone on the
+  charger or off it. `power_tests`, `ngage_tests battery/`.
   An object with bays counts only its cells; cells carry no charge level (a drain model is a
   follow-up). Base-game primitives get their bay from `PowerProfiles` `bay`
   (`BatteryBay`); a mod's shell that builds its own seats (xenu.gb) keeps them. **A fresh

@@ -12,12 +12,21 @@ extends RcaPlug
 
 const PLUG_GLB := "res://imported-assets/connectors/trs_plug/trs_plug_black.glb"
 
+## The model it wears; "" for a plug drawn in its scene, with a CordExit of its own (the N-Gage headset's 2.5 mm one).
+@export var plug_glb := PLUG_GLB
+
 var display_name := "Headphones"
 
 
 func _ready() -> void:
+	if not plug_glb.is_empty():
+		_wear_model()
+	super._ready()
+
+
+func _wear_model() -> void:
 	var tip := get_node_or_null("PlugTip") as MeshInstance3D
-	var scene := load(PLUG_GLB) as PackedScene
+	var scene := load(plug_glb) as PackedScene
 	if tip != null and scene != null:
 		var model := scene.instantiate()
 		var src := model.find_child("Plug", true, false) as MeshInstance3D
@@ -28,7 +37,7 @@ func _ready() -> void:
 			marker.transform = exit.transform
 			add_child(marker)
 		if src == null:
-			push_warning("[Headphones] %s: %s has no Plug mesh" % [name, PLUG_GLB])
+			push_warning("[Headphones] %s: %s has no Plug mesh" % [name, plug_glb])
 		else:
 			tip.mesh = src.mesh
 			var shape := get_node_or_null("CollisionShape3D") as CollisionShape3D
@@ -40,8 +49,7 @@ func _ready() -> void:
 				shape.position = ab.get_center()
 		model.free()
 	else:
-		push_warning("[Headphones] %s: the plug model did not load (%s)" % [name, PLUG_GLB])
-	super._ready()
+		push_warning("[Headphones] %s: the plug model did not load (%s)" % [name, plug_glb])
 
 
 func options_choices() -> Array:

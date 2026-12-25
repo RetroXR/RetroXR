@@ -36,6 +36,13 @@ static func roll_basis(seat_basis: Basis, held: Basis) -> Basis:
 	return seat_basis * Basis(Vector3.BACK, roll_of(seat_basis, held))
 
 
+## Whether `cell` is a flat pack (CellSlots.FLAT), which goes in printed face out whatever
+## roll it was held at: its contacts are off its middle, and a turned one would stand
+## through the shell.
+static func is_flat(cell: Node) -> bool:
+	return cell is BatteryCell and CellSlots.FLAT.has((cell as BatteryCell).size)
+
+
 ## Put `cell` in at `at_roll` (radians), as a save had it.
 func seat_cell(cell: Node3D, at_roll: float) -> void:
 	roll = at_roll
@@ -48,6 +55,6 @@ func pick_up_object(target: Node3D) -> void:
 	if is_instance_valid(target) and target != picked_up_object and not _keep_roll:
 		var parent := get_parent() as Node3D
 		var at := parent.global_transform * seat if parent != null else seat
-		roll = roll_of(at.basis, target.global_basis)
+		roll = 0.0 if is_flat(target) else roll_of(at.basis, target.global_basis)
 	transform = seat * Transform3D(Basis(Vector3.BACK, roll), Vector3.ZERO)
 	super(target)

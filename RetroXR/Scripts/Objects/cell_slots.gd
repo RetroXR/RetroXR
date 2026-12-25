@@ -25,7 +25,8 @@ const SLOT_GROUP := &"cell_slot"
 const GROUP := "battery_cell"
 ## The sizes a cell can be, longest name first so AAA is not read as AA, nor
 ## CR2032 as C.
-const SIZES: Array[String] = ["CR2032", "CR2025", "LR44", "LR43", "AAA", "AA", "9V", "C", "D"]
+## BL5C and BL6C are Nokia's flat lithium-ion packs, one a phone.
+const SIZES: Array[String] = ["CR2032", "CR2025", "BL5C", "BL6C", "LR44", "LR43", "AAA", "AA", "9V", "C", "D"]
 
 const _ZONE_SCENE := preload("res://Scenes/Objects/cell_slot.tscn")
 ## On a restored object: what its save said about its cells (told()).
@@ -41,6 +42,17 @@ var _blocker := Callable()
 ## The cells this has switched off under a closed cover, so one that leaves its
 ## slot some other way (its object deleted) is switched back on.
 var _held_shut: Array[XRToolsPickable] = []
+
+
+## The sizes that are flat packs, not round cells: each goes in one way up (CellSlot).
+const FLAT: Array[String] = ["BL5C", "BL6C"]
+## What a player calls a size its id does not already say.
+const _NAMES := {"BL5C": "BL-5C", "BL6C": "BL-6C"}
+
+
+## `size` as a player reads it on the pack ("AA", "BL-5C").
+static func label_of(size: String) -> String:
+	return str(_NAMES.get(size, size))
 
 
 ## The group a cell of `size` (one of SIZES) joins, and a slot for it requires.

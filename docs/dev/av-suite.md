@@ -537,6 +537,13 @@ unchanged. `PlugB0` wears the model's plug and is the only connector a player to
 - Not yet: the record/cassette/CD players (`audio_player.gd`) do not read a sink's `get_audio_unit_size`, so through a
   set's jack they are heard at their own law; the CD player's PHONES jack is not a socket yet.
 
+**`WornHeadset`** (`Scripts/Objects/audio/worn_headset.gd`, 2026-12-24) is what the headphones share with the N-Gage's
+headset: the captive end, the sink contract, worn and off, the save. `Headphones` and `Earphones` extend it and say where
+the ears are (`_ear_points`), how it sits on a head (`_worn_offset`) and what moves when it goes on (`_on_worn_changed`).
+**`Earphones`** (`ngage_headset`, `ngage.md`) is two buds, a button and a cord in one of two fixed layouts, lying or worn;
+nothing in it hangs or swings. Its plug is 2.5 mm (`trs_2_5_plug`), a connector of its own: a model's `headphone_jack()`
+may carry `"connector"`, and `TrsPort.take()` makes the socket that one's before it is ready.
+
 ### The 3.5 mm TRS to stereo RCA adapter (2026-11-17)
 
 `trs_rca_adapter` (Electronics tab, "3.5 mm to RCA Adapter"; `Scenes/Objects/cables/trs_rca_adapter.tscn`,

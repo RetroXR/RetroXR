@@ -103,6 +103,8 @@ const CART_SIZES: Dictionary = {
 	# The PS Vita game card: 22 x 30 x 2 mm (consolemods.org's cartridge table),
 	# not measured off a card here.
 	"psvita": Vector3(0.022, 0.030, 0.002),
+	# An N-Gage game card is a MultiMediaCard: 24 x 32 x 1.4 mm (the MMC standard).
+	"symbian": Vector3(0.024, 0.032, 0.0014),
 	# A dotcode card, which is a trading card: every e-Reader card is the same
 	# portrait 63 x 88 mm stock, Nintendo's own series and the Pokemon-e TCG
 	# cards alike. Nominal, not measured off a card.

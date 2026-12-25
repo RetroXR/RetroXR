@@ -1,0 +1,89 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/battery_cell.gd" id="1_cell"]
+[ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="2_pickhigh"]
+
+; A Nokia BL-6C phone battery (lithium-ion, 3.7 V, 34 x 53 x 5.7 mm), the N-Gage QD's.
+; A stand-in: plain, unmarked. Its middle at the origin, its contacts toward +Z, the face
+; that shows in an open phone toward +Y (CellSlots seats it so). RetroXR-models
+; nokia/n-gage/battery is the detailed one.
+
+[sub_resource type="BoxShape3D" id="Shape_cell"]
+size = Vector3(0.034, 0.0057, 0.053)
+
+[sub_resource type="BoxShape3D" id="Shape_pointer"]
+size = Vector3(0.044, 0.0157, 0.063)
+
+[sub_resource type="PhysicsMaterial" id="PhysMat_cell"]
+bounce = 0.1
+friction = 0.7
+
+[sub_resource type="StandardMaterial3D" id="Mat_case"]
+albedo_color = Color(0.2, 0.22, 0.27, 1)
+roughness = 0.5
+
+[sub_resource type="StandardMaterial3D" id="Mat_label"]
+albedo_color = Color(0.5, 0.51, 0.53, 1)
+roughness = 0.6
+
+[sub_resource type="StandardMaterial3D" id="Mat_contact"]
+albedo_color = Color(0.85, 0.7, 0.35, 1)
+metallic = 0.9
+roughness = 0.3
+
+[sub_resource type="BoxMesh" id="Mesh_case"]
+material = SubResource("Mat_case")
+size = Vector3(0.034, 0.0055, 0.053)
+
+[sub_resource type="BoxMesh" id="Mesh_label"]
+material = SubResource("Mat_label")
+size = Vector3(0.0325, 0.0057, 0.044)
+
+[sub_resource type="BoxMesh" id="Mesh_contact"]
+material = SubResource("Mat_contact")
+size = Vector3(0.0026, 0.0024, 0.0004)
+
+[node name="BatteryBL6C" type="RigidBody3D" groups=["battery_cell:bl6c"]]
+collision_layer = 4
+collision_mask = 196613
+mass = 0.021
+physics_material_override = SubResource("PhysMat_cell")
+angular_damp = 0.4
+freeze_mode = 1
+continuous_cd = true
+script = ExtResource("1_cell")
+size = "BL6C"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_cell")
+
+[node name="Model" type="Node3D" parent="."]
+
+[node name="Case" type="MeshInstance3D" parent="Model"]
+mesh = SubResource("Mesh_case")
+
+[node name="Label" type="MeshInstance3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.002)
+mesh = SubResource("Mesh_label")
+
+[node name="Contact1" type="MeshInstance3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.004, 0, 0.0265)
+mesh = SubResource("Mesh_contact")
+
+[node name="Contact2" type="MeshInstance3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.0265)
+mesh = SubResource("Mesh_contact")
+
+[node name="Contact3" type="MeshInstance3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.004, 0, 0.0265)
+mesh = SubResource("Mesh_contact")
+
+[node name="PickableHighlight" type="Node3D" parent="."]
+script = ExtResource("2_pickhigh")
+
+[node name="PointerArea" type="StaticBody3D" parent="."]
+collision_layer = 1048576
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PointerArea"]
+shape = SubResource("Shape_pointer")

@@ -4930,7 +4930,9 @@ func _power_items() -> Array:
 		["CR2032 Coin Cell", "battery_cr2032", BatteryCell.variants_for("CR2032")],
 		["CR2025 Coin Cell", "battery_cr2025", BatteryCell.variants_for("CR2025")],
 		["LR44 Button Cell", "battery_lr44", BatteryCell.variants_for("LR44")],
-		["LR43 Button Cell", "battery_lr43", BatteryCell.variants_for("LR43")]]
+		["LR43 Button Cell", "battery_lr43", BatteryCell.variants_for("LR43")],
+		["BL-5C Phone Battery", "battery_bl5c", BatteryCell.variants_for("BL5C")],
+		["BL-6C Phone Battery", "battery_bl6c", BatteryCell.variants_for("BL6C")]]
 
 
 ## What a press of a region row spawns: the row's MAKE DEFAULT pick while it lists

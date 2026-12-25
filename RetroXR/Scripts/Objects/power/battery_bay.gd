@@ -82,7 +82,7 @@ static func build(model: Node3D, body: AABB, spec: Dictionary, socket_prefix: St
 		var center := centers[i]
 		made += _compartment(root, center, cell, count, along, size, n, depth)
 		var socket := socket_prefix if centers.size() == 1 else "%s%d" % [socket_prefix, i + 1]
-		_cover(host, root, center, foot, socket, shell)
+		mouth_cover(host, root, center, foot, socket, shell)
 		n += count
 	CellSlots.build_seats(root)
 	return made
@@ -267,8 +267,9 @@ static func _compartment(root: Node3D, center: Vector3, cell: Vector2, count: in
 	return count
 
 
-## The cover in the pocket's mouth, its outer face flush with the back.
-static func _cover(host: Node, root: Node3D, center: Vector3, foot: Vector2, socket: String,
+## The cover in the mouth of a pocket at `center` (on the back), `foot` across (x, z), its
+## outer face flush with the back. A model with a bay of its own (the N-Gages) calls it too.
+static func mouth_cover(host: Node, root: Node3D, center: Vector3, foot: Vector2, socket: String,
 		shell: Color) -> void:
 	var out := Vector3.DOWN
 	var x := Vector3.RIGHT

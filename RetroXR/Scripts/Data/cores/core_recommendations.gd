@@ -314,6 +314,14 @@ const RECOMMENDED := {
 		"why":  "The only PS Vita core: RetroXR's build of Vita3K, front and rear touch at once, no save states (so no rewind or netplay), and untested on Quest",
 	},
 
+	# ── Nokia ────────────────────────────────────────────────────────────────
+	# EKA2L1's libretro port. It runs nothing until a phone's firmware is in its own
+	# folder (docs/dev/ngage.md).
+	"symbian": {
+		"core": "eka2l1",
+		"why":  "The only Symbian and N-Gage core: needs a dump of the phone's firmware, has no save states (so no rewind or netplay), and is untested on Quest",
+	},
+
 	# ── Microsoft ────────────────────────────────────────────────────────────
 	# directxbox declares the system too, and is a stub that boots nothing. xemu
 	# is RetroXR's own port, published from its own repository (see CoreSources):

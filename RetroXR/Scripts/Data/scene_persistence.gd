@@ -572,6 +572,8 @@ const BATTERY_AAA_SCENE      := "res://Scenes/Objects/batteries/battery_aaa.tscn
 const BATTERY_C_SCENE        := "res://Scenes/Objects/batteries/battery_c.tscn"
 const BATTERY_D_SCENE        := "res://Scenes/Objects/batteries/battery_d.tscn"
 const BATTERY_9V_SCENE       := "res://Scenes/Objects/batteries/battery_9v.tscn"
+const BATTERY_BL5C_SCENE     := "res://Scenes/Objects/batteries/battery_bl5c.tscn"
+const BATTERY_BL6C_SCENE     := "res://Scenes/Objects/batteries/battery_bl6c.tscn"
 const BATTERY_CR2032_SCENE   := "res://Scenes/Objects/batteries/battery_cr2032.tscn"
 const BATTERY_CR2025_SCENE   := "res://Scenes/Objects/batteries/battery_cr2025.tscn"
 const BATTERY_LR44_SCENE     := "res://Scenes/Objects/batteries/battery_lr44.tscn"
@@ -737,6 +739,8 @@ const LEAD_SCENES := {
 	"antenna": ANTENNA_SCENE,
 	# A headset whose captive cord ends in a 3.5 mm plug (Headphones): a lead with a body on one end, like the aerial.
 	"headphones": "res://Scenes/Objects/appliances/headphones.tscn",
+	# The N-Gages', two earbuds on a 2.5 mm plug (Earphones).
+	"ngage_headset": "res://Scenes/Objects/appliances/ngage_headset.tscn",
 	"power_cord": POWER_CORD_SCENE,
 	"power_strip": POWER_STRIP_SCENE,
 	"travel_adapter": TRAVEL_ADAPTER_SCENE,
@@ -983,6 +987,8 @@ const PLAIN_SCENES := {
 	"battery_c": BATTERY_C_SCENE,
 	"battery_d": BATTERY_D_SCENE,
 	"battery_9v": BATTERY_9V_SCENE,
+	"battery_bl5c": BATTERY_BL5C_SCENE,
+	"battery_bl6c": BATTERY_BL6C_SCENE,
 	"battery_cr2032": BATTERY_CR2032_SCENE,
 	"battery_cr2025": BATTERY_CR2025_SCENE,
 	"battery_lr44": BATTERY_LR44_SCENE,

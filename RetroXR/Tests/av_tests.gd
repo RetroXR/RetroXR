@@ -5057,7 +5057,8 @@ func _p_handheld_phones_over_tv() -> void:
 func _p_jacks_on_shells() -> void:
 	var with: Array = [["gb", ""], ["gbc", ""], ["gba", ""],
 		["gamegear", ""], ["atarilynx", ""], ["psp", ""], ["psvita", ""], ["nds", ""], ["n3ds", ""],
-		["virtualboy", ""], ["ngp", ""], ["ngpc", ""], ["supervision", ""]]
+		["virtualboy", ""], ["ngp", ""], ["ngpc", ""], ["supervision", ""],
+		["symbian", ""], ["symbian", "ngage_qd_primitive"]]
 	var without: Array = [["gba", "game_boy_advance_sp_primitive"], ["wonderswan", ""],
 		["pokemini", ""]]
 	var made: Array = []

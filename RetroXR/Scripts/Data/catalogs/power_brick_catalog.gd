@@ -263,6 +263,12 @@ static func _shipped() -> Dictionary:
 		"lynx_ac_adapter": {"label": "Lynx AC Adapter (PAG-1200)", "cord": Color8(24, 24, 26), "fits": ["atarilynx"],
 			"dc_plug": "barrel_3_5x1_35", "plug_mm": [7.9, 7.9, 33.5], "source": "atari/lynx/psu",
 			"variants": {"usa": _wart([57.0, 78.5, 66.8], [-6.0, -44.5, -25.0])}},
+		# Nokia's ACP-12U travel charger, on the phones' 3.5 x 1.35 mm barrel (nokia/n-gage/psu):
+		# the cord leaves one end of a block lying along the wall.
+		"nokia_ac_adapter": {"label": "Nokia Charger (ACP-12U)", "cord": Color8(34, 34, 34),
+			"fits": ["symbian"], "dc_plug": "barrel_3_5x1_35", "plug_mm": [9.5, 9.5, 37.6],
+			"source": "nokia/n-gage/psu",
+			"variants": {"usa": _wart([94.9, 26.4, 53.2], [-70.4, 0.0, -12.6])}},
 		# SNK's NEOP11020 for the Neo Geo Pocket and the Pocket Color, sold in Japan only:
 		# a small desk brick (SN-9094P, 3.15 V 150 mA) fed by a figure-eight cord in its
 		# C8 inlet, its lead fixed, on an EIAJ-01 plug, center positive, in a flat

@@ -305,7 +305,8 @@ func _test_names() -> void:
 	_ok(CellSlots.group_for("AAA") == "battery_cell:aaa", "names/ an AAA cell's group")
 	for row: Array in [["BatteryD1", "D"], ["Battery9V2", "9V"], ["BatteryCR2032_1", "CR2032"],
 			["BatteryCR2025_3", "CR2025"], ["BatteryC_2", "C"], ["BatteryC1", "C"],
-			["BatteryLR44_1", "LR44"], ["BatteryLR43_2", "LR43"]]:
+			["BatteryLR44_1", "LR44"], ["BatteryLR43_2", "LR43"],
+			["BatteryBL5C1", "BL5C"], ["BatteryBL6C1", "BL6C"]]:
 		_eq(CellSlots.size_of_seat(row[0]), row[1], "names/ %s is a %s seat" % row)
 	var still_not := ["BatteryCR2032", "BatteryCR2032_", "BatteryD_x", "BatteryC_-1"]
 	_ok(still_not.all(func(n: String) -> bool: return CellSlots.size_of_seat(n).is_empty()),

@@ -21,13 +21,24 @@ class_name TrsPort
 extends RcaPort
 
 
+## What this jack takes: the 3.5 mm plug, unless take() says another.
+var _takes := "trs_plug"
+
+
 func _init() -> void:
-	connector = "trs_plug"
+	connector = _takes
+
+
+## Make this a jack for another round plug (a phone's 2.5 mm, "trs_2_5_plug"). Before
+## it enters the tree, where it joins its family.
+func take(plug: String) -> void:
+	_takes = plug
+	connector = plug
 
 
 ## What an export's scene conversion can undo of _init (Port._own_connector).
 func _own_connector() -> String:
-	return "trs_plug"
+	return _takes
 
 
 func _ready() -> void:

@@ -2964,6 +2964,8 @@ const DC_IN := {
 	"res://Scenes/Objects/system_models/n3ds_primitive.tscn": "dsi_dc_plug",
 	"res://Scenes/Objects/system_models/psp_primitive.tscn": "eiaj_02",
 	"res://Scenes/Objects/system_models/game_gear.tscn": "eiaj_03",
+	"res://Scenes/Objects/system_models/ngage_primitive.tscn": "barrel_3_5x1_35",
+	"res://Scenes/Objects/system_models/ngage_qd_primitive.tscn": "barrel_3_5x1_35",
 }
 
 

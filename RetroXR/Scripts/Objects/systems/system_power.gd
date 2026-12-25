@@ -121,7 +121,7 @@ func build(model_id: String) -> void:
 	# A cabinet that changes its form changes its back: the inlet follows.
 	if _host._model != null and _host._model.has_signal("form_changed"):
 		_host._model.connect("form_changed", func() -> void: place_inlet.call_deferred())
-	if input.internal_battery:
+	if input.internal_battery or bool(profile.get("charges_only", false)):
 		# The jack charges the pack; the pack runs the machine.
 		inlets.clear()
 	for port: Node in inlets:

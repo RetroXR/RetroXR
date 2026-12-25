@@ -74,6 +74,11 @@ const SLUG_MAP := {
 	"psvita": "psvita",
 	"playstation-vita": "psvita",
 
+	# Nokia. "ngage" is RomM's own; the games of both are the one core's.
+	"ngage": "symbian",
+	"n-gage": "symbian",
+	"symbian": "symbian",
+
 	# Microsoft. "xbox" is both IGDB's slug and ES-DE's folder; the rest are what
 	# people call the folder to keep it apart from the 360.
 	"xbox": "xbox",

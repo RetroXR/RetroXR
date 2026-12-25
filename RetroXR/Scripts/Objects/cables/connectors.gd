@@ -80,6 +80,7 @@ const LABELS := {
 	"cbm1084_rgb_plug": "a 1084 RGB plug (6-pin DIN)",
 	"coax_plug": "an F-type coax plug",
 	"trs_plug": "a 3.5 mm stereo plug",
+	"trs_2_5_plug": "a 2.5 mm headset plug",
 	"toslink_plug": "an optical (TOSLINK) plug",
 	"vga_plug": "a VGA plug",
 	"hdmi_plug": "an HDMI plug",

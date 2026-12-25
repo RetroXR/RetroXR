@@ -1621,6 +1621,7 @@ func _test_standards() -> void:
 	# Each shipped adapter's plug is what its model's params.py `barrel` says.
 	var want := {"nes_ac_adapter": "barrel_5_5x2_5", "hvc_ac_adapter": "barrel_5_5x2_1",
 		"dmg_battery_pack": "barrel_3_5x1_35", "lynx_ac_adapter": "barrel_3_5x1_35",
+		"nokia_ac_adapter": "barrel_3_5x1_35",
 		"gbc_ac_adapter": "eiaj_01", "psp_ac_adapter": "eiaj_02", "sega_mk2103_adapter": "eiaj_03",
 		"psone_ac_adapter": "eiaj_03", "ps2_slim_ac_adapter": "eiaj_03", "jaguar_ac_adapter": "barrel_5_5x2_1",
 		"gamegear_ac_adapter": "barrel_5_5x2_1", "sega_mk1602_adapter": "barrel_5_5x2_1",
@@ -2265,6 +2266,7 @@ func _test_spawn_hand() -> void:
 		[cables % "gc_gba_cable", "PlugA0"],
 		[cables % "sp_phones_adapter", "PlugA0"],
 		["res://Scenes/Objects/appliances/headphones.tscn", "Body"],
+		["res://Scenes/Objects/appliances/ngage_headset.tscn", "Body"],
 		["res://Scenes/Objects/appliances/rf_switch.tscn", "Body"],
 		["res://Scenes/Objects/appliances/antenna.tscn", "Body"],
 	]

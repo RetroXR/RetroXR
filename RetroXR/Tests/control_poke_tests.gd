@@ -48,6 +48,8 @@ const HANDHELDS := {
 	"pokemini": "res://Scenes/Objects/system_models/pokemon_mini.tscn",
 	"supervision": "res://Scenes/Objects/system_models/supervision.tscn",
 	"wonderswan": "res://Scenes/Objects/system_models/wonderswan.tscn",
+	"ngage": "res://Scenes/Objects/system_models/ngage_primitive.tscn",
+	"ngageqd": "res://Scenes/Objects/system_models/ngage_qd_primitive.tscn",
 }
 const OTHERS := {
 	"vmu": "res://Scenes/Objects/controllers/dreamcast/vmu_card.tscn",

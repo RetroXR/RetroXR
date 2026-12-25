@@ -192,7 +192,7 @@ func own_supply() -> Dictionary:
 		any = true
 		var seats := slots.seats().size()
 		var have := slots.cells().size()
-		var size := CellSlots.size_of_seat(slots.seats()[0])
+		var size := CellSlots.label_of(CellSlots.size_of_seat(slots.seats()[0]))
 		if have >= seats:
 			return _own(true, "Batteries (%d %s)" % [seats, size])
 		lines.append("Batteries %d of %d %s -- needs %d more" % [have, seats, size, seats - have]

@@ -211,6 +211,11 @@ const _ROWS: Dictionary = {
 		"scene": _SCENES + "psp_primitive.tscn"},
 	"psvita_primitive":     {"platform": "psvita", "label": "PS Vita", "handheld": true,
 		"scene": _SCENES + "psvita_primitive.tscn"},
+	# Nokia's two N-Gages on the Symbian card, the 2003 phone first.
+	"ngage_primitive":      {"platform": "symbian", "label": "N-Gage", "handheld": true,
+		"scene": _SCENES + "ngage_primitive.tscn"},
+	"ngage_qd_primitive":   {"platform": "symbian", "label": "N-Gage QD", "handheld": true,
+		"scene": _SCENES + "ngage_qd_primitive.tscn"},
 	"virtual_boy_primitive": {"platform": "virtualboy", "label": "Virtual Boy",
 		"scene": _SCENES + "virtual_boy_primitive.tscn"},
 	"atari_lynx":           {"platform": "atarilynx", "label": "Atari Lynx", "handheld": true,

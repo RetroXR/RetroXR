@@ -1,4 +1,4 @@
-## BatteryCell — a cell or battery (AA, AAA, C, D, 9V, CR2032, CR2025, LR44, LR43): a thing of
+## BatteryCell — a cell or battery (AA, AAA, C, D, 9V, CR2032, CR2025, LR44, LR43, BL5C, BL6C): a thing of
 ## its own, put in a battery bay's slot of its size (CellSlots) with the bay's
 ## cover off. Nothing in the game has a slot for D, 9V, the coin cells or the button cells yet.
 ##
@@ -7,7 +7,7 @@
 ## generic/battery-9v, generic/coin-cell).
 ## Round about its long axis, so it goes in at the roll the hand holds it at
 ## (CellSlot); the ghost over the bay shows the same, as a disc shows its spin,
-## so nothing turns when it is let go.
+## so nothing turns when it is let go. A phone's flat pack (CellSlots.FLAT) goes in one way.
 class_name BatteryCell
 extends XRToolsPickable
 
@@ -149,4 +149,4 @@ func save_type() -> String:
 ## The ghost's pose in a slot: `seat` turned by the roll `held` has about it.
 ## Called by XRToolsSnapZone.preview_pose_for.
 func preview_basis_for(seat: Basis, held: Basis) -> Basis:
-	return CellSlot.roll_basis(seat, held)
+	return seat if CellSlots.FLAT.has(size) else CellSlot.roll_basis(seat, held)

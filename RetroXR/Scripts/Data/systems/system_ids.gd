@@ -137,6 +137,7 @@ const FOLDER_ALIASES: Dictionary = {
 	"sega32x": ["sega32xjp", "sega32xna"],
 	"segacd": ["megacd", "megacdjp"],
 	"snes": ["sfc", "snesna"],
+	"symbian": ["ngage"],
 	"tg-cd": ["pcenginecd"],
 	"tg16": ["pcengine"],
 	"x68000": ["sharp-x68000"],

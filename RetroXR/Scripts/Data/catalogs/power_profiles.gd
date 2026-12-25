@@ -25,6 +25,8 @@
 ##             says its jack takes. Wins over `plug` (Connectors.of_takes; plug_of).
 ##   brick     the PowerBrickCatalog row of the machine's own AC adapter.
 ##   internal  a rechargeable pack built in; its DC jack only charges it.
+##   charges_only  its jack charges the battery in its bay and does not run it: no supply
+##             of its own (the N-Gages).
 ##   cells     a note for the menu and the docs only: the bays are the model's
 ##             BatteryAA<n> markers (CellSlots), which is what is counted.
 ##   bay       for a primitive with no bay of its own: the one BatteryBay builds.
@@ -118,6 +120,10 @@ const _ROWS := {
 	# Its battery is built in. No brick yet: the PCH-ZAC1's plug is the Vita's
 	# own multi-use connector, which no PowerBrickCatalog row draws (psvita.md).
 	"psvita_primitive":         {"internal": true},
+	# One lithium-ion pack each, under the back cover: the charger's jack only charges it, and
+	# neither runs without it. The bays are the model's own (ngage_model.gd).
+	"ngage_primitive":          {"cells": "1 x BL-5C", "brick": "nokia_ac_adapter", "charges_only": true},
+	"ngage_qd_primitive":       {"cells": "1 x BL-6C", "brick": "nokia_ac_adapter", "charges_only": true},
 	# Three cells in each grip, standing the long way.
 	# The US Game Gear (the model's build) takes EIAJ-03, the MK-2103 it shipped with;
 	# Japan's and Europe's took a 5.5 x 2.1 in another jack (gamegear_ac_adapter).

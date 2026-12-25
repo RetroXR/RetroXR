@@ -710,6 +710,11 @@ const _HEADPHONE_JACK_PLATFORMS: Array = [
 const _SP_PHONES_ADAPTER: Dictionary = {"kind": "peripheral",
 	"label": "SP Headphone Adapter", "spawn": "sp_phones_adapter"}
 
+## The N-Gages' jack is 2.5 mm, which nothing of the 3.5 mm kit fits: their card
+## offers the headset that does (Earphones).
+const _NGAGE_HEADSET: Dictionary = {"kind": "peripheral",
+	"label": "N-Gage Headset", "spawn": "ngage_headset"}
+
 
 ## The spawnable items for a system: its stand-in hardware, then the models that
 ## need imported assets, then its peripherals.
@@ -1096,6 +1101,8 @@ static func _items_for(systemid: String) -> Array:
 		items.append_array(_TRS_KIT.duplicate(true))
 	if systemid == "gba":
 		items.append(_SP_PHONES_ADAPTER.duplicate())
+	if systemid == "symbian":
+		items.append(_NGAGE_HEADSET.duplicate())
 	if standins and not own.call(ConnectorScan.ROLE_CONTROLLER) \
 			and not _has_own_pad(systemid, rows, items + (_mod_peripherals.get(systemid, []) as Array)):
 		items.append({"kind": "peripheral", "label": "Primitive Controller",

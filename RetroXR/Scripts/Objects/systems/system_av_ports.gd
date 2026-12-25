@@ -72,6 +72,8 @@ func build_phones() -> void:
 		return
 	var port := scene.instantiate() as TrsPort
 	port.name = "PhonesOut"
+	if seat.has("connector"):
+		port.take(str(seat["connector"]))
 	port.direction = RcaPort.Direction.OUT
 	# A detailed shell moulds its own PHONES mouth; the socket's collar drawn over it
 	# is a second jack on top of the first. A stand-in has none, so there the collar
