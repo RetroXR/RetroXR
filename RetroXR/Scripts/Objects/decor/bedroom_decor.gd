@@ -28,6 +28,8 @@ const AIM_SHADE := 0.004
 const OMNI_PER_WATT := 0.008
 const SPOT_PER_WATT := 0.03
 const REACH := 4.0
+## A bulb's radius (m), for the path tracer's soft shadows.
+const BULB_SIZE := 0.03
 ## A shade beside the wall its own light falls on has to be the brighter of the two; with no light, as drawn.
 const GLOW_BESIDE_LIGHT := 2.2
 ## The render layer of a lamp's shadow stand-ins (_stand_in_shadow): no camera draws it, and a lamp's own light casts
@@ -200,6 +202,7 @@ func _build_light(row: Dictionary) -> void:
 	_light.light_color = Color(c[0], c[1], c[2])
 	_light.transform = at
 	_light.shadow_caster_mask &= ~SHADOW_LAYER
+	_light.set_meta(QualityManager.TRACED_SIZE_META, BULB_SIZE)
 	add_child(_light)
 	_stand_in_shadow()
 

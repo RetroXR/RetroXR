@@ -28,8 +28,13 @@ uniform float row_from = 0.0;
 uniform float row_to = 1.0;
 // The room's own lines (GbPaperLines): the strip is lines [line_first,
 // line_first + line_count).
+//
+// FLAT_STRIP (GbPrinter, while the room is path traced) leaves the layers out: NVIDIA's tracer reads 2D textures only, a
+// sampler2DArray fails its hit shader, and the paper was missing from the room for good. The strip is print_tex there.
 uniform bool layered = false;
+#ifndef FLAT_STRIP
 uniform sampler2DArray print_layers : filter_nearest, hint_default_white;
+#endif
 uniform int layer_count = 1;
 uniform int line_first = 0;
 uniform int line_count = 0;
@@ -46,11 +51,14 @@ void fragment() {
 		if (x >= 0.0 && x <= 1.0) {
 			float v = mix(row_from, row_to, UV.y);
 			float ink;
+#ifndef FLAT_STRIP
 			if (layered) {
 				int line = line_first + clamp(int(floor(v * float(line_count))), 0, max(line_count - 1, 0));
 				int dot = clamp(int(floor(x * 160.0)), 0, 159);
 				ink = texelFetch(print_layers, ivec3(dot, line % CHUNK, (line / CHUNK) % layer_count), 0).r;
-			} else {
+			} else
+#endif
+			{
 				ink = texture(print_tex, vec2(x, v)).r;
 			}
 			col = mix(ink_color, paper_color, ink);

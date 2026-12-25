@@ -19,6 +19,11 @@ const MIN_RANGE_M := 0.25
 const MAX_RANGE_M := 8.0
 const GLOW_ANGLE_DEG := 65.0
 const SAMPLE_SIZE := Vector2i(12, 8)
+## Under the path tracer: how much of the raster glow is left. That one stands in for all the light a picture throws
+## about a room; the tracer bounces it for real, and at full strength one blue screen turned a lit room's ceiling purple.
+const TRACED_GAIN := 0.25
+## Under the path tracer: how wide the glow's source is, against the panel's height, so its shadows are a screen's.
+const TRACED_SIZE := 0.4
 
 var _screen_size_m := Vector2(0.35, 0.25)
 var _local_screen_width_m := 0.35
@@ -33,6 +38,7 @@ var _picture_active := false
 var _sample_pending := false
 var _output_active := false
 var _have_colours := false
+var _traced := false
 var _left_light: SpotLight3D = null
 var _right_light: SpotLight3D = null
 
@@ -76,6 +82,7 @@ func _ready() -> void:
 	_left_light = _make_region_light("LeftGlow")
 	_right_light = _make_region_light("RightGlow")
 	_refresh_frame = randi() % _refresh_interval()
+	_apply_tracing(QualityManager != null and QualityManager.effective_path_tracing())
 	_apply_physical_output()
 	_apply_energy()
 
@@ -85,6 +92,7 @@ func _ready() -> void:
 func configure_screen(size_m: Vector2, inherited_scale: float = 1.0) -> void:
 	_screen_size_m = Vector2(maxf(size_m.x, 0.001), maxf(size_m.y, 0.001))
 	_local_screen_width_m = _screen_size_m.x / maxf(inherited_scale, 0.001)
+	_apply_tracing(QualityManager != null and QualityManager.effective_path_tracing())
 	_apply_physical_output()
 
 
@@ -134,8 +142,24 @@ func turn_off() -> void:
 	_disable_sampler()
 
 
-## The switch changed: re-apply the same output with the new answer.
+## Shadowless for the rasterizer (three cones a screen, each a shadow map), and QualityManager's Shadows setting must not
+## make it cast. Traced, a shadow costs no map and a glow without one shines through the cabinet the set stands in.
+func _apply_tracing(traced: bool) -> void:
+	_traced = traced
+	for light: SpotLight3D in [self, _left_light, _right_light]:
+		if light == null:
+			continue
+		if _traced:
+			light.remove_from_group("no_shadow")
+		else:
+			light.add_to_group("no_shadow")
+		light.shadow_enabled = _traced
+		light.light_size = _screen_size_m.y * TRACED_SIZE if _traced else 0.0
+
+
+## The switch changed, or the path tracer came or went: re-apply the same output with the new answer.
 func refresh_output() -> void:
+	_apply_tracing(QualityManager != null and QualityManager.effective_path_tracing())
 	_apply_energy()
 	if visible and _picture_active:
 		_feed_sampler()
@@ -207,12 +231,13 @@ func _apply_energy() -> void:
 	# solid colour has no left and right to tell apart, so it is one cone at the
 	# full output and the side lights are gone for the same reason as above.
 	var split := _output_active and _picture_active
-	light_energy = (_lit_energy * 0.5 if split else _lit_energy) if _output_active else 0.0
+	var lit := _lit_energy * (TRACED_GAIN if _traced else 1.0)
+	light_energy = (lit * 0.5 if split else lit) if _output_active else 0.0
 	if _left_light != null:
 		_left_light.visible = split
 		_right_light.visible = split
-		_left_light.light_energy = _lit_energy * 0.25 if split else 0.0
-		_right_light.light_energy = _lit_energy * 0.25 if split else 0.0
+		_left_light.light_energy = lit * 0.25 if split else 0.0
+		_right_light.light_energy = lit * 0.25 if split else 0.0
 
 
 func _ensure_sampler() -> void:

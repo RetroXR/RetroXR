@@ -735,6 +735,26 @@ func _check_traced(set_node: Node3D, rig: Array, traced: bool) -> void:
 	_eq(lit_twins, 0 if traced else rig.size(), "pt/%s: the negative twins %s" % [tag, "are off" if traced else "are back"])
 	if traced:
 		_eq(casting, rig.size(), "pt/on: every lamp casts, whatever the Shadows setting")
+	# one curve for the whole picture: the Environment's while traced, each room shader's own in the raster room
+	var env: Environment = set_node.get("_env")
+	_eq(env.tonemap_mode, Environment.TONE_MAPPER_FILMIC if traced else Environment.TONE_MAPPER_LINEAR, "pt/%s: the picture's curve" % tag)
+	for key: String in ["outside_bg", "outside_fg", "home_wall", "home_balc", "glass", "bed_glass", "rail_glass"]:
+		var code := (mats[key] as ShaderMaterial).shader.code
+		_eq(code.begins_with("#define ROOM_SCENE_LINEAR"), traced, "pt/%s: %s is %s" % [tag, key, "the scene's own light" if traced else "on its own curve"])
+		_ok("tonemap.gdshaderinc" in code, "pt/%s: %s reads the shared curve" % [tag, key])
+	# the lamps: a source with a size and no make-up for the light that never bounces, or the rig as it was
+	var energies: Array = []
+	for r: Array in rig:
+		energies.append(snappedf(float(r[4]) * (0.7 if traced else 1.0), 0.001))
+	var found: Array = []
+	for n: Node in set_node.get_children():
+		if n is SpotLight3D and n.has_meta("casts"):
+			found.append(snappedf((n as SpotLight3D).light_energy, 0.001))
+			_ok(((n as SpotLight3D).light_size > 0.0) == traced and ((n as SpotLight3D).spot_angle_attenuation < 1.0) == traced,
+				"pt/%s: lamp %s is %s" % [tag, n.name, "a lens with a soft cone" if traced else "the rig's point"])
+	energies.sort()
+	found.sort()
+	_eq(found, energies, "pt/%s: the lamps' energies" % tag)
 	# named here, not asked of the set: the outside's pictures, the storm, the glass and the lenses (the night's light
 	# comes in through them, and a lamp sits in its lens)
 	var outside := ["outside_bg", "outside_fg", "home_wall", "home_balc", "city_lights", "glass", "door_glass",

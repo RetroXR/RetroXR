@@ -299,6 +299,10 @@ const _STREAMLINE_CAPABILITY_DLSS_RR := 2
 ## pre-lit shell) must draw itself unbaked under the tracer, or every wall is a lamp and the frame goes white;
 ## it reads effective_path_tracing() as it builds and listens here after.
 signal path_tracing_changed(on: bool)
+
+## A lamp's real size (m) in this meta gives it soft shadows and a highlight its own shape under the path tracer, and only
+## there: the rasterizer would turn a sized light's shadow map to its slow soft filter (configure_light).
+const TRACED_SIZE_META := &"traced_size"
 ## Whether a desktop draws the rooms' walls, floors and ceilings from their bake alone (baked_walls()), on every change.
 ## Always told BEFORE path_tracing_changed, so a room that hears both answers the second from a settled first.
 signal baked_walls_changed(on: bool)
@@ -1516,6 +1520,9 @@ func apply_path_tracing() -> void:
 	for node in get_tree().get_nodes_in_group(ShellLighting.SHELL_ONLY_GROUP):
 		if node is Light3D:
 			_sync_fake_bounce_light(node as Light3D)
+	for node in get_tree().root.find_children("*", "Light3D", true, false):
+		configure_light(node as Light3D)
+	apply_screen_lights()
 	apply_render_scale()
 	apply_msaa()
 
@@ -2197,10 +2204,13 @@ func apply_shadow_quality() -> void:
 func configure_light(light: Light3D) -> void:
 	if light == null:
 		return
+	if light.has_meta(TRACED_SIZE_META):
+		light.light_size = float(light.get_meta(TRACED_SIZE_META)) if effective_path_tracing() else 0.0
 	if light.is_in_group("no_shadow") or (not _desktop and light.is_in_group("no_shadow_mobile")):
 		light.shadow_enabled = false
 		return
-	light.shadow_enabled = shadows_enabled()
+	# Traced, every lamp casts whatever the Shadows setting says: a traced shadow costs no map, and that setting is hidden.
+	light.shadow_enabled = shadows_enabled() or effective_path_tracing()
 	if light is DirectionalLight3D and light.shadow_enabled:
 		# One orthogonal split covers the whole room from a single map; four
 		# splits spend most of their resolution near the camera, which is what

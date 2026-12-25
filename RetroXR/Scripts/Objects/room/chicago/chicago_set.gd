@@ -97,6 +97,21 @@ const PT_ROUGHNESS := {"floor": 0.55, "wall": 0.9, "ceiling": 0.92, "trim": 0.45
 ## about what the raster lens tonemaps to. At 0.6 the rail's lenses bloomed into white blobs (the tracer's output is not
 ## tonemapped by the room's AgX); the room's light is the Light3D's either way.
 const PT_LENS_GAIN := 0.18
+## Path traced: the shaders that tonemap themselves in the raster room hand on the scene's own light instead (material:
+## shader), and the Environment's curve maps the lot. Without one the tracer's walls clipped to cream under every lamp.
+## Filmic, not the raster room's AgX: AgX washes a pure blue or red out, and the televisions here show games.
+const PT_LINEAR := {"outside_bg": "outside_bg", "outside_fg": "outside_fg", "home_wall": "baked_picture",
+	"home_balc": "baked_vertex", "glass": "glass_frost", "bed_glass": "glass_frost", "rail_glass": "rail_glass"}
+const PT_TONEMAP_WHITE := 3.0
+## Path traced: the lamps against the raster rig's energies, which make up for the light that never bounces; how wide a
+## can's lens is (m), so its shadows have soft edges; and its cone's falloff, softer than the bake's painted scallop.
+const PT_LAMP_GAIN := 0.7
+const PT_LAMP_SIZE := 0.06
+const PT_CONE_ATTENUATION := 0.6
+## Path traced: the night's light through the glass comes off the whole lit storm, so its shadows are this wide (degrees).
+const PT_NIGHT_ANGLE := 10.0
+## Path traced: the storm's glow on the balcony's snow (pt_snow `night`), linear: its fog's color, brighter.
+const PT_NIGHT := Vector3(0.11, 0.128, 0.185)
 ## What stays out of the traced shadows: the pictures and the storm outside (the night's light comes through them),
 ## the glass, and a lamp's own lens, which a lamp sits in.
 const PT_NO_CAST := ["outside_bg", "outside_fg", "home_wall", "home_balc", "city_lights", "glass", "rail_glass",
@@ -273,6 +288,13 @@ func _apply_path_traced() -> void:
 		var want := _shader("pt_glow" if path_traced else "glow")
 		if g.shader != want:
 			g.shader = want
+	for key: String in PT_LINEAR:
+		var o := _mats[key] as ShaderMaterial
+		var want := _scene_linear(PT_LINEAR[key]) if path_traced else _shader(PT_LINEAR[key])
+		if o.shader != want:
+			o.shader = want
+	_env.tonemap_mode = Environment.TONE_MAPPER_FILMIC if path_traced else Environment.TONE_MAPPER_LINEAR
+	_env.tonemap_white = PT_TONEMAP_WHITE if path_traced else 1.0
 	var casting := 0
 	for node: Node in find_children("*", "MeshInstance3D", true, false):
 		var mi := node as MeshInstance3D
@@ -298,11 +320,36 @@ func _apply_path_traced() -> void:
 			qm.call("configure_light", l)
 		else:
 			l.shadow_enabled = l.has_meta("casts")
+		_shape_lamp(l)
 	for mi in _divider:
 		mi.visible = not (path_traced or flat_shell)        # traced, the walls themselves cast; flat, nothing does
 	print("[chicago] path traced %s: shell on %s, %d meshes cast, twins %s" % ["on" if path_traced else "off",
 		_shell_shader("floor"), casting,
 		"off" if path_traced or flat_shell else "on" if dynamic else "none"])
+
+
+## A lamp as the tracer wants it (a source with a size, a softer cone, no make-up for missing bounces), or as the rig has it.
+## Sized only while traced: a sized light's shadow map would turn to the rasterizer's slow soft filter.
+func _shape_lamp(l: Light3D) -> void:
+	if l is DirectionalLight3D:
+		l.light_angular_distance = PT_NIGHT_ANGLE if path_traced else 0.0
+		return
+	if not l.has_meta("casts"):
+		return
+	l.light_size = PT_LAMP_SIZE if path_traced else 0.0
+	l.light_energy = float(l.get_meta("casts")) * (PT_LAMP_GAIN if path_traced else 1.0)
+	(l as SpotLight3D).spot_angle_attenuation = PT_CONE_ATTENUATION if path_traced else RIG_CONE_ATTENUATION
+
+
+## A room shader with its own curve left out (tonemap.gdshaderinc), made the first time the room is traced.
+static var _linear_shaders: Dictionary = {}
+
+func _scene_linear(shader_name: String) -> Shader:
+	if not _linear_shaders.has(shader_name):
+		var s := Shader.new()
+		s.code = "#define ROOM_SCENE_LINEAR\n" + _shader(shader_name).code
+		_linear_shaders[shader_name] = s
+	return _linear_shaders[shader_name]
 
 
 func _shell_shader(part: String) -> String:
@@ -378,6 +425,7 @@ func _build_materials() -> void:
 	snow.set_shader_parameter("lamp_color", _v3(sn["lamp_color"]))
 	snow.set_shader_parameter("room_dir", _v3(sn["room_dir"]))
 	snow.set_shader_parameter("sky", float(sn["sky"]))
+	snow.set_shader_parameter("night", PT_NIGHT)
 	for part: String in ["glow_room", "glow_balcony", "glow_bed"]:
 		var m := ShaderMaterial.new()
 		m.shader = _shader("pt_glow" if path_traced else "glow")
@@ -608,7 +656,7 @@ func _add_rig_light(r: Array, twin: bool) -> void:
 		s.set_meta("twin", true)
 		s.add_to_group("no_shadow")
 	else:
-		s.set_meta("casts", true)
+		s.set_meta("casts", s.light_energy)        # the rig's own energy: the tracer's is a share of it (_shape_lamp)
 		s.add_to_group("no_shadow_mobile")
 	add_child(s)
 	s.position = r[0]

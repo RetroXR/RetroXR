@@ -174,7 +174,10 @@ editor converts project files. Test from a copy:
    left. Still failing: `sampler2DArray` uniforms (the fork's bindless textures are
    2D only: the printer paper). `texture()`/`textureProj()` with a bias are now
    their Lod forms in hit shaders (engine `342d992bfa`, `function_renames_by_arity`), so only the
-   `sampler2DArray` case is left.
+   `sampler2DArray` case is left. **The printer paper no longer meets it** (2026-12-24): while the room is traced
+   `GbPrinter` wears the paper shader with `FLAT_STRIP` defined, which has no layers in it, and hands it the strip as one
+   picture (`gb_printer_tests` "traced"). No material of the game's fails now (no `.err.txt` after the three rooms, a
+   printer and the menu); a mod's could.
 6. **Raster-only tricks are traced as solid geometry by default.** The hover
    highlight is an inflated overlay mesh (stencil mask + outline, `depth_test`
    disabled); at the default `max_transparency_layers` (4) every alpha-pass material
@@ -207,6 +210,24 @@ editor converts project files. Test from a copy:
    level (overview 123 / 120), off it is about a quarter darker (93) with the cabinets' and desk's shadows on the walls
    deeper: the honest traced room, as Chicago's and Starlight's are. Nothing else in the bedroom needed changing: its
    shell is `pbr_surface` lit by Godot on a desktop, and every material traced (no failed hit shader).
+12. **A lamp or a screen that stands in for bounced light has to be told** (2026-12-24, all of it live with the switch,
+   none of it on a headset or in the raster picture; `quality_tests rtx/`, `screen_cast_light_tests traced/`):
+   - **A screen's glow** (`ScreenCastLight`) is a shadowless, wide light at the strength of everything a picture throws
+     about a room. Traced it shone through the cabinet the set stands in and bounced: one TV on its blue screen turned
+     Chicago's whole ceiling purple. Traced it casts, has a size (`TRACED_SIZE` of the panel's height) and keeps
+     `TRACED_GAIN` 0.25 of its energy.
+   - **A lamp's real size** is the `traced_size` meta on the light (`QualityManager.TRACED_SIZE_META`, m): the fan's globe
+     0.07, the bedroom's sun 0.12, a decor lamp's bulb 0.03. A light with none is a point, and its shadows are cut with
+     a knife. Never `light_size` itself: the raster shadow map turns to its slow soft filter for a sized light.
+   - **Every lamp casts while traced**, whatever the Shadows setting says (that row is hidden then): with Shadows off a lamp
+     lit through the furniture. A light in `no_shadow` still casts nothing.
+   - **A poster's trace of emission is off** (`Poster._apply_glow`): a rug, which is a poster, glowed on a dark floor.
+   - **`pbr_surface`'s painted corner shading is off** (the `path_traced` global): the bedroom had a dark band up every corner
+     on top of the tracer's own.
+13. **Every process of NVIDIA's starts its updater about 26 times** (`nvngx_update.exe`, ~30 MB each, from `slInit()`), a
+   headless one too: a run of the suites left some 270 and the machine out of memory (2026-12-24). A headless process no
+   longer starts Streamline (engine `main.cpp`); a windowed one still does it, from the over-the-air flags in
+   `drivers/streamline/streamline_context.cpp` (`eAllowOTA | eLoadDownloadedPlugins`).
 10. **A cold shader cache leaves surfaces OUT of the traced frame** (2026-12-18, Chicago): a surface is not traced
    until its hit group has compiled in the background (`_hit_group_ready`, counted as `RT_PENDING_SURFACES`), so a
    room's shell can be missing for a minute on the first run: the walls gone and what is behind them seen. Not a bug

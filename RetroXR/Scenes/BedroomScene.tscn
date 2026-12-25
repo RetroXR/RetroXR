@@ -1006,6 +1006,7 @@ light_color = Color(1, 0.85, 0.62, 1)
 light_energy = 1.2
 light_cull_mask = 513
 omni_range = 7.0
+metadata/traced_size = 0.07
 
 [node name="FloorBounce" type="OmniLight3D" parent="FanGlobeLight" unique_id=1839153888 groups=["no_shadow", "shell_only_light"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.19, 0)
@@ -1023,6 +1024,7 @@ light_cull_mask = 513
 spot_range = 12.0
 spot_angle = 11.0
 spot_angle_attenuation = 0.55
+metadata/traced_size = 0.12
 
 [node name="SunDust" type="Node3D" parent="."]
 script = ExtResource("94_sundust")

@@ -29,6 +29,10 @@ render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_sc
 
 #include "res://Shaders/pbr_surface_common.gdshaderinc"
 
+// On while the room is path traced (QualityManager.apply_path_tracing): the tracer darkens a corner by itself, and the
+// painted shading on top of that drew a dark band up every one.
+global uniform bool path_traced;
+
 void vertex() {
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
@@ -38,7 +42,7 @@ void vertex() {
 
 void fragment() {
 	vec2 uv = shell_uv();
-	float contact = shell_contact();
+	float contact = path_traced ? 1.0 : shell_contact();
 
 	ALBEDO = shell_albedo(uv) * contact;
 	ROUGHNESS = shell_roughness(uv);

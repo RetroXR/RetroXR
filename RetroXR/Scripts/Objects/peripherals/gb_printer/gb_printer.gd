@@ -111,6 +111,9 @@ const AUDIO_MAX_DISTANCE := 15.0
 const PRINTS_DIR := "prints"
 const POSTER_SCENE := preload("res://Scenes/Objects/media/poster.tscn")
 const PAPER_SHADER := preload("res://Shaders/gb_printer_paper.gdshader")
+## The longest strip the path tracer's flat picture of it holds a row a line (about 2.2 m), the largest texture there is:
+## a longer one is squeezed into it.
+const FLAT_ROWS := 16384
 
 ## What its menu (ObjectOptionsPanel) is titled.
 var display_name := "Game Boy Printer"
@@ -218,7 +221,8 @@ func _ready() -> void:
 	_paper_box = BoxShape3D.new()
 	_paper_shape.shape = _paper_box
 	_paper_mat = ShaderMaterial.new()
-	_paper_mat.shader = PAPER_SHADER
+	_paper_mat.shader = _paper_shader(QualityManager.effective_path_tracing())
+	QualityManager.path_tracing_changed.connect(_on_path_tracing_changed)
 	_paper_mat.set_shader_parameter("dots_frac", GbPrinterPaper.DOTS * DOT_PITCH / PAPER_WIDTH)
 	_paper_mesh.material_override = _paper_mat
 	# Its outline round it, not over it (GbPaperRim): the tear trigger's own
@@ -547,12 +551,38 @@ func _lay_paper(tex: Texture2D, lines: int) -> void:
 	_draw_paper()
 
 
+static var _flat_shader: Shader = null
+
+## The paper's shader, or under the path tracer the one with no layers in it, which the tracer cannot read (the shader's
+## FLAT_STRIP).
+func _paper_shader(traced: bool) -> Shader:
+	if not traced:
+		return PAPER_SHADER
+	if _flat_shader == null:
+		_flat_shader = Shader.new()
+		_flat_shader.code = "#define FLAT_STRIP\n" + PAPER_SHADER.code
+	return _flat_shader
+
+
+func _on_path_tracing_changed(on: bool) -> void:
+	_paper_mat.shader = _paper_shader(on)
+	print("[GbPrinter] path tracing %s: the strip's %d lines drawn %s" % ["on" if on else "off", _paper_lines.lines(),
+		"flat" if on else "from their layers"])
+	if _paper_lines.lines() > 0 and _shown_tex == null:
+		_lay_lines()
+
+
 ## The strip the room keeps (GbPaperLines) onto the paper: the chunks a frame
 ## touched uploaded, and the paper as long as the lines out.
 func _lay_lines() -> void:
 	if _paper_lines.upload():
 		_paper_mat.set_shader_parameter("print_layers", _paper_lines.texture)
 	var lines := _paper_lines.lines()
+	if _paper_mat.shader != PAPER_SHADER:
+		var strip := _paper_lines.image()
+		if strip != null and strip.get_height() > FLAT_ROWS:
+			strip.resize(strip.get_width(), FLAT_ROWS, Image.INTERPOLATE_NEAREST)
+		_paper_mat.set_shader_parameter("print_tex", ImageTexture.create_from_image(strip) if strip != null else null)
 	_paper_mat.set_shader_parameter("layered", true)
 	_paper_mat.set_shader_parameter("layer_count", _paper_lines.layers)
 	_paper_mat.set_shader_parameter("line_first", _paper_lines.first)

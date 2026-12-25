@@ -233,6 +233,18 @@ through the window and the city's own picture, unshaded, is a light to the trace
 by the glass alone and the frames' shadows lie on the floor. Live both ways through `QualityManager.path_tracing_changed`
 (only a `dynamic` room: a baked one is never traced). No room data changed, nothing reaches a Quest.
 
+**How it is made to look right** (2026-12-24; the numbers are constants at the top of `chicago_set.gd`, `PT_*`):
+- **One curve maps the whole picture, the Environment's (Filmic, white 3), and only while traced.** The raster room has none
+  (Linear) because each shader maps itself; the tracer's walls do not, and clipped to cream under every can. The shaders
+  that map themselves (the city, the glass, the towers' balconies, `PT_LINEAR`) are the same code with `ROOM_SCENE_LINEAR`
+  defined ahead of it, which makes `room_tonemap()` hand on the scene's light. Not AgX, which is nearer the raster
+  picture: it washes a television's blue out.
+- **The lamps** are 0.7 of the raster rig's energies (that one makes up for the light that never bounces), have a can's
+  size (0.06 m, soft shadows) and a softer cone (0.6: a cone of 1 drew the bake's scallops as hard arcs).
+- **The snow has the storm's glow** (`pt_snow` `night`): the tracer sees the city only as its pictures, and the lit cloud
+  that is most of a snowy night's light is in none of them, so the balcony came out brown.
+- A television's glow no longer turns the ceiling purple (`nvidia-rtx.md`, problem 12).
+
 Measured (RTX 5070 Ti, 1280 x 720, DLAA, 3 bounces, 1 spp; `chicago_light_probe --pt=on` against `--dynamic=on`, mean
 of the frame): the spawn 118 / 110 lamps on, 29 / 28 all off, 38 / 51 the balcony's light alone (the bake's bounce off
 the snow is brighter than the tracer's), the balcony 84 / 95; 3.2-3.5 ms of GPU against 0.7-1.2. A prop on the coffee

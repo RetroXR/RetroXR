@@ -99,6 +99,8 @@ chunks, so it never spans more than the 256 layers every GPU takes). A core from
 before windows never answers the option and the printer draws its whole frame
 as it did. Measured through the real extension: 12 s of FEED, 407 lines, 329
 window uploads in 2.2 ms all told.
+Path traced, the strip is one picture instead: the tracer reads no texture array
+(`gb_printer_paper.gdshader` `FLAT_STRIP`, `nvidia-rtx.md`, problem 4).
 
 `GbPrinter` draws the strip coming out of the slot (`gb_printer_paper.gdshader`,
 `layered` for the room's lines), as long as the lines times the dot pitch, sent

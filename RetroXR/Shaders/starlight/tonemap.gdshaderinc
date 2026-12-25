@@ -16,7 +16,13 @@
 // the darks included (at most 0.21 under 30). It needs RetroXR's engine: stock Godot's shader pass left
 // half-precision code SLOWER than this one was in full (engine-patches.md, "respv").
 
+// ROOM_SCENE_LINEAR (defined ahead of the include by a room drawn for the path tracer, chicago_set.gd _scene_linear) hands
+// the scene's own light on: there one curve, the Environment's, maps the whole picture.
+
 vec3 room_tonemap(vec3 scene) {
+#ifdef ROOM_SCENE_LINEAR
+	return scene;
+#else
 	const mediump mat3 inset = mat3(vec3(0.842479062253094, 0.0423282422610123, 0.0423756549057051),
 	                                vec3(0.0784335999999992, 0.878468636469772, 0.0784336),
 	                                vec3(0.0792237451477643, 0.0791661274605434, 0.879142973793104));
@@ -34,4 +40,5 @@ vec3 room_tonemap(vec3 scene) {
 	// screen with, so the screen gets AgX's value. A plain 2.2 power lost the darks: a display value of 0.045
 	// (a neon's halo on a black wall) reached the screen as 3.6/255 instead of 11/255.
 	return mix(d * 0.0773994, pow((d + 0.055) * 0.9478673, vec3(2.4)), step(vec3(0.04045), d));
+#endif
 }

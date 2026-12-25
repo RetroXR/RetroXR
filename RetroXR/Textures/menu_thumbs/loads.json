@@ -3536,6 +3536,7 @@
 		"res://Shaders/gb_printer_paper.gdshader",
 		"res://Scenes/Objects/cables/link_port.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/port_cover.tscn",
 		"res://Scenes/Objects/cell_slot.tscn"
 	],
 	"token:gc_gba_cable": [

@@ -357,6 +357,12 @@ func _group_effective() -> void:
 # ── auto/ — the player's switch on the quality governor ───────────────────────
 
 ## Stands in for QualityManager under a governor: it records the levers pulled.
+## A manager on a machine whose engine traces, so the normal engine runs those paths too.
+class TracingQuality extends QM:
+	func supports_path_tracing() -> bool:
+		return true
+
+
 class FakeQuality extends Node:
 	var eye_buffer_scale := 1.75
 	var msaa_3d := 1
@@ -675,6 +681,29 @@ func _group_rtx() -> void:
 		l.free()
 	we.free()
 	qm.free()
+
+	# A lamp with a real size (TRACED_SIZE_META) has it only under the tracer, and there every lamp casts with Shadows off
+	# too: that setting is hidden while the room is traced.
+	var tq := TracingQuality.new()
+	var lamp := OmniLight3D.new()
+	lamp.set_meta(QM.TRACED_SIZE_META, 0.07)
+	var plain := OmniLight3D.new()
+	var never := OmniLight3D.new()
+	never.add_to_group("no_shadow")
+	for traced: bool in [false, true, false]:
+		tq.path_tracing = traced
+		for shadows: int in [QM.ShadowQuality.OFF, QM.ShadowQuality.MEDIUM]:
+			tq.shadow_quality = shadows
+			for l: Light3D in [lamp, plain, never]:
+				tq.configure_light(l)
+			var tag := "traced %s, shadows %d" % [traced, shadows]
+			_ok(is_equal_approx(lamp.light_size, 0.07 if traced else 0.0) and plain.light_size == 0.0,
+				"rtx/%s: a lamp's real size" % tag, str(lamp.light_size))
+			_eq(lamp.shadow_enabled, traced or shadows != QM.ShadowQuality.OFF, "rtx/%s: a lamp casts" % tag)
+			_ok(not never.shadow_enabled, "rtx/%s: one that never casts does not" % tag)
+	for l: Light3D in [lamp, plain, never]:
+		l.free()
+	tq.free()
 
 	# The setters clamp and save; read back by a fresh manager.
 	_live.set_pt_bounces(99)

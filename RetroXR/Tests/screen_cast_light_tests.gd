@@ -55,11 +55,31 @@ func _ready() -> void:
 
 	light.show_solid(Color.BLUE)
 	_close(light.light_color.b, 1.0, "solid/uses requested colour")
+	_test_traced(light)
 	light.turn_off()
 	_close(light.light_energy, 0.0, "off/disables output")
 	QualityManager.screen_light_interval = old_interval
 
 	_finish()
+
+
+## Under the path tracer a screen's glow is a share of itself, from a source the size of a screen, and casts, or it
+## shines through the cabinet the set stands in and turns the ceiling its color. Back as it was after.
+func _test_traced(light: ScreenCastLight) -> void:
+	light.configure_screen(Vector2(0.35, 0.25))
+	light.show_solid(Color.BLUE)
+	var lights: Array[SpotLight3D] = [light, light.get_node("LeftGlow"), light.get_node("RightGlow")]
+	for traced: bool in [false, true, false]:
+		light._apply_tracing(traced)
+		light._apply_energy()
+		var tag := "traced/on" if traced else "traced/off"
+		_close(_total_energy(light), 1.2 * (ScreenCastLight.TRACED_GAIN if traced else 1.0), tag + " energy")
+		for l in lights:
+			_ok(l.shadow_enabled == traced and l.is_in_group("no_shadow") != traced and (l.light_size > 0.05) == traced,
+				"%s %s casts and has a size only while traced" % [tag, l.name], "shadow %s, size %.3f" % [l.shadow_enabled, l.light_size])
+			QualityManager.configure_light(l)
+			_ok(l.shadow_enabled == traced or not QualityManager.shadows_enabled(),
+				"%s %s: the Shadows setting agrees" % [tag, l.name])
 
 
 func _close(actual: float, expected: float, label: String, tolerance := 0.0001) -> void:

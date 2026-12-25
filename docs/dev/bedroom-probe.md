@@ -38,7 +38,9 @@ saves `closet_000.png`… as the door turns 0 -> 95 deg, for an mp4 of the swing
 
 **Path traced** (NVIDIA's engine fork, `nvidia-rtx.md`): `-- --pt=on` turns the game's Path Tracing on (without saving
 prefs) and renders through the ROOT viewport, the only one the tracer and its DLSS denoiser run on, so run it at
-`--resolution 1000x750`; each still waits until the tracer's frames are final. `--out=<dir>` writes elsewhere.
+`--resolution 1000x750`; each still waits until the tracer's frames are final. `--out=<dir>` writes elsewhere. Traced, the
+globe and the sun have their real sizes (the fan's blades throw a soft shadow on the ceiling), and the walls' painted
+corner shading, the fake bounce lights and the posters' own glow are off (`nvidia-rtx.md`, problems 11 and 12).
 
 **What moves by itself** (`--clip=N`): N frames of each `--stills=` framing from a still camera, saved
 `<shot>_0000.png` on. Run it with `--fixed-fps 48` and encode at 24. `--time=0..1` sets the time of day first and

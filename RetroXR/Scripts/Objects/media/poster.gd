@@ -29,6 +29,9 @@ const MAX_PX_QUEST := 1024
 ## Print has no light of its own; this is the trace the room's own posters carry.
 ## 0.30 was measured too hot — see BedroomScene.tscn.
 const EMISSION_ENERGY := 0.1
+## None of it under the path tracer, which lights the sheet for what it is: a rug (a poster on the floor) with that trace
+## glowed on the floor of a dark room (_apply_glow).
+const TRACED_EMISSION_ENERGY := 0.0
 
 @export var image_path: String = "":
 	set(value):
@@ -117,6 +120,7 @@ func _ready() -> void:
 	_build_outline()
 	_build_hint()
 	highlight_updated.connect(_on_highlight)
+	QualityManager.path_tracing_changed.connect(_apply_glow)
 	# A grab IS the peel: every hold restores `freeze` itself, so there is no
 	# separate verb and nothing to teach.
 	# A HAND hold forgets any old beam aim too (a beam re-sets it every frame it
@@ -241,7 +245,17 @@ func _load_image() -> void:
 			if _outline != null:
 				(_outline.material_override as ShaderMaterial).set_shader_parameter(
 					"poster_tex", _texture)
+	_apply_glow(QualityManager.effective_path_tracing())
 	_apply_dimensions()
+
+
+## The sheet's own trace of light, and a print's back's, for how the room is drawn now. Its bent and its flat mesh wear
+## the one material.
+func _apply_glow(traced: bool) -> void:
+	var mat := _flat_mesh.get_surface_override_material(0) as StandardMaterial3D
+	while mat != null:
+		mat.emission_energy_multiplier = TRACED_EMISSION_ENERGY if traced else EMISSION_ENERGY
+		mat = mat.next_pass as StandardMaterial3D
 
 
 func _build_material(tex: Texture2D, alpha: int) -> StandardMaterial3D:

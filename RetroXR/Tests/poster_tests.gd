@@ -97,6 +97,10 @@ func _test_image() -> void:
 	_ok(mat.albedo_texture.get_image().has_mipmaps(), "image/mipmaps generated")
 	_ok(mat.emission_enabled and absf(mat.emission_energy_multiplier - 0.1) < 0.001,
 		"image/emission at 0.1, as the room's own posters carry")
+	for traced: bool in [true, false]:
+		p._apply_glow(traced)
+		_ok(absf(mat.emission_energy_multiplier - (0.0 if traced else 0.1)) < 0.001,
+			"image/path traced %s: the sheet's own trace of light" % traced, str(mat.emission_energy_multiplier))
 	_ok(mat.cull_mode == BaseMaterial3D.CULL_DISABLED and mat.next_pass == null,
 		"image/a poster shows its picture from both sides")
 

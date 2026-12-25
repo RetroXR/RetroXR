@@ -13,6 +13,9 @@ uniform sampler2D relief_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float tile = 1.0;
 uniform float relief = 1.0;
 uniform float sparkle = 0.5;
+// The storm's own glow on the snow, linear (chicago_set.gd PT_NIGHT). The tracer sees the city only as the pictures it is
+// drawn on; the lit cloud over it, most of what a snowy night has for light, is in none of them, and the snow came out brown.
+uniform vec3 night = vec3(0.0);
 
 varying vec3 lpos;
 varying vec3 lnorm;
@@ -31,6 +34,7 @@ void fragment() {
 	vec3 n = normalize(g + vec3(r.x * 2.0 - 1.0, 0.0, r.y * 2.0 - 1.0) * (relief * level));
 	NORMAL = normalize((VIEW_MATRIX * (MODEL_MATRIX * vec4(n, 0.0))).xyz);
 	ALBEDO = texture(albedo_tex, uv).rgb;
+	EMISSION = ALBEDO * night * (0.6 + 0.4 * n.y);
 	METALLIC = 0.0;
 	ROUGHNESS = mix(0.85, 0.3, clamp(r.z * level * sparkle * 2.0, 0.0, 1.0));
 }

@@ -368,8 +368,9 @@ func _group_page() -> void:
 	# carries Streamline: the stock engine never shows it, and the section names DLSS.
 	var credit_sections := SpawnMenuAboutView.shown_sections()
 	var nvidia_rows: Array = SpawnMenuAboutView.NVIDIA_SECTION[1]
-	_ok(not Engine.has_singleton(&"Streamline") and credit_sections.size() == SpawnMenuAboutView.SECTIONS.size()
-		and not credit_sections.has(SpawnMenuAboutView.NVIDIA_SECTION)
+	var rtx := Engine.has_singleton(&"Streamline")
+	_ok(credit_sections.size() == SpawnMenuAboutView.SECTIONS.size() + (1 if rtx else 0)
+		and credit_sections.has(SpawnMenuAboutView.NVIDIA_SECTION) == rtx
 		and nvidia_rows.any(func(r: Array) -> bool: return "DLSS" in str(r[0]) and "NVIDIA" in str(r[1])),
 		"page/ABOUT credits NVIDIA DLSS only on the RTX engine", str(credit_sections.size()))
 	back.pressed.emit()
