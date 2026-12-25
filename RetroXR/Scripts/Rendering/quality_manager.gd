@@ -2259,6 +2259,10 @@ func apply_screen_lights() -> void:
 	get_tree().call_group(ScreenCastLight.GROUP, "refresh_output")
 
 
+## How much of the ambient occlusion falls on a lamp's own light (Environment.ssao_light_affect).
+const AO_LIGHT_AFFECT := 0.5
+
+
 func configure_environment(world_env: WorldEnvironment) -> void:
 	if world_env == null or world_env.environment == null:
 		return
@@ -2275,6 +2279,12 @@ func configure_environment(world_env: WorldEnvironment) -> void:
 	# dirt smeared up the walls rather than contact shading under the furniture.
 	env.ssao_radius = 0.6
 	env.ssao_intensity = 2.0
+	# Left alone it darkens AMBIENT light only, which in a room lit by its lamps is next to nothing: the bedroom lost 1
+	# of 255 on average. Under the lamps' own light too it is about three times that, and what stands on a floor stands
+	# ON it. The engine takes light_affect into account only with ao_channel_affect above 0
+	# (scene_forward_clustered.glsl, ssao_light_affect).
+	env.ssao_light_affect = AO_LIGHT_AFFECT
+	env.ssao_ao_channel_affect = 1.0
 
 
 func _on_node_added(node: Node) -> void:

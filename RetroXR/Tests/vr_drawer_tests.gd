@@ -90,6 +90,8 @@ func _ready() -> void:
 		await _living()
 	if _group("cube"):
 		await _living_carry_in_shelf()
+	if _group("shelf"):
+		await _wall_shelf()
 	if _group("desk"):
 		await _desk()
 	if _group("table"):
@@ -1683,6 +1685,126 @@ func _living_carry_in_shelf() -> void:
 		piece.queue_free()
 		shelf.queue_free()
 		await _ticks(2)
+
+
+## shelf/ -- the wall shelf (a contract's `wall`): let go of near a wall it hangs on it, level, with what stands on it;
+## taken down it brings its things; no floor, no door and no other object is a wall to it; it is saved hanging.
+func _wall_shelf() -> void:
+	var wall := _slab(StaticBody3D.new(), Vector3(6, 3, 0.2), Vector3(0, 1.5, -8.1))
+	var shelf := ScenePersistence.instantiate("wall_shelf") as DrawerFurniture
+	shelf.position = Vector3(0.0, 1.5, -7.7)
+	shelf.freeze = true
+	add_child(shelf)
+	await _ticks(3)
+	var stick := shelf.get_node("SurfaceStick") as SurfaceStick
+	var home := shelf.get_parent()
+	var top := 0.09
+	var things: Array[RigidBody3D] = [_loose_box(shelf.position + Vector3(-0.25, top + 0.02, 0.1)),
+		_loose_box(shelf.position + Vector3(0.2, top + 0.02, 0.09))]
+	for i in 40:
+		await get_tree().physics_frame
+	var rel: Array[Transform3D] = []
+	for t in things:
+		rel.append(shelf.global_transform.affine_inverse() * t.global_transform)
+	var off := func() -> float:
+		var worst := 0.0
+		for k in things.size():
+			worst = maxf(worst, (shelf.global_transform.affine_inverse() * things[k].global_transform).origin.distance_to(rel[k].origin))
+		return worst * 1000.0
+	# In a hand: tilted as a hand holds it, 30 cm out from the wall, and let go.
+	_hold(shelf, true)
+	for i in 10:
+		shelf.rotation = Vector3(0.008, 0.01, 0.012) * i
+		await get_tree().physics_frame
+	await get_tree().physics_frame
+	_hold(shelf, false)
+	await _ticks(3)
+	_ok(shelf.is_stuck() and shelf.freeze and shelf.global_basis.is_equal_approx(Basis.IDENTITY)
+		and absf(shelf.global_position.z + 7.998) < 0.0005, "shelf/ let go of near a wall it hangs on it, level, its back on the wall (%s)" % [
+		shelf.global_transform])
+	_ok(shelf.get_parent() == home, "shelf/ it stays the room's child, or it forgets what is on it")
+	for i in 40:
+		await get_tree().physics_frame
+	_ok(off.call() < 5.0 and things.all(func(t: RigidBody3D) -> bool: return not t.freeze and t.collision_layer == 4),
+		"shelf/ what stands on it lands with it, and stands there loose (%.1f mm off)" % off.call())
+	var entry: Dictionary = ScenePersistence.new()._serialize_kind(shelf, 1, {})
+	_ok(bool(entry.get("stuck", false)), "shelf/ it is saved hanging (%s)" % entry)
+	# Taken down, straight out and up.
+	shelf.picked_up.emit(shelf)
+	_hold(shelf, true)
+	for i in 30:
+		shelf.global_position += Vector3(0.0, 0.2, 0.8) / Engine.physics_ticks_per_second
+		await get_tree().physics_frame
+	await get_tree().physics_frame
+	_ok(not shelf.is_stuck() and off.call() < 5.0 and things.all(func(t: RigidBody3D) -> bool: return shelf.carry().is_latched(t)),
+		"shelf/ taken down, it brings what stands on it (%.1f mm off)" % off.call())
+	_ok(not ScenePersistence.new()._serialize_kind(shelf, 1, {}).has("stuck"), "shelf/ and is not saved hanging")
+	# Off a beam, across the room, held on its end: level all the same.
+	shelf.global_transform = Transform3D(Basis(Vector3.BACK, 1.45), Vector3(0.0, 1.5, -6.0))
+	stick.aim_direction = Vector3.FORWARD
+	await _ticks(3)
+	_hold(shelf, false)
+	await _ticks(3)
+	_ok(shelf.is_stuck() and shelf.global_basis.is_equal_approx(Basis.IDENTITY), "shelf/ a beam hangs it level, however it was held (%s)" % [
+		shelf.global_basis.y])
+	for t in things:
+		t.queue_free()
+	stick.peel(true)
+	# What is no wall: a floor, something that is carried, something that moves.
+	for row: Array in [["a floor", StaticBody3D.new(), Vector3(4, 0.2, 4), Vector3(20, 1.0, 0), Vector3(20, 1.4, 0), Vector3.DOWN],
+			["another object", XRToolsPickable.new(), Vector3(1, 1, 0.2), Vector3(26, 1.5, 0), Vector3(26, 1.5, 0.3), Vector3.ZERO],
+			["a door", AnimatableBody3D.new(), Vector3(1, 2, 0.1), Vector3(32, 1.5, 0), Vector3(32, 1.5, 0.3), Vector3.ZERO],
+			["a wall (the control)", StaticBody3D.new(), Vector3(1, 2, 0.1), Vector3(38, 1.5, 0), Vector3(38, 1.5, 0.3), Vector3.ZERO]]:
+		var body := row[1] as PhysicsBody3D
+		if body is RigidBody3D:
+			(body as RigidBody3D).freeze = true
+			body.collision_layer = 1 | 4
+		_slab(body, row[2], row[3])
+		_hold(shelf, true)
+		shelf.global_transform = Transform3D(Basis.IDENTITY, row[4])
+		stick.aim_direction = row[5]
+		await _ticks(3)
+		_hold(shelf, false)
+		await _ticks(2)
+		_ok(shelf.is_stuck() == str(row[0]).begins_with("a wall"), "shelf/ %s: %s" % [row[0], "hung" if shelf.is_stuck() else "not hung"])
+		stick.peel(true)
+		body.free()
+	shelf.free()
+	# Saved with a clock on it, and back: both where they were.
+	var sp := ScenePersistence.new()
+	var spawned := {}
+	var held := {}
+	sp._spawn_entry(self, entry, spawned, {}, held)
+	var clock := {"id": 2, "type": "clock_led_wood", "position": [0.1, float(entry["position"][1]) + top + 0.001, -7.9], "rotation": [0, 0, 0]}
+	sp._spawn_entry(self, clock, spawned, {}, held)
+	await _ticks(4)
+	sp._let_go(held)
+	for i in 60:
+		await get_tree().physics_frame
+	var back := spawned[1] as DrawerFurniture
+	var on := spawned[2] as RigidBody3D
+	_ok(back.is_stuck() and on.global_position.distance_to(Vector3(0.1, back.global_position.y + top, -7.9)) < 0.006,
+		"shelf/ back from a save it hangs, and the clock stands on it (%s)" % on.global_position)
+	back.free()
+	on.free()
+	wall.free()
+
+
+## Held as a hand holds it (frozen, on the held layer), or let go.
+func _hold(piece: XRToolsPickable, on: bool) -> void:
+	piece.freeze = on
+	piece.collision_layer = piece.picked_up_layer if on else 4
+	piece.collision_mask = 0 if on else 196613
+
+
+func _slab(body: PhysicsBody3D, size: Vector3, at: Vector3) -> PhysicsBody3D:
+	var cs := CollisionShape3D.new()
+	cs.shape = BoxShape3D.new()
+	(cs.shape as BoxShape3D).size = size
+	body.add_child(cs)
+	add_child(body)
+	body.global_position = at
+	return body
 
 
 ## A box set on a TV stand's top and on a bookcase's shelf rests there.

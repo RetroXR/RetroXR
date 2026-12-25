@@ -2180,7 +2180,7 @@ const _BUILT_TYPES := ["light_gun", "ray_gun", "xenu.robotgamer:robot",
 	"lamp_ceramic", "lamp_oak", "lamp_touch", "lamp_swing_arm", "lamp_gooseneck", "lamp_halogen",
 	"boombox_silver", "boombox_cd", "boombox_red", "plant_pothos", "plant_snake", "plant_cactus", "plant_rubber",
 	"clock_led_black", "clock_led_wood", "clock_twin_bell", "string_lights", "frame_small", "frame_wide", "lamp_globe",
-	"kettle", "robot_tin", "toy_car_red", "toy_car_yellow", "microwave", "basket"]
+	"kettle", "robot_tin", "toy_car_red", "toy_car_yellow", "microwave", "basket", "corkboard", "wall_shelf"]
 
 
 ## PLAIN_SCENES is read only when LOADING; a type with no save row is never

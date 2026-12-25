@@ -1652,6 +1652,9 @@ const OBJECTS := [
 	["String Lights", "string_lights"],
 	["Small Picture Frame", "frame_small"],
 	["Wide Picture Frame", "frame_wide"],
+	# So do these two: a Poster let go against the cork is pinned up, and the shelf holds things.
+	["Corkboard", "corkboard"],
+	["Wall Shelf", "wall_shelf"],
 	["Tin Robot", "robot_tin"],
 	["Red Toy Car", "toy_car_red"],
 	["Yellow Toy Car", "toy_car_yellow"],

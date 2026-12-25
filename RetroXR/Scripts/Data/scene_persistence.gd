@@ -460,9 +460,10 @@ const BOOMBOX_IDS := ["boombox_silver", "boombox_cd", "boombox_red"]
 const BEDROOM_DECOR_IDS := ["lamp_ceramic", "lamp_oak", "lamp_touch", "lamp_swing_arm", "lamp_gooseneck", "lamp_halogen",
 	"plant_pothos", "plant_snake", "plant_cactus", "plant_rubber",
 	"clock_led_black", "clock_led_wood", "clock_twin_bell",
-	"string_lights", "frame_small", "frame_wide", "lamp_globe", "kettle", "robot_tin", "toy_car_red", "toy_car_yellow"]
-## The same shelf's two that open or hold things (DrawerFurniture).
-const DECOR_FURNITURE_IDS := ["microwave", "basket"]
+	"string_lights", "frame_small", "frame_wide", "lamp_globe", "kettle", "robot_tin", "toy_car_red", "toy_car_yellow",
+	"corkboard"]
+## The same shelf's that open or hold things (DrawerFurniture).
+const DECOR_FURNITURE_IDS := ["microwave", "basket", "wall_shelf"]
 const LAMP_CERAMIC_SCENE := "res://Scenes/Objects/decor/lamp_ceramic.tscn"
 const LAMP_OAK_SCENE := "res://Scenes/Objects/decor/lamp_oak.tscn"
 const LAMP_TOUCH_SCENE := "res://Scenes/Objects/decor/lamp_touch.tscn"
@@ -482,6 +483,8 @@ const CLOCK_TWIN_BELL_SCENE := "res://Scenes/Objects/decor/clock_twin_bell.tscn"
 const STRING_LIGHTS_SCENE := "res://Scenes/Objects/decor/string_lights.tscn"
 const FRAME_SMALL_SCENE := "res://Scenes/Objects/decor/frame_small.tscn"
 const FRAME_WIDE_SCENE := "res://Scenes/Objects/decor/frame_wide.tscn"
+const CORKBOARD_SCENE := "res://Scenes/Objects/decor/corkboard.tscn"
+const WALL_SHELF_SCENE := "res://Scenes/Objects/furniture/wall_shelf.tscn"
 const LAMP_GLOBE_SCENE := "res://Scenes/Objects/decor/lamp_globe.tscn"
 const KETTLE_SCENE := "res://Scenes/Objects/decor/kettle.tscn"
 const ROBOT_TIN_SCENE := "res://Scenes/Objects/decor/robot_tin.tscn"
@@ -848,6 +851,8 @@ const PLAIN_SCENES := {
 	"string_lights": STRING_LIGHTS_SCENE,
 	"frame_small": FRAME_SMALL_SCENE,
 	"frame_wide": FRAME_WIDE_SCENE,
+	"corkboard": CORKBOARD_SCENE,
+	"wall_shelf": WALL_SHELF_SCENE,
 	"lamp_globe": LAMP_GLOBE_SCENE,
 	"kettle": KETTLE_SCENE,
 	"robot_tin": ROBOT_TIN_SCENE,
@@ -4079,7 +4084,11 @@ func _bedroom_decor_entry(piece: BedroomDecor, id: int, n3d: Node3D, _node_to_id
 
 
 func _drawer_furniture_entry(piece: DrawerFurniture, id: int, n3d: Node3D, _node_to_id: Dictionary) -> Dictionary:
-	return _base(id, piece.type_id, n3d)
+	var entry := _base(id, piece.type_id, n3d)
+	# Only on a wall shelf that is up, so every other piece saves as it did.
+	if piece.is_stuck():
+		entry["stuck"] = true
+	return entry
 
 
 func _vb_power_unit_entry(unit: VbPowerUnit, id: int, n3d: Node3D, _node_to_id: Dictionary) -> Dictionary:
@@ -5155,6 +5164,9 @@ func _deserialize_kind(data: Dictionary) -> Node3D:
 		var decor := obj as BedroomDecor
 		if decor != null:
 			decor.stuck_from_save = bool(data.get("stuck", false))
+		var piece := obj as DrawerFurniture
+		if piece != null:
+			piece.stuck_from_save = bool(data.get("stuck", false))
 		# Which jack a Virtual Boy tap has, before its _ready builds it.
 		var unit := obj as VbPowerUnit
 		if unit != null:

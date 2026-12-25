@@ -587,6 +587,8 @@ func _group_lights() -> void:
 	_ok(not we.environment.glow_enabled, "lights/the glow switch reaches the room's Environment")
 	_eq(we.environment.ssao_enabled, headset.supports_post_effects(),
 		"lights/AO is switched on only where the backend draws it")
+	_ok(not we.environment.ssao_enabled or (we.environment.ssao_light_affect > 0.0 and we.environment.ssao_ao_channel_affect > 0.0),
+		"lights/and it darkens a lamp's light, not the ambient alone")
 	headset.ao_quality = QM.AOQuality.OFF
 	headset.configure_environment(we)
 	_ok(not we.environment.ssao_enabled, "lights/and off at OFF")

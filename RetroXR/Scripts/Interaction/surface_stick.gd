@@ -20,6 +20,8 @@ extends Node
 signal stuck_changed(target: Node3D)
 ## The landing adopted an angle from how the sheet was being held.
 signal roll_inherited(degrees: float)
+## The body is about to be put from one pose to another, on a surface: what lies on it has to go along.
+signal placing(from: Transform3D, to: Transform3D)
 
 ## How far in front of the sheet to look for a surface when it is let go.
 ## How far to look for a surface when the sheet is let go.
@@ -41,6 +43,9 @@ const SKIN := 0.002
 ## world geometry, so a probe that searched only World found the walls and went
 ## straight through every object in the room.
 const SURFACE_MASK := (1 << 0) | (1 << 2)
+## The room shell alone, and how far from upright a wall may lean (its normal's y).
+const WALL_MASK := 1 << 0
+const WALL_LEAN := 0.3
 
 var target: Node3D = null
 var anchor_position := Vector3.ZERO
@@ -70,6 +75,10 @@ var roll := 0.0
 ## Above zero, a landing's angle off the beam is the nearest multiple of this (radians): a frame hangs level or a
 ## quarter turn round, not at the slant the beam held it.
 var roll_step := 0.0
+## A fixture (a wall shelf): the room's own upright surfaces only, never a floor, a ceiling or another object, and it
+## stays the room's child instead of riding the wall. A wall goes nowhere, and a reparent leaves the tree for a moment,
+## in which the shelf would forget what lies on it (CarryContents' areas).
+var walls_only := false
 ## Whether letting go sticks it at all. Off, a release just drops the body as the
 ## loose object it is. Only the RELEASE asks: a restore still re-parks a sheet that
 ## was saved stuck, and switching this off leaves one already on a wall where it is
@@ -165,13 +174,21 @@ func predict() -> Dictionary:
 func _cast(space: PhysicsDirectSpaceState3D, from: Vector3, dir: Vector3,
 		reach: float) -> Dictionary:
 	var q := PhysicsRayQueryParameters3D.create(from, from + dir.normalized() * reach)
-	q.collision_mask = SURFACE_MASK
+	q.collision_mask = WALL_MASK if walls_only else SURFACE_MASK
 	# Itself, and whatever rides it: a poster in a frame lies 6 mm in front of the frame's back, and is no wall to it.
 	var own: Array[RID] = [_body.get_rid()]
 	for rider in _body.find_children("*", "CollisionObject3D", true, false):
 		own.append((rider as CollisionObject3D).get_rid())
 	q.exclude = own
-	return space.intersect_ray(q)
+	var hit := space.intersect_ray(q)
+	return {} if walls_only and not hit.is_empty() and not _is_wall(hit) else hit
+
+
+## Whether `hit` is a wall of the room: upright, and nothing that moves or is carried.
+func _is_wall(hit: Dictionary) -> bool:
+	var body := hit["collider"] as Node3D
+	return body is StaticBody3D and not body is AnimatableBody3D and _host_for(body) == body \
+		and absf((hit["normal"] as Vector3).normalized().y) < WALL_LEAN
 
 
 ## The pose the sheet would take on `hit`, for a preview or for the commit.
@@ -212,7 +229,9 @@ func stick_to(collider: Node3D, point: Vector3, normal: Vector3) -> void:
 	if host == null:
 		return
 	var n := normal.normalized()
-	_body.global_transform = _surface_basis(n, point + n * SKIN)
+	var at := _surface_basis(n, point + n * SKIN)
+	placing.emit(_body.global_transform, at)
+	_body.global_transform = at
 
 	# Ride it. Same recipe MediaSlot uses to make a disc ride the tray: static
 	# freeze, reparent, and an exception so the two colliders do not shove each
@@ -222,7 +241,7 @@ func stick_to(collider: Node3D, point: Vector3, normal: Vector3) -> void:
 	_body.angular_velocity = Vector3.ZERO
 	_body.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
 	_body.freeze = true
-	if _body.get_parent() != host:
+	if not walls_only and _body.get_parent() != host:
 		_body.reparent(host, true)
 	if host is CollisionObject3D:
 		_body.add_collision_exception_with(host)
@@ -256,7 +275,7 @@ func peel(held: bool = false) -> void:
 		if is_instance_valid(host) and host is CollisionObject3D:
 			_body.remove_collision_exception_with(host)
 		var scene := _body.get_tree().current_scene if _body.is_inside_tree() else null
-		if scene != null and _body.get_parent() != scene:
+		if scene != null and not walls_only and _body.get_parent() != scene:
 			_body.reparent(scene, true)
 		_body.freeze_mode = _orig_freeze_mode as RigidBody3D.FreezeMode
 		_body.restore_freeze = false

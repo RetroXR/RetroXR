@@ -4,6 +4,9 @@
 ##
 ## What differs from a sheet of paper: it hangs level, or a quarter turn round, never at the angle a beam happened to
 ## hold it; and what is stuck to it (a Poster in a frame) goes with it and is not a surface to it.
+##
+## A FIXTURE is a thing that holds other things up (a wall shelf): on a wall only, always level, and it stays the room's
+## child (SurfaceStick.walls_only).
 class_name WallHanger
 extends Node
 
@@ -17,12 +20,13 @@ var _ghost: MeshInstance3D = null
 
 
 ## `box` is the piece's own box in its frame: where it would hang is shown as that.
-static func attach(body: XRToolsPickable, box: AABB, stuck_from_save: bool) -> WallHanger:
+static func attach(body: XRToolsPickable, box: AABB, stuck_from_save: bool, fixture := false) -> WallHanger:
 	var h := WallHanger.new()
 	h.name = "WallHanger"
 	h._body = body
 	h.stick = SurfaceStick.attach(body, null)
-	h.stick.roll_step = QUARTER
+	h.stick.roll_step = TAU if fixture else QUARTER
+	h.stick.walls_only = fixture
 	h._build_ghost(box)
 	body.add_child(h)
 	body.picked_up.connect(func(_p: Node3D) -> void:

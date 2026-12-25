@@ -25,6 +25,9 @@
 ##   front (+Z). A hand takes the leaf (trigger, or the grip at its edge) and swings it, a fingertip pushes it, a
 ##   laser drags it and a desktop press + wheel turns it (VRHinge). Inside a spawned object, its DoorHinge is one
 ##   of the object's articulated controls: saved and synced with it, never as a room door.
+##
+## A contract's `wall` hangs the piece (the wall shelf): let go of near a wall it goes onto it and holds things up there
+## (WallHanger, as a fixture), its origin the middle of its BACK.
 class_name DrawerFurniture
 extends XRToolsPickable
 
@@ -32,6 +35,9 @@ extends XRToolsPickable
 @export_file("*.json") var contract_path := ""
 ## The type the scene is saved and spawned as.
 @export var type_id := ""
+
+## Set from a save before _ready: it was hanging, and hangs again.
+var stuck_from_save := false
 
 @onready var _model: ApplianceModel = get_node_or_null("Model") as ApplianceModel
 
@@ -45,6 +51,7 @@ var _doors: Array[VRDoor] = []
 var _case_front_z := 0.0
 ## Held and moved fast, what is in it is latched to it, or it is left behind or thrown (CarryContents).
 var _carry := CarryContents.new()
+var _hanger: WallHanger = null
 
 
 func _ready() -> void:
@@ -85,12 +92,16 @@ func _ready() -> void:
 	else:
 		for box: AABB in surface_bins(surfaces, case_top(_contract)):
 			_carry.add_bin(self, self, box, collision_layer)
+	if bool(_contract.get("wall", false)):
+		var size := _v3(_contract["size"])
+		_hanger = WallHanger.attach(self, AABB(_v3(_contract["centre"]) - size * 0.5, size), stuck_from_save, true)
+		_hanger.stick.placing.connect(func(from: Transform3D, to: Transform3D) -> void: _carry.take_along(self, from, to))
 	if _model != null:
 		for i in range(1, _model.levels.size()):
 			for m in _model.levels[i].find_children("*", "MeshInstance3D", true, false):
 				m.add_to_group("outline_exclude")
-	print("[DrawerFurniture] %s (%s): %d case boxes, %d drawers/sliders, %d hinged doors, from %s" % [name, type_id,
-		n_case, _drawers.size(), _doors.size(), contract_path.get_file()])
+	print("[DrawerFurniture] %s (%s): %d case boxes, %d drawers/sliders, %d hinged doors%s, from %s" % [name, type_id,
+		n_case, _drawers.size(), _doors.size(), "" if _hanger == null else ", hangs on a wall", contract_path.get_file()])
 
 
 ## The laser's target: a `PointerArea` (a StaticBody3D on the POINTER layer, 21, colliding with nothing) holding a copy
@@ -125,6 +136,11 @@ func drawers() -> Array[VRDrawer]:
 	if _built == null:
 		return []
 	return _built.handles()
+
+
+## Whether it hangs on a wall now.
+func is_stuck() -> bool:
+	return _hanger != null and _hanger.stick.is_stuck()
 
 
 ## The hinged doors (VRDoor), in contract order.

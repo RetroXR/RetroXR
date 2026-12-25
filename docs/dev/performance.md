@@ -2617,3 +2617,12 @@ until what is on the props was built from the lights as they stand after the res
 `[BackgroundTask] slow: 'RuntimePropVolume' (low priority) waited 7650 ms, ran 250 ms; 3 job(s) were ahead of it: ...`.
 Every pool job goes through `BackgroundTask` for that (`start`, or `add` where the caller waits on the id), with a name.
 `[ModelWarmer] slow:` says it of a threaded load, which takes the same thread. What the 7.9 s were is still to be read there.
+
+## Ambient occlusion under a lamp's own light (desktop, 2026-12-25)
+
+SSAO is a desktop GPU's alone. Left alone it darkens AMBIENT light only, next to nothing in a room lit by its lamps: its
+cost bought about 1 of 255 on average in the bedroom. `QualityManager.configure_environment` sets `ssao_light_affect`
+0.5 (`AO_LIGHT_AFFECT`), so it falls under the lamps too; the engine reads that only with `ssao_ao_channel_affect`
+above 0. At High the furnished 90s bedroom is 1.8 to 2.5 of 255 darker for it on average, 12 to 14 in the corners and
+under the furniture. No extra pass, so no cost was looked for. The Chicago High-Rise changes by 0.3: its walls, floor and
+ceiling are unshaded over a baked light, which no SSAO reaches, and only what stands in it is darker.

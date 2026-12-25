@@ -96,6 +96,13 @@ a mover at the grab driver's priority (`vr_drawer_tests haul/`) and in the windo
   `haul/`, `real/`, `mission/`, `beds/` check what is in a drawer is latched while carried (`carry().is_latched`)
   and let go when put down, instead of a lid. A resting drawer's VRDrawer switches its
   physics tick off (`_update_knob` wakes it).
+- **A piece that HANGS and holds things: the wall shelf** (`wall_shelf`, 2026-12-24; a DrawerFurniture whose contract says
+  `wall`). It is hung by `WallHanger` as a FIXTURE (`SurfaceStick.walls_only`): on a wall of the room only (upright, a
+  StaticBody3D; no floor, door or other object), always level, and it stays the room's child: a reparent leaves the tree
+  for a moment, and `CarryContents` lets go of everything there. Let go of near a wall it JUMPS onto it, after the put
+  down of the same tick has let its things go: `SurfaceStick.placing` -> `CarryContents.take_along` puts them where they
+  lay in it. It goes by what was let go of (`_put_down`), not by the bins, which lost each latched body when it went onto
+  the held layer. Saved as `stuck`. `vr_drawer_tests shelf/` (mutation-tested).
 - **Reaching into a bin is not lying in it** (2026-12-24, a Quest player: taking a basket out of the cube shelf brought
   the whole bookcase). A bin over an open surface is 0.4 m tall, the basket 0.24 in a cube of 0.34: the shelf over it was
   in its bin, so the bookcase was latched, and latched it counted as held and latched its own contents. A thing is held

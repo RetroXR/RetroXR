@@ -557,6 +557,112 @@
 				-0.00102966872509569
 			],
 			"type": "clock_led_black"
+		},
+		{
+			"id": 33,
+			"type": "wall_shelf",
+			"position": [
+				0.85,
+				1.89,
+				-2.123
+			],
+			"rotation": [
+				0,
+				0,
+				0
+			],
+			"stuck": true
+		},
+		{
+			"id": 34,
+			"type": "corkboard",
+			"position": [
+				0.85,
+				1.45,
+				-2.123
+			],
+			"rotation": [
+				0,
+				0,
+				0
+			],
+			"stuck": true
+		},
+		{
+			"fit_mode": 0,
+			"id": 35,
+			"image_path": "res://imported-assets/room_layouts/bedroom_90s_blue/pin_lake.jpg",
+			"position": [
+				0.705,
+				1.615,
+				-2.112
+			],
+			"roll": 3.0,
+			"rotation": [
+				0,
+				0,
+				3.0
+			],
+			"size_scale": 0.356,
+			"stuck": true,
+			"type": "poster"
+		},
+		{
+			"fit_mode": 0,
+			"id": 36,
+			"image_path": "res://imported-assets/room_layouts/bedroom_90s_blue/pin_cat.jpg",
+			"position": [
+				0.965,
+				1.605,
+				-2.112
+			],
+			"roll": -4.0,
+			"rotation": [
+				0,
+				0,
+				-4.0
+			],
+			"size_scale": 0.34,
+			"stuck": true,
+			"type": "poster"
+		},
+		{
+			"fit_mode": 0,
+			"id": 37,
+			"image_path": "res://imported-assets/room_layouts/bedroom_90s_blue/pin_robot.jpg",
+			"position": [
+				0.72,
+				1.365,
+				-2.112
+			],
+			"roll": -2.5,
+			"rotation": [
+				0,
+				0,
+				-2.5
+			],
+			"size_scale": 0.4,
+			"stuck": true,
+			"type": "poster"
+		},
+		{
+			"fit_mode": 0,
+			"id": 38,
+			"image_path": "res://imported-assets/room_layouts/bedroom_90s_blue/pin_note.jpg",
+			"position": [
+				0.955,
+				1.395,
+				-2.112
+			],
+			"roll": 3.5,
+			"rotation": [
+				0,
+				0,
+				3.5
+			],
+			"size_scale": 0.33,
+			"stuck": true,
+			"type": "poster"
 		}
 	],
 	"switches": [

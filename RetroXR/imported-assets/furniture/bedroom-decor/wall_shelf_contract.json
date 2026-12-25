@@ -1,0 +1,132 @@
+{
+ "units": "meters, glTF frame (Godot): +Y up, the front faces +Z, x to the right seen from the front; the ORIGIN is in the middle of the back, against the wall",
+ "size": [
+  0.8,
+  0.18,
+  0.2
+ ],
+ "centre": [
+  0.0,
+  0.0,
+  0.1
+ ],
+ "levels": [
+  "wall_shelf_mobile",
+  "wall_shelf_mobile_lod1",
+  "wall_shelf_mobile_lod2"
+ ],
+ "master": "wall_shelf_high",
+ "tolerance": 0.0005,
+ "markers": [],
+ "own_nodes": [],
+ "close_nodes": [],
+ "triangles": {
+  "high": 744,
+  "lod0": 416,
+  "lod1": 232,
+  "lod2": 176
+ },
+ "wall": true,
+ "furniture": true,
+ "case_front_z": 0.2,
+ "drawers": [],
+ "doors": [],
+ "surfaces": [
+  {
+   "name": "Top",
+   "centre": [
+    0.0,
+    0.085,
+    0.1
+   ],
+   "size": [
+    0.8,
+    0.01,
+    0.2
+   ],
+   "top_y": 0.09
+  }
+ ],
+ "collision": {
+  "case": [
+   {
+    "name": "Top",
+    "centre": [
+     0.0,
+     0.08,
+     0.1
+    ],
+    "size": [
+     0.8,
+     0.02,
+     0.2
+    ]
+   },
+   {
+    "name": "Cleat",
+    "centre": [
+     0.0,
+     0.042,
+     0.008
+    ],
+    "size": [
+     0.516,
+     0.056,
+     0.016
+    ]
+   },
+   {
+    "name": "Bracket",
+    "centre": [
+     -0.27,
+     0.05,
+     0.065
+    ],
+    "size": [
+     0.024,
+     0.04,
+     0.13
+    ]
+   },
+   {
+    "name": "Bracket",
+    "centre": [
+     -0.27,
+     -0.03,
+     0.035
+    ],
+    "size": [
+     0.024,
+     0.12,
+     0.07
+    ]
+   },
+   {
+    "name": "Bracket",
+    "centre": [
+     0.27,
+     0.05,
+     0.065
+    ],
+    "size": [
+     0.024,
+     0.04,
+     0.13
+    ]
+   },
+   {
+    "name": "Bracket",
+    "centre": [
+     0.27,
+     -0.03,
+     0.035
+    ],
+    "size": [
+     0.024,
+     0.12,
+     0.07
+    ]
+   }
+  ]
+ }
+}

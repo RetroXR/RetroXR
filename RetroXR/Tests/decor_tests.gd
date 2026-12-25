@@ -245,7 +245,7 @@ func _walls() -> void:
 	wall.add_child(shape)
 	wall.position = Vector3(20, 0, -0.1)
 	add_child(wall)
-	for id: String in ["string_lights", "frame_small", "frame_wide"]:
+	for id: String in ["string_lights", "frame_small", "frame_wide", "corkboard"]:
 		var piece := _spawn(id, Vector3(20, 1, 0.12))
 		piece.rotation = Vector3(0.1, 0.12, 0.15)      # as a hand holds it, not square
 		await _ticks(3)
@@ -285,6 +285,7 @@ func _walls() -> void:
 			_ok(_glow_of(again) == 0.0, "wall/its switch puts it out")
 		again.free()
 	await _pictures()
+	await _pinned(wall)
 	wall.free()
 
 
@@ -329,6 +330,55 @@ func _pictures() -> void:
 			and absf(poster.global_position.z - 0.010) < 0.0005, tag + " goes with it to another place on the wall",
 			"%s, poster at %s" % [frame.stick_host(), poster.global_position])
 		frame.free()
+
+
+## A Poster let go against the cork is pinned up where it was let go, at its own size, and goes with the board; both come
+## back from a save, the picture on the cork and not on the wall behind it.
+func _pinned(wall: StaticBody3D) -> void:
+	var board := _spawn("corkboard", Vector3(20, 1, 0.002))
+	board.stuck_from_save = true
+	board.basis = Basis.IDENTITY
+	await _ticks(2)
+	var cork := 0.009
+	var photo := (load(ScenePersistence.POSTER_SCENE) as PackedScene).instantiate() as Poster
+	photo.image_path = "res://imported-assets/room_layouts/bedroom_90s/90s_bedroom_sun.jpg"
+	photo.size_scale = 0.3
+	photo.position = Vector3(20.12, 1.08, 0.1)
+	add_child(photo)
+	photo.freeze = true
+	await _ticks(3)
+	photo.freeze = false
+	await _ticks(3)
+	_ok(photo.stick_target() == board and is_equal_approx(photo.size_scale, 0.3)
+		and photo.global_position.distance_to(Vector3(20.12, 1.08, 0.002 + cork + 0.002)) < 0.001,
+		"pinned/a picture is pinned to the cork where it is let go, at its own size", "%s on %s" % [photo.global_position,
+		photo.stick_target()])
+	(board.get_node("SurfaceStick") as SurfaceStick).peel(true)
+	board.freeze = true
+	board.global_position = Vector3(21, 1.2, 0.2)
+	await _ticks(3)
+	board.freeze = false
+	await _ticks(3)
+	_ok(board.stick_host() == wall and photo.stick_target() == board
+		and photo.global_position.distance_to(Vector3(21.12, 1.28, 0.013)) < 0.001,
+		"pinned/the board hung elsewhere takes it along", str(photo.global_position))
+	var sp := ScenePersistence.new()
+	var rows: Array = [sp._serialize_kind(board, 1, {}), sp._serialize_kind(photo, 2, {})]
+	photo.free()
+	board.free()
+	var spawned := {}
+	var held := {}
+	for row: Dictionary in rows:
+		sp._spawn_entry(self, row, spawned, {}, held)
+	await _ticks(4)
+	sp._let_go(held)
+	await _ticks(4)
+	var back: Array = [spawned[1], spawned[2]]
+	_ok((back[0] as BedroomDecor).stick_host() == wall and (back[1] as Poster).stick_target() == back[0],
+		"pinned/both come back from a save, the picture on the cork", "%s, %s" % [(back[0] as BedroomDecor).stick_host(),
+		(back[1] as Poster).stick_target()])
+	# The picture is the board's child now, and goes with it.
+	(back[0] as Node).free()
 
 
 func _ticks(n: int) -> void:

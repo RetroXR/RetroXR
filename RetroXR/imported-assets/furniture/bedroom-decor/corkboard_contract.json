@@ -1,0 +1,97 @@
+{
+ "units": "meters, glTF frame (Godot): +Y up, the front faces +Z, x to the right seen from the front; the ORIGIN is in the middle of the back, against the wall",
+ "size": [
+  0.61,
+  0.61,
+  0.02294
+ ],
+ "centre": [
+  0.0,
+  0.0,
+  0.01147
+ ],
+ "levels": [
+  "corkboard_mobile",
+  "corkboard_mobile_lod1",
+  "corkboard_mobile_lod2"
+ ],
+ "master": "corkboard_high",
+ "tolerance": 0.0005,
+ "markers": [],
+ "own_nodes": [],
+ "close_nodes": [],
+ "triangles": {
+  "high": 660,
+  "lod0": 468,
+  "lod1": 204,
+  "lod2": 84
+ },
+ "wall": true,
+ "collision": [
+  {
+   "name": "Board",
+   "centre": [
+    0.0,
+    0.0,
+    0.0045
+   ],
+   "size": [
+    0.61,
+    0.61,
+    0.009
+   ]
+  },
+  {
+   "name": "Rail",
+   "centre": [
+    0.0,
+    -0.2925,
+    0.0135
+   ],
+   "size": [
+    0.61,
+    0.025,
+    0.009
+   ]
+  },
+  {
+   "name": "Rail",
+   "centre": [
+    0.0,
+    0.2925,
+    0.0135
+   ],
+   "size": [
+    0.61,
+    0.025,
+    0.009
+   ]
+  },
+  {
+   "name": "Rail",
+   "centre": [
+    -0.2925,
+    0.0,
+    0.0135
+   ],
+   "size": [
+    0.025,
+    0.56,
+    0.009
+   ]
+  },
+  {
+   "name": "Rail",
+   "centre": [
+    0.2925,
+    0.0,
+    0.0135
+   ],
+   "size": [
+    0.025,
+    0.56,
+    0.009
+   ]
+  }
+ ]
+}

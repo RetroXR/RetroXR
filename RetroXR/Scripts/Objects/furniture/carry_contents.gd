@@ -44,6 +44,10 @@ var _have_prev := false
 var _carrying := false
 ## Latched bodies by instance id: {body, rel (its pose in the piece), mode, layer, mask}.
 var _latched: Dictionary = {}
+## What the last putting down let go of ([{body, rel}]), and the physics tick it was: take_along. The bins cannot say, they
+## lost a latched body the moment it went onto the held layer.
+var _put_down: Array[Dictionary] = []
+var _put_down_tick := -1
 
 
 ## A place it carries things: `box` in `frame`'s space. `mask` is the layer what it carries is on.
@@ -82,6 +86,38 @@ func step(piece: RigidBody3D, held: bool, delta: float) -> void:
 		_latch_new(piece)
 	_carry(now)
 	_prev = now
+
+
+## The piece is about to be PUT from one pose to another in one go (a wall shelf let go of near a wall lands on it, from
+## as far as a beam reaches): what lies in it goes along, at rest. It was let go of already this tick (step), and left
+## where it was it hung in the air and fell.
+func take_along(piece: RigidBody3D, from: Transform3D, to: Transform3D) -> void:
+	var along := {}
+	if _put_down_tick == Engine.get_physics_frames():
+		for row in _put_down:
+			if is_instance_valid(row["body"]):
+				along[row["body"]] = to * (row["rel"] as Transform3D)
+	# And what was put on it while it was carried, which was never latched.
+	for id: int in _in.keys():
+		var rb: Variant = (_in[id] as Dictionary)["body"]
+		if not is_instance_valid(rb):
+			_in.erase(id)
+			continue
+		var loose := rb as RigidBody3D
+		if not along.has(loose) and not loose.freeze and not _taken(loose) \
+				and _lies_in(piece, loose, (_in[id] as Dictionary)["bins"]):
+			along[loose] = to * from.affine_inverse() * loose.global_transform
+	for b: RigidBody3D in along:
+		var at: Transform3D = along[b]
+		b.global_transform = at
+		PhysicsServer3D.body_set_state(b.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, at)
+		b.linear_velocity = Vector3.ZERO
+		b.angular_velocity = Vector3.ZERO
+		b.reset_physics_interpolation()
+	_prev = to
+	if not along.is_empty():
+		print("[CarryContents] %s: put in its place %.2f m away, %d thing(s) in it with it" % [piece.name,
+			from.origin.distance_to(to.origin), along.size()])
 
 
 ## Let everything go (the owner leaving the tree).
@@ -235,12 +271,15 @@ func _restore(b: RigidBody3D, row: Dictionary) -> void:
 ## Let every latched body go, moving as the piece moves where it is (no jolt).
 func _let_go_all(piece: RigidBody3D, motion: Transform3D, delta: float, why: String) -> void:
 	var n := 0
+	_put_down.clear()
+	_put_down_tick = Engine.get_physics_frames()
 	for id: int in _latched.keys():
 		var row: Dictionary = _latched[id]
 		var rb: Variant = row["body"]
 		if not is_instance_valid(rb):
 			continue
 		var b := rb as RigidBody3D
+		_put_down.append({"body": b, "rel": row["rel"]})
 		b.freeze = false
 		_restore(b, row)
 		if delta > 0.0:

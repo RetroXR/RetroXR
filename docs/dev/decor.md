@@ -52,7 +52,7 @@ Headset feel, the Quest, a real two-peer session OWED.
 `plant_rubber` stands on the floor (1.44 m, 14 kg); its leaves are met by a pointer only, as the snake plant's
 are, so a hand goes in among them and the pot alone stands on things.
 
-## What hangs: the string lights and the picture frames
+## What hangs: the string lights, the picture frames and the corkboard (the wall shelf is `furniture.md`'s)
 
 - **`WallHanger`** (a contract's `wall`; the origin is the middle of the BACK) hangs a piece on what it is let go
   against, through the Poster's `SurfaceStick`: 0.35 m from a hand, across the room on a beam. A yellow box shows where.
@@ -78,6 +78,13 @@ the model's stand-in 7:42, redrawn only when the minute changes; twelve-hour, no
 The boxes are the contract's. **A piece on feet is one box down to the ground**: the twin-bell clock on its own three
 14 mm feet sank into the table and went over. **Leaves are met by a pointer only**: a pothos trails over a shelf's edge.
 The center of mass is a fifth of the way up.
+
+- **The corkboard** (`corkboard`) is a frame with no `picture`: its cork is a surface like any other, so a Poster let go
+  against it is pinned where it was let go, at its own size, and goes with the board.
+- **A body given a new parent is met by NO ray until the physics has stepped** (measured 2026-12-24: only the reparent
+  does it, not the pose, the freeze or the collision exception). A frame hangs itself up again after a load, and the
+  picture in it, asking in the same frame, went onto the wall BEHIND it and stayed there when the frame was taken down.
+  `Poster._repark_after_restore` asks two physics ticks later, from where it was saved (`decor_tests pinned/`).
 
 ## Checks
 

@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://b6vt484juwtit"
+path.s3tc="res://.godot/imported/corkboard_mobile_lod1_atlas_lod1.png-ab1170bf762f26830095ee07916dfcfc.s3tc.stex"
+path.etc2="res://.godot/imported/corkboard_mobile_lod1_atlas_lod1.png-ab1170bf762f26830095ee07916dfcfc.etc2.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/furniture/bedroom-decor/corkboard_mobile_lod1_atlas_lod1.png"
+dest_files=["res://.godot/imported/corkboard_mobile_lod1_atlas_lod1.png-ab1170bf762f26830095ee07916dfcfc.s3tc.stex", "res://.godot/imported/corkboard_mobile_lod1_atlas_lod1.png-ab1170bf762f26830095ee07916dfcfc.etc2.stex"]
+
+[params]
+
+compress/high_quality=false
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

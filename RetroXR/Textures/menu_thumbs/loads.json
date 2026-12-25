@@ -2975,6 +2975,24 @@
 		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
 		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
 	],
+	"token:corkboard": [
+		"res://Scenes/Objects/decor/corkboard.tscn",
+		"res://imported-assets/furniture/bedroom-decor/corkboard_mobile.glb",
+		"res://imported-assets/furniture/bedroom-decor/corkboard_mobile_atlas_lod0.png",
+		"res://imported-assets/furniture/bedroom-decor/corkboard_mobile_atlas_lod0_orm.png",
+		"res://imported-assets/furniture/bedroom-decor/corkboard_mobile_oak_0.png",
+		"res://imported-assets/furniture/bedroom-decor/corkboard_mobile_cork_0.png",
+		"res://imported-assets/furniture/bedroom-decor/corkboard_mobile_lod1.glb",
+		"res://imported-assets/furniture/bedroom-decor/corkboard_mobile_lod1_atlas_lod1.png",
+		"res://imported-assets/furniture/bedroom-decor/corkboard_mobile_lod1_atlas_lod1_orm.png",
+		"res://imported-assets/furniture/bedroom-decor/corkboard_mobile_lod1_oak_1.png",
+		"res://imported-assets/furniture/bedroom-decor/corkboard_mobile_lod1_cork_1.png",
+		"res://imported-assets/furniture/bedroom-decor/corkboard_mobile_lod2.glb",
+		"res://imported-assets/furniture/bedroom-decor/corkboard_mobile_lod2_atlas_lod2.png",
+		"res://imported-assets/furniture/bedroom-decor/corkboard_mobile_lod2_atlas_lod2_orm.png",
+		"res://imported-assets/furniture/bedroom-decor/corkboard_mobile_lod2_oak_2.png",
+		"res://imported-assets/furniture/bedroom-decor/corkboard_mobile_lod2_cork_2.png"
+	],
 	"token:dc_av_cable": [
 		"res://Scenes/Objects/system_models/dreamcast/dc_av_cable.tscn",
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
@@ -9110,6 +9128,15 @@
 		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
 		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
 		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
+	"token:wall_shelf": [
+		"res://Scenes/Objects/furniture/wall_shelf.tscn",
+		"res://imported-assets/furniture/bedroom-decor/wall_shelf_mobile.glb",
+		"res://imported-assets/furniture/bedroom-decor/wall_shelf_mobile_oak_0.png",
+		"res://imported-assets/furniture/bedroom-decor/wall_shelf_mobile_lod1.glb",
+		"res://imported-assets/furniture/bedroom-decor/wall_shelf_mobile_lod1_oak_1.png",
+		"res://imported-assets/furniture/bedroom-decor/wall_shelf_mobile_lod2.glb",
+		"res://imported-assets/furniture/bedroom-decor/wall_shelf_mobile_lod2_oak_2.png"
 	],
 	"token:wii_av_cable": [
 		"res://Scenes/Objects/system_models/wii/wii_av_cable.tscn",

@@ -9,7 +9,8 @@
 ##                    "glow" (the string lights) lights the room nowhere.
 ##   display          an LED CLOCK: the real time, drawn over the model's stand-in 7:42.
 ##   hands            a wind-up CLOCK: the hands turned to the real time.
-##   wall             hangs on what it is let go against (WallHanger): the string lights, the picture frames. Its origin
+##   wall             hangs on what it is let go against (WallHanger): the string lights, the picture frames, the
+##                    corkboard (whose cork is a surface like any other: a Poster let go against it is pinned up). Its origin
 ##                    is the middle of its BACK.
 ##   picture          a FRAME: a Poster let go against it fits itself into it (picture_pose, picture_size).
 ##   none of those    a prop. (The boomboxes are of the same set, on a script of their own: Boombox.)

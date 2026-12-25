@@ -157,10 +157,24 @@ func stick_target() -> Node3D:
 ## it, so the same short ray that stuck it the first time finds it again. That also
 ## self-heals when the room changed underneath the save, where a stored reference
 ## would only be able to fail.
+##
+## Not at once: what it was on (a picture frame, the corkboard) may have hung itself up again in this very frame, and a
+## body just given a new parent is met by no ray until the physics has stepped. Asked at once, the picture went onto the
+## wall BEHIND its frame, and stayed there when the frame was taken down (2026-12-24). It waits where it was saved.
 func _repark_after_restore() -> void:
 	if _stick == null:
 		return
+	var at := global_transform
+	for i in 2:
+		await get_tree().physics_frame
+	if not is_inside_tree() or is_picked_up():
+		return
+	global_transform = at
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
 	_stick.try_stick()
+	if not _stick.is_stuck():
+		print("[Poster] %s: saved on a surface, and there is none behind it now; it falls" % name)
 
 
 ## Stuck to a picture frame (BedroomDecor.picture_size), it is the picture in it: in the middle of the opening, as big as
