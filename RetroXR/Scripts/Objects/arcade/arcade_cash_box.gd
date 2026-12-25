@@ -453,8 +453,13 @@ static var _steel: StandardMaterial3D = null
 ## metallic, its roughness and its normal a noise stretched one way into fine streaks, laid on every face at one scale
 ## (triplanar). One shared by every cash box, the model cabinets' too (ArcadeCashPhysics.configure wears it on the tray).
 static func steel() -> StandardMaterial3D:
-	if _steel != null:
-		return _steel
+	if _steel == null:
+		_steel = _make_steel()
+	return _steel
+
+
+## Touches nothing shared: prepare() has a worker call it.
+static func _make_steel() -> StandardMaterial3D:
 	var grain := FastNoiseLite.new()
 	grain.noise_type = FastNoiseLite.TYPE_VALUE_CUBIC
 	grain.frequency = 0.08
@@ -482,19 +487,72 @@ static func steel() -> StandardMaterial3D:
 	m.normal_scale = 0.35
 	m.uv1_triplanar = true
 	m.uv1_scale = Vector3(12.0, 12.0, 12.0)
-	_steel = m
 	return m
 
 
 ## The one cash box every cabinet draws: made in code it has no name to be known by, so a tray of its own had its hull
 ## worked out again on each cabinet spawned (MeshArraysCache.answer), 75 ms of a desktop frame.
 static var _tray_drawn: ArrayMesh = null
+## The steel as a room on the bake draws it (prepare). Worn by nothing: the engine shares one shader between materials
+## alike, and drops it with the last of them.
+static var _steel_unshaded: StandardMaterial3D = null
+## A worker is making the tray (prepare).
+static var _preparing := false
+
+
+## Coroutine. The tray and its steel made on a worker, and what they are drawn with compiled there, before a cabinet is
+## built: awaited by SpawnAssets.acquire_system. Made in setup(), the steel's shader was compiled where it stood the first
+## time after an install, and each reading of the new mesh waited for the renderer to be done with it too: 574 + 181 + 141 ms
+## of one frame on a Quest 3 (2026-12-25). In a room on the bake the steel is a kept material the prop shader cannot draw
+## (triplanar), so PropLighting has it unshaded before the first frame: that is the one compiled there, the lit one is
+## never drawn. Nothing is drawn headless, where only the main thread may make a mesh: setup()
+## makes it there, as it does for a cabinet nobody prepared for.
+static func prepare() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if _tray_drawn != null or tree == null or not ModelWarmer.loads_threaded():
+		return
+	if _preparing:
+		while _preparing:
+			await tree.process_frame
+		return
+	_preparing = true
+	var began := Time.get_ticks_msec()
+	var kept := _steel
+	var baked := PropLighting.converting()
+	var made := {}
+	var land := func(mesh: ArrayMesh, mat: StandardMaterial3D, unshaded: StandardMaterial3D) -> void:
+		made["mesh"] = mesh
+		made["steel"] = mat
+		made["unshaded"] = unshaded
+	BackgroundTask.start(func() -> void:
+		var mat := kept if kept != null else _make_steel()
+		var mesh := tray_mesh(TRAY, mat)
+		var unshaded: StandardMaterial3D = null
+		if baked:
+			unshaded = mat.duplicate() as StandardMaterial3D
+			unshaded.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		var drawn := unshaded if baked else mat
+		if RenderingServer.has_method(&"mesh_prepare_materials"):
+			RenderingServer.call(&"mesh_prepare_materials", mesh.get_rid(), [drawn.get_rid()])
+		land.call_deferred(mesh, mat, unshaded), true, "arcade cash box")
+	while made.is_empty():
+		await tree.process_frame
+	# A cabinet built meanwhile made its own: that one stays.
+	if _steel == null:
+		_steel = made["steel"]
+	if _tray_drawn == null:
+		_tray_drawn = made["mesh"]
+	_steel_unshaded = made["unshaded"]
+	_preparing = false
+	print("[Arcade] the cash box and its shaders made in %d ms, off the main thread (steel %s)" % [
+		Time.get_ticks_msec() - began, "unshaded, for the room's bake" if baked else "lit"])
 
 
 ## An open tray of 1.5 mm sheet in its own frame, its middle at the origin's x and z and its floor at y 0: the floor, four walls
 ## and a pull (a lip) across the top of its front. Pure.
-static func tray_mesh(size: Vector3) -> ArrayMesh:
-	var mat := steel()
+static func tray_mesh(size: Vector3, mat: StandardMaterial3D = null) -> ArrayMesh:
+	if mat == null:
+		mat = steel()
 	var t := CASH_SHEET
 	var front := size.z * 0.5 - CASH_PULL
 	var back := -size.z * 0.5

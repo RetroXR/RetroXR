@@ -4,6 +4,7 @@
 ##   build/  a thing built after its list is awaited reads no scene, model or script of its own: every file loaded
 ##           while it is built is recorded, so a builder that takes a file no list names fails here
 ##   kept/   and the next one of it reads nothing either, once the first is gone
+##   ahead/  the materials compiled ahead for a cabinet are the ones it is drawn with
 ##   godot --headless --path RetroXR res://Tests/spawn_assets_tests.tscn
 extends "res://Tests/test_suite.gd"
 
@@ -53,6 +54,7 @@ func _ready() -> void:
 	await _build_tv("retroxr_crt")
 	await _mod_object()
 	await _cash_box()
+	_ahead()
 	ResourceLoader.remove_resource_format_loader(_recorder)
 	_finish()
 
@@ -183,6 +185,32 @@ func _cash_box() -> void:
 	var want := trays[0].get_aabb()
 	_ok((box.position - want.position).length() < 0.0005 and (box.size - want.size).length() < 0.0005,
 		"cash/ and its hull is as big as it is drawn", "%s / %s" % [box, want])
+
+
+## A shader compiled ahead of a cabinet is for nothing unless it is the very one the cabinet is drawn with. Nothing is
+## compiled headless, so what is compared is what picks the shader.
+func _ahead() -> void:
+	var bake := PropLighting.new()
+	var steel := ArcadeCashBox.steel()
+	_ok(not bake._supported(steel) and not steel.emission_enabled and steel.shading_mode == BaseMaterial3D.SHADING_MODE_PER_PIXEL,
+		"ahead/ a room on the bake draws the steel unshaded, as ArcadeCashBox.prepare has it")
+	bake.free()
+	var glow := ArcadePanelGlow.new()
+	add_child(glow)
+	var glyph := glow._glyph
+	var look := ArcadePanelGlow._glyph_look()
+	_eq([look.shading_mode == BaseMaterial3D.SHADING_MODE_PER_PIXEL, look.cull_mode == BaseMaterial3D.CULL_DISABLED,
+			look.billboard_mode, look.no_depth_test, look.fixed_size, look.texture_filter, look.transparency],
+		[glyph.shaded, glyph.double_sided, glyph.billboard, glyph.no_depth_test, glyph.fixed_size, glyph.texture_filter,
+			BaseMaterial3D.TRANSPARENCY_ALPHA if glyph.alpha_cut == Label3D.ALPHA_CUT_DISABLED else -1],
+		"ahead/ the 1P's material is set as its label is")
+	var font := glyph.font as FontFile
+	_ok(font == null or not font.multichannel_signed_distance_field, "ahead/ and its font is no distance field, which has a shader of its own")
+	var quad := ArrayMesh.new()
+	quad.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, (glow._quad.mesh as QuadMesh).get_mesh_arrays())
+	_eq(ArcadePanelGlow._quad_like(false).surface_get_format(0), quad.surface_get_format(0),
+		"ahead/ the quad compiled for is laid out as the glow's own")
+	glow.queue_free()
 
 
 func _build_tv(shell: String) -> void:

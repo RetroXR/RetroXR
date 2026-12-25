@@ -2532,9 +2532,23 @@ Quest 3, after (13.9 ms budget; debug build, four mod packs; no build without th
 line came later than these): first / repeat DualShock 2 82-113 / 59, dogbone 61 / 58, NES cartridge 28 / 29, NES 40 / 30,
 N64 363 / 72, RETRO XR TV 74 / 51, ceramic lamp 29 / 29, arcade cabinet 224-226 / 86-101.
 
-**Still open: the cabinet's FIRST spawn after an install freezes a Quest for 3.0 s.** It is shaders being compiled:
-deleting `user://shader_cache` and `user://vulkan` brings it back (3009 ms), deleting the shadow mesh cache does not
-(224 ms). About 0.6 s of it is in the building and 2.1 s in the deferred part after it. Which shaders was not looked at.
+**The cabinet's FIRST spawn after an install froze a Quest for 3.0 s; it is one frame of 152 ms now** (empty shader and
+pipeline caches; 162 with them filled, where it was 224). It was shaders, compiled where they stood because the main thread
+asked for them the moment they were made: any call that reads something back from the renderer (`Node.duplicate()` on a mesh
+does, through its instance parameters) first waits for whatever has just come in to be drawable, hidden things too.
+- The cash box's steel is made in code (triplanar, normal mapped). `ArcadeCashBox.prepare` makes the tray and compiles its
+  steel on a worker before the cabinet is built (`SpawnAssets.acquire_system`).
+- **Compile a material as the ROOM draws it, not as it is written.** On the bake `PropLighting` has the steel unshaded before
+  the first frame, so compiling the lit one ahead cost a worker 3-4 s and left 550 ms of the freeze where it was. `prepare`
+  asks `PropLighting.converting()` and compiles the unshaded one.
+- The panel's glow and its "1P" label are hidden as a cabinet comes in and were waited for all the same (84 and 117 ms):
+  `ArcadePanelGlow.prepare`. The engine makes a label's material itself, so one set alike is kept: materials alike share a
+  shader for as long as one of them is there. `spawn_assets_tests` `ahead/` holds both stand-ins to what is really drawn.
+- Compiles queue behind each other, so a wait is as long as the queue: the material named by a stopwatch is the one asked
+  for, not always the one being compiled. The files in `user://shader_cache` carry the time each was finished.
+
+After an install the cabinet comes about 4.4 s after the press instead of 6.4, the picture moving meanwhile (0.24 s once the
+caches are filled). Still there: the first time a cabinet is AIMED at after an install, its outline's shaders cost 269 ms (31 after).
 What is left of a repeat (~86 ms) is spread over ~600 nodes entering the tree, the largest single piece 14 ms.
 
 ## The autosave's room picture (Quest 3, 2026-12-23)

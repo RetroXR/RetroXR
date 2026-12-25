@@ -1217,7 +1217,7 @@ func _swap_to(model_id: String) -> void:
 	var mine := str(SystemModelRegistry.resolve(host.model_id, host.systemid).get("id", host.model_id))
 	# Back to where it came from: it is that again. Otherwise it remembers the Morphing Cabinet it started as.
 	var origin := "" if model_id == host.morph_origin else (host.morph_origin if not host.morph_origin.is_empty() else mine)
-	await SpawnAssets.acquire(SpawnAssets.of_system(model_id, host.systemid), model_id)
+	await SpawnAssets.acquire_system(model_id, host.systemid, model_id)
 	if not is_instance_valid(host) or not host.is_inside_tree() or bool(host.get("is_powered_on")):
 		return
 	# the board that asked may have come out, or another gone in, while the model loaded

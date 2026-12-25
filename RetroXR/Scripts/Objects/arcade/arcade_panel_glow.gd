@@ -103,6 +103,11 @@ void fragment() {
 
 static var _shader: Shader = null
 static var _font: Font = null
+## The glyph's material by its settings (_glyph_look). Worn by nothing: a Label3D makes its own, and the engine shares one
+## shader between materials alike for as long as one of them is there.
+static var _glyph_kept: StandardMaterial3D = null
+## A worker is compiling the two (prepare).
+static var _preparing := false
 
 var panel_size := Vector2(0.285, 0.185)
 ## Where the glow goes, in the grip's XY, when it is not the whole panel: round the stick and the buttons only.
@@ -131,10 +136,83 @@ var _sent_strength := -1.0
 var _half := Vector2.ZERO
 
 
+## Coroutine. The glow's and the glyph's shaders compiled on a worker before a cabinet is built (SpawnAssets.acquire_system).
+## Neither shows when a cabinet comes in, and the renderer compiles for what is hidden too: the first cabinet after an
+## install waited 84 and 117 ms of its frame for them on a Quest 3 (2026-12-25).
+static func prepare() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if _glyph_kept != null or tree == null or not ModelWarmer.loads_threaded() \
+			or not RenderingServer.has_method(&"mesh_prepare_materials"):
+		return
+	if _preparing:
+		while _preparing:
+			await tree.process_frame
+		return
+	_preparing = true
+	var began := Time.get_ticks_msec()
+	var kept := _shader
+	var made := {}
+	var land := func(shader: Shader, look: StandardMaterial3D) -> void:
+		made["shader"] = shader
+		made["glyph"] = look
+	BackgroundTask.start(func() -> void:
+		var shader := kept if kept != null else _make_shader()
+		var glow := ShaderMaterial.new()
+		glow.shader = shader
+		var look := _glyph_look()
+		for mat: Material in [glow, look]:
+			RenderingServer.call(&"mesh_prepare_materials", _quad_like(mat == look).get_rid(), [mat.get_rid()])
+		land.call_deferred(shader, look), true, "arcade panel glow")
+	while made.is_empty():
+		await tree.process_frame
+	# A panel built meanwhile made its own: that one stays.
+	if _shader == null:
+		_shader = made["shader"]
+	_glyph_kept = made["glyph"]
+	_preparing = false
+	print("[Arcade] the panel glow's shaders made in %d ms, off the main thread" % (Time.get_ticks_msec() - began))
+
+
+static func _make_shader() -> Shader:
+	var shader := Shader.new()
+	shader.code = _SHADER
+	return shader
+
+
+## What the engine draws the "1P" with (BaseMaterial3D::get_material_for_2d, with the Label3D's settings in _ready).
+static func _glyph_look() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.vertex_color_is_srgb = true
+	m.vertex_color_use_as_albedo = true
+	m.texture_repeat = false
+	m.billboard_keep_scale = true
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+	return m
+
+
+## One quad laid out as the glow's QuadMesh is, or with `colored` as a label's glyphs are: a pipeline is made for a layout.
+## An ArrayMesh, since a PrimitiveMesh made on a worker is not in the renderer until the frame's commands have run.
+static func _quad_like(colored: bool) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for corner: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]:
+		if colored:
+			st.set_color(Color.WHITE)
+		st.set_normal(Vector3.BACK)
+		st.set_tangent(Plane(1.0, 0.0, 0.0, 1.0))
+		st.set_uv(corner)
+		st.add_vertex(Vector3(corner.x, -corner.y, 0.0) * 0.01)
+	for i: int in [0, 1, 2, 0, 2, 3]:
+		st.add_index(i)
+	return st.commit()
+
+
 func _ready() -> void:
 	if _shader == null:
-		_shader = Shader.new()
-		_shader.code = _SHADER
+		_shader = _make_shader()
 	_mat = ShaderMaterial.new()
 	_mat.shader = _shader
 	_quad = MeshInstance3D.new()

@@ -87,6 +87,17 @@ static func acquire(paths: PackedStringArray, what := "") -> void:
 		Time.get_ticks_msec() - began])
 
 
+## Coroutine. All that is made ahead of a console or an arcade cabinet: of_system's files, and a cabinet's cash box and
+## panel glow, which are made in code and so are in no file.
+static func acquire_system(model_id: String, systemid: String, what: String, fresh := true) -> void:
+	await acquire(of_system(model_id, systemid, fresh), what)
+	if ArcadeProfiles.is_cabinet_system(SystemIds.canonical(systemid)):
+		# Both at once, each on its worker; the second call waits for the first's.
+		ArcadePanelGlow.prepare()
+		await ArcadeCashBox.prepare()
+		await ArcadePanelGlow.prepare()
+
+
 ## Coroutine. A TV cabinet's scene, then the levels its shell builds itself from. `scene` is RetroTV.shell_scene_path's
 ## answer, "" for the stock set, which has none.
 static func acquire_tv(scene: String) -> void:

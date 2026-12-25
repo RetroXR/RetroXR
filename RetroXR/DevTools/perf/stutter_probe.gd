@@ -40,7 +40,8 @@ const PAGES := ["nes", "ps2", "n64", "wiiu"]
 const INSTALLS_EACH := 2
 
 var _driver := false
-## `--spawns=a,b` (or "spawns" in the json): these tokens in place of SPAWNS.
+## `--spawns=a,b` (or "spawns" in the json): these tokens in place of SPAWNS; `rom:<systemid>:<file>` is a game out of
+## the data root's roms/<systemid>/. `--charge-first` (or "charge_first"): the stopwatches on the first spawn, not the third.
 var _only_spawns := PackedStringArray()
 var _lines := PackedStringArray()
 var _late_ms := 0.0
@@ -296,6 +297,7 @@ func _run() -> void:
 			_only_spawns = str((said as Dictionary).get("spawns", "")).split(",", false)
 			_only_pages = str((said as Dictionary).get("pages", "")).split(",", false)
 			_visits = int((said as Dictionary).get("visits", _visits))
+			_charge_first = bool((said as Dictionary).get("charge_first", false))
 			if bool((said as Dictionary).get("main_loads", false)):
 				_watch_loads()
 	for arg in OS.get_cmdline_user_args():
@@ -314,6 +316,8 @@ func _run() -> void:
 			_script_clicks = arg.trim_prefix("--script-clicks=").split(",", false)
 		elif arg.begins_with("--visits="):
 			_visits = int(arg.trim_prefix("--visits="))
+		elif arg == "--charge-first":
+			_charge_first = true
 		elif arg == "--main-loads":
 			_watch_loads()
 		elif arg == "--scripts":
@@ -356,11 +360,17 @@ func _spawned() -> Array[Node]:
 	return get_tree().get_nodes_in_group("spawned")
 
 
+## --charge-first (or "charge_first" in the json): the stopwatches stand on the FIRST spawn of a thing, which is the one
+## that compiles its shaders on a new install, and not on the third.
+var _charge_first := false
+
+
 func _leg_spawn(ctl: Node3D) -> void:
 	for token: String in (_only_spawns if not _only_spawns.is_empty() else PackedStringArray(SPAWNS)):
+		var charged := 0 if _charge_first else 2
 		for i in 3:
 			var before := _spawned()
-			if i == 2:
+			if i == charged:
 				_profile_start()
 			_begin()
 			_mark = "the spawn"
@@ -375,8 +385,8 @@ func _leg_spawn(ctl: Node3D) -> void:
 				_scripts(token, false)
 			_mark = ""
 			await _wait(1.6)
-			_end("spawn %s %s (call %.1f ms)" % [token, ["cold", "warm", "charged"][i], took])
-			if i == 2:
+			_end("spawn %s %s (call %.1f ms)" % [token, ["cold", "warm", "third"][i] if i != charged else "charged", took])
+			if i == charged:
 				_profile_say()
 			else:
 				await _hover(token, before)

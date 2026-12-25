@@ -1647,7 +1647,7 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 			# Everything its build reads, off the main thread first (SpawnAssets): its shell's
 			# GLB, which may still be warming this early in the session, its script, and the
 			# units it comes with. Once held this never suspends.
-			await SpawnAssets.acquire(SpawnAssets.of_system(model_id, systemid), type)
+			await SpawnAssets.acquire_system(model_id, systemid, type)
 			# Gone while the model loaded. (A picture's build is not placed in the
 			# room, so it does not need the controller to be in one.)
 			if not is_inside_tree() and not capture.is_valid():
@@ -1922,7 +1922,7 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 			obj = ScenePersistence.instantiate(type)
 			if obj == null:
 				# Any other type is treated as a bare systemid (default model).
-				await SpawnAssets.acquire(SpawnAssets.of_system("", type), type)
+				await SpawnAssets.acquire_system("", type, type)
 				if not is_inside_tree() and not capture.is_valid():
 					return
 				var sys := SYSTEM_SCENE.instantiate() as RetroSystem
@@ -2069,7 +2069,7 @@ func _on_spawn_cartridge_requested(rom_path: String, game_label: String, systemi
 ## off. Nothing of it is seen until it is put together.
 func _spawn_cabinet_with_game(rom_path: String, systemid: String) -> void:
 	var sys := CabinetAssembly.make_cabinet(SYSTEM_SCENE, systemid, rom_path)
-	await SpawnAssets.acquire(SpawnAssets.of_system(sys.model_id, sys.systemid), sys.model_id)
+	await SpawnAssets.acquire_system(sys.model_id, sys.systemid, sys.model_id)
 	await CabinetAssembly.warm(systemid, rom_path)
 	if not is_inside_tree():
 		sys.free()

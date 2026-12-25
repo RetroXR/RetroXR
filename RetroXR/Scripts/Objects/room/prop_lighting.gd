@@ -66,6 +66,11 @@ const META_ADOPT := &"_prop_lighting_adopt"
 static var _active: PropLighting = null
 
 
+## Whether a room is being converted now, so what a script keeps on its object is not drawn as authored (_unlight).
+static func converting() -> bool:
+	return _active != null and is_instance_valid(_active)
+
+
 ## Offer surface `surface` of `mi` for the bake: its override, a BaseMaterial3D, is translated as a mesh material
 ## would be, now if the room is being converted and the mesh is in it, else when the mesh is converted. Call it
 ## again after every repaint: the translation is redone from the override as it is then.
