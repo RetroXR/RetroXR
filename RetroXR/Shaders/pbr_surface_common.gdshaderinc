@@ -55,6 +55,10 @@ uniform bool swap_uv = false;
 // tile boundary has to sit exactly on the kerb rather than wherever z=0 happens
 // to fall, or the lane markings run down the wrong part of the tarmac.
 uniform vec2 uv_offset = vec2(0.0, 0.0);
+// Which way the tile runs along each axis. World position runs to the left on two of a room's four walls and up all of
+// them, where a picture runs to the right and down: a wallpaper asks for (1, -1) or (-1, -1) (RoomOptions). At (1, 1)
+// nothing changes, which is right for plaster and carpet: they have no up.
+uniform vec2 uv_sense = vec2(1.0, 1.0);
 uniform float normal_strength : hint_range(0.0, 2.0) = 1.0;
 uniform float roughness_scale : hint_range(0.0, 2.0) = 1.0;
 
@@ -113,7 +117,7 @@ vec2 shell_uv() {
 	if (swap_uv) {
 		uv = uv.yx;
 	}
-	return uv * tiles_per_metre + uv_offset;
+	return uv * (tiles_per_metre * uv_sense) + uv_offset;
 }
 
 

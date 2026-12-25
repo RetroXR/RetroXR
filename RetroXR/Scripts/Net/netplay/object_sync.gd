@@ -422,6 +422,12 @@ func _capture_room_state(root: Node) -> Array:
 	for node: Node in get_tree().get_nodes_in_group(ScenePersistence.LOOK_GROUP):
 		if node is RoomLook and root.is_ancestor_of(node):
 			out.append({"path": str(root.get_path_to(node)), "kind": "look", "value": (node as RoomLook).look})
+	# Sent with nothing changed too: a joiner's own room may have been repainted.
+	var room := _room_id_of(root)
+	if RoomOptionCatalog.has_options(room):
+		var options := RoomOptions.in_room(root)
+		out.append({"path": ".", "kind": "room_options", "room": room,
+			"value": options.values() if options != null else {}})
 	# The room's own doors; one inside a spawned object rides with that object.
 	for node: Node in get_tree().get_nodes_in_group(VRDoor.GROUP):
 		var door := node as VRDoor
@@ -437,6 +443,22 @@ func _capture_room_state(root: Node) -> Array:
 		out.append({"path": str(root.get_path_to(slider)), "kind": "door",
 			"value": slider.get_open_fraction(), "latched": not slider.is_open()})
 	return out
+
+
+## The room under `root`, by its id: its options' own where it has any, else the one the player is standing in.
+func _room_id_of(root: Node) -> String:
+	var options := RoomOptions.in_room(root)
+	if options != null:
+		return options.room_id
+	var sm := get_node_or_null("/root/SceneManager")
+	return str(sm.current_scene_id) if sm != null else ""
+
+
+func _apply_room_options(root: Node, room: String, to: Variant) -> void:
+	if root == null or not RoomOptionCatalog.has_options(room) or room != _room_id_of(root):
+		print("[NetObjectSync] room options for '%s' skipped: this is '%s'" % [room, _room_id_of(root)])
+		return
+	RoomOptions.ensure(root, room).apply(to)
 
 
 func _apply_room_state(root: Node, records: Array) -> void:
@@ -466,6 +488,8 @@ func _apply_room_state(root: Node, records: Array) -> void:
 			"look":
 				if node is RoomLook and rec.get("value") is String:
 					(node as RoomLook).set_look(rec["value"])
+			"room_options":
+				_apply_room_options(root, str(rec.get("room", "")), rec.get("value"))
 			"time":
 				var value := float(rec.get("value", NAN))
 				if node.has_method("net_set_time") and is_finite(value):
@@ -1143,6 +1167,10 @@ func _event_req(kind: NetEvents.Event, wire: Dictionary) -> void:
 	# NetworkManager.is_accepted_peer.
 	if not _nm.is_accepted_peer(sender):
 		return
+	# The room is the host's to change. The page is greyed for everybody else, so this is a peer that is not ours.
+	if kind == NetEvents.Event.EV_ROOM_OPTIONS:
+		print("[NetObjectSync] peer %d sent room options: refused, they are the host's" % sender)
+		return
 	_apply_event(kind, wire)
 	_update_port_owner(kind, _decode_args(wire), sender)
 	# Relay to everyone except the originator (who already has the state).
@@ -1298,6 +1326,14 @@ func _dispatch_event(kind: NetEvents.Event, args: Dictionary) -> void:
 			if args["door"].has_method("set_state_remote"):
 				args["door"].set_state_remote(float(args.get("deg", 0.0)),
 					bool(args.get("latched", true)))
+		NetEvents.Event.EV_ROOM_OPTIONS:
+			var root: Node = _nm.world_root_node()
+			if root == null:
+				return
+			for node: Node in get_tree().get_nodes_in_group(ScenePersistence.LOOK_GROUP):
+				if node is RoomLook and root.is_ancestor_of(node) and args.get("look") is String:
+					(node as RoomLook).set_look(args["look"])
+			_apply_room_options(root, str(args.get("room", "")), args.get("values"))
 		NetEvents.Event.EV_SYS_VIDEO_OUT:
 			args["sys"].set_video_out_enabled(bool(args.get("on", true)))
 		NetEvents.Event.EV_SYS_GRAVITY:

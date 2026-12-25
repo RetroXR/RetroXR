@@ -28,6 +28,7 @@ func _ready() -> void:
 	_catalog()
 	_room_scene()
 	await _the_set()
+	await _options()
 	await _rooms()
 	await _kitchen()
 	await _lit()
@@ -263,6 +264,58 @@ class HeldThing extends Node3D:
 # --- rooms/ ---------------------------------------------------------------------
 
 ## With the door between them shut, the room the player is not in is not drawn, nor what stands in it.
+## What the player can change here (RoomOptionCatalog "chicago"), on the real set: it puts the finishes on itself.
+func _options() -> void:
+	if not _wanted("options/"):
+		return
+	var room := Node3D.new()
+	add_child(room)
+	var set_node := (load(SET_SCENE) as PackedScene).instantiate() as Node3D
+	set_node.name = "Set"
+	set_node.set("force_dynamic", "off")
+	room.add_child(set_node)
+	for i in 3:
+		await get_tree().process_frame
+	var mats: Dictionary = set_node.get("_mats")
+	var surfaces: Array = []
+	for r: Dictionary in RoomOptionCatalog.rows_for("chicago"):
+		if r["type"] == "surface":
+			surfaces.append(r["id"])
+	_eq(surfaces, (set_node.get("OPTION_SURFACES") as Dictionary).keys(), "options/the set acts on each surface the room lists")
+	var tex := func(part: String) -> Texture2D: return (mats[part] as ShaderMaterial).get_shader_parameter("albedo_tex")
+	var own := {}
+	for part: String in ["wall", "floor", "ceiling", "bed_wall", "bed_floor", "bed_ceiling"]:
+		own[part] = tex.call(part)
+	var options := RoomOptions.ensure(room, "chicago")
+	options.pick("bed_walls", "paper_stripes")
+	_eq(tex.call("bed_wall"), RoomFinishes.fit("paper_stripes", Color.WHITE)["texture"], "options/the bedroom's walls are papered")
+	_eq(tex.call("wall"), own["wall"], "options/and the living room's are not")
+	var scale: Vector2 = (mats["bed_wall"] as ShaderMaterial).get_shader_parameter("uv_scale")
+	_ok(scale.is_equal_approx(Vector2.ONE * 2.0 / 0.6), "options/at the paper's own size", str(scale))
+	options.pick("living_walls", "paint_forest")
+	_ok(tex.call("wall") == own["wall"] and (mats["wall"] as ShaderMaterial).get_shader_parameter("tint")
+		== RoomFinishes.fit("paint_forest", Color(0.865, 0.854, 0.832))["tint"], "options/paint is over the room's own wall")
+	options.pick("living_floor", "boards_walnut")
+	options.pick("snowfall", false)
+	var flakes := (set_node.get("_model") as Node).find_children("flakes_*", "", true, false)
+	_ok(flakes.size() == 4 and flakes.all(func(n: Node) -> bool: return not (n as Node3D).visible), "options/no snow falls", str(flakes.size()))
+	var deaf: Array = []
+	for part: String in own:
+		for u: String in ["tint", "uv_scale"]:
+			if not (mats[part] as ShaderMaterial).shader.get_shader_uniform_list().any(func(d: Dictionary) -> bool: return d["name"] == u):
+				deaf.append([part, u])
+	_eq(deaf, [], "options/the shader of every surface draws them")
+	options.reset()
+	for part: String in own:
+		var m := mats[part] as ShaderMaterial
+		# null: nobody has touched it, and the shader's default is the room's own.
+		_ok(m.get_shader_parameter("albedo_tex") == own[part] and m.get_shader_parameter("tint") in [null, Color.WHITE]
+			and m.get_shader_parameter("uv_scale") in [null, Vector2.ONE], "options/%s is the room's own again" % part)
+	_ok(flakes.all(func(n: Node) -> bool: return (n as Node3D).visible), "options/and it snows")
+	room.queue_free()
+	await get_tree().process_frame
+
+
 func _rooms() -> void:
 	if not _wanted("rooms/"):
 		return

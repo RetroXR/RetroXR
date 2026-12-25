@@ -10,9 +10,12 @@ uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, r
 uniform sampler2D light_tex : source_color, filter_linear, repeat_disable;
 uniform float light_range = 4.0;
 uniform float exposure = 1.0;
+// What the player has put on it (chicago_set.gd set_room_option): paint over the texture, or another one's tile size.
+uniform vec3 tint : source_color = vec3(1.0);
+uniform vec2 uv_scale = vec2(1.0);
 
 void fragment() {
-	vec3 a = texture(albedo_tex, UV).rgb;
+	vec3 a = texture(albedo_tex, UV * uv_scale).rgb * tint;
 	vec3 light = texture(light_tex, UV2).rgb * light_range;
 	ALBEDO = room_tonemap(a * light * exposure);
 }

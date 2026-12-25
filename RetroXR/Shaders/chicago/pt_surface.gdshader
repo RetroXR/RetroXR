@@ -4,16 +4,18 @@
 // off the walls and the balcony's snow, and the city through the glass (outside_bg is unshaded, which the tracer
 // takes as light). The bake is the Quest's: a traced room keeps none of it (docs/dev/nvidia-rtx.md).
 //
-// Same albedo uniform as baked_surface, so chicago_set.gd swaps a material's shader and keeps its parameters.
+// Same albedo uniforms as baked_surface, so chicago_set.gd swaps a material's shader and keeps its parameters.
 shader_type spatial;
 render_mode cull_back, depth_draw_opaque;
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float roughness = 0.85;
 uniform float specular = 0.5;
+uniform vec3 tint : source_color = vec3(1.0);
+uniform vec2 uv_scale = vec2(1.0);
 
 void fragment() {
-	ALBEDO = texture(albedo_tex, UV).rgb;
+	ALBEDO = texture(albedo_tex, UV * uv_scale).rgb * tint;
 	METALLIC = 0.0;
 	ROUGHNESS = roughness;
 	SPECULAR = specular;

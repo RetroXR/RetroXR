@@ -100,7 +100,9 @@ mat3 shell_tbn() {
 		t = b;
 		b = s;
 	}
-	return mat3(t, b, v_world_normal);
+	// A tile laid to run the other way along the wall (uv_sense, a wallpaper's) has its right on the other side. Its up
+	// stays: a map's green is the picture's up, and it is laid the right way up.
+	return mat3(t * uv_sense.x, b, v_world_normal);
 }
 
 

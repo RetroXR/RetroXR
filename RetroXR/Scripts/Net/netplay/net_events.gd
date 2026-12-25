@@ -80,4 +80,6 @@ enum Event {
 	EV_DOOR,             # {door, deg, latched}  a room's VRDoor swung, latched or let go; a
 	                     #               VRSlidingDoor slid (deg = how far open, 0..1)
 	EV_BOOK_DIRECTION,   # {book, direction}  reading direction (PDFBook.ReadingDirection)
+	EV_ROOM_OPTIONS,     # {room, look, values}  the room's Room Options, all of them (RoomOptions);
+	                     #               from the host only
 }

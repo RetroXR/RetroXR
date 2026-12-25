@@ -1131,6 +1131,7 @@ func load_slot_async(root: Node, slot_id: String) -> bool:
 	if slot_id == "clean":
 		clear_scene(root)
 		_restore_look(root, "")
+		_restore_options(root, {})
 		return true
 	if RoomLayouts.is_layout_slot(slot_id) and RoomLayouts.path_of_slot(slot_id).is_empty():
 		push_warning("[ScenePersistence] '%s' is not a layout this install has (its mod is gone or off)" % slot_id)
@@ -1154,6 +1155,7 @@ func load_slot_async(root: Node, slot_id: String) -> bool:
 	_restore_doors(root, JsonStore.read_dict(path).get("doors", []))
 	var room_state := JsonStore.read_dict(path)
 	_restore_look(root, room_state.get("look", ""))
+	_restore_options(root, room_state.get("room_options", {}))
 	_restore_blinds(root, room_state.get("blinds", []))
 	_restore_clocks(root, room_state.get("time_of_day", []))
 	var spawned: Dictionary = await instantiate_objects_async(root, objects)
@@ -1431,6 +1433,9 @@ func _snapshot(root: Node) -> Dictionary:
 	var look := _room_look(root)
 	if look != null and not look.look.is_empty():
 		out["look"] = look.look
+	var options := RoomOptions.in_room(root)
+	if options != null and not options.values().is_empty():
+		out["room_options"] = options.values()
 	return out
 
 
@@ -1642,6 +1647,17 @@ func _restore_look(root: Node, id: Variant) -> void:
 		look.set_look(id if id is String else "")
 	elif id is String and not (id as String).is_empty():
 		print("[ScenePersistence] look '%s' skipped: this room has no other looks" % id)
+
+
+## What the player changed about the room on its Room Options page. As a look: a slot that has none, and Clean Room, are
+## the room as it was made. Put on after the look, which they go over.
+func _restore_options(root: Node, saved: Variant) -> void:
+	var options := RoomOptions.in_room(root)
+	if options == null:
+		if not saved is Dictionary or (saved as Dictionary).is_empty():
+			return
+		options = RoomOptions.ensure(root, room_id)
+	options.apply(saved)
 
 
 ## The room's time-of-day clock (TimeOfDay, the bedroom's lever), keyed by path.

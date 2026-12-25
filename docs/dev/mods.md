@@ -67,6 +67,10 @@ model (45-70 MiB of texture with the six console mods, performance.md "Memory ce
 for one fact: `SceneManager.SCENE_PATHS` / `SCENE_TITLES` / `SLOT_ROOMS` and
 `scene_view.gd`'s `ROOM_TITLES`. Those three consts are GONE, not shimmed.
 
+**Room options and finishes (2026-12-25).** `register_room_options` and `register_room_finish` fill the overlays of
+`RoomOptionCatalog` and `RoomFinishes`; `withdraw` drops both. A value whose mod is off stays in the slot and is not
+applied (room-layouts.md, "Room Options").
+
 **Several mods for one console (2026-10-06).** Two authors modelling the same
 machine was always legal -- ids are namespaced, both rows are listed -- but three
 things around it were not handled, and each has one home now:

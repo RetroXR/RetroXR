@@ -14,7 +14,7 @@ extends RefCounted
 
 ## Contribution kinds, in the order the Mods page lists them.
 const KINDS := ["console", "platform", "room", "object", "tv_shell", "controller",
-	"media", "scraper", "hook", "menu_theme", "menu_page", "room_layout"]
+	"media", "scraper", "hook", "menu_theme", "menu_page", "room_layout", "room_finish", "room_option"]
 
 var id: String = ""
 var manifest: ModManifest = null
@@ -455,6 +455,48 @@ func register_room_layout(spec: Dictionary) -> bool:
 		return _fail("room layout %s: %s" % [layout_id, err])
 	_note("room_layout", str(spec.get("name", layout_id)))
 	return true
+
+
+## Add something a wall, a floor or a ceiling can be made of: a paint, a wallpaper, a carpet. Every room's Room Options
+## page offers it for the surfaces it is `for`.
+## Keys: label, for (a list of "wall", "floor", "ceiling"), and color (paint) or texture + meters (how much one tile covers),
+## with normal, roughness_tex, ao, roughness and swatch (a small square picture for the list) if it has them. A texture
+## with a `color` too is dyed to it, and then needs `mean`, its own average color. The id is kept in saved rooms.
+func register_room_finish(finish_id: String, spec: Dictionary) -> bool:
+	if not _namespaced(finish_id, "room finish id"):
+		return false
+	var err := RoomFinishes.register_mod_finish(finish_id, spec, id)
+	if not err.is_empty():
+		return _fail("room finish %s: %s" % [finish_id, err])
+	_note("room_finish", str(spec["label"]))
+	return true
+
+
+## Add to what a room lets the player change on its Room Options page: your own room (register it first) or one of the
+## game's ("bedroom", "chicago", "arcade", "passthrough"). A room with no option has no such page.
+## `options` is a list of rows, each with an id ("<your mod>:something", kept in saved rooms), a type, a label, and
+## optionally a group (its heading) and a hint:
+##   "surface"  a wall, floor or ceiling that takes a finish: of ("wall", "floor", "ceiling") and meshes, the
+##              MeshInstance3Ds that wear it by path from the room's root
+##   "switch"   a thing that is there or not: nodes, by path; default (true)
+##   "choice"   choices, [[label, value], ...], and default (the first)
+## An option with no meshes or nodes is yours to act on: see set_room_option in docs/modding.md.
+func register_room_options(room_id: String, options: Array) -> bool:
+	var fine := true
+	for entry: Variant in options:
+		if not entry is Dictionary:
+			fine = _fail("room options for %s: a row is a Dictionary" % room_id)
+			continue
+		var option_id := str((entry as Dictionary).get("id", ""))
+		if not _namespaced(option_id, "room option id"):
+			fine = false
+			continue
+		var err := RoomOptionCatalog.register_mod_option(room_id, option_id, entry, id)
+		if not err.is_empty():
+			fine = _fail("room option %s: %s" % [option_id, err])
+			continue
+		_note("room_option", "%s: %s" % [RoomCatalog.menu_title_of(room_id), str(entry["label"])])
+	return fine
 
 
 ## Add a spawnable prop. `type` is the persistence key written into save slots,
@@ -1023,6 +1065,8 @@ func withdraw() -> void:
 	ForcedCoreOptions.drop_mod(id)
 	RoomCatalog.drop_mod(id)
 	RoomLayouts.drop_mod(id)
+	RoomFinishes.drop_mod(id)
+	RoomOptionCatalog.drop_mod(id)
 	SpawnCatalog.drop_mod(id)
 	ScenePersistence.drop_mod_objects(id)
 	RetroTV.drop_mod_shells(id)
@@ -1056,6 +1100,7 @@ static func _plural(kind: String, n: int) -> String:
 		"object": "prop", "tv_shell": "TV cabinet", "controller": "peripheral",
 		"media": "media format", "scraper": "scraper mapping", "hook": "hook",
 		"menu_theme": "menu theme", "menu_page": "menu page",
+		"room_finish": "room finish", "room_option": "room option",
 	}.get(kind, kind)
 	return word if n == 1 else word + "s"
 

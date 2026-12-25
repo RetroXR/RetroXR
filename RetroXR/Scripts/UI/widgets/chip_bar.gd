@@ -177,6 +177,11 @@ static func plain_chip(text: String, icon: Texture2D = null, sub := false) -> Bu
 	return btn
 
 
+## A tab's own chip, null for one that is under a group's or was hidden when the bar was built.
+func chip_of(title: String) -> Button:
+	return _chips.get(title) as Button
+
+
 ## A group's chip: go to the member last shown under it, or its first.
 func _open_group(group: String) -> void:
 	var want := str(_last_in_group.get(group, ""))

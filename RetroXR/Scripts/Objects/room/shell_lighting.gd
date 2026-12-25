@@ -260,8 +260,9 @@ func _enter(headset: bool) -> void:
 		use_bedroom_maps(true)
 
 
-## Onto another bake, for a room that changes its paint and lights (RoomLook). `repaint` swaps the materials and is
-## called while the shell wears its own shaders, so the new ones are converted as a room's own are.
+## Onto another bake, for a room that changes its paint and lights (RoomLook), or its paint alone, on the bake it has
+## (RoomOptions). `repaint` swaps the materials and is called while the shell wears its own shaders, so the new ones are
+## converted as a room's own are.
 func change_bake(bake: String, repaint: Callable) -> void:
 	var was_on := _on_bake
 	if was_on:
@@ -275,7 +276,8 @@ func change_bake(bake: String, repaint: Callable) -> void:
 	_mapped_meshes.clear()
 	if not was_on:
 		return
-	_load_bake()
+	if _volumes.is_empty():
+		_load_bake()
 	if _volumes.is_empty() and not active():
 		print("[ShellLighting] no bake '%s': the walls stay lit with Shadows off" % bake)
 		return
@@ -299,7 +301,8 @@ var _maps_on := false
 func use_bedroom_maps(enabled: bool) -> void:
 	if not _is_bedroom() or _gi_state.is_empty() or enabled == _maps_on:
 		return
-	if _maps.is_empty():
+	# The meshes, not the maps: a room repainted on the bake it has keeps its two pictures and has every mesh to match again.
+	if _mapped_meshes.is_empty():
 		var file := "%s/%s_maps.res" % [BAKE_DIR, gi_bake]
 		var data: Resource = load(file) if ResourceLoader.exists(file) else null
 		if data == null:
@@ -322,8 +325,9 @@ func use_bedroom_maps(enabled: bool) -> void:
 				mapped.shader = load("res://Shaders/bedroom_lightmap.gdshader")
 				_mapped_materials[mat] = mapped
 			_mapped_meshes[mi] = [mi.mesh, entry[0], mat]
-		for state in ["on", "off"]:
-			_maps[state] = ImageTexture.create_from_image(data.get_meta(state))
+		if _maps.is_empty():
+			for state in ["on", "off"]:
+				_maps[state] = ImageTexture.create_from_image(data.get_meta(state))
 	_maps_on = enabled
 	_update_maps()
 	for mi: MeshInstance3D in _mapped_meshes:

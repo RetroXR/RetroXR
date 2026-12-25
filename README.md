@@ -103,6 +103,11 @@ The **Posters** tab takes pictures from the same servers: beside "On this device
 backdrops of films and shows, covers of albums), **Subsonic** (album covers and artist pictures), **Kavita** or **Komga**
 (covers of comics and books) or **RomM** (game covers: pick a platform you have synced, or search by name), browse as in the other tabs and press the picture button on a row to hang it as a poster.
 
+**Room Options**, on the menu's Room page, changes the room you are in: a paint, wallpaper or floor for each surface, and a few
+things you can switch off. For your own, put PNG, JPG or WebP pictures in the `textures` folder of your RetroXR data folder (on a
+headset, upload them there with the Web File Manager). One tile of a picture is a meter wide unless its name gives a size, as
+`red brick 80cm.jpg` does. Files ending in `_normal`, `_roughness` and `_ao` beside a picture are used as its maps.
+
 A book's **Book Settings** panel has a **Reading direction** option. Right to left is meant
 for manga: the book opens from the other side, and each spread shows its right page first. A
 book from a Kavita library of the Manga type starts out right to left.

@@ -62,6 +62,19 @@ static func wrap(tabs: TabContainer, groups: Dictionary = {}) -> VBoxContainer:
 	return box
 
 
+## Show or hide one tab of a wrapped TabContainer: its page and its button. The page it was showing is left for the first
+## one. `ribbon` is what wrap() returned, in either theme's drawing of it.
+static func show_tab(ribbon: Control, idx: int, shown: bool) -> void:
+	var bar := ribbon.get_child(0)
+	var tabs := ribbon.get_child(1) as TabContainer
+	if not shown and tabs.current_tab == idx:
+		tabs.current_tab = 0
+	tabs.set_tab_hidden(idx, not shown)
+	var btn: Button = (bar as TabStrip)._buttons[idx] if bar is TabStrip else (bar as ChipBar).chip_of(tabs.get_tab_title(idx))
+	if btn != null:
+		btn.visible = shown
+
+
 func _build(tabs: TabContainer) -> void:
 	_tabs = tabs
 	add_theme_constant_override("h_separation", SEPARATION)

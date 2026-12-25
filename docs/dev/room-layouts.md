@@ -46,9 +46,60 @@ the owner asked for exactly that when the first try painted `BedroomScene.tscn` 
   Two bakes of the same room are the same pixels in different BYTES (Godot writes a fresh resource id): compare the images.
 - `ShellLighting.change_bake` swaps it in a standing room, on a headset and on a desktop with Shadows off.
 - In a session it goes to a late joiner with the blinds and the time (`_capture_room_state`, kind `look`).
-- There is no control for it in the room or the menu: a slot has a look because it was made from a layout that has one.
+- The player picks one as **Room Style** on the Room Options page (below), and a slot made from a layout that has one has it.
 
 `scene_tests --only=look`. OWED: a headset, a Quest's load time with the second bake, a session.
+
+## Room Options (2026-12-25)
+
+A third tab on the SCENE page, after Rooms and Objects: a finish for each wall, the floor and the ceiling, and things
+that can be switched off. **The tab is there only in a room with at least one option** (`TabStrip.show_tab`); the bedroom
+and the high-rise have some, the arcade and passthrough none until a mod adds one.
+
+| | |
+|---|---|
+| `RoomOptionCatalog` | what a room offers: rows by room and id, `surface` / `switch` / `choice` |
+| `RoomFinishes` | what a surface can wear: paints, wallpapers, carpets, boards, tile |
+| `RoomTextures` | the player's own pictures, from `<data root>/textures/` |
+| `RoomOptions` | the node in the room that holds what was picked and puts it on |
+| `RoomOptionsPage` | the page, built from the rows |
+
+- **Saved per slot** as `"room_options"`, only what differs from the room as made; Clean Room is the room as made. Option
+  ids, finish ids and file names are PERSISTED. A value whose mod or file is gone is kept and written back, and the wall
+  has the room's own meanwhile (the page says "Not Found").
+- **In a session the room is the host's** (`EV_ROOM_OPTIONS`, and `_capture_room_state` for a late joiner): the whole room
+  goes each time, a guest's pick is refused, and a guest's page can be read and not pressed.
+- **Finishes lie OVER the look.** `RoomLook` has them lifted, paints, and has them laid again. Another Room Style takes
+  the finishes off, since a style is a set of them, and leaves the switches.
+- The bedroom's meshes wear copies, as a look's do. **`uv_sense` in the shell shader turns a picture the right way round
+  and up**: the shell works its UVs out from position, and on two of four walls that runs backward. A picture that is not
+  square goes on the same uniform's y.
+- **Repainting on the same bake keeps the bake** (`ShellLighting.change_bake`), or every pick on a headset read 1 MB again;
+  its lightmaps are matched mesh by mesh, so the match is made again each time.
+- The high-rise is one model with its own shaders, so its set is TOLD (`set_room_option`, group `room_option_listener`)
+  and turns `tint`, `albedo_tex` and `uv_scale` itself, then has its reflection probes taken again.
+- **A bake does not know a wall was painted**: on a headset a red wall casts no red on the floor. That needs a bake for
+  each look, as `bedroom_blue` has.
+- Not offered: the ceiling fan, which carries the room's light (its wall switch stops it already), and anything with a
+  shadow in the bake. The string lights' faint wash stays in a headset's bake with them off.
+- The pictures come from `Tools/gen/gen_room_finishes.py`, from numbers alone. Those textures stay on the PLAIN importer
+  (`texture_import_tests` `NEVER_STREAMED`): the shell's UVs are not the mesh's, so streaming would pick the wrong level.
+
+### The player's own textures
+
+`<data root>/textures/`, made at the first launch; the Web File Manager shows it on a Quest. PNG, JPG and WebP, any size and
+shape, in the folder or one folder in it. What a file is comes from its first bytes, never its extension. The name gives
+the tile's width (`red brick 80cm.jpg`; mm, cm, m, in, ft; 1 m without), and `_normal`, `_roughness` and `_ao` beside it
+are its maps; ambientCG's and Poly Haven's own names work, and `_NormalDX`, `_Displacement` and the like are left out.
+The folder is read again each time the page is shown.
+
+Read on the pool, shrunk to 2048 px on a desktop and 1024 on a headset, given mipmaps, and compressed to ETC2 where the engine
+has the encoder. A finish is `file:<path in the folder>`, looked up in what the scan found and never opened by name, so a
+slot or a host cannot name a file outside it. **Another player has no such file and sees the room's own wall.**
+
+`room_options_tests`, `chicago_room_tests --only=options/`; how it looks is `DevTools/room/room_options_probe` (windowed;
+`--set=wall_far:brick_red,floor:boards_oak`, `--page`, `--room=chicago`, `--shell-unshaded` or `--baked` for the
+headset's). OWED: a headset, a Quest's time to read a big picture, a real session.
 
 ## Making one
 

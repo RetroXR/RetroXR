@@ -30,6 +30,12 @@ const SHADERS := "res://Shaders/chicago/"
 const BAKED := ["floor", "wall", "ceiling", "trim", "concrete", "kitchen", "snow"]
 ## The bedroom's: each on the living room's texture (its name past the prefix) and the bedroom's lightmap.
 const BAKED_BED := ["bed_floor", "bed_wall", "bed_ceiling", "bed_trim"]
+## The game's Room Options (set_room_option): option -> the material it is about, and the meters one tile of that
+## material's own texture covers (rooms/chicago/build_room.py UV_WALL, UV_FLOOR).
+const OPTION_SURFACES := {
+	"living_walls": ["wall", 2.0], "living_floor": ["floor", 2.4], "living_ceiling": ["ceiling", 2.0],
+	"bed_walls": ["bed_wall", 2.0], "bed_floor": ["bed_floor", 2.4], "bed_ceiling": ["bed_ceiling", 2.0],
+}
 ## Each room's own meshes in the GLB: hidden with it. The rest (the balcony, the storm, the city) is always drawn.
 const LIVING_PARTS := ["floor", "wall", "ceiling", "trim", "kitchen", "glow_room", "glass"]
 const BED_PARTS := ["bed_floor", "bed_wall", "bed_ceiling", "bed_trim", "glow_bed", "bed_glass"]
@@ -185,6 +191,7 @@ func _ready() -> void:
 	_split_x = float(data["bedroom"]["split_x"])
 	_wind = _v3(data["wind"])
 	add_to_group(&"prop_volume_bounds")
+	add_to_group(&"room_option_listener")
 	dynamic = pick_dynamic(force_dynamic, OS.has_feature("android"))
 	path_traced = dynamic and pick_path_traced(force_path_traced, _qm_path_traced())
 	flat_shell = _pick_flat()
@@ -526,6 +533,33 @@ func _glass_material(rf: Dictionary, world_to_local: Projection) -> ShaderMateri
 	gl.set_shader_parameter("sill", float(data["glass_span"][0]))
 	gl.set_shader_parameter("head", float(data["glass_span"][1]))
 	return gl
+
+
+## What the player has changed about the room (the game's RoomOptions, by its group and this method's name; the demo has
+## none). `finish` is a surface's: {tint, texture, tile, roughness, ...}, {} for the room's own. The materials are this
+## visit's own, so nothing has to be copied. The light in the bake, and the room in its windows' reflection, stay those of
+## the walls it was baked with.
+func set_room_option(id: String, value: Variant, finish: Dictionary) -> void:
+	if id == "snowfall":
+		for key: String in data["flakes"]:
+			var flakes := _model.find_child("flakes_" + key, true, false) as Node3D
+			if flakes != null:
+				flakes.visible = bool(value)
+		return
+	if not OPTION_SURFACES.has(id):
+		return
+	var part := str(OPTION_SURFACES[id][0])
+	var of := part.trim_prefix("bed_")
+	var own := finish.get("texture") == null
+	var m := _mats[part] as ShaderMaterial
+	m.set_shader_parameter("albedo_tex", _tex(data["tex"][of]) if own else finish["texture"] as Texture2D)
+	var tile: Vector2 = Vector2.ONE if own else finish["tile"]
+	m.set_shader_parameter("uv_scale", Vector2.ONE if own else Vector2.ONE * float(OPTION_SURFACES[id][1]) / tile)
+	m.set_shader_parameter("tint", finish.get("tint", Color.WHITE))
+	m.set_shader_parameter("roughness", float(PT_ROUGHNESS.get(of, 0.85)) if own else float(finish["roughness"]))
+	# what shines in the room shows its new walls
+	_recapture(_probe, living_shown)
+	_recapture(_bed_probe, bed_shown)
 
 
 func _apply_materials(root: Node) -> void:

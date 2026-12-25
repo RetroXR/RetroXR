@@ -993,6 +993,56 @@ that come from a mod unless `--keep-mod-objects` (list those mods in your
 pictures are copied beside the layout. An older RetroXR has no
 `register_room_layout`: call it behind `api.has_method(&"register_room_layout")`.
 
+A **room option** is a row on the SCENE tab's Room Options page: something the player can
+change about the room, kept in their save, and the same for everybody in a session (the
+host picks). A room with no option has no such page. Add them to your own room (register it
+first) or to one of the game's:
+
+```gdscript
+if api.has_method(&"register_room_options"):
+    api.register_room_finish("xenu.mod:roses", {"label": "Rose Wallpaper", "for": ["wall"],
+        "texture": "res://mods/xenu.mod/roses.png", "meters": 0.6})
+    api.register_room_options("xenu.mod:attic", [
+        {"id": "xenu.mod:north", "type": "surface", "of": "wall", "label": "Window Wall",
+            "group": "Walls", "meshes": ["Room/NorthWall"]},
+        {"id": "xenu.mod:lamp", "type": "switch", "label": "Lava Lamp", "nodes": ["LavaLamp"]},
+        {"id": "xenu.mod:weather", "type": "choice", "label": "Weather",
+            "choices": [["Clear", "clear"], ["Rain", "rain"]]},
+    ])
+```
+
+- **surface**: `meshes` are MeshInstance3Ds by path from the room's root, and `of` is `wall`,
+  `floor` or `ceiling`. The player picks from every finish for that kind: the game's, every
+  mod's, and pictures in their own `textures` folder. It works on Godot's own materials and
+  on the game's room shader. If the finish runs backward or upside down on a mesh in the
+  room shader, turn it with `sense`, such as `Vector2(-1, -1)`.
+- **switch**: `nodes` are hidden and stopped while it is off. `default` is `true`.
+- **choice**: at least two `[label, value]` pairs, each value a number, a string or a bool.
+  `default` is the first.
+
+`group` is the heading a row stands under and `hint` a line of help; both are optional. A
+**finish** is a paint (`color`) or a `texture` with the `meters` one tile of it covers, and
+may have `normal`, `roughness_tex`, `ao`, `roughness` and `swatch`, a small square picture for the
+list. Finishes are offered in every room.
+
+To act on an option yourself, put a node of the room in the group `room_option_listener`:
+
+```gdscript
+func _ready() -> void:
+    add_to_group(&"room_option_listener")
+    const OPTIONS := "res://Scripts/Objects/room/room_options.gd"
+    if ResourceLoader.exists(OPTIONS):    # an older RetroXR has none
+        load(OPTIONS).tell(self)    # what was picked before this node was here
+
+func set_room_option(id: String, value: Variant, _finish: Dictionary) -> void:
+    if id == "xenu.mod:weather":
+        $Rain.emitting = value == "rain"
+```
+
+It is told of every option in the room, so look at the id. **Option and finish ids are kept
+in the player's saves: never rename one.** While your mod is off, what was picked is kept and
+the room shows its own.
+
 `thumbnail` is optional: a 16:9 picture for the room's card (640 x 360 is the
 size a saved slot's own picture is drawn at). Once the player saves a slot in the
 room, that slot's picture is shown instead. Without one, the card uses the pack's

@@ -1,10 +1,12 @@
 ## SpawnMenuSceneView — the menu's SCENE tab: pick a room, or manage a room's
 ## save slots.
 ##
-## A ribbon of two pages. ROOMS is two panels stacked in one Control, one visible
+## A ribbon of pages. ROOMS is two panels stacked in one Control, one visible
 ## at a time: the room picker, and the slot grid you reach through the card of any
 ## room RoomCatalog gives slots. OBJECTS (SceneObjectsPage) lists what is spawned
-## in the room, nearest first, to find or delete.
+## in the room, nearest first, to find or delete. ROOM OPTIONS (RoomOptionsPage) is
+## what the room being stood in lets the player change, and is there only for a
+## room that lets them change something.
 ## Everything it wants done it asks for by signal — SpawnMenu2D relays these to
 ## its own, so the controller on the far side is unchanged.
 class_name SpawnMenuSceneView
@@ -48,9 +50,12 @@ var _states_title:  Label           = null
 var _save_bar:      Control         = null
 var _tabs:          TabContainer    = null
 var _objects_page:  SceneObjectsPage = null
+var _options_page:  RoomOptionsPage = null
+var _ribbon:        Control         = null
 
 const ROOMS_TAB   := 0
 const OBJECTS_TAB := 1
+const OPTIONS_TAB := 2
 
 
 static func create() -> SpawnMenuSceneView:
@@ -67,6 +72,8 @@ static func _scene_manager() -> Node:
 func active_scroll() -> ScrollContainer:
 	if _tabs != null and _tabs.current_tab == OBJECTS_TAB:
 		return _objects_page.active_scroll()
+	if _tabs != null and _tabs.current_tab == OPTIONS_TAB:
+		return _options_page.active_scroll()
 	return _states_scroll if _states_panel != null and _states_panel.visible else _rooms_scroll
 
 
@@ -81,13 +88,17 @@ func _build() -> void:
 	_tabs.add_child(rooms_page)
 	_objects_page = SceneObjectsPage.create()
 	_tabs.add_child(_objects_page)
+	_options_page = RoomOptionsPage.create()
+	_tabs.add_child(_options_page)
 	_tabs.tab_changed.connect(func(_i: int) -> void:
 		scroll_changed.emit(active_scroll()))
 	# A mod may add a tab of its own here (ModApi.register_menu_page).
 	MenuPageCatalog.add_tabs("scene", _tabs, null)
-	var ribbon := TabStrip.wrap(_tabs)
-	ribbon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(ribbon)
+	_ribbon = TabStrip.wrap(_tabs)
+	_ribbon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_ribbon)
+	# Until the menu is opened in a room that has some: this is built before any room is.
+	TabStrip.show_tab(_ribbon, OPTIONS_TAB, false)
 
 	# ── Level 1: Rooms panel ──────────────────────────────────────────────────
 	var rooms_scroll := MenuStyle.vscroll()
@@ -196,12 +207,24 @@ func show_rooms() -> void:
 	_sync_passthrough_card()
 	_sync_mod_room_cards()
 	_sync_room_pictures()
+	_sync_options_tab()
 	if _rooms_panel:
 		_rooms_panel.visible = true
 	if _states_panel:
 		_states_panel.visible = false
 	scroll_changed.emit(active_scroll())
 	pictures_shown.emit()
+
+
+## The Room Options tab, for a room that has any. Asked each time the menu's SCENE page opens, as the room and what mods
+## bring to it both change under a menu that was built once.
+func _sync_options_tab() -> void:
+	TabStrip.show_tab(_ribbon, OPTIONS_TAB, _options_page.refresh())
+
+
+## The Room Options page, for tests and probes.
+func options_page() -> RoomOptionsPage:
+	return _options_page
 
 
 ## The Objects page, for tests and probes.

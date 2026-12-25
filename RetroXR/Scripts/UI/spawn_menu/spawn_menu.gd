@@ -205,6 +205,7 @@ func _ready() -> void:
 	RomLibrary.ensure_dvd_root()
 	RomLibrary.ensure_music_root()
 	RomLibrary.ensure_posters_root()
+	RomLibrary.ensure_textures_root()
 	_build_ui()
 
 

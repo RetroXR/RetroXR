@@ -15,9 +15,11 @@ extends Node
 ##   paint   a mesh -> the tint of the material it wears, on every mesh that wears it
 ##   own     a mesh -> a tint for that mesh alone
 ##   lights  a light -> its color
+##   name    what the Room Options page calls it
 const LOOKS := {
 	# The 90s bedroom with one slate-blue wall behind the bed, the others off-white, and a whiter ceiling light.
 	"bedroom_blue": {
+		"name": "Blue Bedroom",
 		"paint": {
 			"Room/WestWallN": Color(0.87, 0.84, 0.79),
 			"Room/Ceiling": Color(0.94, 0.93, 0.9),
@@ -55,13 +57,24 @@ func set_look(id: String) -> void:
 		return
 	var shell := get_node_or_null(shell_lighting_path) as ShellLighting
 	if shell == null:
-		_repaint(id)
+		_dress(id)
 	else:
 		if look.is_empty():
 			_authored_bake = shell.gi_bake
-		shell.change_bake(_authored_bake if id.is_empty() else id, _repaint.bind(id))
+		shell.change_bake(_authored_bake if id.is_empty() else id, _dress.bind(id))
 	print("[RoomLook] '%s' -> '%s': %d meshes and %d lights changed" % [look, id, _materials.size(), _colors.size()])
 	look = id
+
+
+## The look, under whatever the player has put on the walls (RoomOptions): that comes off first and goes back on last,
+## or the look would take a wallpaper for the room's own plaster and tint it.
+func _dress(id: String) -> void:
+	var options := RoomOptions.in_room(get_parent())
+	if options != null:
+		options.lift()
+	_repaint(id)
+	if options != null:
+		options.lay()
 
 
 func _repaint(id: String) -> void:

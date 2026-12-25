@@ -584,6 +584,15 @@ static func scan_posters() -> Array[Dictionary]:
 	return results
 
 
+## The player's own pictures for a room's walls and floors (RoomTextures).
+static func default_textures_root() -> String:
+	return DataPaths.media_root("textures")
+
+
+static func ensure_textures_root() -> void:
+	_ensure_root("textures")
+
+
 ## Path to the TV root — the set's channel list (channels.json) lives here, and
 ## it is where a guide cache or channel logos would go later.
 static func default_tv_root() -> String:
