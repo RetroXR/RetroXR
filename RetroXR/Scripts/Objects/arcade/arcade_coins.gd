@@ -27,6 +27,9 @@ const QUARTER_VARIANTS: Array = [
 	{"id": "virginia_2000", "label": "Virginia, Jamestown ships (2000)"},
 	{"id": "illinois_2003", "label": "Illinois, Abraham Lincoln (2003)"},
 	{"id": "washington_2007", "label": "Washington State, salmon and Mount Rainier (2007)"},
+	{"id": "ohio_2002", "label": "Ohio, Wright Flyer and astronaut (2002)"},
+	{"id": "indiana_2002", "label": "Indiana, racing car (2002)"},
+	{"id": "texas_2004", "label": "Texas, the Lone Star (2004)"},
 ]
 const YEN_VARIANTS: Array = [
 	{"id": "sakura", "label": "Cherry blossoms (1967-)"},

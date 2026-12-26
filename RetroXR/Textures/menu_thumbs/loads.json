@@ -1147,6 +1147,11 @@
 		"res://imported-assets/arcade/coins/jp_100yen_inaho_1959_inaho_1959_albedo.png",
 		"res://imported-assets/arcade/coins/jp_100yen_inaho_1959_inaho_1959_normal.png"
 	],
+	"token:as:indiana_2002:coin_us_quarter": [
+		"res://imported-assets/arcade/coins/us_quarter_indiana_2002.glb",
+		"res://imported-assets/arcade/coins/us_quarter_indiana_2002_indiana_2002_albedo.png",
+		"res://imported-assets/arcade/coins/us_quarter_indiana_2002_indiana_2002_normal.png"
+	],
 	"token:as:island_blue:playstation2_memory_card": [
 		"res://Scenes/Objects/media/ps2_memory_card.tscn"
 	],
@@ -1550,6 +1555,11 @@
 		"res://imported-assets/consoles/playstation/ps1_memory_card.glb",
 		"res://imported-assets/consoles/playstation/ps1_memory_card_Image_5.png"
 	],
+	"token:as:ohio_2002:coin_us_quarter": [
+		"res://imported-assets/arcade/coins/us_quarter_ohio_2002.glb",
+		"res://imported-assets/arcade/coins/us_quarter_ohio_2002_ohio_2002_albedo.png",
+		"res://imported-assets/arcade/coins/us_quarter_ohio_2002_ohio_2002_normal.png"
+	],
 	"token:as:onimusha_3:playstation2_memory_card": [
 		"res://Scenes/Objects/media/ps2_memory_card.tscn"
 	],
@@ -1808,6 +1818,11 @@
 		"res://Scenes/Objects/media/memory_card.tscn",
 		"res://imported-assets/consoles/playstation/ps1_memory_card.glb",
 		"res://imported-assets/consoles/playstation/ps1_memory_card_Image_5.png"
+	],
+	"token:as:texas_2004:coin_us_quarter": [
+		"res://imported-assets/arcade/coins/us_quarter_texas_2004.glb",
+		"res://imported-assets/arcade/coins/us_quarter_texas_2004_texas_2004_albedo.png",
+		"res://imported-assets/arcade/coins/us_quarter_texas_2004_texas_2004_normal.png"
 	],
 	"token:as:toro_shooting_star:playstation2_memory_card": [
 		"res://Scenes/Objects/media/ps2_memory_card.tscn"

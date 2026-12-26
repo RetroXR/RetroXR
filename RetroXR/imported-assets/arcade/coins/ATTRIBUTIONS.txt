@@ -25,6 +25,15 @@ illinois_2003, Illinois, Abraham Lincoln (2003):
 washington_2007, Washington State, salmon and Mount Rainier (2007):
     front: state-2007-washington_obverse_unc_usmint.jpg: United States Mint image, Public domain (U.S. government work), design use per U.S. Mint policy (https://www.usmint.gov/coins/coin-medal-programs/50-state-quarters)
     back: state-2007-washington_reverse_unc_usmint.jpg: United States Mint image, Public domain (U.S. government work), design use per U.S. Mint policy (https://www.usmint.gov/coins/coin-medal-programs/50-state-quarters)
+ohio_2002, Ohio, Wright Flyer and astronaut (2002):
+    front: state-2003-illinois_obverse_unc_usmint.jpg: United States Mint image, Public domain (U.S. government work), design use per U.S. Mint policy (https://www.usmint.gov/coins/coin-medal-programs/50-state-quarters)
+    back: state-2002-ohio_reverse_unc_usmint.jpg: United States Mint image, Public domain (U.S. government work), design use per U.S. Mint policy (https://www.usmint.gov/coins/coin-medal-programs/50-state-quarters)
+indiana_2002, Indiana, racing car (2002):
+    front: state-2003-illinois_obverse_unc_usmint.jpg: United States Mint image, Public domain (U.S. government work), design use per U.S. Mint policy (https://www.usmint.gov/coins/coin-medal-programs/50-state-quarters)
+    back: state-2002-indiana_reverse_unc_usmint.jpg: United States Mint image, Public domain (U.S. government work), design use per U.S. Mint policy (https://www.usmint.gov/coins/coin-medal-programs/50-state-quarters)
+texas_2004, Texas, the Lone Star (2004):
+    front: state-2004-texas_obverse_unc_usmint.jpg: United States Mint image, Public domain (U.S. government work), design use per U.S. Mint policy (https://www.usmint.gov/coins/coin-medal-programs/50-state-quarters)
+    back: state-2004-texas_reverse_unc_usmint.jpg: United States Mint image, Public domain (U.S. government work), design use per U.S. Mint policy (https://www.usmint.gov/coins/coin-medal-programs/50-state-quarters)
 
 sakura, Cherry blossoms (1967-):
     front: cupronickel-1967_obverse_1989_commons-tiagolubiana.jpg: TiagoLubiana, Public domain (https://commons.wikimedia.org/wiki/File:Moeda_de_100_ienes_1989.jpg)
