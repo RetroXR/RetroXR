@@ -44,6 +44,8 @@ const CART_SIZES := {
 	"zxspectrum": Vector3(0.0508, 0.0284, 0.0144),
 	# The Atari 8-bits': the brown shell (RetroXR-models atari/800xl/cart: 65 x 79.9 x 20).
 	"atari800": Vector3(0.065, 0.0799, 0.020),
+	# The MSX's (RetroXR-models sony/msx/cart: 109 x 69.4 x 16.8).
+	"msx": Vector3(0.109, 0.0694, 0.0168),
 }
 
 ## Systems whose medium is a cassette when the file says nothing: neither Sinclair ever had
@@ -131,6 +133,13 @@ const EXTENSIONS := {
 		"cas": KIND_TAPE,
 		"atr": KIND_FLOPPY_525, "xfd": KIND_FLOPPY_525, "dcm": KIND_FLOPPY_525, "atx": KIND_FLOPPY_525,
 		"xex": KIND_FLOPPY_525, "com": KIND_FLOPPY_525,
+	},
+	# The MSX (blueMSX's formats): cartridge images, .mx1 and .mx2 naming their generation, and an
+	# archive, which is mostly one; 3.5-inch disks for the HBD-50 and lists of them; cassettes.
+	"msx": {
+		"rom": KIND_CART, "ri": KIND_CART, "mx1": KIND_CART, "mx2": KIND_CART, "zip": KIND_CART,
+		"dsk": KIND_FLOPPY, "m3u": KIND_FLOPPY,
+		"cas": KIND_TAPE,
 	},
 }
 

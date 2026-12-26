@@ -45,6 +45,8 @@ static func build(unit: RetroExpansion) -> PowerInput:
 		return null
 	var profile := PowerProfiles.for_machine(unit.expansion_id, "")
 	var inlet := str(profile.get("inlet", ""))
+	if inlet == SystemPower.CORD_INLET:
+		return _build_own_cord(unit)
 	if inlet != "dc" and inlet != "c14":
 		return null
 	_build_bay(unit, profile)
@@ -70,6 +72,16 @@ static func build(unit: RetroExpansion) -> PowerInput:
 	print("[Power] %s: its own %s (%s), %s" % [input.label, "C14 inlet" if inlet == "c14" else "DC IN",
 		jack.connector, where])
 	_build_outlet(unit, profile, input)
+	return input
+
+
+## A supply inside the unit on a mains cord that does not come off (the HBD-50's), from the
+## shell's or the built body's PowerCordExit (its -Z the way the cord goes), as a deck's.
+static func _build_own_cord(unit: RetroExpansion) -> PowerInput:
+	var shell := unit.get_node_or_null("Shell")
+	var input := ApplianceMains.hook_up(unit, shell if shell != null else unit)
+	input.label = "%s (%s)" % [ExpansionCatalog.label_of(unit.expansion_id), unit.name]
+	input.power_changed.connect(func(live: bool) -> void: _on_power_changed(unit, live))
 	return input
 
 

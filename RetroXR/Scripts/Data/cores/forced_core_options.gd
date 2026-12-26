@@ -878,6 +878,41 @@ static func hatari_machine(core: String, systemid: String, monitor: String, joys
 		"hatari_vkbd": "disabled"}
 
 
+## blueMSX's machine, for an MSX and for the others it runs. Its options are one file for the core,
+## so what an MSX pins would reach a ColecoVision: every system on it is told its own.
+##   msx      `planned` is MsxMachine.plan's answer. Never "Auto", and nothing at all when it
+##            refused (the machine then does not start). 50 Hz: the HB-75P is a PAL machine, and on
+##            "Auto" a profile that is not one of the core's own runs a fifth too fast.
+##   others   "Auto" goes by the file (.col, .sg, .sc), but no file says Spectravideo. The player's
+##            own choice of machine (`saved`) stays while it is one of that system's.
+## `bluemsx_sunriseide_enable` takes a cartridge slot, and `bluemsx_overscan` is an MSX2's.
+static func bluemsx_machine(core: String, systemid: String, planned: Dictionary, saved := "") -> Dictionary:
+	if core != MsxMachine.CORE:
+		return {}
+	if systemid == MsxMachine.SYSTEM:
+		var machine := str(planned.get("machine", ""))
+		if machine.is_empty():
+			return {}
+		var second := str(planned.get("additional", ""))
+		return {"bluemsx_msxtype": machine, "bluemsx_vdp_synctype": "50Hz",
+			"bluemsx_additional_cart": second if not second.is_empty() else "disabled",
+			"bluemsx_overscan": "disabled", "bluemsx_sunriseide_enable": "disabled"}
+	var own: Array = _BLUEMSX_MACHINES.get(systemid, [])
+	var machine_name := str(own[0]) if not own.is_empty() else "Auto"
+	for prefix: String in own.slice(1):
+		if saved.begins_with(prefix):
+			machine_name = saved
+	return {"bluemsx_msxtype": machine_name, "bluemsx_vdp_synctype": "Auto", "bluemsx_additional_cart": "disabled"}
+
+
+## systemid -> [its machine, then how the names of the others a player may have chosen begin].
+const _BLUEMSX_MACHINES := {
+	"colecovision": ["Auto", "Coleco"],
+	"sg-1000": ["Auto", "SEGA"],
+	"spectravideo": ["SVI - Spectravideo SVI-328", "SVI"],
+}
+
+
 ## The Vita in the room has a touch screen on its face and a touchpad on its back,
 ## each its own surface: RetroSystem sends the front on port 0's pointer and the
 ## rear on port 1's (feed_touch_point), and RetroXR's vita3k reads them so under

@@ -70,6 +70,8 @@ const _NUMBER_FIELDS := [
 	"power_switch",
 	# A cabinet's own say over the arcade attract option -- see RetroSystem.attract_override.
 	"attract",
+	# Which MSX a machine was made -- see RetroSystem.msx_generation.
+	"msx_generation",
 	# The length a player forced on a lead at spawn, in metres. Absent means the
 	# scene's own -- see CompositeCable.cord_length.
 	"cord_length",
@@ -340,6 +342,8 @@ const AMIGA_1084_CABLE_SCENE := "res://Scenes/Objects/cables/amiga_1084_cable.ts
 const AMIGA_1080_CABLE_SCENE := "res://Scenes/Objects/cables/amiga_1080_cable.tscn"
 const ATARI_ST_MONITOR_CABLE_SCENE := "res://Scenes/Objects/cables/atari_st_monitor_cable.tscn"
 const ATARI_ST_SCART_CABLE_SCENE := "res://Scenes/Objects/cables/atari_st_scart_cable.tscn"
+const MSX_AV_CABLE_SCENE     := "res://Scenes/Objects/cables/msx_av_cable.tscn"
+const SCART_CABLE_SCENE      := "res://Scenes/Objects/cables/scart_cable.tscn"
 const HDMI_CABLE_SCENE       := "res://Scenes/Objects/cables/hdmi_cable.tscn"
 ## Component leads (Y/Pb/Pr + L/R) off a Multi Out: the Wii's and a PlayStation 2's.
 const WII_COMPONENT_CABLE_SCENE := "res://Scenes/Objects/system_models/wii/wii_component_cable.tscn"
@@ -552,6 +556,7 @@ const C1351_MOUSE_SCENE      := "res://Scenes/Objects/peripherals/c1351_mouse.ts
 const AMIGA500_MOUSE_SCENE   := "res://Scenes/Objects/peripherals/amiga500_mouse.tscn"
 const AMIGA1000_MOUSE_SCENE  := "res://Scenes/Objects/peripherals/amiga1000_mouse.tscn"
 const ATARI_ST_MOUSE_SCENE   := "res://Scenes/Objects/peripherals/atari_st_mouse.tscn"
+const MSX_MOUSE_SCENE        := "res://Scenes/Objects/peripherals/msx_mouse.tscn"
 const NES_ROB_SCENE          := "res://Scenes/Objects/peripherals/rob/nes_rob.tscn"
 const SUPER_SCOPE_SCENE      := "res://Scenes/Objects/peripherals/super_scope.tscn"
 const SUPER_SCOPE_RX_SCENE   := "res://Scenes/Objects/peripherals/super_scope_receiver.tscn"
@@ -649,6 +654,9 @@ const LEAD_SCENES := {
 	# The Atari ST's Monitor socket to the SM124 or the SC1224, and to a set's SCART socket.
 	"atari_st_monitor_cable": ATARI_ST_MONITOR_CABLE_SCENE,
 	"atari_st_scart_cable": ATARI_ST_SCART_CABLE_SCENE,
+	# The MSX's VIDEO AUDIO to a set's phonos, and SCART to SCART (its RGB).
+	"msx_av_cable": MSX_AV_CABLE_SCENE,
+	"scart_cable": SCART_CABLE_SCENE,
 	"sega32x_conversion_cable": SEGA32X_CONVERSION_CABLE_SCENE,
 	"dc_av_cable": DC_AV_CABLE_SCENE,
 	"ps2_av_cable": PS2_AV_CABLE_SCENE,
@@ -2452,7 +2460,7 @@ const _KIND_SCENES := {
 	"ps2_multitap": [PS2_MULTITAP_SCENE], "nes_satellite_receiver": [NES_SATELLITE_RX_SCENE],
 	"retro_mouse": [RETRO_MOUSE_SCENE], "snes_mouse": [SNES_MOUSE_SCENE], "n64_mouse": [N64_MOUSE_SCENE], "c1351_mouse": [C1351_MOUSE_SCENE],
 	"amiga500_mouse": [AMIGA500_MOUSE_SCENE], "amiga1000_mouse": [AMIGA1000_MOUSE_SCENE],
-	"atari_st_mouse": [ATARI_ST_MOUSE_SCENE],
+	"atari_st_mouse": [ATARI_ST_MOUSE_SCENE], "sony_mos1": [MSX_MOUSE_SCENE],
 	"pad_receiver": [PAD_RECEIVER_SCENE], "keyboard_receiver": [KEYBOARD_RECEIVER_SCENE],
 	"mouse_receiver": [MOUSE_RECEIVER_SCENE], "vcr_tape": [TAPE_SCENE], "dvd_disc": [DVD_DISC_SCENE],
 	"audio_disc": [AUDIO_DISC_SCENE], "audio_cassette": [AUDIO_CASSETTE_SCENE],
@@ -3560,6 +3568,9 @@ func _serialize_system(sys: RetroSystem, id: int, n3d: Node3D,
 	# A cabinet that was told to attract or not to; omitted while it follows the global pref.
 	if sys.attract_override != ArcadeAttract.OVERRIDE_FOLLOW:
 		result["attract"] = sys.attract_override
+	# Which MSX the player made this one; omitted while its game says.
+	if sys.msx_generation != MsxMachine.GEN_AUTO:
+		result["msx_generation"] = sys.msx_generation
 	# A touch screen's feel, once the player has set it (TouchFeel); omitted while it is the
 	# screen's own, so no room changes.
 	if sys.touch_mm >= 0.0:
@@ -4564,6 +4575,9 @@ func _serialize_peripheral(node: Node, id: int, n3d: Node3D, node_to_id: Diction
 	elif node is AtariStMouse:
 		# Before the 1351's arm, for the Amiga mouse's reason.
 		obj_type = "atari_st_mouse"
+	elif node is MsxMouse:
+		# Before the 1351's arm too.
+		obj_type = "sony_mos1"
 	elif node is C1351Mouse:
 		# Before the RetroMouse arm too, for the SNES mouse's reason.
 		obj_type = "c1351_mouse"
@@ -5097,6 +5111,7 @@ const CONTROLLER_SCENES := [
 	"res://Scenes/Objects/controllers/vb/vb_controller.tscn",
 	"res://Scenes/Objects/controllers/atari/atari_2600_cx40.tscn",
 	"res://Scenes/Objects/controllers/atari/atari_2600_cx30.tscn",
+	"res://Scenes/Objects/controllers/sony/sony_js55.tscn",
 	"res://Scenes/Objects/controllers/playstation/ps1_controller.tscn",
 	"res://Scenes/Objects/controllers/playstation/ps1_dualshock.tscn",
 	"res://Scenes/Objects/controllers/n64/n64_controller.tscn",
@@ -5333,6 +5348,7 @@ const _LOAD_KINDS := {
 	"amiga500_mouse": &"_load_amiga_mouse",
 	"amiga1000_mouse": &"_load_amiga_mouse",
 	"atari_st_mouse": &"_load_atari_st_mouse",
+	"sony_mos1": &"_load_msx_mouse",
 	"pad_receiver": &"_load_pad_receiver",
 	"keyboard_receiver": &"_load_keyboard_receiver",
 	"mouse_receiver": &"_load_mouse_receiver",
@@ -5365,6 +5381,8 @@ func _load_system(data: Dictionary) -> Node3D:
 	sys.cabinet_art_enabled = bool(data.get("cabinet_art", true))
 	sys.attract_override = clampi(int(data.get("attract", ArcadeAttract.OVERRIDE_FOLLOW)),
 		ArcadeAttract.OVERRIDE_FOLLOW, ArcadeAttract.OVERRIDE_OFF)
+	sys.msx_generation = clampi(int(data.get("msx_generation", MsxMachine.GEN_AUTO)),
+		MsxMachine.GEN_AUTO, MsxMachine.GEN_MSX2)
 	# Through TouchFeel.ordered, so a hand-edited save cannot put lift-off inside touch.
 	if data.has("touch_mm") or data.has("lift_mm"):
 		var feel := TouchFeel.ordered(float(data.get("touch_mm", data.get("lift_mm", 0.0))),
@@ -5580,6 +5598,13 @@ func _load_c1351_mouse(data: Dictionary) -> Node3D:
 
 func _load_atari_st_mouse(data: Dictionary) -> Node3D:
 	var mouse := load_scene(ATARI_ST_MOUSE_SCENE).instantiate() as AtariStMouse
+	mouse.sensitivity = data.get("sensitivity", 2400.0)
+	mouse.stick_distance = data.get("stick_distance", 0.035)
+	return mouse
+
+
+func _load_msx_mouse(data: Dictionary) -> Node3D:
+	var mouse := load_scene(MSX_MOUSE_SCENE).instantiate() as MsxMouse
 	mouse.sensitivity = data.get("sensitivity", 2400.0)
 	mouse.stick_distance = data.get("stick_distance", 0.035)
 	return mouse

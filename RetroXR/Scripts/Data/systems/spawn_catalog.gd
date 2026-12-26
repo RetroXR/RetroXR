@@ -407,6 +407,15 @@ const _PERIPHERALS: Dictionary = {
 		{"kind": "peripheral", "label": "SC1224 Monitor (color)", "spawn": "tv:atari_sc1224"},
 		{"kind": "peripheral", "label": "ST Monitor Cable", "spawn": "atari_st_monitor_cable"},
 	],
+	# The Hit Bit's own: Sony's joystick (SonyJs55) and mouse (MsxMouse), and its monitor
+	# (SonyKx14cp1Shell). Its two leads are Connectors'; the HBD-50 with its interface and the
+	# SDC-500 come by their `fits`.
+	"msx": [
+		{"kind": "peripheral", "label": "JS-55 Joystick", "spawn": "sony_js55"},
+		{"kind": "peripheral", "label": "CX40 Joystick", "spawn": "atari_2600_cx40"},
+		{"kind": "peripheral", "label": "MOS-1 Mouse", "spawn": "sony_mos1"},
+		{"kind": "peripheral", "label": "KX-14CP1 Monitor", "spawn": "tv:sony_kx14cp1"},
+	],
 	"snes": [
 		{"kind": "peripheral", "label": "SNES Mouse", "spawn": "snes_mouse"},
 		# The N64's lead: Nintendo's SNS-008 shipped with the Super Nintendo first.
@@ -545,7 +554,7 @@ const _COMPUTER_INPUT: Array = [
 ## Computers whose case IS the keyboard (the C64's and the VIC-20's wedges, the C128) and that
 ## take no PC mouse: _COMPUTER_INPUT is not on their cards.
 const _OWN_KEYBOARD: Array[String] = ["c64", "vic20", "commodore_c128", "amiga", "apple2",
-	"zx81", "zxspectrum", "atari800", "atarist"]
+	"zx81", "zxspectrum", "atari800", "atarist", "msx"]
 
 ## How a computer's picture reaches its monitor. Listed for computers only: the
 ## sockets it fits are the PC tower's and the CRT monitor's, and a console has

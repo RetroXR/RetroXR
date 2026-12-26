@@ -46,6 +46,8 @@ signal screen_param_changed(key: String, value: Variant)
 signal cabinet_art_toggled(enabled: bool)
 ## The cabinet's own say over the arcade attract option (ArcadeAttract.OVERRIDE_*).
 signal attract_override_changed(mode: int)
+## Which MSX this machine is (MsxMachine.GEN_*).
+signal msx_generation_changed(gen: int)
 ## A cabinet's coin entry units all set for another currency (ArcadeCoinEntries.set_all): the ArcadeCoins kind.
 signal coin_entry_kind_changed(kind: String)
 ## DIP tab (cabinets): open or shut the running core's own DIP screen on the game's screen.
@@ -142,6 +144,11 @@ var _cabinet_art_check: VRToggle = null
 var _attract_row: HBoxContainer = null
 var _attract_button: Button = null
 var _attract_mode: int = 0
+## The Machine row's words, by MsxMachine.GEN_*.
+const MSX_GENERATIONS := ["By Game", "MSX", "MSX2"]
+var _msx_row: HBoxContainer = null
+var _msx_button: Button = null
+var _msx_generation: int = 0
 var _coin_entry_row: HBoxContainer = null
 var _coin_entry_button: Button = null
 ## The kinds the Coin Entries button steps through, their labels, and the one shown ("" when the units differ).
@@ -568,6 +575,34 @@ func _build_ui() -> void:
 		_attract_button.text = _attract_text(_attract_mode)
 		attract_override_changed.emit(_attract_mode))
 	_attract_row.add_child(_attract_button)
+
+	# Which MSX the machine is: what its game says, or one of the two the player picks.
+	_msx_row = HBoxContainer.new()
+	_msx_row.name = "MsxGenerationRow"
+	_msx_row.custom_minimum_size = Vector2(0, 56)
+	_msx_row.add_theme_constant_override("separation", 8)
+	_msx_row.visible = false
+	sys_rows.add_child(_msx_row)
+
+	var msx_lbl := Label.new()
+	msx_lbl.text = "Machine"
+	msx_lbl.tooltip_text = "MSX or MSX2, from the next power-on. By Game goes by the game's file, and is an MSX2 when that doesn't say."
+	msx_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	msx_lbl.add_theme_font_size_override("font_size", 18)
+	msx_lbl.add_theme_color_override("font_color", COLOR_ROW)
+	msx_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_msx_row.add_child(msx_lbl)
+
+	_msx_button = Button.new()
+	_msx_button.custom_minimum_size = Vector2(190, 44)
+	_msx_button.add_theme_font_size_override("font_size", 16)
+	_msx_button.pressed.connect(func():
+		if _suppress_signal:
+			return
+		_msx_generation = (_msx_generation + 1) % MSX_GENERATIONS.size()
+		_msx_button.text = MSX_GENERATIONS[_msx_generation]
+		msx_generation_changed.emit(_msx_generation))
+	_msx_row.add_child(_msx_button)
 
 	# A cabinet's coin entries: every slot's unit set for one currency (the owner, 2026-12-08). A unit can also be swapped by hand
 	# behind an open coin door; this sets them all.
@@ -1274,6 +1309,15 @@ func populate_system(video_out: bool, show_video_out: bool, ignore_grav: bool,
 		_attract_mode = maxi(attract_mode, 0)
 		_attract_button.text = _attract_text(_attract_mode)
 	_suppress_signal = false
+
+
+## The Machine row: `gen` is RetroSystem.msx_generation, -1 hiding it (every machine but an MSX).
+func populate_msx(gen: int) -> void:
+	if _msx_row == null:
+		return
+	_msx_row.visible = gen >= 0
+	_msx_generation = clampi(gen, 0, MSX_GENERATIONS.size() - 1)
+	_msx_button.text = MSX_GENERATIONS[_msx_generation]
 
 
 ## The System tab's "Hold" row: `hold` is RetroSystem.get_handheld_hold(), "" hiding

@@ -36,6 +36,16 @@ var drive_list := ""
 ## (the computer's drive empty), or nothing booted.
 var own_disk_first := false
 
+## What an MSX's plan (MsxMachine) says of this power-on. `launch_refusal`: {} to start, or
+## {title, description, log}, which RetroSystem.power_on shows in place of its own verdict.
+## `launch_notices`: said once it has started. `msx_disks_live`: whether a disk changed now
+## reaches the core (SystemTray.request_disk_op); it does only when the run began with a drive.
+var launch_refusal: Dictionary = {}
+var launch_notices: Array[Dictionary] = []
+var msx_disks_live := false
+## The plan the machine runs on: what it was started as, whatever is changed in the room since.
+var _msx_running: Dictionary = {}
+
 
 func setup(host: RetroSystem) -> void:
 	_host = host
@@ -265,6 +275,12 @@ func apply_expansion_launch() -> Dictionary:
 	var roms := expansion_roms(spec) if not spec.is_empty() else ([] as Array[String])
 	drive_list = ""
 	own_disk_first = false
+	launch_refusal = {}
+	launch_notices.clear()
+	msx_disks_live = false
+	if is_msx():
+		_apply_msx()
+		return spec
 
 	if roms.is_empty():
 		# Nothing to boot from the stack: either it has been unbolted, or every
@@ -308,6 +324,131 @@ func apply_expansion_launch() -> Dictionary:
 		var key: String = fm.keys()[0]
 		print("[Expansion] FM Sound Unit: %s %s for this power-on (read at load)" % [key, fm[key]])
 	return spec
+
+
+# ── the MSX (MsxMachine) ──────────────────────────────────────────────────────
+
+## Whether this is an MSX on blueMSX (`core` when the caller has it).
+func is_msx(core := "") -> bool:
+	return _host.systemid == MsxMachine.SYSTEM \
+		and (core if not core.is_empty() else _host.resolve_core_name()) == MsxMachine.CORE
+
+
+## What is in the machine, for MsxMachine.plan. A disk or a tape in the machine's own slot is
+## the PC Tower's: it stands in for the drive and the recorder too.
+func msx_facts() -> Dictionary:
+	var facts := {"sys_dir": CoreDownloadManager.default_system_dir(MsxMachine.CORE),
+		"slot2": _host.slot2_media_path(), "generation": _host.msx_generation,
+		"no_disk": MsxMachine.no_disk_list_path()}
+	_msx_own_medium(facts, _msx_own_path())
+	for unit in _host.get_expansions():
+		var kinds := ExpansionCatalog.media_kinds_of(unit.expansion_id)
+		if Slot2Catalog.takes_unit(_host.systemid, unit.expansion_id):
+			facts["drive"] = true
+		elif kinds.has(MediaForm.KIND_FLOPPY):
+			facts["drive"] = true
+			facts["disk"] = unit.drive_media_path()
+			facts["drive_dark"] = str(facts["disk"]).is_empty() and not unit.get_loaded_media_path().is_empty()
+		elif kinds.has(MediaForm.KIND_TAPE):
+			facts["tape"] = unit.drive_media_path()
+	return facts
+
+
+## What is in the machine's own slot, or was put in rom_path with no object (never by us).
+func _msx_own_path() -> String:
+	var own := host_media_path()
+	if own.is_empty() and not _stack_set_rom_path and not BiosBoot.is_empty_media(_host.rom_path):
+		own = _host.rom_path
+	return own
+
+
+static func _msx_own_medium(facts: Dictionary, path: String) -> void:
+	if path.is_empty():
+		return
+	match MediaForm.kind_for(MsxMachine.SYSTEM, path):
+		MediaForm.KIND_TAPE:
+			facts["tape"] = path
+		MediaForm.KIND_CART:
+			facts["slot1"] = path
+		_:
+			facts["drive"] = true
+			facts["disk"] = path
+
+
+## The plan for the machine as it stands, or the one it is running on.
+func msx_plan() -> Dictionary:
+	if _host.is_powered_on and not _msx_running.is_empty():
+		return _msx_running
+	return MsxMachine.plan(msx_facts())
+
+
+## Point the host at the plan's content, its profile written; or say why it may not start.
+func _apply_msx() -> void:
+	if not _unpack_msx_media():
+		return
+	var own := _msx_own_path()
+	_take_msx_plan(MsxMachine.plan(msx_facts()))
+	if not launch_refusal.is_empty():
+		return
+	_host.rom_path = str(_msx_running["content"])
+	_stack_set_rom_path = _host.rom_path != own
+	print("[MSX] %s: %s with %s%s" % [_host.name, _msx_running["machine"],
+		_host.rom_path.get_file() if not _host.rom_path.is_empty() else "nothing in it",
+		", and %s in the other slot" % str(_msx_running["additional"]).get_file()
+			if not str(_msx_running["additional"]).is_empty() else ""])
+
+
+func _take_msx_plan(planned: Dictionary) -> void:
+	_msx_running = planned
+	launch_refusal = planned["refusal"]
+	if not launch_refusal.is_empty():
+		return
+	var empty_drive := str(planned["content"]) == MsxMachine.no_disk_list_path()
+	if not MsxMachine.write_profile(CoreDownloadManager.default_system_dir(MsxMachine.CORE), planned) \
+			or (empty_drive and not MsxMachine.write_no_disk_list()):
+		launch_refusal = {"title": "The MSX cannot be set up",
+			"description": "Its machine file could not be written in the system folder.",
+			"log": "profile %s could not be written: the core would hang on it" % planned["machine"]}
+		return
+	launch_notices.assign(planned["notices"])
+	msx_disks_live = bool(planned["disks_live"])
+	_host.disc_tray().msx_drive_empty = msx_disks_live and empty_drive
+
+
+## A session starts every machine from rom_path alone: the plan for that one file, its profile
+## written. False when the machine must stay off.
+func prepare_msx_session(core: String) -> bool:
+	if not is_msx(core):
+		return true
+	var facts := {"sys_dir": CoreDownloadManager.default_system_dir(MsxMachine.CORE),
+		"generation": _host.msx_generation, "no_disk": MsxMachine.no_disk_list_path()}
+	_msx_own_medium(facts, _host.rom_path)
+	_take_msx_plan(MsxMachine.plan(facts))
+	if not launch_refusal.is_empty():
+		push_error("[MSX] %s: not started: %s" % [_host.name, launch_refusal["log"]])
+		return false
+	return true
+
+
+## Every medium that is still a .zip unpacked, and its object pointed at what came out: the core
+## reads no archive, and RetroSystem._resolve_content sees only the one file it is handed.
+func _unpack_msx_media() -> bool:
+	var media: Array[Node3D] = [_host.get_snapped_cartridge(), _host.get_slot2_cartridge()]
+	for unit in _host.get_expansions():
+		media.append(unit.get_media())
+	for medium in media:
+		if not is_instance_valid(medium) or not "rom_path" in medium:
+			continue
+		var path := str(medium.get("rom_path"))
+		if path.get_extension().to_lower() != "zip":
+			continue
+		var got := RomCompat.resolve(path, MsxMachine.CORE, MsxMachine.SYSTEM)
+		if int(got["verdict"]) == RomCompat.Verdict.UNSUPPORTED:
+			launch_refusal = {"title": "Cannot run this game", "description": str(got["message"]),
+				"log": str(got["message"])}
+			return false
+		medium.set("rom_path", str(got["path"]))
+	return true
 
 
 ## Where write_drive_list keeps its lists.

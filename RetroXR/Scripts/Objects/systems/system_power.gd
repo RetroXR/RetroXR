@@ -224,6 +224,8 @@ func _remedy(why: String) -> String:
 	var profile := PowerProfiles.for_machine(_host.model_id, _host.systemid)
 	if why.begins_with("Not plugged in") and not str(profile.get("brick", "")).is_empty():
 		return "%s. Its AC adapter is on its card in the spawn menu." % why
+	if why.begins_with("Not plugged in") and str(profile.get("inlet", "")) == CORD_INLET:
+		return "%s. Put the plug on its own cord in an outlet." % why
 	if why.begins_with("Not plugged in"):
 		return "%s. A power cord is on the spawn menu's Power tab." % why
 	return why

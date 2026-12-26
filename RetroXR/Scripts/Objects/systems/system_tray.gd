@@ -460,6 +460,8 @@ func media_left_running() -> void:
 ## Cached disk-control state from the emulation thread (async signal).
 func on_disk_control_ready(has_control: bool, count: int, current_index: int,
 		ejected: bool) -> void:
+	# blueMSX calls a drive holding no disk's path shut: it is open to the room (_msx_disk_op).
+	ejected = ejected or msx_drive_empty
 	# Log state changes (not every echo) — the boot answer and each op's result.
 	if has_control != has_disk_control or current_index != disc_index \
 			or ejected != disc_ejected:
@@ -491,6 +493,9 @@ func request_disk_op(op: int, path: String) -> void:
 		# The core-side state flips on the scheduled frame; the mirror updates
 		# via disk_control_ready then.
 		return
+	if _host.expansion_launch().is_msx():
+		_msx_disk_op(op, path)
+		return
 	if op == RetroSystem.DISK_OP_EJECT:
 		_disk_call("SetDiskEjectState", [true])
 		disc_ejected = true
@@ -503,6 +508,35 @@ func request_disk_op(op: int, path: String) -> void:
 	# RequestDiskInfo issued at power-on drains AFTER an early lid press and
 	# reports the state from before it, quietly overwriting the truth.
 	_disk_call("RequestDiskInfo", [])
+
+
+## True while the MSX's drive has nothing in it: the core is then told the path of no disk.
+var msx_drive_empty := false
+
+## The same on blueMSX, whose replace call only notes a path and whose eject does nothing: a disk
+## goes in as its image is SELECTED, which AttachUnitImage does after replacing it, and comes out
+## as the image that is not there goes in. Only a run that began with a drive has one.
+func _msx_disk_op(op: int, path: String) -> void:
+	var into := op != RetroSystem.DISK_OP_EJECT
+	if not _host.expansion_launch().msx_disks_live or not RetroSystem.can_attach_unit_images():
+		print("[MSX] %s: disk %s while running: this run has no drive, so it counts at the next power-on"
+			% [_host.name, "in" if into else "out"])
+		if into:
+			_host.machine_toast().show_notice(_host.display_name_for_toast(), "A disk is in the drive",
+				"Switch the computer off and on again for it to be read.", AchievementToast.ACCENT_WAITING)
+		return
+	var image := MsxMachine.disk_to_insert(path) if into else MsxMachine.no_disk_path()
+	if image.is_empty():
+		push_warning("[MSX] %s: %s names no disk" % [_host.name, path])
+		return
+	print("[MSX] %s: %s into the core's drive" % [_host.name, image.get_file() if into else "no disk"])
+	msx_drive_empty = not into
+	disc_ejected = not into
+	_disk_call("AttachUnitImage", [MSX_DRIVE, image])
+
+
+## The name the core's drive goes by among AttachUnitImage's units.
+const MSX_DRIVE := "msx_drive"
 
 
 ## Put `path` into the drive that is the core's image `index`, or take its disk out

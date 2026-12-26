@@ -837,6 +837,15 @@ func rgb_out_jack() -> Dictionary:
 	return {}
 
 
+## Where this shell's SCART OUT is, or {} for hardware without one (the default). The
+## svideo_out_jack() form, `position` on the panel's face and `up` its wide edge.
+## SystemAvPorts.build_scart_out builds a MultiAvPort OUT named "ScartOut" there, on hardware that
+## wears A/V sockets: one plug, the picture and both sound channels, by the SCART Cable or any
+## lead with that plug. List "scart_plug" in the row's `sockets`. The Sony HB-75P's.
+func scart_out_jack() -> Dictionary:
+	return {}
+
+
 ## Where this shell's EXT.2 accessory socket is, or {} for hardware without one.
 ## Same form as headphone_jack(). The Game Boy Advance SP's: it has no jack, and
 ## its headphone adapter (PhonesAdapter) plugs in here instead.
@@ -1191,6 +1200,12 @@ func configure_cartridge_slot(_slot: Node3D) -> void:
 ## RetroSystem built one. Default: nothing, which is every console but the DS.
 func configure_slot2(_slot: Node3D) -> void:
 	pass
+
+
+## Whether this model has the second slot, asked where only some models of a system do
+## (Slot2Catalog `needs_model`: an MSX with two slots, and the PC Tower that stands in for one).
+func has_slot2() -> bool:
+	return false
 
 
 ## Reposition the roof-top-centred ExpansionSocket RetroSystem just built (see

@@ -1362,3 +1362,14 @@ card. Each has one input, `atari_st` (Source `ATARI_ST` 18, OSD MONITOR), declar
 
 `atari_computer_tests`; `DevTools/models/atari_computer_probe` for the pictures; the core probe's
 `stmono` leg reads the machine's own monitor bit with the SM124 on it.
+
+### The MSX's RGB and its monitor, the KX-14CP1 (2026-12-25)
+
+- The HB-75P has two picture outputs: VIDEO AUDIO, a DIN (`msx_av_plug`, lead `msx_av_cable` to a
+  yellow and a white phono), and **a SCART socket of its own** (`RetroSystemModel.scart_out_jack()`,
+  `SystemAvPorts.build_scart_out()`, node `ScartOut`), which takes `scart_cable`, the same plug at both
+  ends. Any set with a SCART input takes it. `BETTER_LEADS` offers it on the computer's card.
+- `tv:sony_kx14cp1` (`SonyKx14cp1Shell`, on `CommodoreMonitorShell`): SCART (RGB) and composite, all in
+  the well in its right side. RGB/RVB and VIDEO pick the input and light their lamp; seven knobs, VOLUME
+  and BRIGHTNESS the set's, the rest turn only; the mains cord is its own.
+- `CommodoreMonitorShell._side_knob` is a knob that turns about X; the SM124 and SC1224 use it too.

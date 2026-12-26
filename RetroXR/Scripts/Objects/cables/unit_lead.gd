@@ -45,6 +45,8 @@ const PLUG_SIZES := {
 	# RetroXR-models atari/800xl/sio-plug and atari/520st/floppy-plug, behind their faces.
 	"atari_sio": Vector3(0.0328, 0.0155, 0.0483),
 	"atari_st_floppy": Vector3(0.0212, 0.0212, 0.0554),
+	# RetroXR-models sony/msx/disk-plug: the 34-way plug's flat hood.
+	"sony_hbd_drive": Vector3(0.0479, 0.011, 0.038),
 	# The Disk System RAM Adapter's plug (RetroXR-models nintendo/nes/ram-adapter):
 	# the body 23.2 wide, 12 tall and 37.5 from its front face to the boot's end; its
 	# keyed nose (8.8) is in the drive's socket when seated, so the block leaves it out.
@@ -293,13 +295,15 @@ func park_plug() -> void:
 	if not is_instance_valid(exit) or not exit.is_inside_tree():
 		return
 	var out := -exit.global_basis.z.normalized()
+	# A cord out of a cartridge's top leaves straight up.
+	var up := Vector3.UP if absf(out.y) < 0.99 else Vector3.BACK
 	var at := exit.global_position + out * 0.15
 	plug.global_position = at
-	plug.look_at(at + out, Vector3.UP)
+	plug.look_at(at + out, up)
 	plug.linear_velocity = Vector3.ZERO
 	if detachable() and unit_plug.seated_port() == null and not unit_plug.is_held():
 		unit_plug.global_position = exit.global_position + out * 0.05
-		unit_plug.look_at(unit_plug.global_position + out, Vector3.UP)
+		unit_plug.look_at(unit_plug.global_position + out, up)
 		unit_plug.linear_velocity = Vector3.ZERO
 
 
@@ -387,10 +391,12 @@ func on_plug_seating_changed() -> void:
 		return
 	if not binds_host():
 		# A cord between two units (the RAM Adapter's to the drive): where it is seated
-		# changes nothing but the picture; the console's own stack joins the two.
+		# changes nothing but the picture; the console's own stack joins the two. An MSX drive
+		# is joined by it (RetroExpansion.settle_cabled_unit).
 		var held := plug.seated_port() if is_instance_valid(plug) else null
 		print("[Expansion] %s: its %s plug %s" % [unit.expansion_id, connector,
 			("in %s's %s" % [held.get_device().name if held.get_device() != null else "?", held.name]) if held != null else "out"])
+		unit.settle_cabled_unit()
 		return
 	var port := plug.seated_port() as UnitLeadPort if is_instance_valid(plug) else null
 	var sys := port.get_device() as RetroSystem if port != null else null

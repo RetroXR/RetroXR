@@ -3515,7 +3515,7 @@ func _group_spawn_form() -> void:
 			"a0": "cart", "b0": "cart", "A0": "cart"},
 		"form/a C64 raw cartridge dump (.bin, .a0, .60 ...) is a cartridge")
 	_eq([MediaForm.kind_for("snes", "/roms/snes/Game.tap"), MediaForm.kind_for("psx", "/roms/psx/Game.crt"),
-			MediaForm.kind_for("amiga", "/roms/amiga/Game.d64"), MediaForm.kind_for("msx", "/roms/msx/Game.tap")],
+			MediaForm.kind_for("amiga", "/roms/amiga/Game.d64"), MediaForm.kind_for("atarist", "/roms/atarist/Game.tap")],
 		["cart", "disc", "floppy", "floppy"], "form/other systems keep their one medium whatever the file")
 	_eq([MediaForm.kind_for("vic20", "/roms/vic20/Gorf (USA).a0"), MediaForm.kind_for("vic20", "/roms/vic20/Game.crt"),
 			MediaForm.kind_for("vic20", "/roms/vic20/Game.tap"), MediaForm.kind_for("vic20", "/roms/vic20/Game.d64"),

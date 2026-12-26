@@ -34,6 +34,14 @@
 ##
 ## Netplay starts every machine through the single-ROM path, so a DS with a GBA
 ## cartridge in it boots its DS card alone in a session. Not extended here.
+##
+## The MSX has two slots of one kind, and either takes a game; which of them the core gets as its
+## content and which through an option is MsxMachine's to say, so its row names no core and no
+## subsystem. `roms` is what a core other than blueMSX is handed: one cartridge, the first there
+## is. `cart_slot_units` are the units that go in this slot and not in the main one (the disk
+## drive's interface), and `stops_machine` is for a slot whose cartridge the program runs from.
+## `needs_model`: the slot is there only on a model that has one (RetroSystemModel.has_slot2), as
+## the PC Tower stand-in has not.
 class_name Slot2Catalog
 extends RefCounted
 
@@ -44,7 +52,17 @@ const ROWS: Dictionary = {
 		"roms": ["host"],
 		"subsystem": {"ident": "gba", "roms": ["host", "slot2", "slot2_save"]},
 	},
+	"msx": {
+		"media": "msx",
+		"roms": ["host", "slot2"],
+		"cart_slot_units": ["sony_hbd50_interface"],
+		"stops_machine": true,
+		"needs_model": true,
+	},
 }
+
+## What a row says of the slot itself, and not of the launch.
+const _SLOT_KEYS := ["media", "cart_slot_units", "stops_machine", "needs_model"]
 
 
 ## The systemid of the media a console's second slot takes, or "" for every
@@ -59,8 +77,24 @@ static func boot_for(host: String) -> Dictionary:
 	if row.is_empty():
 		return {}
 	var out := row.duplicate(true)
-	out.erase("media")
+	for key: String in _SLOT_KEYS:
+		out.erase(key)
 	return out
+
+
+## Whether this cartridge-shaped unit goes in a console's second slot instead of its first.
+static func takes_unit(host: String, unit_id: String) -> bool:
+	return ((ROWS.get(host, {}) as Dictionary).get("cart_slot_units", []) as Array).has(unit_id)
+
+
+## Whether pulling what is in the second slot stops the machine, as pulling its game does.
+static func stops_machine(host: String) -> bool:
+	return bool((ROWS.get(host, {}) as Dictionary).get("stops_machine", false))
+
+
+## Whether the slot is built only on a model that says it has one.
+static func needs_model(host: String) -> bool:
+	return bool((ROWS.get(host, {}) as Dictionary).get("needs_model", false))
 
 
 ## The save-type strings a GBA cartridge carries in its ROM (Nintendo's SDK links

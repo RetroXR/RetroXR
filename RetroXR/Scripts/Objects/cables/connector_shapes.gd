@@ -1279,7 +1279,7 @@ static func edge_plug(s: Sink, width: float, contacts: int, opts := {}) -> Dicti
 ## Whether plug_mesh builds `connector`'s plug.
 static func has_plug(connector: String) -> bool:
 	return connector in ["amiga_disk_plug", "cbm_serial", "cbm_cassette", "amiga1000_keyboard_plug",
-		"atari_sio", "atari_st_floppy", "atari_st_monitor_plug"]
+		"atari_sio", "atari_st_floppy", "atari_st_monitor_plug", "msx_tape", "msx_av_plug"]
 
 
 ## A lead's plug in the game's plug frame (the mating stop at the origin, the connector on
@@ -1305,6 +1305,10 @@ static func plug_mesh(connector: String) -> Dictionary:
 				return _st_plug(s, "14", 21.2, 35.4)
 			"atari_st_monitor_plug":
 				return _st_plug(s, "13", 18.7, 24.3)
+			"msx_tape":
+				return _msx_tape_plug(s)
+			"msx_av_plug":
+				return _msx_tape_plug(s, "240-6")
 			_:
 				return modular_plug(s)
 	var out := mesh_of(draw, MODULAR_PAINT if connector == "amiga1000_keyboard_plug" else {})
@@ -1411,6 +1415,14 @@ static func _st_plug(s: Sink, layout: String, across: float, length: float) -> D
 	return out
 
 
+## The SDC-500's 8-pin DIN for the MSX's TAPE socket (sony/msx/tape-plug): a plain black body
+## and its ringed relief, 51 to the cord.
+static func _msx_tape_plug(s: Sink, layout := "262") -> Dictionary:
+	var out := din_plug(s, layout, {"body_size": [15.8, 29.0], "body_rings": [4, 14.0, 2.0], "relief": [[4.6, 3.2, 22.0]]})
+	out["paint"] = {"body": Color8(30, 30, 31), "metal": Color8(196, 196, 196), "pin": Color8(196, 196, 196), "core": Color8(20, 20, 20)}
+	return out
+
+
 ## The Datasette's 12-way edge plug (commodore/c64/datasette-plug): the light gray head 35 x 12
 ## and 42 long, the rim round its 31.5 x 8.4 mouth, the light contact insert over the board's
 ## dark slot with the six lower contacts glinting in it, the key, the ribbed grip on top and
@@ -1464,6 +1476,38 @@ static func atari_st_mouse_plug() -> Dictionary:
 	var built := {"mesh": out["mesh"], "exit": out["exit"], "tris": out["tris"]}
 	_plugs[key] = built
 	print("[Connectors] built the STM1 mouse's DE-9 plug: %d triangles" % int(out["tris"]))
+	return built
+
+
+## The two DE-9s of Sony's MSX peripherals, each one black molding with a plastic D: "joystick"
+## the JS-55's (RetroXR-models sony/msx/joystick-plug: 21.9 x 12.6 x 21.5, the cord out of its +X
+## side through a ringed relief), "mouse" the MOS-1's (mouse-plug: 18.3 x 11.5 x 53.3, straight).
+static func sony_msx_plug(kind: String) -> Dictionary:
+	var key := "sony_msx_" + kind
+	if _plugs.has(key):
+		return _plugs[key]
+	var black := Color8(27, 28, 31)
+	var paint := {"light": black, "body": black, "groove": black.darkened(0.4), "cavity": Color(0.02, 0.02, 0.02)}
+	var draw := func(s: Sink) -> Dictionary:
+		if kind == "mouse":
+			return dsub_plug(s, "E", false, {"molded": true, "hood": "straight",
+				"hood_size": [18.3, 16.0, 11.5, 33.0, 2.0], "ribs": [6, 10.0, 3.0, 12.0]})
+		var out := dsub_plug(s, "E", false, {"molded": true, "hood": "none"})
+		slab(s, "body", rrect(21.9, 12.6, 1.8, 3), -21.5, 0.0, false)
+		var side := Basis.looking_at(Vector3.RIGHT, Vector3.UP)
+		var ns := Sink.new(s.sts, s.xf * Transform3D(side, Vector3(11.0, 0.0, -16.26) * MM), s.colors)
+		post(ns, "groove", Vector2.ZERO, 2.4, 0.5, -17.0, 12, -1.0, false)
+		for i in 7:
+			var z := -2.56 * float(i)
+			post(ns, "body", Vector2.ZERO, lerpf(4.0, 3.55, float(i) / 6.0), z, z - 1.6, 16)
+		s.tris += ns.tris
+		out["exit"] = Transform3D(side, Vector3(28.4, 0.0, -16.26) * MM)
+		out["size"] = Vector3(21.9, 12.6, 21.5) * MM
+		return out
+	var out := mesh_of(draw, paint)
+	var built := {"mesh": out["mesh"], "exit": out["exit"], "tris": out["tris"]}
+	_plugs[key] = built
+	print("[Connectors] built Sony's MSX %s DE-9 plug: %d triangles" % [kind, int(out["tris"])])
 	return built
 
 

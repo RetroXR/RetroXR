@@ -121,6 +121,7 @@ func _ensure_ui_connected() -> void:
 	ui.screen_param_changed.connect(_on_screen_param_changed)
 	ui.cabinet_art_toggled.connect(_on_cabinet_art_toggled)
 	ui.attract_override_changed.connect(_on_attract_override_changed)
+	ui.msx_generation_changed.connect(_on_msx_generation_changed)
 	ui.coin_entry_kind_changed.connect(_on_coin_entry_kind_changed)
 	ui.dip_menu_requested.connect(_on_dip_menu_requested)
 	ui.memory_reset_requested.connect(_on_memory_reset_requested)
@@ -158,6 +159,7 @@ func _populate() -> void:
 	ui.populate_f11(PhysicalKeyboard.offered_for(_system), _system.f11_to_game)
 	ui.populate_mouse(PhysicalMouse.offered_for(_system), PhysicalMouse.sockets_for(_system),
 		PhysicalMouse.socket_on(_system))
+	ui.populate_msx(_system.msx_generation if _system.systemid == MsxMachine.SYSTEM else -1)
 	_populate_coin_entries(ui)
 	ui.populate_hold(_system.get_handheld_hold())
 	ui.populate_screen_glow(_system.get_screen_glow())
@@ -443,6 +445,12 @@ func _on_dip_menu_requested() -> void:
 func _on_attract_override_changed(mode: int) -> void:
 	if _system and is_instance_valid(_system):
 		_system.set_attract_override(mode)
+
+
+## System-tab row (an MSX): which one it is, from the next power-on.
+func _on_msx_generation_changed(gen: int) -> void:
+	if _system and is_instance_valid(_system):
+		_system.set_msx_generation(gen)
 
 
 ## The Coin Entries row: shown for a cabinet with entry slots (ArcadeCoinEntries), its units' currency.

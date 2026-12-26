@@ -347,6 +347,41 @@ func build_rgb_out() -> void:
 		port.position, seat.get("unit_socket", "<no unit>")])
 
 
+## The SCART OUT on a model that has one (scart_out_jack), "ScartOut", or null.
+var scart_out: MultiAvPort = null
+
+## The socket's bezel stands this far off its panel (scart_port.tscn's note).
+const SCART_PROUD := 0.0032
+
+
+func build_scart_out() -> void:
+	var model := _host.get_model()
+	if model == null or is_instance_valid(scart_out):
+		return
+	var seat: Dictionary = model.scart_out_jack()
+	if seat.is_empty():
+		return
+	var scene: PackedScene = ModelWarmer.take("res://Scenes/Objects/cables/scart_out_port.tscn")
+	if scene == null:
+		push_warning("[RetroSystem] scart_out_port.tscn did not load; no SCART OUT built")
+		return
+	var port := scene.instantiate() as MultiAvPort
+	port.name = "ScartOut"
+	port.direction = RcaPort.Direction.OUT
+	_host.add_child(port)
+	var xf := model.global_transform
+	var n: Vector3 = (xf.basis.orthonormalized()
+		* (seat.get("normal", Vector3.BACK) as Vector3)).normalized()
+	var x := (xf.basis.orthonormalized() * (seat.get("up", Vector3.UP) as Vector3)).cross(n).normalized()
+	var at: Vector3 = xf * (seat.get("position", Vector3.ZERO) as Vector3)
+	port.global_transform = Transform3D(Basis(x, n.cross(x), n), at + n * float(seat.get("proud", SCART_PROUD)))
+	var jack := port.get_node_or_null("ScartSocket") as Node3D
+	if jack != null:
+		jack.visible = not bool(seat.get("drawn", model.has_baked_shell()))
+	scart_out = port
+	print("[RetroSystem] %s: SCART OUT built at %s" % [_host.systemid, port.position])
+
+
 ## One connector, two ways to fill it: a lead socket and a unit's socket at the same
 ## place (the Amiga's RGB: CABLE 1084 or the A520). Whichever holds something switches
 ## the other off; both empty, both take. Idempotent; called again on every seat and pull.

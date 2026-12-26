@@ -3424,6 +3424,18 @@
 		"res://Scenes/Objects/expansion.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
 	],
+	"token:expansion:sony_hbd50": [
+		"res://Scenes/Objects/expansion.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/unit_lead_port.tscn"
+	],
+	"token:expansion:sony_hbd50_interface": [
+		"res://Scenes/Objects/expansion.tscn"
+	],
+	"token:expansion:sony_sdc500": [
+		"res://Scenes/Objects/expansion.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
 	"token:expansion:sufami_turbo": [
 		"res://Scenes/Objects/expansion.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
@@ -5283,6 +5295,21 @@
 		"res://Scenes/Objects/cables/rca_port.tscn",
 		"res://Scenes/Objects/cables/rca_jack.tscn",
 		"res://Scenes/Objects/cables/rca_jack.res"
+	],
+	"token:model:msx:sony_hb75p_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/system_models/sony_hb75p_primitive.tscn",
+		"res://Scenes/Objects/cables/msx_av_port.tscn",
+		"res://Scenes/Objects/cables/scart_out_port.tscn",
+		"res://imported-assets/connectors/scart_port/scart_socket.glb",
+		"res://imported-assets/connectors/scart_port/scart_socket_grain_normal.png",
+		"res://Scenes/Objects/cables/unit_lead_port.tscn"
 	],
 	"token:model:n3ds:n3ds_primitive": [
 		"res://Scenes/Objects/system.tscn",
@@ -7864,6 +7891,14 @@
 	"token:mouse_receiver": [
 		"res://Scenes/Objects/controllers/mouse_receiver.tscn"
 	],
+	"token:msx_av_cable": [
+		"res://Scenes/Objects/cables/msx_av_cable.tscn",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Shaders/cable.gdshader"
+	],
 	"token:n64_av_cable": [
 		"res://Scenes/Objects/system_models/nintendo_64/n64_av_cable.tscn",
 		"res://Scenes/Objects/system_models/wii/wii_av_plug.res",
@@ -8518,6 +8553,13 @@
 		"res://Scenes/Objects/cables/connector_material.tres",
 		"res://Shaders/connector.gdshader"
 	],
+	"token:scart_cable": [
+		"res://Scenes/Objects/cables/scart_cable.tscn",
+		"res://imported-assets/connectors/scart_plug/scart_plug.glb",
+		"res://imported-assets/connectors/scart_plug/scart_plug_grain_normal.png",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://Shaders/cable.gdshader"
+	],
 	"token:sega32x_conversion_cable": [
 		"res://Scenes/Objects/system_models/genesis/sega32x_conversion_cable.tscn",
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
@@ -8644,6 +8686,24 @@
 		"res://imported-assets/furniture/seating/sofa_overstuffed_mobile_lod2.glb",
 		"res://imported-assets/furniture/seating/sofa_overstuffed_mobile_lod2_darkwood_256.jpg",
 		"res://imported-assets/furniture/seating/sofa_overstuffed_mobile_lod2_green_256.jpg"
+	],
+	"token:sony_js55": [
+		"res://Scenes/Objects/controllers/sony/sony_js55.tscn",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
+	"token:sony_mos1": [
+		"res://Scenes/Objects/peripherals/msx_mouse.tscn",
+		"res://Scenes/Objects/hand_poses/hand_rounded_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_rounded_left.tscn"
 	],
 	"token:sp_phones_adapter": [
 		"res://Scenes/Objects/cables/sp_phones_adapter.tscn",
@@ -9148,6 +9208,24 @@
 		"res://Scenes/Objects/cables/coax_port.tscn",
 		"res://Scenes/Objects/cables/coax_jack.tscn",
 		"res://Scenes/Objects/cables/coax_jack.res"
+	],
+	"token:tv:sony_kx14cp1": [
+		"res://Scenes/Objects/tv.tscn",
+		"res://Shaders/tv_plastic.gdshader",
+		"res://Scenes/Objects/tv_models/tv_tube_collar.res",
+		"res://Scenes/Objects/tv_models/tv_screen_curved.res",
+		"res://Shaders/crt_effect.gdshader",
+		"res://Scenes/Objects/cables/rca_port.tscn",
+		"res://Scenes/Objects/cables/rca_jack.tscn",
+		"res://Scenes/Objects/cables/rca_jack.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/tv_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/tv_models/sony_kx14cp1.tscn",
+		"res://Scenes/Objects/cables/scart_port.tscn",
+		"res://imported-assets/connectors/scart_port/scart_socket.glb",
+		"res://imported-assets/connectors/scart_port/scart_socket_grain_normal.png"
 	],
 	"token:tv_remote": [
 		"res://Scenes/Objects/appliances/tv_remote.tscn",

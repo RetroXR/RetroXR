@@ -277,6 +277,10 @@
 ##               in), else at the middle of the box's back face.
 ##   lead_socket_anchor
 ##               that empty. Absent, "RamAdapterAnchor".
+##   joined_by   MOUNT_LEAD without a plug of its own: the unit whose cord (`lead_to`) goes into
+##               this one, and that joins it to the console it is on. The HBD-50 drive is on
+##               an MSX while its interface cartridge is in the slot and that one's plug is in
+##               the drive's back (RetroExpansion.settle_cabled_unit). Absent, "".
 ##   lead_length the cord's length, metres. Absent, 1.0.
 ##   lead_color  the cord's jacket. Absent, black.
 ##   lead_anchor the shell's empty the cord leaves from, along its local -Z (out of
@@ -441,6 +445,9 @@ const _UNITS: Array = [
 	preload("res://Scripts/Data/systems/expansions/atari_1050.gd"),
 	preload("res://Scripts/Data/systems/expansions/atari_1010.gd"),
 	preload("res://Scripts/Data/systems/expansions/atari_sf354.gd"),
+	preload("res://Scripts/Data/systems/expansions/sony_hbd50_interface.gd"),
+	preload("res://Scripts/Data/systems/expansions/sony_hbd50.gd"),
+	preload("res://Scripts/Data/systems/expansions/sony_sdc500.gd"),
 ]
 
 ## The canonical order of the units, and it is LOAD-BEARING: sorted_ids() hands
@@ -464,6 +471,7 @@ const _ORDER: Array = [
 	"apple2_disk2", "apple2_disk2_second",
 	"zx81_ram_pack", "zx81_recorder", "zx_interface2", "zxspectrum_recorder",
 	"atari_1050", "atari_1010", "atari_sf354",
+	"sony_hbd50_interface", "sony_hbd50", "sony_sdc500",
 ]
 
 
@@ -630,6 +638,7 @@ const FIELDS := {
 	"lead_length": 1.0,
 	"lead_color": Color(0.05, 0.05, 0.055),
 	"lead_to": "",
+	"joined_by": "",
 	"lead_socket": "",
 	"lead_socket_anchor": "RamAdapterAnchor",
 	"lead_anchor": "CableAnchor",
@@ -1690,6 +1699,11 @@ static func chains(id: String) -> bool:
 ## on a lead of its own but is cabled to another (the RAM Adapter to the drive).
 static func lead_to_of(id: String) -> String:
 	return str(_field(id, "lead_to"))
+
+
+## The unit whose cord into this one joins it to its console (the row's `joined_by`), or "".
+static func joined_by_of(id: String) -> String:
+	return str(_field(id, "joined_by"))
 
 
 ## The connector of the plug on a unit's cord, whatever it goes into: a MOUNT_LEAD

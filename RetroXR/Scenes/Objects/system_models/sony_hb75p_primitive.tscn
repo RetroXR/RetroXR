@@ -1,0 +1,9 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/system_models/sony_hb75p_model.gd" id="1_hb75p"]
+
+; Everything is built by the script (RetroSystemModelSonyHb75p), in RetroXR-models'
+; sony/msx/console frame.
+
+[node name="SonyHb75pModel" type="Node3D"]
+script = ExtResource("1_hb75p")

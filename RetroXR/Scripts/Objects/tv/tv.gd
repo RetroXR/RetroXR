@@ -149,11 +149,14 @@ const _SHELL_SCENES := {
 	# Atari's two for the ST (2026-12-24), the same way.
 	"atari_sm124":  "res://Scenes/Objects/tv_models/atari_sm124.tscn",
 	"atari_sc1224": "res://Scenes/Objects/tv_models/atari_sc1224.tscn",
+	# Sony's for its MSX computers (2026-12-25), the same way.
+	"sony_kx14cp1": "res://Scenes/Objects/tv_models/sony_kx14cp1.tscn",
 }
 
 ## The shipped cabinets' labels, for the spawn menu and a set's own menu.
 const SHELL_LABELS := {"cbm_1080": "Amiga 1080 Monitor", "cbm_1084s": "Commodore 1084S Monitor",
-	"atari_sm124": "Atari SM124 Monitor", "atari_sc1224": "Atari SC1224 Monitor"}
+	"atari_sm124": "Atari SM124 Monitor", "atari_sc1224": "Atari SC1224 Monitor",
+	"sony_kx14cp1": "Sony KX-14CP1 Monitor"}
 
 ## One-time aliases for scene records written while the removed imported shells
 ## existed. The old television becomes the stock set; the old VGA monitor becomes

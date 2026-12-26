@@ -1,0 +1,13 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/tv/sony_kx14cp1_shell.gd" id="1_shell"]
+
+; The Sony KX-14CP1 monitor (RetroXR-models sony/msx/monitor), the primitive stand-in
+; (SonyKx14cp1Shell builds it, in the GLB's frame and names). A mod gives it its model by a
+; scene of this script with model_levels set (ModApi.override_tv_shell "sony_kx14cp1").
+[node name="SonyKX14CP1" type="Node3D"]
+script = ExtResource("1_shell")
+body_size = Vector3(0.385, 0.342, 0.4339)
+show_button_row = false
+has_aerial = false
+print_legends = false

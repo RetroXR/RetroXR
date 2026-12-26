@@ -1,0 +1,80 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" uid="uid://ce7vysyvondf8" path="res://addons/godot-xr-tools/objects/snap_zone.tscn" id="1_snapzone"]
+[ext_resource type="Script" path="res://Scripts/Objects/cables/multi_av_port.gd" id="2_portscript"]
+[ext_resource type="Script" path="res://Scripts/Objects/highlights/snap_highlight.gd" id="3_snaphigh"]
+
+; The plug's own body, so the ghost reads as "the round plug goes here": the DIN
+; plug's body (its measured diameter and length).
+[sub_resource type="CylinderMesh" id="CylinderMesh_plug_ghost"]
+top_radius = 0.0079
+bottom_radius = 0.0079
+height = 0.0293
+radial_segments = 20
+
+[sub_resource type="StandardMaterial3D" id="Mat_plug_ghost"]
+transparency = 1
+albedo_color = Color(0.2, 0.5, 1, 0.45)
+emission_enabled = true
+emission = Color(0, 0.15, 0.5, 1)
+emission_energy_multiplier = 0.4
+
+[sub_resource type="StandardMaterial3D" id="Mat_jack_ring"]
+albedo_color = Color(0.72, 0.72, 0.7, 1)
+metallic = 0.85
+roughness = 0.35
+
+[sub_resource type="StandardMaterial3D" id="Mat_jack_face"]
+albedo_color = Color(0.04, 0.04, 0.045, 1)
+roughness = 0.8
+
+[sub_resource type="CylinderMesh" id="CylMesh_jack_ring"]
+material = SubResource("Mat_jack_ring")
+top_radius = 0.0078
+bottom_radius = 0.0078
+height = 0.001
+radial_segments = 24
+
+[sub_resource type="CylinderMesh" id="CylMesh_jack_face"]
+material = SubResource("Mat_jack_face")
+top_radius = 0.0064
+bottom_radius = 0.0064
+height = 0.0012
+radial_segments = 24
+
+; The MSX's AUDIO/VIDEO socket, a 6-pin DIN (240 degrees and its middle pin), on the back of the
+; Sony HB-75P (RetroSystemModelSonyHb75p.av_multi_port_scene). Takes only "msx_av_plug".
+;
+; A MultiAvPort, so the cord index decides the signal: cord 0 yellow VIDEO, 1 white AUDIO (mono,
+; left). Placed by the model as vic20_av_port.tscn's is, but turned over: this socket's key is at
+; the bottom. The model draws the socket; PanelJack stays hidden.
+[node name="MsxAvPort" instance=ExtResource("1_snapzone")]
+grab_distance = 0.025
+script = ExtResource("2_portscript")
+connector = "msx_av_plug"
+jack_din_layout = "240-6"
+
+[node name="SnapHighlight" type="Node3D" parent="."]
+script = ExtResource("3_snaphigh")
+
+; Back along -Z from the mating face, where the body sits once seated. A cylinder
+; stands along Y, so it is laid over onto Z.
+[node name="HighlightMesh" type="MeshInstance3D" parent="SnapHighlight"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, -0.01465)
+mesh = SubResource("CylinderMesh_plug_ghost")
+surface_material_override/0 = SubResource("Mat_plug_ghost")
+
+; The socket drawn, for a face that moulds none (MultiAvPort.draw_jack): the metal ring
+; and the black insert of a DIN socket. HIDDEN here: a console's or a unit's shell
+; moulds its own. Its origin is the panel face, 0.5 mm behind the zone.
+[node name="PanelJack" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.0005)
+visible = false
+
+[node name="Ring" type="MeshInstance3D" parent="PanelJack"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)
+mesh = SubResource("CylMesh_jack_ring")
+
+[node name="Face" type="MeshInstance3D" parent="PanelJack"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0.0001)
+mesh = SubResource("CylMesh_jack_face")

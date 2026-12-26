@@ -1198,3 +1198,41 @@ option off.
   `DevTools/cores/atari_computer_probe` (`--headless`), with programs `DevTools/cores/atari_test_media.py`
   writes. Its legs passed 2026-12-24 on cores built from source. That `tos.img` is a test program:
   a real TOS or EmuTOS, a commercial disk, tape or cartridge, a headset and a Quest are OWED.
+
+## The MSX: the Sony Hit Bit HB-75P (2026-12-25)
+
+- `sony_hb75p_primitive` (`RetroSystemModelSonyHb75p`, on the Atari wedge) is the MSX's only shipped
+  model (`yields`; the PC tower is retired for it). 74 keys and RESET, POWER a latching key, a captive
+  mains lead (`PowerProfiles` `inlet: "cord"`). Sizes and sockets are the models repo's `sony/msx`.
+- **`MsxMachine` decides every power-on** (bios-boot.md): which machine profile, what the content is,
+  what goes in the second slot, or a refusal. `ExpansionLaunch.msx_facts()` gives it what is where.
+- **Two cartridge slots.** The top one is the machine's own; the back one is `Slot2Catalog`'s "msx" row
+  (`needs_model`, `stops_machine`: the program may run from either). The second game goes in by the
+  option `bluemsx_additional_cart`, an absolute path read at load, 255 bytes at most (the core copies it
+  unchecked). With one cartridge, in either slot, that one is the content.
+- **The HBD-50 is two units**: `sony_hbd50_interface`, a cartridge that goes in slot 2 alone
+  (`cart_slot_units`), and `sony_hbd50`, the box its cord ends in (`joined_by`). The box's host is the
+  interface's. Its disk is changed while it runs by `AttachUnitImage`, only when the run began with a
+  drive (`msx_disks_live`: the core gives a run without disk content no disk control).
+- **An empty drive is a list naming a disk that is not there** (`no_disc_in_drive.m3u`): the extension
+  refuses content that does not exist, and the core keeps its disk control for a list. BASIC reads it as
+  "not ready", and a disk put in later is read.
+- `sony_sdc500` is the recorder, on `msx_tape`. The cassette is the core's content, so only one of disk
+  and tape goes in: **the disk wins, and a notice says so**. With both slots full the cartridges win.
+  A program on tape is loaded by hand (`RUN"CAS:"`, `BLOAD"CAS:",R`); the notice says that too.
+- **SELECT and STOP are keys here, and a pad's SELECT is not sent** (`RetroSystem.filter_port_input`):
+  a RetroPad's SELECT opens blueMSX's own on-screen keyboard. The JS-55 (`SonyJs55`) has a stick and two
+  triggers and sends nothing else.
+- **`MsxCoreLimits` is the one place for what the core as shipped does not do**: read a mouse, know the
+  CODE key, light CAPS or the drive's IN USE. The MOS-1 (`MsxMouse`) plugs in and moves; a port with one
+  says so on the machine's notice card. A core build that lists a mouse device on a port is given it with
+  nothing changed here; CODE and the lamps are a constant each.
+- blueMSX is ColecoVision's, SG-1000's and the Spectravideo's core too and saves options per core:
+  `ForcedCoreOptions.bluemsx_machine` pins the machine type both ways, so an MSX's profile never stays.
+- Which MSX a game is for: `.mx1`/`.mx2`, a tag or folder in its name, the core's own database, else MSX2.
+  The machine's options panel has By Game / MSX / MSX2 (`RetroSystem.msx_generation`, saved).
+- **Drawn and not wired**: RF, PRINTER, the earth screw, the monitor's BNC and DIGITAL.
+- Tests: `msx_tests`; pictures: `DevTools/models/msx_model_probe`; on the real core:
+  `DevTools/cores/msx_probe`, with `DevTools/cores/msx_test_media.py`'s own cartridges, disks and tape
+  and C-BIOS. All its legs passed 2026-12-25. C-BIOS has no BASIC and no disk ROM, so a real HB-75P BIOS,
+  Disk BASIC, a commercial game, a headset, a Quest and netplay are OWED (units are not synced to peers).

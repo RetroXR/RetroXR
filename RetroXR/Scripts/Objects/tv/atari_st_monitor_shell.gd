@@ -145,25 +145,9 @@ func _build_power(_travel := 0.0) -> void:
 
 func _build_controls() -> void:
 	for pivot_name: String in KNOBS:
-		var pivot := get_node_or_null(pivot_name) as Node3D
-		if pivot == null:
-			continue
-		# The knobs turn about X, a VRKnob its target about Z: the target is an axle with its Z
-		# out of the side, the pivot riding on it.
-		var axle := Node3D.new()
-		axle.name = pivot_name.trim_suffix("Pivot") + "Axle"
-		add_child(axle)
-		axle.transform = Transform3D(Basis(Vector3.UP, PI * 0.5), pivot.position)
-		var turner := Node3D.new()
-		turner.name = "Turner"
-		axle.add_child(turner)
-		pivot.reparent(turner, true)
-		var knob := _knob(pivot_name, turner, false, axle.position)
-		knob.transform = axle.transform
-		knob.follow_roll = true
-		knob.engage_radius = 0.02
-		var shape := (knob.get_node("CollisionShape3D") as CollisionShape3D).shape as BoxShape3D
-		shape.size = Vector3(0.027, 0.027, 0.026)
+		var knob := _side_knob(pivot_name, Vector3(0.027, 0.027, 0.026))
+		if knob != null:
+			knob.engage_radius = 0.02
 	_wire_knobs("", "BrightnessKnob")
 	var volume := knobs.get("VolumeKnob") as VRKnob
 	if volume != null:

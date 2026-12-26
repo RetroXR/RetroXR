@@ -709,6 +709,7 @@ func _bind_host(sys: RetroSystem) -> void:
 	MainsPower.changed(get_tree())
 	for unit in _nested_units():
 		_bind_nested(unit)
+	settle_cabled_unit()
 
 
 func _unbind_host() -> void:
@@ -721,6 +722,7 @@ func _unbind_host() -> void:
 			print("[RetroExpansion] %s: off %s with %s" % [unit.expansion_id, was.name, expansion_id])
 			unit.unbind_from_host()
 	_host = null
+	settle_cabled_unit()
 	if is_instance_valid(was):
 		print("[RetroExpansion] %s: off %s (%s)" % [expansion_id, was.name, was.systemid])
 		SeatedCollision.withdraw(was, self)
@@ -733,6 +735,29 @@ func _unbind_host() -> void:
 	host_changed.emit(null)
 	if is_inside_tree():
 		MainsPower.changed(get_tree())
+
+
+## The unit this one's cord joined to its console, or null.
+var _cabled_unit: RetroExpansion = null
+
+
+## Join the unit at the far end of our cord to the console we are on, or part it (its row's
+## `joined_by`: the HBD-50 drive behind its interface cartridge). Asked when our plug moves
+## (UnitLead) and when we go on or off a console.
+func settle_cabled_unit() -> void:
+	var lead := get_lead()
+	var port := lead.plug.seated_port() if lead != null and is_instance_valid(lead.plug) and not lead.binds_host() else null
+	var far := port.get_device() as RetroExpansion if port != null else null
+	if far != null and ExpansionCatalog.joined_by_of(far.expansion_id) != expansion_id:
+		far = null
+	if is_instance_valid(_cabled_unit) and (_cabled_unit != far or get_host() == null):
+		print("[Expansion] %s: parted from %s" % [_cabled_unit.expansion_id, expansion_id])
+		_cabled_unit.unbind_from_host()
+		_cabled_unit = null
+	if far != null and get_host() != null and far.get_host() != get_host():
+		_cabled_unit = far
+		print("[Expansion] %s: on %s through %s" % [far.expansion_id, get_host().name, expansion_id])
+		far.bind_to_host(get_host())
 
 
 ## The console's socket holding this unit, or null for a unit the console stands on.
@@ -795,6 +820,9 @@ func _build_lead() -> void:
 		_build_cord_to_unit()
 		return
 	var connector := ExpansionCatalog.lead_connector_of(expansion_id)
+	# The drive an interface cartridge's cord goes to: the cord is the cartridge's.
+	if connector.is_empty() and not ExpansionCatalog.joined_by_of(expansion_id).is_empty():
+		return
 	if connector.is_empty():
 		push_warning("[Expansion] %s is MOUNT_LEAD with no lead_connector: no cord" % expansion_id)
 		return

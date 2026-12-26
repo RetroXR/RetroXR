@@ -1762,9 +1762,10 @@ func _test_bios_boot_table() -> void:
 		var row: Dictionary = BiosBoot._ROWS[key]
 		# The Wii's is the System Menu in its NAND, the Wii U's its Wii U Menu in
 		# mlc01: no .info declares either. VICE carries the Commodore ROMs inside.
+		# blueMSX's are whole sets, which MsxMachine finds.
 		_ok(not (row.get("boot_rom", []) as Array).is_empty() or bool(row.get("wii_menu", false))
 			or bool(row.get("wiiu_menu", false)) or bool(row.get("rom_in_core", false))
-			or row.has("save_media"),
+			or bool(row.get("machine_sets", false)) or row.has("save_media"),
 			"table/%s declares a boot rom" % key)
 		for opt_key: String in (row.get("splash", {}) as Dictionary):
 			_ok(not opt_key.strip_edges().is_empty(), "table/%s option %s is named" % [key, opt_key])

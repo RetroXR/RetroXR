@@ -456,6 +456,27 @@ func _knob(pivot_name: String, turner: Node3D, rim: bool, reach_at: Vector3) -> 
 	return knob
 
 
+## A knob in the right side, turning about X. A VRKnob turns its target about Z: the target is an
+## axle with its Z out of the side, `pivot_name` riding on it. `size`: the hand's box.
+func _side_knob(pivot_name: String, size: Vector3) -> VRKnob:
+	var pivot := get_node_or_null(pivot_name) as Node3D
+	if pivot == null:
+		return null
+	var axle := Node3D.new()
+	axle.name = pivot_name.trim_suffix("Pivot") + "Axle"
+	add_child(axle)
+	axle.transform = Transform3D(Basis(Vector3.UP, PI * 0.5), pivot.position)
+	var turner := Node3D.new()
+	turner.name = "Turner"
+	axle.add_child(turner)
+	pivot.reparent(turner, true)
+	var knob := _knob(pivot_name, turner, false, axle.position)
+	knob.transform = axle.transform
+	knob.follow_roll = true
+	((knob.get_node("CollisionShape3D") as CollisionShape3D).shape as BoxShape3D).size = size
+	return knob
+
+
 ## VOLUME and BRIGHT(NESS): the set's volume and the options panel's brightness.
 func _wire_knobs(volume_part: String, bright_part: String) -> void:
 	var volume := knobs.get(volume_part) as VRKnob

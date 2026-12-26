@@ -1,0 +1,59 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/controllers/sony_js55.gd" id="1_joyscript"]
+[ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="2_pickhigh"]
+[ext_resource type="PackedScene" path="res://Scenes/Objects/hand_poses/hand_grip_right.tscn" id="3_rhand"]
+[ext_resource type="PackedScene" path="res://Scenes/Objects/hand_poses/hand_grip_left.tscn" id="4_lhand"]
+
+; Sony's JS-55 (SonyJs55), built by its script in RetroXR-models' sony/msx/joystick frame.
+[sub_resource type="PhysicsMaterial" id="PhysMat_ctrl"]
+bounce = 0.25
+friction = 0.4
+
+; The BASE only, 65 x 21 x 135 mm: the stick stands out of it, as the CX40's does.
+[sub_resource type="BoxShape3D" id="BoxShape3D_body"]
+size = Vector3(0.0648, 0.0214, 0.1353)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_pointer"]
+size = Vector3(0.0716, 0.0809, 0.1516)
+
+[node name="SonyJs55" type="RigidBody3D" groups=["hand_held_device"]]
+collision_layer = 4
+collision_mask = 196613
+mass = 0.25
+physics_material_override = SubResource("PhysMat_ctrl")
+freeze_mode = 1
+continuous_cd = true
+script = ExtResource("1_joyscript")
+systemid = "msx"
+cable_length = 1.5
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("BoxShape3D_body")
+
+; The model stands on its origin: dropped half the base's height, as the CX40's is.
+[node name="Model" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0107, 0)
+
+; The model's CordExit (0, 11.6, -83.45 mm).
+[node name="CableAttachPoint" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0009, -0.0800)
+
+[node name="PickableHighlight" type="Node3D" parent="."]
+script = ExtResource("2_pickhigh")
+
+[node name="PointerArea" type="StaticBody3D" parent="."]
+collision_layer = 1048576
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PointerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0298, 0)
+shape = SubResource("BoxShape3D_pointer")
+
+[node name="HandRight" parent="." instance=ExtResource("3_rhand")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.045, 0, 0)
+visible = false
+
+[node name="HandLeft" parent="." instance=ExtResource("4_lhand")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.045, 0, 0)
+visible = false

@@ -67,6 +67,11 @@ const LABELS := {
 	"atari_st_floppy": "an Atari ST disk drive plug (14-pin DIN)",
 	"atari_st_monitor_plug": "an Atari ST monitor plug (13-pin DIN)",
 	"amiga1000_keyboard_plug": "an Amiga 1000 keyboard plug (4P4C)",
+	# The MSX's own (the Sony HB-75P): its AUDIO/VIDEO and cassette DINs, and the HBD-50
+	# drive's 34-way plug on its interface cartridge's cord.
+	"msx_av_plug": "an MSX A/V plug (6-pin DIN)",
+	"msx_tape": "an MSX cassette plug (8-pin DIN)",
+	"sony_hbd_drive": "a Sony HBD-50 disk drive plug (34-way)",
 	# The Amiga's analog RGB to Commodore's monitors (2026-12-15): the computer end of
 	# both cables (a female DB-23 on the RGB port, the A520's socket: one or the other),
 	# the Amiga 1080's DE-9 RGB INPUT and the 1084's 6-pin DIN LIN. RGB. Each its own,
@@ -332,6 +337,8 @@ const CONTROLLER_PORTS := {
 	# And the port's own maker's computers: the 800XL's two, the ST's mouse and joystick ports.
 	"atari800": "de9_controller",
 	"atarist": "de9_controller",
+	# The MSX's two are its shape as well: a one-button Atari stick works as trigger A.
+	"msx": "de9_controller",
 }
 
 ## The connectors every room has a socket for, on the television, the wall and
@@ -374,6 +381,7 @@ const GAME_LEADS := {
 	"dc_av_plug": {"spawn": "dc_av_cable", "label": "Stereo AV Cable"},
 	# The 520ST has no television jack: a set takes it by SCART, its own monitors by their cable.
 	"atari_st_monitor_plug": {"spawn": "atari_st_scart_cable", "label": "RGB SCART Cable"},
+	"msx_av_plug": {"spawn": "msx_av_cable", "label": "A/V Cable"},
 	# A console's DIGITAL OUT (OPTICAL) to the amplifier's OPTICAL IN. Not ROOM: only
 	# the amplifier has the socket, so a console naming it is offered the lead.
 	"toslink_plug": {"spawn": "toslink_cable", "label": "Optical Audio Cable"},
@@ -421,6 +429,8 @@ const BETTER_LEADS := {
 		{"spawn": SVIDEO_FROM_PHONO, "label": "Phono to S-Video Adapter"}],
 	"c128_av_plug": [{"spawn": "c128_lca_cable", "label": "Monitor Cable (Luma/Chroma/Audio)"},
 		{"spawn": SVIDEO_FROM_PHONO, "label": "Phono to S-Video Adapter"}],
+	# The MSX's RGB is on a SCART socket of its own beside VIDEO AUDIO.
+	"msx_av_plug": [{"spawn": "scart_cable", "label": "SCART Cable (RGB)"}],
 	"genesis_av_plug": [{"spawn": "genesis_scart_cable", "label": "RGB SCART Cable"},
 		{"spawn": "genesis_jp21_cable", "label": "RGB21 Cable (Japan)"}],
 }

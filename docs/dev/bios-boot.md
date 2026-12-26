@@ -164,3 +164,22 @@ so the row says `any_dump`: a file that does not match counts as there, and TOS 
 language, or EmuTOS (free), will do. Without the file the machine does not switch on and says why.
 With it and no disk, the ST's own desktop. Both rows measured with the core's own ROMs and with
 `DevTools/cores/atari_test_media.py`'s `tos.img`, a test program: no real TOS was tried.
+
+### The MSX: blueMSX's machine profiles (2026-12-25)
+
+blueMSX's `bluemsx_msxtype` is the name of a folder in the `Machines/` of its system folder, taken
+unchecked. **A profile whose ROM files are missing loads and then its first frame never returns**, and
+"Auto" picks an MSX2+ for any content and an SC-3000 for none, so a machine is never left on it.
+`MsxMachine` writes profiles of its own (`Machines/RetroXR .../config.ini`, text only) and names one
+only after finding every ROM in it, by size, whatever the file name's case.
+
+| for | first | then | then |
+|---|---|---|---|
+| MSX | `Machines/MSX - Sony HB-75P/75pbios.rom` (and `75pnote.rom`) | `Machines/Shared Roms/MSX.rom` | C-BIOS |
+| MSX2 | `Machines/Shared Roms/MSX2.rom` and `MSX2EXT.rom` | C-BIOS MSX2 | an MSX, unless the game says MSX2 |
+| the drive | `hbd-50.rom`, beside the HB-75P's or in `Shared Roms` | `Shared Roms/PHILIPSDISK.rom` | |
+
+C-BIOS has no BASIC, disk ROM or cassette routines: **cartridges only**. A disk or a tape with only
+C-BIOS, a disk with no disk ROM, an `.mx2` with no MSX2 BIOS and a machine with nothing at all are each
+refused with a card that says which file is wanted. The profiles name a PAL picture chip and
+`bluemsx_vdp_synctype` is pinned to 50 Hz (50.16 frames a second measured).

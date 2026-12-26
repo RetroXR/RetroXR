@@ -175,6 +175,10 @@ var cabinet_art_enabled: bool = true
 ## is this cabinet's say over the global pref (ArcadeAttract.OVERRIDE_*): follow it, force on, force off.
 ## Saved in the room only when it is not "follow".
 var attract_override: int = ArcadeAttract.OVERRIDE_FOLLOW
+
+## Which MSX this one is (MsxMachine.GEN_*): by its game, or the player's say, from the System tab.
+## Read at power-on. Saved in the room only when it is not GEN_AUTO.
+var msx_generation: int = MsxMachine.GEN_AUTO
 ## Its touch screen's feel (TouchFeel, the System tab): how close to the glass a
 ## fingertip touches and how far off it lifts, in mm, and the touch haptic, 0-1.
 ## -1: the screen's own distances. Saved only once changed.
@@ -588,6 +592,8 @@ func _ready() -> void:
 		_av.build_svideo()
 		# An analog RGB OUT, on the model that has one (the Amiga's DB-23).
 		_av.build_rgb_out()
+		# RGB on a SCART socket, on the model that has one (the Sony HB-75P's).
+		_av.build_scart_out()
 		# A console wired to its RF lead (a 2600's, a 5200's): the lead's console end
 		# goes in the RfOut just built.
 		_rf_lead.spawn()
@@ -1765,6 +1771,12 @@ func set_attract_override(mode: int) -> void:
 	_update_power_button_visual()
 
 
+## The System tab's MSX row. What runs is not changed: a machine is one generation from power-on.
+func set_msx_generation(gen: int) -> void:
+	msx_generation = clampi(gen, MsxMachine.GEN_AUTO, MsxMachine.GEN_MSX2)
+	print("[MSX] %s: generation %d%s" % [name, msx_generation, ", from the next power-on" if is_powered_on else ""])
+
+
 ## Toggle floating: on = freeze right where it is (or where it's next dropped);
 ## off = normal physics resumes (unless currently held or being restored).
 func set_ignore_gravity(on: bool) -> void:
@@ -2146,6 +2158,12 @@ func power_on() -> void:
 		resolved_core.is_empty()
 			or not CoreDownloadManager.installed_core_lib(resolved_core).is_empty(),
 		_disc_tray.open_over_disc())
+	# An MSX's own reason not to start (MsxMachine), once its core is there at all.
+	var stopped := _expansion_launch.launch_refusal
+	if not stopped.is_empty() and not resolved_core.is_empty() \
+			and not CoreDownloadManager.installed_core_lib(resolved_core).is_empty():
+		verdict = {"start": false, "rom": "", "log": stopped["log"], "title": stopped["title"],
+			"description": stopped["description"], "accent": AchievementToast.ACCENT_NOTICE}
 	if not bool(verdict["start"]):
 		push_error("[RetroSystem] Cannot power on - %s" % verdict["log"])
 		# Over the hardware rather than the picture: every one of these is a
@@ -2235,10 +2253,25 @@ func power_on() -> void:
 	_disc_tray.started_without_content = no_content
 	_disc_tray.bios_run = no_content or BiosBoot.is_empty_media(rom_path)
 	_after_core_started()
+	_say_launch_notices()
 	# Started with the lid up: the core's drive is opened to match, so shutting
 	# the lid is a whole tray cycle rather than a swap under a closed tray.
 	if _disc_tray.open:
 		_disc_tray.sync_core()
+
+
+## What the launch had to leave out, or what to type now (ExpansionLaunch.launch_notices), on one card.
+func _say_launch_notices() -> void:
+	var said := _expansion_launch.launch_notices
+	if said.is_empty():
+		return
+	var lines := PackedStringArray()
+	for notice: Dictionary in said:
+		print("[RetroSystem] %s: %s. %s" % [name, notice["title"], notice["description"]])
+		lines.append(str(notice["description"]))
+	var toast := _machine_toast()
+	if toast != null:
+		toast.show_notice(_display_name(), str(said[0]["title"]), "\n".join(lines), AchievementToast.ACCENT_WAITING)
 
 
 ## Refuse the power-on when a storage says another machine holds what this run
@@ -2963,6 +2996,8 @@ func net_start_core(core: String, port_mask: int, start_frame: int, options: Dic
 	if rom_path.is_empty() and not no_content:
 		push_error("[RetroSystem] netplay start — boot media was not prepared")
 		return null
+	if not _expansion_launch.prepare_msx_session(resolved_core):
+		return null
 	if is_powered_on:
 		_libretro.StopContent()
 		_release_cache_protection()
@@ -3280,6 +3315,10 @@ func all_forced_options(core: String) -> Dictionary:
 	out.merge(ForcedCoreOptions.pocketstation_slots(core, systemid, _seated_pocketstations()), true)
 	out.merge(ForcedCoreOptions.toy_bases(core, systemid, ToyBase.kinds_on(self)), true)
 	out.merge(ForcedCoreOptions.eyetoy(core, systemid, EyeToy.sockets_on(self)), true)
+	if core == MsxMachine.CORE:
+		var msx := systemid == MsxMachine.SYSTEM
+		out.merge(ForcedCoreOptions.bluemsx_machine(core, systemid, _expansion_launch.msx_plan() if msx else {},
+			"" if msx else str(CoreOptionsStore.load_values(_resolve_dir(), core).get("bluemsx_msxtype", ""))), true)
 	for storage: ConsoleStorage in _storages:
 		out.merge(storage.forced_options_for(core), true)
 	return out
@@ -3706,6 +3745,13 @@ func _swap_unit_media_live(unit: RetroExpansion) -> void:
 	if unit == null or not is_powered_on or not bool(ExpansionCatalog.field_of(unit.expansion_id, "swap_live")):
 		return
 	var path := unit.drive_media_path()
+	# blueMSX takes a tape as its content and in no other way.
+	if _expansion_launch.is_msx() and ExpansionCatalog.media_kinds_of(unit.expansion_id).has(MediaForm.KIND_TAPE):
+		print("[MSX] %s: cassette %s while running: counts at the next power-on" % [name, "in" if not path.is_empty() else "out"])
+		if not path.is_empty():
+			_machine_toast().show_notice(_display_name(), "A cassette is in the recorder",
+				"Switch the computer off and on again for it to be read.", AchievementToast.ACCENT_WAITING)
+		return
 	if bool(ExpansionCatalog.field_of(unit.expansion_id, "unit_drive")) and _disc_tray.supports_disk_control() \
 			and (not path.is_empty() or _unit_drive_slots.has(unit.expansion_id)):
 		if not can_attach_unit_images():
@@ -3923,6 +3969,9 @@ func restore_expansion(unit: RetroExpansion) -> void:
 	if mount == ExpansionCatalog.MOUNT_CARTRIDGE:
 		# It goes where a game would go, and fills the slot the way it does on
 		# the hardware.
+		if _slot2 != null and Slot2Catalog.takes_unit(systemid, unit.expansion_id):
+			_slot2.pick_up_object(unit)
+			return
 		if _cartridge_slot != null and accepts_media(unit):
 			_cartridge_slot.pick_up_object(unit)
 			return
@@ -4155,6 +4204,7 @@ func _on_options_ready(_categories: Dictionary, definitions: Dictionary, current
 	_ports.reannounce_all()
 	_ports.reapply_pad_types()
 	_warn_n64_mouse()
+	warn_msx_mouse()
 	if _options_panel.visible:
 		_options_panel.refresh()
 
@@ -4961,9 +5011,13 @@ func clear_input_filter(port: int, filter: Node) -> void:
 
 
 ## A pad's frame for port `port` after whatever filter is on it. Asked by every
-## corded pad before its frame goes to the core or to netplay.
+## corded pad before its frame goes to the core or to netplay. An MSX has no SELECT on its
+## joysticks, and blueMSX opens a keyboard over the picture on one: it never gets it.
 func filter_port_input(port: int, pad: Dictionary) -> Dictionary:
-	return _ports.filter_port_input(port, pad)
+	var out := _ports.filter_port_input(port, pad)
+	if systemid == MsxMachine.SYSTEM:
+		out["btn"] = int(out["btn"]) & ~(1 << ControllerBindings.JOYPAD_SELECT)
+	return out
 
 
 ## Release a controller port from replicated state -- see SystemPorts.net_release.
@@ -4996,6 +5050,8 @@ const SNAP_ZONE_SCENE := preload("res://addons/godot-xr-tools/objects/snap_zone.
 func _build_slot2() -> void:
 	if Slot2Catalog.media_of(systemid).is_empty():
 		return
+	if Slot2Catalog.needs_model(systemid) and not _model.has_slot2():
+		return
 	_slot2 = SNAP_ZONE_SCENE.instantiate() as XRToolsSnapZone
 	_slot2.name = "Slot2"
 	_slot2.snap_require = "cartridge"
@@ -5010,15 +5066,33 @@ func _build_slot2() -> void:
 
 ## Slot-2 gate: the media the second slot takes, or an unlabelled cartridge,
 ## which is whatever machine it is put into. Deliberately NOT _MEDIA_COMPAT --
-## the DS has no Game Boy support, so a Game Boy cartridge does not fit.
+## the DS has no Game Boy support, so a Game Boy cartridge does not fit. Where the two slots are of
+## one kind (an MSX), what the first refuses by its kind (a disk) the second does too.
 func _accepts_slot2_media(obj: Node3D) -> bool:
-	if obj == null or obj is RetroExpansion or not ("systemid" in obj):
+	var unit := obj as RetroExpansion
+	if unit != null:
+		return Slot2Catalog.takes_unit(systemid, unit.expansion_id)
+	if obj == null or not ("systemid" in obj):
+		return false
+	var media := Slot2Catalog.media_of(systemid)
+	if media == systemid and not _takes_media_kind(obj):
 		return false
 	var mid := str(obj.get("systemid"))
-	return mid.is_empty() or mid == Slot2Catalog.media_of(systemid)
+	return mid.is_empty() or mid == media
+
+
+## The cartridge-shaped unit in the second slot (an MSX drive's interface), or null.
+var _slot2_unit: RetroExpansion = null
 
 
 func _on_slot2_inserted(cartridge: Node3D) -> void:
+	var unit := cartridge as RetroExpansion
+	if unit != null:
+		_slot2_unit = unit
+		print("[RetroSystem] %s (%s): %s in slot 2" % [name, systemid, unit.expansion_id])
+		add_collision_exception_with(unit)
+		unit.bind_to_host(self)
+		return
 	_slot2_cartridge = cartridge
 	print("[RetroSystem] %s (%s): slot 2 game in: %s" % [name, systemid, cartridge.get("rom_path")])
 	add_collision_exception_with(cartridge)
@@ -5031,14 +5105,27 @@ func _on_slot2_inserted(cartridge: Node3D) -> void:
 
 
 ## Pulling the GBA cartridge does not switch a DS off: the game keeps running
-## and simply no longer sees the pak, as it does on the hardware.
+## and simply no longer sees the pak, as it does on the hardware. An MSX's program may be
+## in either slot, so it stops, as for its first (Slot2Catalog.stops_machine).
 func _on_slot2_removed() -> void:
+	if _slot2_unit != null:
+		var unit := _slot2_unit
+		_slot2_unit = null
+		if is_instance_valid(unit):
+			print("[RetroSystem] %s (%s): %s out of slot 2" % [name, systemid, unit.expansion_id])
+			remove_collision_exception_with(unit)
+			unit.unbind_from_host()
+		if is_powered_on and Slot2Catalog.stops_machine(systemid):
+			power_off()
+		return
 	if _slot2_cartridge != null:
 		print("[RetroSystem] %s (%s): slot 2 game out: %s" % [name, systemid, _slot2_cartridge.get("rom_path")])
 		_model.play_cartridge_eject(_slot2_cartridge, _slot2)
 		remove_collision_exception_with(_slot2_cartridge)
 		SeatedCollision.withdraw(self, _slot2_cartridge as CollisionObject3D)
 		_slot2_cartridge = null
+		if is_powered_on and Slot2Catalog.stops_machine(systemid):
+			power_off()
 	NetworkManager.report_event(NetEvents.Event.EV_SLOT2_REMOVE, {"sys": self})
 
 
@@ -5047,6 +5134,10 @@ func _on_slot2_removed() -> void:
 func _lend_cart_collision(cartridge: Node3D, zone: Node3D) -> void:
 	if cartridge is CollisionObject3D:
 		SeatedCollision.lend(self, cartridge as CollisionObject3D, zone)
+
+
+func get_slot2_unit() -> RetroExpansion:
+	return _slot2_unit if is_instance_valid(_slot2_unit) else null
 
 
 func get_slot2_cartridge() -> Node3D:
@@ -5156,7 +5247,8 @@ func accepts_media(obj: Node3D) -> bool:
 	var unit := obj as RetroExpansion
 	if unit != null:
 		return ExpansionCatalog.host_of(unit.expansion_id) == systemid \
-			and ExpansionCatalog.mount_of(unit.expansion_id) == ExpansionCatalog.MOUNT_CARTRIDGE
+			and ExpansionCatalog.mount_of(unit.expansion_id) == ExpansionCatalog.MOUNT_CARTRIDGE \
+			and not Slot2Catalog.takes_unit(systemid, unit.expansion_id)
 	# A slot for one of the system's media (a C64 model's cartridge port) refuses its
 	# others: the tape goes in the Datasette, the disk in the 1541.
 	if not _takes_media_kind(obj):
@@ -5733,7 +5825,7 @@ func _on_cartridge_removed() -> void:
 	for held in get_expansions():
 		# A unit in ANOTHER unit's slot (S&K in a 32X) was never in ours: the unit
 		# that was leaves and takes it along (RetroExpansion._unbind_host).
-		if held.nested_in() != null:
+		if held.nested_in() != null or held == _slot2_unit:
 			continue
 		if ExpansionCatalog.mount_of(held.expansion_id) == ExpansionCatalog.MOUNT_CARTRIDGE:
 			remove_collision_exception_with(held)
@@ -5926,6 +6018,30 @@ func _warn_n64_mouse() -> void:
 		toast.show_notice(_display_name(), "This core has no N64 mouse",
 			"The game sees a controller in socket %d instead. ParaLLEl N64 reads the mouse." % (port + 1),
 			AchievementToast.ACCENT_NOTICE)
+
+
+## The port (from 0) of an MSX mouse the running core does not read, or -1 (MsxCoreLimits).
+func msx_mouse_unread_port() -> int:
+	if systemid != MsxMachine.SYSTEM or not is_powered_on:
+		return -1
+	var ctrls := get_port_controllers()
+	for i in ctrls.size():
+		if is_instance_valid(ctrls[i]) and ctrls[i] is MsxMouse \
+				and not MsxCoreLimits.reads_mouse(_ports.controller_info, i):
+			return i
+	return -1
+
+
+## Says so when the core does not read an MSX's mouse: as the core comes up, and as one is plugged in.
+func warn_msx_mouse() -> void:
+	var port := msx_mouse_unread_port()
+	if port < 0:
+		return
+	push_warning("[MSX] %s: the running core lists no mouse for port %d, so nothing it does reaches the game" % [name, port + 1])
+	var toast := _machine_toast()
+	if toast != null:
+		toast.show_notice(_display_name(), "This core has no MSX mouse",
+			"The game will not see it. A joystick in port %d works." % (port + 1), AchievementToast.ACCENT_NOTICE)
 
 
 ## The notification card over the hardware itself, made on demand.

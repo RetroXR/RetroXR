@@ -50,12 +50,12 @@ const _SCENES := "res://Scenes/Objects/system_models/"
 ## procedural box was, just a far better one: it has the sockets their keyboard,
 ## mouse, monitor and speakers actually plug into.
 ##
-## Not the C64, the VIC-20, the C128, the Apple II, the Amiga, the two Sinclairs and the two Ataris: each has its own body (c64_wedge,
+## Not the C64, the VIC-20, the C128, the Apple II, the Amiga, the two Sinclairs, the two Ataris and the MSX: each has its own body (c64_wedge,
 ## vic20_wedge, c128_flat, apple2e_primitive, amiga500_wedge, amiga1000_desktop,
-## zx81_primitive, zxspectrum_primitive, atari800xl_primitive and atari520st_primitive), and the tower is not
-## offered for them. A room saved with a tower for one becomes its own (RETIRED_ON).
+## zx81_primitive, zxspectrum_primitive, atari800xl_primitive, atari520st_primitive and
+## sony_hb75p_primitive), and the tower is not offered for them. A room saved with a tower for one becomes its own (RETIRED_ON).
 const _COMPUTER_PLATFORMS: Array[String] = [
-	"amstradcpc", "dos", "msx",
+	"amstradcpc", "dos",
 	"pc88", "pc98", "scummvm", "x1", "x68000", "spectravideo",
 	"fmtowns", "amstrad_pcw", "commander_x16", "rp6502",
 ]
@@ -167,6 +167,11 @@ const _ROWS: Dictionary = {
 		"scene": _SCENES + "atari800xl_primitive.tscn", "sockets": ["vic20_av_plug"]},
 	"atari520st_primitive": {"platform": "atarist", "label": "Atari 520ST", "yields": true,
 		"scene": _SCENES + "atari520st_primitive.tscn", "sockets": ["atari_st_monitor_plug"]},
+	# The Sony Hit Bit HB-75P (RetroSystemModelSonyHb75p) at RetroXR-models' sony/msx/console
+	# sizes: its 74 keys and RESET, slot 1 under its lid, slot 2 in the hood at the back, two
+	# joystick ports in its right side, and its back panel. The MSX's only body.
+	"sony_hb75p_primitive": {"platform": "msx", "label": "Sony Hit Bit HB-75P", "yields": true,
+		"scene": _SCENES + "sony_hb75p_primitive.tscn", "sockets": ["msx_av_plug", "scart_plug"]},
 	# The Amiga 500 wedge (RetroSystemModelAmiga500) at the sizes of RetroXR-models'
 	# commodore/amiga500/console: its 94 keys, the internal drive in its right end with
 	# EJECT, the trapdoor bay the A501 goes in, the side expansion cover, and every socket
@@ -637,8 +642,9 @@ const RETIRED_ON := {
 	# 2026-12-22: nor for the Apple II (apple2e_primitive).
 	# 2026-12-23: nor for the ZX81 and the ZX Spectrum.
 	# 2026-12-24: nor for the Atari 8-bits and the ST.
+	# 2026-12-25: nor for the MSX (sony_hb75p_primitive).
 	"pc_tower": ["c64", "vic20", "commodore_c128", "amiga", "apple2", "zx81", "zxspectrum",
-		"atari800", "atarist"],
+		"atari800", "atarist", "msx"],
 }
 
 

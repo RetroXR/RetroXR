@@ -460,6 +460,16 @@ const _ROWS := {
 		"no_content": true,
 		"why": "Starts to the desktop with nothing in the drive",
 	},
+	# blueMSX has no BIOS inside, and which files make a machine is a matter of whole sets
+	# (`machine_sets`): MsxMachine looks for them, and picks and refuses per medium. With nothing in
+	# it, BASIC on a real BIOS, or C-BIOS's no-cartridge screen. Its .info marks one generic MSX.rom
+	# required, which a machine with the HB-75P's own or C-BIOS does not need.
+	"bluemsx/msx": {
+		"machine_sets": true,
+		"empty_media": "",
+		"no_content": true,
+		"why": "Starts to BASIC, or to C-BIOS's screen without a real BIOS",
+	},
 }
 
 
@@ -611,6 +621,8 @@ static func boot_rom_present(core_name: String, systemid: String) -> bool:
 	# The ROMs ship inside the core (VICE's KERNAL and BASIC).
 	if bool(row.get("rom_in_core", false)):
 		return true
+	if bool(row.get("machine_sets", false)):
+		return MsxMachine.has_firmware(CoreDownloadManager.default_system_dir(core_name))
 	if bool(row.get("wii_menu", false)):
 		return WiiSystemMenu.is_installed()
 	if bool(row.get("wiiu_menu", false)):
@@ -776,6 +788,9 @@ static func retire_stale_files(core_name: String, systemid: String) -> Array[Str
 ## another machine's.
 static func missing_required(core_name: String, systemid := "") -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	# MsxMachine's plan says what is missing, for the medium that is in (ExpansionLaunch).
+	if bool(entry(core_name, systemid).get("machine_sets", false)):
+		return out
 	if bool(entry(core_name, systemid).get("machine_firmware", false)):
 		if not boot_rom_present(core_name, systemid):
 			out.append(media_boot_rom_row(core_name, systemid))
