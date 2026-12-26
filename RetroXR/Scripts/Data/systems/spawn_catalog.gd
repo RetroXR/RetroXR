@@ -241,6 +241,10 @@ const _PERIPHERALS: Dictionary = {
 		# The two shells a remote lies in; the Zapper takes the Nunchuk as well.
 		{"kind": "peripheral", "label": "Wii Wheel", "spawn": "wii_wheel"},
 		{"kind": "peripheral", "label": "Wii Zapper", "spawn": "wii_zapper"},
+		{"kind": "peripheral", "label": "Wii Remote Wrist Strap", "spawn": "wii_wrist_strap",
+			"variants": WiiWristStrap.VARIANTS, "own_variants": true},
+		{"kind": "peripheral", "label": "Wii Remote Jacket", "spawn": "wii_remote_jacket",
+			"variants": WiiRemoteJacket.VARIANTS, "own_variants": true},
 		# A GameCube controller, and the Wii has those sockets.
 		{"kind": "peripheral", "label": "DK Bongos", "spawn": "dk_bongos"},
 		# Listed first among equals in spirit: without it the remote has nothing to
@@ -275,6 +279,10 @@ const _PERIPHERALS: Dictionary = {
 		{"kind": "peripheral", "label": "Wii MotionPlus", "spawn": "motion_plus"},
 		{"kind": "peripheral", "label": "Wii Wheel", "spawn": "wii_wheel"},
 		{"kind": "peripheral", "label": "Wii Zapper", "spawn": "wii_zapper"},
+		{"kind": "peripheral", "label": "Wii Remote Wrist Strap", "spawn": "wii_wrist_strap",
+			"variants": WiiWristStrap.VARIANTS, "own_variants": true},
+		{"kind": "peripheral", "label": "Wii Remote Jacket", "spawn": "wii_remote_jacket",
+			"variants": WiiRemoteJacket.VARIANTS, "own_variants": true},
 		{"kind": "peripheral", "label": "Sensor Bar", "spawn": "sensor_bar"},
 		{"kind": "peripheral", "label": "Wii Composite Cable", "spawn": "wii_av_cable"},
 		# The WUP-008: HDMI OUT to a set's HDMI IN, picture and sound on one plug.

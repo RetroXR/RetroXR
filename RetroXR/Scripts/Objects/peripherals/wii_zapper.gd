@@ -161,6 +161,13 @@ func _build() -> void:
 	_box("Strip", Vector3(-16, -37, 110), Vector3(16, -28.5, 194), white)
 	_slab("Leg", Vector2(186, -34), Vector2(238, -99), 13, 22, white)
 
+	# Where a wrist strap leaves: round the side behind the remote's tail, clear of the stock
+	# and the Nunchuk's stand under it (WiiWristStrap).
+	var way_out := Marker3D.new()
+	way_out.name = "StrapExit"
+	way_out.transform = Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0.0225, 0.0066, 0.1045))
+	add_child(way_out)
+
 	var pivot := Node3D.new()
 	pivot.name = "TriggerPivot"
 	pivot.position = TRIGGER_AT

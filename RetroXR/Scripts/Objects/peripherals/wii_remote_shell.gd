@@ -166,8 +166,9 @@ func _add_seat(seat_name: String, at: Transform3D, takes: Callable, core: AABB, 
 	return zone
 
 
+## A jacket is wider than either shell's trough: it comes off first, as the real one does.
 func _takes_remote(what: Node3D) -> bool:
-	return what is Wiimote
+	return what is Wiimote and (what as Wiimote).fittings().jacket() == null
 
 
 ## What is seated comes out only while nobody holds the shell: a second hand closing on it

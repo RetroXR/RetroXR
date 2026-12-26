@@ -564,6 +564,8 @@ const NUNCHUK_SCENE          := "res://Scenes/Objects/controllers/wii/nunchuk.ts
 const MOTION_PLUS_SCENE      := "res://Scenes/Objects/controllers/wii/motion_plus.tscn"
 const WII_WHEEL_SCENE        := "res://Scenes/Objects/controllers/wii/wii_wheel.tscn"
 const WII_ZAPPER_SCENE       := "res://Scenes/Objects/controllers/wii/wii_zapper.tscn"
+const WII_WRIST_STRAP_SCENE  := "res://Scenes/Objects/controllers/wii/wii_wrist_strap.tscn"
+const WII_REMOTE_JACKET_SCENE := "res://Scenes/Objects/controllers/wii/wii_remote_jacket.tscn"
 const WIIU_GAMEPAD_SCENE     := "res://Scenes/Objects/controllers/wiiu/wiiu_gamepad.tscn"
 const WIIU_PRO_SCENE         := "res://Scenes/Objects/controllers/wiiu/wiiu_pro_controller.tscn"
 const WIIU_CRADLE_SCENE      := "res://Scenes/Objects/peripherals/wiiu/wiiu_gamepad_cradle.tscn"
@@ -958,6 +960,9 @@ const PLAIN_SCENES := {
 	# SHELL's entry.
 	"wii_wheel": WII_WHEEL_SCENE,
 	"wii_zapper": WII_ZAPPER_SCENE,
+	# What goes on a remote: which one is in its own entry, as "attached".
+	"wii_wrist_strap": WII_WRIST_STRAP_SCENE,
+	"wii_remote_jacket": WII_REMOTE_JACKET_SCENE,
 	# The Wii U's two pads: cordless, their pairing (port_index) restored as a
 	# remote's is.
 	"wiiu_gamepad": WIIU_GAMEPAD_SCENE,
@@ -3902,6 +3907,8 @@ static func _save_kind_rows() -> Array:
 		# What lies in it: the SHELL records it, for the cradle's reason.
 		[WiiWheel, "wii_wheel", &"_wii_shell_fields"],
 		[WiiZapper, "wii_zapper", &"_wii_shell_fields"],
+		[WiiWristStrap, "wii_wrist_strap"],
+		[WiiRemoteJacket, "wii_remote_jacket"],
 		[TVRemote, "tv_remote"],
 		[StorageBox, "trash_can"],
 		[RobotGamer, "robot_gamer"],

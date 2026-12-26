@@ -37,6 +37,8 @@ no carrier both are exactly what they were.
   hides and what it hangs where.
 - The battery cover's own slot is off while seated, or the hand at the grip takes the cover. So
   SYNC needs the cover off beforehand.
+- A strapped remote's strap hangs from the shell's `StrapExit`; a jacketed one does not go in
+  (`wii-fittings.md`).
 - The stand-in wheel's rim is open at the right, where the real one is closed, for a MotionPlus.
 
 **Motion needs nothing special:** a body frozen in a snap zone reports the carry in

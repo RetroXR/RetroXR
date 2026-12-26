@@ -75,6 +75,12 @@ func _build() -> void:
 	_box("FloorMiddle", Vector3(-27, -6, -5.2), Vector3(37, 35.6, -0.4), white)
 	_box("FloorRight", Vector3(66, -6, -5.2), Vector3(86, 35.6, -0.4), white)
 
+	# Where a wrist strap comes out: the hole under SYNC (WiiWristStrap).
+	var way_out := Marker3D.new()
+	way_out.name = "StrapExit"
+	way_out.transform = Transform3D(Basis(Vector3.UP, PI), Vector3(0.04786, 0.01475, -0.0075))
+	add_child(way_out)
+
 	# The lower spoke, and the badge behind it, its mark left off.
 	_box("Spoke", Vector3(-25, -73, 4), Vector3(25, -7.5, 24), white)
 	for x: float in [-1.0, 1.0]:

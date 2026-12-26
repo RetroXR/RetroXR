@@ -9380,6 +9380,9 @@
 		"res://Scenes/Objects/cables/rca_plug_yellow.res",
 		"res://Shaders/cable.gdshader"
 	],
+	"token:wii_remote_jacket": [
+		"res://Scenes/Objects/controllers/wii/wii_remote_jacket.tscn"
+	],
 	"token:wii_scart_cable": [
 		"res://Scenes/Objects/system_models/wii/wii_scart_cable.tscn",
 		"res://Scenes/Objects/system_models/wii/wii_av_plug.res",
@@ -9410,6 +9413,10 @@
 		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
 		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
 		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn"
+	],
+	"token:wii_wrist_strap": [
+		"res://Scenes/Objects/controllers/wii/wii_wrist_strap.tscn",
+		"res://Shaders/cable.gdshader"
 	],
 	"token:wii_zapper": [
 		"res://Scenes/Objects/controllers/wii/wii_zapper.tscn",

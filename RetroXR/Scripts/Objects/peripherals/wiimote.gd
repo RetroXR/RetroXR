@@ -246,6 +246,7 @@ var _desktop_held: bool = false
 var _carrier: Node3D = null
 var _carried_secondary: XRController3D = null
 var _carried_sideways := false
+var _fittings: WiiRemoteFittings = null
 var _upright_left_grip := Transform3D.IDENTITY
 var _upright_right_grip := Transform3D.IDENTITY
 
@@ -440,6 +441,8 @@ func _ready() -> void:
 	SeatedCollision.follow(self, _expansion_port)
 	_sync_button.button_pressed.connect(_on_sync_pressed)
 	_sync_button.set_active(false)
+	# Where a wrist strap and a jacket go.
+	_fittings = WiiRemoteFittings.on(self)
 	_mount_battery_cover()
 	# A mod's shell fits its own (its hook runs as the remote enters the tree).
 	if not _collision_fitted:
@@ -712,7 +715,7 @@ func _mount_battery_cover() -> void:
 ## polling fingertips, so a closed cover really does cover it.
 func _on_cover_moved() -> void:
 	var slots := CoverSlots.of(self)
-	_sync_button.set_active(slots == null or not slots.is_on(BATTERY_COVER))
+	_sync_button.set_active((slots == null or not slots.is_on(BATTERY_COVER)) and _fittings.sync_reachable())
 
 
 ## A cover put on that nothing has dressed (no mod shell: the stand-in remote's
@@ -800,6 +803,8 @@ func fit_collision(shell: AABB, cover: AABB) -> void:
 ## is not on a cord, so it presents ITSELF rather than a plug, which is why it
 ## joins the controller_plug group the snap zone requires.
 func _accepts_extension(obj: Node3D) -> bool:
+	if not _fittings.lets_in(obj):
+		return false
 	if Connectors.of(obj) == Connectors.WII_EXTENSION:
 		return true
 	return _brought_extension(obj) != null
@@ -855,6 +860,7 @@ func _on_extension_seated(obj: Node3D) -> void:
 		_nunchuk = node as Nunchuk
 	else:
 		_set_extension(_brought_extension(obj))
+	_fittings.refresh()
 	_refresh_device_type()
 
 
@@ -870,6 +876,7 @@ func _on_extension_removed() -> void:
 		_motion_plus = null
 	_nunchuk = null
 	_set_extension(null)
+	_fittings.refresh()
 	_refresh_device_type()
 
 
@@ -968,7 +975,7 @@ func carried_by(shell: Node3D, primary: XRController3D = null, secondary: XRCont
 	_carried_sideways = sideways
 	_refresh_device_type()
 	_set_face_buttons_active(is_instance_valid(primary) or desktop)
-	_shut_battery_cover(shell != null)
+	_shut_battery_cover()
 	if _capture:
 		_capture.refresh()
 	_update_locomotion_block()
@@ -985,13 +992,34 @@ func control_down(control: String) -> bool:
 	return bool(_pressed_out.get(control, false))
 
 
-## The battery cover is against the shell's floor: a hand at the grip under it must not
-## take it off. One already off leaves SYNC as it was.
-func _shut_battery_cover(shut: bool) -> void:
+## The battery cover is against the shell's floor, or under a jacket: a hand at the grip
+## under it must not take it off. One already off leaves SYNC as it was.
+func _shut_battery_cover() -> void:
 	var slots := CoverSlots.of(self)
 	var zone := slots.slot(BATTERY_COVER) if slots != null else null
 	if zone != null:
-		zone.enabled = not shut
+		zone.enabled = get_carrier() == null and _fittings.jacket() == null
+
+
+## The strap and the jacket on this remote, or the lack of them.
+func fittings() -> WiiRemoteFittings:
+	return _fittings
+
+
+## A jacket went on or came off.
+func fittings_changed() -> void:
+	_shut_battery_cover()
+	_on_cover_moved()
+
+
+## The VR hands holding the remote itself, the first one first; none while it is in a shell.
+func hands_on() -> Array[XRController3D]:
+	var out: Array[XRController3D] = []
+	if get_carrier() == null:
+		for ctrl: XRController3D in [_holding_ctrl, _get_secondary_ctrl()]:
+			if is_instance_valid(ctrl):
+				out.append(ctrl)
+	return out
 
 
 ## True when both hands have hold of the remote, or a shell lies it on its side.
