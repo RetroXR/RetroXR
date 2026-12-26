@@ -73,6 +73,11 @@ var _clap_armed := true
 var _given_hands: Array[Node3D] = []
 
 
+## Played, not held: a palm over each head (HeldDeviceHand).
+func _hand_grip() -> Dictionary:
+	return {"style": "palm"}
+
+
 func _cache_meshes() -> void:
 	_anim.buttons.clear()
 	for side in 2:

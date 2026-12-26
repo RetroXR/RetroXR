@@ -1463,6 +1463,38 @@ none of the conventions above can override `_poke_targets()` whole instead (the
 staged shell, including the one that drives your animation with each d-pad bit
 and pokes the arm it sank.
 
+### Hands on a controller
+
+With Options > "Hands on Game Controllers" on, a held controller has a hand drawn on
+it: wrist against the shell, a finger on each control, moving as the controls move. **A
+pack needs nothing for this.** The game works the hold out from your shell and your
+controls the first time the thing is held, and keeps the answer. It reads the same lists
+a fingertip press does (above), plus `_trigger_pivot`, `_stick` / `_stick_rest`, `_knob` /
+`_knob_rest` and any `VRButton`, and a finger follows the node itself, so whatever moves
+the cap moves the finger.
+
+It does need to know where the hand is: `HandLeft` and `HandRight` nodes in your scene (as
+the shipped controllers have; they are also where a real hand grips it), or a `GrabPoint`
+together with the function below. How the thing is held is guessed from its shape. To say
+otherwise, answer:
+
+```gdscript
+func _hand_grip() -> Dictionary:
+    return {"style": "grip", "home": "ButtonA"}
+```
+
+Every key is optional, and an older game never calls it.
+
+| key | what it says |
+|---|---|
+| `style` | `"pad"` two hands, thumbs on top; `"remote"` along the palm; `"grip"` a fist round it; `"mouse"` palm down on it; `"palm"` flat on top (drums); `"shaft"` the right fist round a joystick's stick |
+| `home` | the node name of the control the thumb rests on, or `[left hand's, right hand's]` |
+| `controls` | controls the game cannot find itself: `[{"node": cap, "rest": cap.transform, "dir": Vector3.DOWN, "kind": "cap"}]`, `kind` one of `cap`, `rocker`, `stick`, `trigger`; `dir` is the way it goes in, in the control's PARENT frame |
+| `skip` | `true` keeps your scene's own `HandLeft` / `HandRight` as you posed them |
+
+To look at it: `DevTools/models/device_hand_probe.tscn -- --mods --only=<id> --fresh
+--out=<folder>` writes a sheet of your controller from five sides, at rest and in use.
+
 ### Keys a console has
 
 A console or computer model with keys of its own (a C64's case, the Odyssey 2's

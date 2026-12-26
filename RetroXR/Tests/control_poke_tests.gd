@@ -248,7 +248,7 @@ func _frame(t: Dictionary) -> Dictionary:
 	var parent := node.get_parent() as Node3D
 	var pxf := parent.global_transform if parent != null else Transform3D()
 	var xf: Transform3D = pxf * (t["rest"] as Transform3D)
-	var box: AABB = ControlPoke._local_box(node)
+	var box: AABB = ControlPoke.box_of(node)
 	var out := -(pxf.basis * (t["dir"] as Vector3)).normalized()
 	var centre := xf * box.get_center()
 	# Where a line out of the middle of the box along `out` leaves it: the face a

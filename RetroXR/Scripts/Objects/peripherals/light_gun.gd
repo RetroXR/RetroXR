@@ -410,6 +410,11 @@ func _apply_colourway() -> void:
 		print("[LightGun] %s wears the %s colourway" % [name, model_variant])
 
 
+## A fist round the butt, the index finger on the trigger (HeldDeviceHand).
+func _hand_grip() -> Dictionary:
+	return {"style": "grip"}
+
+
 func _ready() -> void:
 	super._ready()
 	_apply_colourway()

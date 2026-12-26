@@ -518,6 +518,11 @@ func _on_sight_out() -> void:
 
 # ── Controls ──────────────────────────────────────────────────────────────────
 
+## The hand is on the grip, its thumb on Cursor; Fire is at the other end of the tube, a second hand's (HeldDeviceHand).
+func _hand_grip() -> Dictionary:
+	return {"style": "grip", "home": "CursorButton"}
+
+
 ## Fire, Pause and Cursor are caps a hand's buttons press and a fingertip can
 ## press too (ControlPoke, through _anim_btns). No trigger blade: Fire is the cap.
 func _cache_controls() -> void:

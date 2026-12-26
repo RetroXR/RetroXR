@@ -131,7 +131,7 @@ static func make_hand(left: bool) -> Node3D:
 		player.free()
 	root.add_child(model)
 	skeleton.reset_bone_poses()
-	var pose := _rotations(POSE, left, skeleton)
+	var pose := rotations_of(POSE, left, skeleton)
 	for bone: int in pose:
 		skeleton.set_bone_pose_rotation(bone, pose[bone])
 	for mesh: Node in model.find_children("*", "MeshInstance3D", true, false):
@@ -141,7 +141,7 @@ static func make_hand(left: bool) -> Node3D:
 
 
 ## Each bone's rotation in a pose of the xr-tools hand: {bone: Quaternion}.
-static func _rotations(path: String, left: bool, skeleton: Skeleton3D) -> Dictionary:
+static func rotations_of(path: String, left: bool, skeleton: Skeleton3D) -> Dictionary:
 	var out := {}
 	var pose := load(path % ("left" if left else "right")) as Animation
 	for t in pose.get_track_count():
@@ -166,7 +166,7 @@ static func pencil_line(root: Node3D, left: bool) -> Dictionary:
 	var pinch: Vector3 = ((at.call("Thumb_Tip") as Vector3) + (at.call("Index_Tip") as Vector3)) * 0.5
 	var web: Vector3 = (at.call("Thumb_Proximal") as Vector3).lerp(at.call("Index_Proximal"), 0.5) + Vector3.UP * WEB_LIFT
 	var finger := {}
-	var lifted := _rotations(LIFTED_POSE, left, skeleton)
+	var lifted := rotations_of(LIFTED_POSE, left, skeleton)
 	for bone: int in lifted:
 		if skeleton.get_bone_name(bone).begins_with("Index_"):
 			finger[bone] = [skeleton.get_bone_pose_rotation(bone), lifted[bone]]

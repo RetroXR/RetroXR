@@ -26,7 +26,7 @@ const HAND_HELD_GROUP := "hand_held_device"
 # This controller's godot-xr-tools pickup function (source of grab/drop events).
 var _pickup: XRToolsFunctionPickup
 # The device-mounted hand this controller is currently showing (null if none).
-var _shown_hand: Node3D
+var _shown_hand: HeldDeviceHand
 
 func _ready() -> void:
 	# React to this controller's grabs/drops to show/hide the held device's hand.
@@ -444,24 +444,23 @@ func _on_held_transferred(what: Node, to_ray: bool) -> void:
 		_on_held_grabbed(what)
 
 
-## Draw the device's own hand for this tracker, if it authors one and the option
-## is on. Only the hand answers to `draw_hands` — the fade above does not.
+## Draw a hand on the device for this tracker (HeldDeviceHand), if it says where one goes and the
+## option is on. Only the hand answers to `draw_hands` — the fade above does not.
 func _show_device_hand(what: Node) -> void:
 	if not draw_hands:
 		return
 	if what == null or not what.is_in_group(HAND_HELD_GROUP):
 		return
-	var hand_name := "HandLeft" if tracker == "left_hand" else "HandRight"
-	var hand := what.get_node_or_null(NodePath(hand_name)) as Node3D
+	var is_left := tracker == "left_hand"
+	var hand := HeldDeviceHand.anchor_of(what as Node3D, is_left)
 	if hand == null:
 		return
-	hand.visible = true
-	_shown_hand = hand
+	_shown_hand = HeldDeviceHand.show_on(what as Node3D, hand, is_left)
 
 
 func _hide_device_hand() -> void:
 	if is_instance_valid(_shown_hand):
-		_shown_hand.visible = false
+		_shown_hand.put_away()
 	_shown_hand = null
 
 

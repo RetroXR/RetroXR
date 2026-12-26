@@ -596,6 +596,14 @@ func held_by() -> XRController3D:
 	return null
 
 
+## The cap, where it rests and the way it is pressed, in its parent's frame: {node, rest, dir}, or {} with no cap. For
+## the hand drawn on a held device (HandControls), whose finger goes where the cap is.
+func cap_at_rest() -> Dictionary:
+	if not is_instance_valid(_mesh) or _mesh.mesh == null:
+		return {}
+	return {"node": _mesh, "rest": Transform3D(_mesh.transform.basis, _mesh_local_origin), "dir": depress_axis}
+
+
 func _update_visual_state() -> void:
 	if not _mesh:
 		return

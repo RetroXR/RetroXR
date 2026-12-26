@@ -210,7 +210,7 @@ func _track(cap: Dictionary, live: Array[Node3D], delta: float) -> Dictionary:
 	var held: Dictionary = cap.get("_held", {})
 	cap["_held"] = held
 	if not cap.has("_box"):
-		cap["_box"] = _local_box(cap["node"])
+		cap["_box"] = box_of(cap["node"])
 	var box: AABB = cap["_box"]
 	if box.size == Vector3.ZERO:
 		return held
@@ -360,9 +360,17 @@ static func _click(hand: Variant, down: bool) -> void:
 		Haptics.click(hand, down, HAPTIC_KEY)
 
 
+## Whether a fingertip has this target's cap down.
+func is_poked(node: Node3D) -> bool:
+	for cap: Dictionary in targets:
+		if cap.get("node") == node:
+			return not (cap.get("_held", {}) as Dictionary).is_empty()
+	return false
+
+
 ## The cap's extent in its own frame. A control may be an empty carrying several
 ## meshes (a VMU's d-pad), so the box is every mesh under it, in the node's frame.
-static func _local_box(node: Node3D) -> AABB:
+static func box_of(node: Node3D) -> AABB:
 	var box := AABB()
 	var first := true
 	var meshes: Array = [node] if node is MeshInstance3D else []

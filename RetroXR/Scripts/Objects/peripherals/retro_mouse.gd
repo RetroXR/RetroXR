@@ -151,6 +151,11 @@ func wants_ray_handoff() -> bool:
 	return false
 
 
+## The palm on it, a finger on each button (HeldDeviceHand).
+func _hand_grip() -> Dictionary:
+	return {"style": "mouse"}
+
+
 func _ready() -> void:
 	super._ready()
 	press_to_hold = false
