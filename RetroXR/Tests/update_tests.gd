@@ -113,6 +113,14 @@ func _test_assets() -> void:
 		"assets/each digest stays with its own file")
 	_eq(UpdatePlan.pick_asset([{"name": "RetroXR-win-v1.zip", "digest": ""}], "Windows",
 		"x86_64").get("sha256"), "", "assets/no digest listed means none is claimed")
+	# The RTX zip first, so a pick that only looks for "windows" or a loose prefix takes it.
+	var both: Array = [{"name": "RetroXR-RTX-windows-x86_64-v0.11.0-experimental.zip"}] + assets
+	_eq(UpdatePlan.pick_asset(both, "Windows", "x86_64").get("name"), "RetroXR-win-v0.11.0.zip",
+		"assets/the normal build never takes the RTX zip")
+	_eq(UpdatePlan.pick_asset(both, "Windows", "x86_64", true).get("name"),
+		"RetroXR-RTX-windows-x86_64-v0.11.0-experimental.zip", "assets/the RTX build takes its own")
+	_ok(UpdatePlan.pick_asset(assets, "Windows", "x86_64", true).is_empty(),
+		"assets/the RTX build is not replaced by the normal one")
 
 
 # ── Evaluate ──────────────────────────────────────────────────────────────────

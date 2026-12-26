@@ -23,7 +23,8 @@ that engine**: the shipped build is stock 4.7.2 and never shows the rows.
 The test checkout is `~/godot-rtx`, a `git worktree` of `~/godot`, on branch
 `nvidia-pt-dlss-retroxr` = NVIDIA's branch + one fix of ours (below). **Since 2026-12-18 it is branch `nvidia-pt-dlss-retroxr-4.8`, rebased onto
 `retroxr-4.8` at 4.8-stable** (the NVIDIA merge redone on `b62142ece6`, the old tip tagged
-`backup/nvidia-pt-dlss-retroxr-4.8-pre-rebase`), and a fresh worktree builds with `~/godot`'s `bin/build_deps` linked in
+`backup/nvidia-pt-dlss-retroxr-4.8-pre-rebase`; redone again 2026-12-24 on `9a64e184a3`, tip `6dc9739eee`, the old one tagged
+`backup/nvidia-pt-dlss-retroxr-4.8-on-b62142ece6`), and a fresh worktree builds with `~/godot`'s `bin/build_deps` linked in
 (a directory junction) instead of the two install scripts. Its `bin/` holds the Streamline 2.14.16 SDK's `bin/x64` DLLs,
 each signed by NVIDIA Corporation. `~/godot` and
 its Quest build stay on `retroxr-4.7.2`, untouched.
@@ -35,12 +36,11 @@ python misc/scripts/install_d3d12_sdk_windows.py
 ~/.local/bin/scons.exe platform=windows target=editor -j18     # ~12 min cold
 ```
 
-**CI builds it too, separately** (2026-11-26): `.github/workflows/engine-rtx.yml`, run by hand
-(Actions > engine-rtx > Run workflow, `ref` default `nvidia-pt-dlss-retroxr`, `targets` editor /
-template_release / both). It checks out **RetroXR/godot** at that ref, so the branch must be pushed
-there first, and uploads `godot-rtx-windows-<commit>`: the exes plus the Streamline v2.10.3 and DLSS
-v310.9.16 DLLs below, each held to this machine's SHA-256. It is never what a release ships; release.yml's
-`engine` job and `ENGINE_COMMIT` are untouched.
+**CI builds the engine by hand** (2026-11-26): `.github/workflows/engine-rtx.yml` (Actions > engine-rtx > Run
+workflow, `ref` default `nvidia-pt-dlss-retroxr-4.8`, `targets` editor / template_release / both). It checks out
+**RetroXR/godot** at that ref, so the branch must be pushed there first, and uploads `godot-rtx-windows-<commit>`:
+the exes plus the DLLs `Tools/package_rtx.py` fetches. Until 2026-12-26 it still called `install_winrt.py`, which 4.8
+does not have, so it had never built the 4.8 branch. The game on this engine is release.yml's ("In a release", below).
 
 **Runtime DLLs are not in the repo.** The engine `LoadLibrary`s `sl.interposer.dll`
 from beside the executable; without it DLSS silently does not exist. Copy
@@ -250,7 +250,31 @@ editor converts project files. Test from a copy:
    not help, because a WORKER thread still pushes. With `74f4cceafe` the same v0.16.0 export, live 3D on,
    ran 180 s with the copy made. No other `FUNC?C` in `servers/` takes a pointer.
 
-## Making a release build (2026-12-02; v0.16.0's was held for problem 9, fixed since)
+## In a release (2026-12-26; not run yet)
+
+release.yml makes `RetroXR-RTX-windows-x86_64-v<ver>-experimental.zip` in jobs of its own, which no job of the release
+needs, so they can fail or be slow without touching it:
+
+- `engine-rtx` builds the template from **`Tools/engine/RTX_ENGINE_COMMIT`** (cached by it), with the shipped
+  Windows template's flags. Moving the RTX engine means pushing the branch and writing its new tip there; it does not
+  follow `ENGINE_COMMIT`, so a rebase here is a step of its own after an engine move.
+- `windows-rtx` is the `windows` job's own steps (YAML anchors: edit them there) with that template, plus
+  `Tools/package_rtx.py`: `prepare` gives the build its own user folder (`%APPDATA%/RetroXR-RTX`) and the splash, and
+  `runtime` puts the twelve DLLs the engine asks for and NVIDIA's license texts beside the exe. The zip is a run artifact.
+- `release-rtx` adds the zip to the release, **only while the repository variable `PUBLISH_RTX_BUILD` is `true`**.
+  It is unset, for two things that are the owner's to settle: `LICENSE-EXCEPTION.md` lets RetroXR (GPL-3.0) be
+  conveyed with Meta's libraries and no other proprietary one, so NVIDIA's need naming there (other people's
+  contributions are GPL-3.0 too); and the RTX SDKs License wants NVIDIA told before a commercial release
+  (supplement 4, https://developer.nvidia.com/sw-notification).
+
+The splash carries the license's credit (7.1 b) in words, "NVIDIA RTX(TM)" and "This build uses NVIDIA DLSS", apart from
+RetroXR's own mark (`gen_corner_splash.py`; 7.3 b forbids combining the two). An RTX install updates from the RTX
+zip alone (`UpdatePlan.pick_asset(..., rtx)`, told by the `Streamline` singleton; `update_tests` `assets/`).
+
+Checked on the RTX 5070 with the editor build and exactly those twelve DLLs: every Streamline capability the engine
+asks about. Not checked: the exported RTX game out of CI.
+
+## Making a release build by hand (2026-12-02; v0.16.0's was held for problem 9, fixed since)
 
 What the v0.16.0 attempt did, so the next one starts here:
 
@@ -274,15 +298,10 @@ What the v0.16.0 attempt did, so the next one starts here:
 - **The DLSS licence (NVIDIA RTX SDKs License 7.1) wants attribution**: DLSS and the NVIDIA marks on the
   splash, the About box and the credits; naming NVIDIA as supplier on a website needs NVIDIA's written
   approval (7.1 a). The About tab's NVIDIA section (`SpawnMenuAboutView.NVIDIA_SECTION`, shown only when
-  the engine has the `Streamline` singleton, `welcome_tests`) is the About/credits part; the splash logo
-  is not done.
-- **The RTX build's boot splash is its own** (RTX worktree only, never master): the headset mark in the
-  bottom-right corner, `Tools/art/gen_corner_splash.py --root <rtx checkout>` writing
-  `Textures/boot_splash_rtx.png`, and in that checkout's `project.godot`
-  `boot_splash/image.windows="res://Textures/boot_splash_rtx.png"` + `boot_splash/stretch_mode.windows=1`
-  (Keep; the 16:9 canvas matches the 1280 x 720 the window opens at). Godot's splash has no position,
-  so the corner is in the picture. Check it with `ProjectSettings.get_setting_with_override()`: plain
-  `get_setting()` ignores feature overrides and reads the base image (that misled the first check).
+  the engine has the `Streamline` singleton, `welcome_tests`) is the About/credits part; the splash has its
+  credit since 2026-12-26.
+- **The RTX build's boot splash is its own** (never master): `Tools/package_rtx.py prepare --root <rtx checkout>`
+  makes it and sets it, with the user folder above.
 - Asset name must NOT start `RetroXR-win-` (`UpdatePlan.pick_asset` takes the first such zip, so the
   updater could install the RTX build over the regular one): `RetroXR-RTX-windows-x86_64-<ver>-experimental.zip`.
 - The desktop is often LOCKED for a background session: a screen grab is all black. Save the root

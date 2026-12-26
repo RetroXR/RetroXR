@@ -8,10 +8,8 @@ name: engine-rtx
 #
 # The artifact is a ready-to-run folder: the editor (+ console wrapper) and, beside it, the
 # runtime DLLs the engine LoadLibrary()s and the repo does not carry. Without sl.interposer.dll
-# DLSS silently does not exist. Streamline is the SDK release whose MINOR matches the branch's
-# headers (sl_version.h 2.14.x -> v2.14.16), and the DLSS model DLLs are NVIDIA/DLSS v310.9.16, which
-# Streamline 2.14.16 bundles byte for byte (hashes below are the test machine's files; a mismatch
-# fails the run rather than ship something untested).
+# DLSS silently does not exist. Tools/package_rtx.py fetches them, held to a SHA-256; release.yml's
+# windows-rtx job, which builds the whole game on this engine, uses the same script.
 #
 # Run it on the RetroXR-rtx worktree only, never the main checkout: opening the project with
 # 4.8-dev re-imports it into 4.8's formats.
@@ -36,20 +34,15 @@ concurrency:
   group: engine-rtx-${{ inputs.ref }}
   cancel-in-progress: true
 
-env:
-  STREAMLINE_TAG: v2.14.16
-  DLSS_TAG: v310.9.16
-  SHA_SL_INTERPOSER: b1d7395aebd7b9722841d64dcf7433680020b6a8e421f851c16d5ba0c2182edf
-  SHA_SL_COMMON: 38eea3b4209afc455636ea372b5933d65fcc13becec6c84d101dcfc4d8648f75
-  SHA_NVNGX_DLSS: d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e
-  SHA_NVNGX_DLSSD: b49435ae346f227feafe7bbe937d88277ea0ee7323975ec06488f377fdb46cee
-  SHA_NVNGX_DLSSG: 8d59d49b36410dd6b62fef2503a5871d347415bd85d943fa0848563a95dd50c7
-
 jobs:
   windows:
     runs-on: windows-latest
     timeout-minutes: 300
     steps:
+      # First: a checkout into the workspace root empties it.
+      - uses: actions/checkout@v7
+        with: { sparse-checkout: Tools/package_rtx.py, sparse-checkout-cone-mode: false }
+
       - uses: actions/checkout@v7
         with: { repository: RetroXR/godot, ref: "${{ inputs.ref }}", path: godot }
 
@@ -70,7 +63,7 @@ jobs:
           key: engine-rtx-scons-${{ inputs.targets }}-${{ steps.pin.outputs.commit }}
           restore-keys: engine-rtx-scons-${{ inputs.targets }}-
 
-      - run: pip install 'scons==4.10.*'
+      - run: pip install 'scons==4.10.*' zstandard   # 4.8's SCons compresses its embedded data with it
 
       - name: Dependencies (as Godot's CI installs them)
         shell: bash
@@ -80,7 +73,6 @@ jobs:
           python misc/scripts/install_d3d12_sdk_windows.py
           python misc/scripts/install_angle.py
           python misc/scripts/install_accesskit.py
-          python misc/scripts/install_winrt.py
 
       - name: Build
         shell: bash
@@ -104,21 +96,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p dl out
-          curl -fsSL -o dl/sl.zip "https://github.com/NVIDIA-RTX/Streamline/releases/download/$STREAMLINE_TAG/streamline-sdk-$STREAMLINE_TAG.zip"
-          7z x -y -odl/sl dl/sl.zip > /dev/null
-          x64=$(dirname "$(find dl/sl -path '*bin/x64/sl.interposer.dll' | head -1)")
-          [ -d "$x64" ] || { echo "::error::no bin/x64/sl.interposer.dll in the Streamline zip"; exit 1; }
-          cp "$x64"/*.dll out/
-          for f in nvngx_dlss nvngx_dlssd nvngx_dlssg; do
-            curl -fsSL -o "out/$f.dll" "https://raw.githubusercontent.com/NVIDIA/DLSS/$DLSS_TAG/lib/Windows_x86_64/rel/$f.dll"
-          done
-          check() { got=$(sha256sum "out/$1" | cut -d' ' -f1); [ "$got" = "$2" ] || { echo "::error::$1 is $got, expected $2 (the tested build)"; exit 1; }; echo "$1 ok"; }
-          check sl.interposer.dll "$SHA_SL_INTERPOSER"
-          check sl.common.dll     "$SHA_SL_COMMON"
-          check nvngx_dlss.dll    "$SHA_NVNGX_DLSS"
-          check nvngx_dlssd.dll   "$SHA_NVNGX_DLSSD"
-          check nvngx_dlssg.dll   "$SHA_NVNGX_DLSSG"
+          python Tools/package_rtx.py runtime --out out --engine-only
 
       - name: Package
         shell: bash
@@ -136,7 +114,7 @@ jobs:
           RetroXR RTX engine (Windows x86_64) -- NOT the shipped engine.
           source:     RetroXR/godot ${{ inputs.ref }} @ ${{ steps.pin.outputs.commit }}
           targets:    ${{ inputs.targets }}
-          streamline: $STREAMLINE_TAG (bin/x64), DLSS models: NVIDIA/DLSS $DLSS_TAG
+          streamline: $(python -c "import sys; sys.path.insert(0, 'Tools'); import package_rtx; print(package_rtx.TAG)")
           run:        ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           Use on the RetroXR-rtx worktree only (docs/dev/nvidia-rtx.md). Flat: --xr-mode off.
           EOF

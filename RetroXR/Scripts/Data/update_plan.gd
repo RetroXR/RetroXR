@@ -96,12 +96,15 @@ static func is_newer(candidate: String, current: String) -> bool:
 ## ships none. Names are what release.yml packs:
 ##   RetroXR-win-v<ver>.zip            RetroXR-linux-x86_64-v<ver>.AppImage
 ##   RetroXR-linux-arm64-v<ver>.tar.gz RetroXR-macos-arm64-v<ver>.zip (universal)
-static func pick_asset(assets: Array, os_name: String, arch: String) -> Dictionary:
+##   RetroXR-RTX-windows-x86_64-v<ver>-experimental.zip, for `rtx` alone: the normal zip
+## unpacked over an RTX install would leave it on the engine without DLSS, and the reverse.
+static func pick_asset(assets: Array, os_name: String, arch: String,
+		rtx: bool = false) -> Dictionary:
 	var prefix := ""
 	var suffix := ""
 	match os_name:
 		"Windows":
-			prefix = "RetroXR-win-"
+			prefix = "RetroXR-RTX-windows-" if rtx else "RetroXR-win-"
 			suffix = ".zip"
 		"macOS":
 			prefix = "RetroXR-macos-"
@@ -134,7 +137,7 @@ static func pick_asset(assets: Array, os_name: String, arch: String) -> Dictiona
 ## {ok, error, newer, version, tag, page, notes, asset}. Drafts and pre-releases
 ## are refused even though /latest never returns them.
 static func evaluate(release: Dictionary, current: String, os_name: String,
-		arch: String) -> Dictionary:
+		arch: String, rtx: bool = false) -> Dictionary:
 	var tag := str(release.get("tag_name", ""))
 	if bool(release.get("draft", false)) or bool(release.get("prerelease", false)):
 		return {"ok": false, "error": "The newest release is not a final one."}
@@ -148,7 +151,7 @@ static func evaluate(release: Dictionary, current: String, os_name: String,
 		"tag": tag,
 		"page": str(release.get("html_url", releases_page())),
 		"notes": summarize_notes(str(release.get("body", ""))),
-		"asset": pick_asset(release.get("assets", []), os_name, arch),
+		"asset": pick_asset(release.get("assets", []), os_name, arch, rtx),
 	}
 
 

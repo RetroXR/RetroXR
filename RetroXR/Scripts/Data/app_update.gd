@@ -180,7 +180,12 @@ func _on_release(ok: bool, body: String, why: String) -> void:
 		error = "GitHub's answer could not be read."
 		_set_state(State.FAILED)
 		return
-	var verdict := UpdatePlan.evaluate(parsed, current_version, os_name, arch)
+	# NVIDIA's engine alone has this singleton, and an RTX install must stay one.
+	var rtx := Engine.has_singleton(&"Streamline")
+	var verdict := UpdatePlan.evaluate(parsed, current_version, os_name, arch, rtx)
+	if rtx:
+		print("[Update] RTX build: %s has %s" % [verdict.get("tag", "?"),
+			(verdict.get("asset", {}) as Dictionary).get("name", "no RTX file")])
 	if not bool(verdict.get("ok", false)):
 		error = str(verdict.get("error", "Unreadable release."))
 		_set_state(State.FAILED)

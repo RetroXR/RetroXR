@@ -541,12 +541,15 @@ jobs:
     needs: [preflight, engine]
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
+      - &win_checkout
+        uses: actions/checkout@v7
         with: { submodules: recursive, lfs: true, fetch-depth: 0 }
 
-      - run: pip install 'scons==4.10.*'   # pinned: an unpinned build tool drifts under CI
+      - &win_scons
+        run: pip install 'scons==4.10.*'   # pinned: an unpinned build tool drifts under CI
 
-      - name: Restore the SCons cache
+      - &win_scons_cache
+        name: Restore the SCons cache
         uses: actions/cache@v6
         with:
           path: .scons-cache
@@ -562,12 +565,14 @@ jobs:
       # windows.release.x86_64, while the editor doing the exporting is itself
       # debug-tagged and loads windows.debug.x86_64 to register the classes the
       # project's scenes and scripts name. Only the release ones ship.
-      - name: Build the six GDExtensions (windows x86_64, debug + release)
+      - &win_extensions
+        name: Build the six GDExtensions (windows x86_64, debug + release)
         env:
           SCONS_CACHE: ${{ github.workspace }}/.scons-cache
         run: python Tools/build.py windows --target both debug_symbols=no use_hot_reload=no
 
-      - name: Install Godot ${{ env.GODOT_VERSION }} and its export templates
+      - &win_godot
+        name: Install Godot ${{ env.GODOT_VERSION }} and its export templates
         shell: pwsh
         run: |
           $base = "https://github.com/godotengine/godot-builds/releases/download/$env:GODOT_VERSION"
@@ -599,7 +604,8 @@ jobs:
           $dest = "$env:APPDATA\Godot\export_templates\$env:GODOT_TEMPLATE_DIR"
           Copy-Item engine-bin\windows_release_x86_64.exe "$dest\windows_release_x86_64.exe" -Force
 
-      - name: Import, and fail on any script or shader error
+      - &win_import
+        name: Import, and fail on any script or shader error
         shell: bash
         run: |
           set -euo pipefail
@@ -650,6 +656,126 @@ jobs:
         with:
           name: windows-build
           path: RetroXR-win-v${{ needs.preflight.outputs.version_name }}.zip
+          compression-level: 0
+          retention-days: 14
+
+  # -------------------------------------------------------------- windows RTX
+  # EXPERIMENTAL: the Windows build on NVIDIA's engine branch (path tracing + DLSS), docs/dev/nvidia-rtx.md.
+  # Three jobs of their own, and nothing the release is made of needs any of them, so a failure or a
+  # slow engine build here neither stops nor delays a release. The engine is pinned apart from the shipped
+  # one, in Tools/engine/RTX_ENGINE_COMMIT, and cached by that commit.
+  engine-rtx:
+    needs: preflight
+    runs-on: windows-latest
+    continue-on-error: true
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v7
+        with: { sparse-checkout: Tools/engine/RTX_ENGINE_COMMIT, sparse-checkout-cone-mode: false }
+
+      - id: pin
+        shell: bash
+        run: echo "commit=$(tr -d '[:space:]' < Tools/engine/RTX_ENGINE_COMMIT)" >> "$GITHUB_OUTPUT"
+
+      - id: cache
+        uses: actions/cache@v6
+        with:
+          path: engine-bin
+          key: engine-template-rtx-v1-${{ steps.pin.outputs.commit }}
+
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v7
+        with: { repository: RetroXR/godot, ref: "${{ steps.pin.outputs.commit }}", path: godot }
+
+      # The same dependencies and flags as the shipped Windows template above, plus Streamline.
+      - name: Build the RTX release template
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: bash
+        working-directory: godot
+        run: |
+          set -euo pipefail
+          pip install 'scons==4.10.*' zstandard
+          python misc/scripts/install_d3d12_sdk_windows.py
+          python misc/scripts/install_angle.py
+          python misc/scripts/install_accesskit.py
+          scons platform=windows target=template_release arch=x86_64 production=yes etcpak_export_templates=yes use_streamline=yes
+          mkdir -p ../engine-bin
+          cp bin/godot.windows.template_release.x86_64.exe ../engine-bin/windows_rtx_release_x86_64.exe
+
+      - name: It is the pinned engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          short=$(cut -c1-9 <<< "${{ steps.pin.outputs.commit }}")
+          grep -aq "$short" engine-bin/windows_rtx_release_x86_64.exe || { echo "::error::the template does not name engine commit $short"; exit 1; }
+          grep -aq "sl.interposer.dll" engine-bin/windows_rtx_release_x86_64.exe || { echo "::error::the template was built without Streamline"; exit 1; }
+          echo "RTX engine $short"
+
+      - uses: actions/upload-artifact@v7
+        with: { name: engine-windows-rtx, path: engine-bin, retention-days: 3 }
+
+  windows-rtx:
+    needs: [preflight, engine-rtx]
+    runs-on: windows-latest
+    continue-on-error: true
+    timeout-minutes: 180
+    steps:
+      # The steps the two Windows builds share are the windows job's own (YAML anchors).
+      - *win_checkout
+      - *win_scons
+      - *win_scons_cache
+      - *win_extensions
+      - *win_godot
+
+      - uses: actions/download-artifact@v8
+        with: { name: engine-windows-rtx, path: engine-bin }
+
+      - name: The RTX engine in place of the stock release template
+        shell: pwsh
+        run: |
+          $dest = "$env:APPDATA\Godot\export_templates\$env:GODOT_TEMPLATE_DIR"
+          Copy-Item engine-bin\windows_rtx_release_x86_64.exe "$dest\windows_release_x86_64.exe" -Force
+
+      # Committed and tagged on this runner only, so the build stamp reads v<ver>-rtx and not "-dirty".
+      - name: The RTX build's own user folder and splash
+        shell: bash
+        env: { VER: "${{ needs.preflight.outputs.version_name }}" }
+        run: |
+          set -euo pipefail
+          pip install pillow
+          python Tools/package_rtx.py prepare --root .
+          git add RetroXR/project.godot
+          git add -f RetroXR/Textures/boot_splash_rtx.png
+          git -c user.name=ci -c user.email=ci@localhost commit -q -m "RTX build"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then git tag "v$VER-rtx"; fi
+
+      - *win_import
+
+      - name: Export the Windows RTX build
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build_out
+          "$GODOT" --headless --path RetroXR --export-release "Windows Desktop" "$PWD/build_out/RetroXR.exe"
+          short=$(head -c9 Tools/engine/RTX_ENGINE_COMMIT)
+          grep -aq "$short" build_out/RetroXR.exe || { echo "::error::the export does not run the RTX engine ($short)"; exit 1; }
+          grep -aq "boot_splash_rtx" build_out/RetroXR.exe || { echo "::error::the export has no NVIDIA splash"; exit 1; }
+          python Tools/package_rtx.py runtime --out build_out
+          ls -la build_out
+
+      # NOT named RetroXR-win-*: that is the file the normal build's updater takes (UpdatePlan.pick_asset).
+      - name: Package
+        shell: bash
+        env: { VER: "${{ needs.preflight.outputs.version_name }}" }
+        run: |
+          set -euo pipefail
+          python -c "import shutil; shutil.make_archive('RetroXR-RTX-windows-x86_64-v$VER-experimental', 'zip', 'build_out')"
+          ls -la RetroXR-RTX-*.zip
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-rtx-build
+          path: RetroXR-RTX-windows-x86_64-v${{ needs.preflight.outputs.version_name }}-experimental.zip
           compression-level: 0
           retention-days: 14
 
@@ -1306,6 +1432,8 @@ jobs:
         run: |
           rm -fv dist/windows_release_x86_64.exe dist/linux_release.* dist/godot_macos_release.universal \
                  dist/libgodot_android.template_*.so
+          # The RTX build is release-rtx's to add, if it is to be added at all.
+          rm -fv dist/windows_rtx_release_x86_64.exe dist/RetroXR-RTX-*
           ls -la dist
 
       # A rerun finds the release already there and refreshes its assets
@@ -1458,3 +1586,32 @@ jobs:
             echo "for this release's: SideQuest's answer is there."
           } >> "$GITHUB_STEP_SUMMARY"
           echo "::notice::SideQuest was not serving $TAG after 10 minutes - it may only be slow; if it never moves, save the listing's GitHub releases in App Studio (steps in the job summary)"
+
+  # The RTX zip joins a release only while the repository variable PUBLISH_RTX_BUILD is "true"
+  # (Settings > Secrets and variables > Actions > Variables). It is off until the licensing is settled:
+  # LICENSE-EXCEPTION.md does not name NVIDIA's libraries, and NVIDIA wants notice of a commercial
+  # release (docs/dev/nvidia-rtx.md, "In a release"). Off, the zip is still a run artifact.
+  release-rtx:
+    needs: [preflight, release, windows-rtx]
+    if: (github.ref_type == 'tag' || inputs.publish) && vars.PUBLISH_RTX_BUILD == 'true'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: windows-rtx-build, path: dist }
+      - name: Add the RTX build to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', needs.preflight.outputs.version_name) }}
+        run: |
+          set -euo pipefail
+          gh release upload "$TAG" dist/RetroXR-RTX-*.zip --clobber
+          f=$(basename dist/RetroXR-RTX-*.zip)
+          {
+            echo "### The RTX build is on $TAG"
+            echo "Its row for the Downloads table:"
+            echo '```'
+            echo "| [Windows RTX (path tracing, DLSS)](https://github.com/$GH_REPO/releases/download/$TAG/$f) | \`$f\` | 🧪 Experimental |"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
