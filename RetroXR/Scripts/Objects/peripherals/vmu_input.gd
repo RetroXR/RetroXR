@@ -219,11 +219,17 @@ func _process(_delta: float) -> void:
 	var mask := poked
 	if _desktop_held:
 		mask = _desktop_mask()
+	var hands := 0
 	for ctrl in _holders:
-		mask |= mask_for(ctrl)
+		hands |= mask_for(ctrl)
+	mask |= hands
 	if mask != _last_mask:
 		_last_mask = mask
 		_card.call("set_input", mask)
+		# The card's own tips are about the holding hand's buttons, so only those are a use of them: not a
+		# fingertip on a cap, nor the keyboard.
+		if hands != 0 and _card.has_method("note_hand_buttons"):
+			_card.call("note_hand_buttons", hands)
 
 
 ## The stick is the d-pad and the trigger is SLEEP, so while a game is running

@@ -72,7 +72,15 @@ func _ready() -> void:
 	get_tree().create_timer(300.0).timeout.connect(func() -> void:
 		print("[form] TIMED OUT")
 		get_tree().quit(1))
+	# What a tip has taught is counted in the player's own file: counted in memory here, with the tips on, and put back.
+	HeldHint.persist_uses = false
+	var saved_uses := AppPrefs.hint_uses.duplicate()
+	var saved_show := AppPrefs.show_hints
+	AppPrefs.show_hints = true
+	AppPrefs.hint_uses = {}
 	await _run()
+	AppPrefs.hint_uses = saved_uses
+	AppPrefs.show_hints = saved_show
 	_finish()
 
 
@@ -3894,6 +3902,7 @@ func _group_sticks() -> void:
 	tip_at.call(above_pt)
 	swing._has_prev = false
 	swing._struck_cap = null
+	swing._hint._ever_shown["swing_vr"] = true
 	swing._read_swing(0.016)
 	tip_at.call(fcap.global_transform * (fmid + Vector3(0, 0.02, 0)))
 	swing._read_swing(0.016)
@@ -3913,6 +3922,7 @@ func _group_sticks() -> void:
 	tip_at.call(fcap.global_transform * (fmid + Vector3(0, -0.01, 0)))
 	swing._read_swing(0.016)
 	_ok(not input._taps.is_empty(), "sticks: once it has risen off it, it does")
+	_ok(int(AppPrefs.hint_uses.get("swing_vr", 0)) == 1, "sticks: a swing that hits is a use of the tip that says to swing, once a hold (%s)" % str(AppPrefs.hint_uses))
 	# The desktop: both sticks of a pair in the hands, a click a hit, the pair taking turns.
 	await _wait(5)
 	for stick in sticks:
@@ -3973,6 +3983,8 @@ func _group_sticks() -> void:
 	input._taps.clear()
 	click.call(MOUSE_BUTTON_LEFT, true)
 	_ok(input._taps.is_empty(), "sticks: a click with Shift is the room's drop, not a hit")
+	_ok(int(AppPrefs.hint_uses.get("don_pc", 0)) >= 1 and int(AppPrefs.hint_uses.get("ka_pc", 0)) >= 1,
+		"sticks: the clicks are uses of the tips that name them, so those go away once learned (%s)" % str(AppPrefs.hint_uses))
 	# The click swings the stick it hit with.
 	left._swing_t = 1.0
 	left.strike(ArcadeDrumstick.DON, 0)
@@ -4396,6 +4408,8 @@ func _group_guitar() -> void:
 	input._taps.clear()
 	click.call(MOUSE_BUTTON_LEFT, true)
 	_ok(input._taps.is_empty(), "guitar: a click with Shift is the room's drop, not a strum")
+	_ok(int(AppPrefs.hint_uses.get("fret_pc", 0)) == 1 and int(AppPrefs.hint_uses.get("wail_pc", 0)) == 1 and int(AppPrefs.hint_uses.get("pick_pc", 0)) == 1,
+		"guitar: a fret, the wail and the strum are each one use of their tip in this hold (%s)" % str(AppPrefs.hint_uses))
 	click.call(MOUSE_BUTTON_WHEEL_UP)
 	played._read_desktop(0.016)
 	var up_state := input._with_hands({"btn": 0, "alx": 0, "aly": 0, "arx": 0, "ary": 0}, 0)

@@ -27,6 +27,11 @@ signal has_dropped
 ## the object left the hand for the beam, false when it was caught back.
 signal has_transferred(what, to_ray)
 
+## LOCAL PATCH (RetroXR): emitted each frame the free hand's stick turns the object on the
+## ray, by how much. [param rolled] is true for the roll (grip squeezed on that hand), false
+## for yaw and pitch. HeldObjectPhysics counts it as a use of the turn tips.
+signal ray_turned(what, radians, rolled)
+
 
 # Default pickup collision mask of 3:pickable and 19:handle
 const DEFAULT_GRAB_MASK := 0b0000_0000_0000_0100_0000_0000_0000_0100
@@ -1019,11 +1024,16 @@ func _compute_ray_grab_rotation(delta: float) -> Basis:
 				var roll := -stick.x * RAY_GRAB_ROTATE_SPEED * delta
 				if absf(roll) > 0.001:
 					basis = Basis(roll_axis, roll) * basis
+					ray_turned.emit(_ray_grab_object, absf(roll), true)
 			elif absf(yaw) > 0.001:
 				basis = Basis(Vector3.UP, yaw) * basis
+				ray_turned.emit(_ray_grab_object, absf(yaw), false)
 
 			if absf(pitch) > 0.001:
 				basis = Basis(pitch_axis, pitch) * basis
+				# With the grip squeezed the tip in question is the roll's, which tipping it is not.
+				if not roll_mode:
+					ray_turned.emit(_ray_grab_object, absf(pitch), false)
 
 			basis = basis.orthonormalized()
 

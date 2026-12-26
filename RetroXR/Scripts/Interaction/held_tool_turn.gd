@@ -53,6 +53,7 @@ func _process(delta: float) -> void:
 	if by != Vector2.ZERO:
 		AppPrefs.set_stylus_hold(AppPrefs.stylus_tilt + by.y, AppPrefs.stylus_turn + by.x)
 		_unsaved = true
+		HeldHint.note_turned_on(_tool, HINT_ROW, deg_to_rad(by.length()))
 	else:
 		_save()
 	if _tilt != AppPrefs.stylus_tilt or _turn != AppPrefs.stylus_turn:

@@ -167,6 +167,8 @@ func _patch(node: Node) -> void:
 			pickup.has_picked_up.connect(_on_pickup_grabbed.bind(pickup))
 		if not pickup.has_transferred.is_connected(_on_pickup_transferred):
 			pickup.has_transferred.connect(_on_pickup_transferred.bind(pickup))
+		if not pickup.ray_turned.is_connected(_on_ray_turned):
+			pickup.ray_turned.connect(_on_ray_turned)
 
 
 # ── Teaching the rotate verbs ─────────────────────────────────────────────────
@@ -250,7 +252,14 @@ func _on_pickup_transferred(what: Variant, to_ray: bool,
 	var obj := what as XRToolsPickable
 	if not is_instance_valid(obj):
 		return
+	# The transfer IS the verb its row taught. Counted before the rows are swapped, which starts a new count of uses.
+	HeldHint.note_on(obj, &"push_to_ray" if to_ray else &"catch_from_ray")
 	_apply_mode_rows(obj, pickup, to_ray)
+
+
+## The free hand's stick turned what is on the laser: a use of the row that says so.
+func _on_ray_turned(what: Variant, radians: float, rolled: bool) -> void:
+	HeldHint.note_turned_on(what as Node, &"rotate_roll_vr" if rolled else &"rotate_yaw_vr", radians)
 
 
 ## Swap the rows that describe how the object is being held right now. Rotating
@@ -264,15 +273,15 @@ func _apply_mode_rows(obj: XRToolsPickable, pickup: XRToolsFunctionPickup,
 
 	if on_ray:
 		hint.remove_row(&"push_to_ray")
-		hint.add_row(&"rotate_yaw", HeldHint.PLATFORM_VR, VR_ROTATE_GLYPHS,
+		hint.add_row(&"rotate_yaw_vr", HeldHint.PLATFORM_VR, VR_ROTATE_GLYPHS,
 			"Use {g} to pitch and yaw", HeldHint.WHEN_HELD)
-		hint.add_row(&"rotate_roll", HeldHint.PLATFORM_VR, VR_ROLL_GLYPHS,
+		hint.add_row(&"rotate_roll_vr", HeldHint.PLATFORM_VR, VR_ROLL_GLYPHS,
 			"Use {g} to pitch and roll", HeldHint.WHEN_HELD)
 		hint.add_row(&"catch_from_ray", HeldHint.PLATFORM_VR, VR_CATCH_GLYPHS,
 			"Pull {g} all the way back and hold to catch it", HeldHint.WHEN_HELD)
 	else:
-		hint.remove_row(&"rotate_yaw")
-		hint.remove_row(&"rotate_roll")
+		hint.remove_row(&"rotate_yaw_vr")
+		hint.remove_row(&"rotate_roll_vr")
 		hint.remove_row(&"catch_from_ray")
 		if _accepts_push(obj):
 			hint.add_row(&"push_to_ray", HeldHint.PLATFORM_VR, VR_PUSH_GLYPHS,

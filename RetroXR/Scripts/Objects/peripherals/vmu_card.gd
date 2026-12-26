@@ -465,6 +465,16 @@ func _boot(image: PackedByteArray, title: String, net := {}) -> bool:
 	return true
 
 
+## The holding hand's buttons that just reached the game (VmuInput): a use of the tip that names them.
+func note_hand_buttons(mask: int) -> void:
+	if _hint == null:
+		return
+	if mask & ((1 << ControllerBindings.JOYPAD_A) | (1 << ControllerBindings.JOYPAD_B)):
+		_hint.note_used(&"vmu_ab")
+	if mask & (1 << ControllerBindings.JOYPAD_START):
+		_hint.note_used(&"vmu_mode")
+
+
 ## Run one of this card's own game entries, the loop the hardware is remembered
 ## for: a Dreamcast game put it there, and the card plays it on its own.
 ##

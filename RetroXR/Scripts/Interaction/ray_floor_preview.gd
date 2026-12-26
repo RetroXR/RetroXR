@@ -8,6 +8,8 @@ const PLACING_META := &"_ray_floor_placing"
 const SUPPORT_MASK := (1 << 0) | (1 << 2) | (1 << 18)
 const CLEARANCE := 0.003
 const MAX_DROP := 50.0
+## Seconds the modifier is held before that is a use of the tip: Alt on its way to Alt+Tab is not.
+const MODIFIER_USED := 0.25
 
 ## Source supplies floor_preview_target() and floor_preview_modifier().
 var source: Node3D
@@ -16,6 +18,9 @@ var _mesh: MeshInstance3D
 var _material: ShaderMaterial
 var _opacity := 0.0
 var _hint_host: Node3D
+## The tip's row on it: one id for each way of playing, as the button differs and learning one says nothing of the other.
+var _hint_row := &""
+var _modifier_held := 0.0
 
 
 func _ready() -> void:
@@ -151,7 +156,9 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(object):
 		clear()
 		return
-	update_for(object, bool(source.call("floor_preview_modifier")), delta)
+	var modifier := bool(source.call("floor_preview_modifier"))
+	_note_modifier(object, modifier, delta)
+	update_for(object, modifier, delta)
 
 
 ## Also used by the windowed visual probe, without creating interaction hints.
@@ -177,13 +184,24 @@ func clear() -> void:
 	_hint(null)
 
 
+## The modifier, held over what is on the ray, is what the tip teaches.
+func _note_modifier(object: Node3D, on: bool, delta: float) -> void:
+	var before := _modifier_held
+	_modifier_held = _modifier_held + delta if on else 0.0
+	if before < MODIFIER_USED and _modifier_held >= MODIFIER_USED:
+		var hint := object.get_node_or_null("HeldHint")
+		if hint != null:
+			hint.note_used(_hint_row)
+
+
 func _hint(object: Node3D) -> void:
 	if object == _hint_host:
 		return
+	_modifier_held = 0.0
 	if is_instance_valid(_hint_host):
 		var old := _hint_host.get_node_or_null("HeldHint")
 		if old != null:
-			old.remove_row(&"ray_floor")
+			old.remove_row(_hint_row)
 	_hint_host = object
 	if not is_instance_valid(object):
 		return
@@ -193,7 +211,8 @@ func _hint(object: Node3D) -> void:
 	var vr := source.has_method("is_ray_grabbing")
 	var glyphs := ["quest_button_{ax}_outline"] if vr else ["keyboard_alt_outline"]
 	var verb := "hide" if object.get("ray_floor_preview_default") == true else "show"
-	hint.add_row(&"ray_floor", hints.PLATFORM_VR if vr else hints.PLATFORM_DESKTOP,
+	_hint_row = &"ray_floor_vr" if vr else &"ray_floor"
+	hint.add_row(_hint_row, hints.PLATFORM_VR if vr else hints.PLATFORM_DESKTOP,
 		glyphs, "Hold {g} to %s the footprint; release to place when shown" % verb, hints.WHEN_HELD)
 	# Desktop's pivot and VR's pickup are the grabbers HeldHint already understands.
 	var by: Node3D = source if vr else source.get("_hand_pivot")

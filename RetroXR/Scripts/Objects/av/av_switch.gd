@@ -264,6 +264,10 @@ func _on_slide(v: float) -> void:
 	var source: String = _next_source if not _next_source.is_empty() else _slide.last_input
 	print("[AvSwitch] %s: slide %d -> %d by %s%s" % [name, was + 1, selected + 1, source,
 		" (from a peer)" if _last_from_wire else ""])
+	if source in ["drag", "hand"] and not _last_from_wire:
+		# Held and slid, by a pointer or a hand on it, as the tip says. A row for each way of playing; only one shown counts.
+		HeldHint.note_on(self, &"av_select_pc")
+		HeldHint.note_on(self, &"av_select_vr")
 	_notify("the slide moved")
 
 

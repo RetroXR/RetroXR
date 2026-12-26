@@ -199,6 +199,22 @@ the screens, so it works by pointer and with "Press by Touch" off): on by defaul
 it overrides `screen_self_lit()` and offers no "Self-Lit Screen". Saved per object as
 `screen_light: false` (absent = on); cosmetic, not on the wire. `system_tests screen_lit/`.
 
+### A tip goes away once its verb is used, so every row is counted (2026-12-25)
+
+`HeldHint` stops showing a row after three uses of what it teaches (`LEARNED_AFTER`), at most one a hold, kept in
+`AppPrefs.hint_uses`. **Nothing counts by itself: the code that performs the verb calls `note_used` / `HeldHint.note_on`,
+or `note_turned_on` for a turn (a use once a hold adds up to 20 degrees).** The turn, catch, push-out and footprint rows,
+the drumstick's and guitar's, the memory cards', the Pico pen's and the AV switch's were declared and never counted, so
+they came back on every grab for ever. `held_hint_tests scan/` fails on a row nothing counts.
+
+- A verb worked by a different control in a headset and on a desktop has an id for each (`rotate_yaw_vr` / `rotate_yaw`),
+  or learning one retires the other unseen. The desktop ids are also `DesktopPad.PAD_ROWS`' keys: never rename them.
+- A row not shown on that object counts nothing (`_ever_shown`), so a site may note both ids.
+- `function_pickup.gd` and `ray_floor_preview.gd` must not name `HeldHint` (a load cycle): the pickup emits `ray_turned`
+  and `has_transferred`, which `HeldObjectPhysics` counts, and the footprint finds the node by name.
+- Each use is logged (`[Hint] rotate_yaw_vr used, 2 of 3`). A suite sets `HeldHint.persist_uses = false`.
+- Known limit: a tip for something the player never does stays until they do it.
+
 ### Loose objects fall and fly as real ones do (2026-12-02)
 
 Every loose body used to carry `linear_damp = 5` / `angular_damp = 8` (from the initial commit):

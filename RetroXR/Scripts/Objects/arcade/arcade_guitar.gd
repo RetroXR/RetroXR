@@ -264,12 +264,16 @@ func _read_vr() -> void:
 		_fret_down[0] = _latched("fret0", fret_hand.get_float("trigger"), TRIGGER_ON, TRIGGER_OFF)
 		_fret_down[1] = fret_hand.is_button_pressed("ax_button")
 		_fret_down[2] = fret_hand.is_button_pressed("by_button")
+		if true in _fret_down:
+			_hint.note_used(&"fret_vr")
 	if strum_hand != null:
 		var was := bool(_latches.get("pick", false))
 		if _latched("pick", strum_hand.get_float("trigger"), TRIGGER_ON, TRIGGER_OFF) and not was:
 			strum(strum_hand)
 	var stick := stick_hand.get_vector2("primary") if stick_hand != null else Vector2.ZERO
 	_wail_stick = _latched("wail", stick.y, STICK_ON, STICK_OFF)
+	if _wail_stick:
+		_hint.note_used(&"wail_vr")
 	_knob = stick.x if absf(stick.x) > KNOB_DEAD else 0.0
 	_wail_tilt = _neck_raised()
 
@@ -288,6 +292,10 @@ func _read_desktop(delta: float) -> void:
 		_fret_down[k] = InputMap.has_action(action) and Input.is_action_pressed(action)
 	_wail_key = (InputMap.has_action(&"arcade_wail") and Input.is_action_pressed(&"arcade_wail")) \
 			or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE)
+	if true in _fret_down:
+		_hint.note_used(&"fret_pc")
+	if _wail_key:
+		_hint.note_used(&"wail_pc")
 	_wheel_push = move_toward(_wheel_push, 0.0, delta / WHEEL_DECAY)
 	_knob = clampf(_wheel_push, -1.0, 1.0)
 
@@ -313,6 +321,11 @@ func strum(hand: XRController3D = null) -> bool:
 		return false
 	input.tap_pad_bit(player, ArcadeProfiles.button_bit(PICK_BUTTON), PICK_SECONDS)
 	_pick_t = 0.0
+	_hint.note_used(&"pick_vr" if hand != null else &"pick_pc")
+	# The raised neck is a wail only with a strum: a guitar stands neck up in its cradle, so the hand that takes it
+	# out has "raised" it already.
+	if hand != null and _wail_tilt:
+		_hint.note_used(&"wail_vr")
 	if hand != null:
 		Haptics.pulse(hand, 0.5, 25, &"arcade_guitar")
 	return true

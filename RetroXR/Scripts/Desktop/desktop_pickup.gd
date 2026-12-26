@@ -370,6 +370,13 @@ func _unhandled_input(event: InputEvent) -> void:
 ## Turn the held object by this mouse motion: yaw and pitch, roll instead of yaw with Shift.
 ## Made by the middle button's drag and by the left button's.
 func _turn_held(motion: InputEventMouseMotion) -> void:
+	if _held_object and not _is_fps_snap():
+		# A use of the row that says so. With Shift only the roll counts: tipping it is not what that row adds.
+		if motion.shift_pressed:
+			HeldHint.note_turned_on(_held_object, &"rotate_roll", motion.relative.x * ROT_SENSITIVITY)
+		else:
+			HeldHint.note_turned_on(_held_object, &"rotate_yaw",
+				(absf(motion.relative.x) + absf(motion.relative.y)) * ROT_SENSITIVITY)
 	if _held_object and not _is_fps_snap() and _hand_hold:
 		# In the hand the turn is made in the hand's own frame, on the pose it is held in (a
 		# handheld starts screen to you, and can be tipped to show a switch on its edge).
@@ -1046,8 +1053,8 @@ func _drop() -> void:
 	left_drag = false
 	# Let go near its seat it goes back, further off it falls; each one by its own distance.
 	for piece in letting_go:
-		if is_instance_valid(piece) and not piece.is_queued_for_deletion():
-			Holster.stow(piece)
+		if is_instance_valid(piece) and not piece.is_queued_for_deletion() and Holster.stow(piece):
+			HeldHint.note_on(piece, &"holster_pc")
 
 
 ## Called by DesktopHandPivot.drop_object() when pickable.gd notifies the

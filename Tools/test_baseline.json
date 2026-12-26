@@ -91,6 +91,7 @@
     "grab_driver_tests": 66,
     "hdhomerun_tests": 60,
     "headphones_tests": 87,
+    "held_hint_tests": 48,
     "held_physics_tests": 16,
     "holster_tests": 16,
     "ir_tests": 119,

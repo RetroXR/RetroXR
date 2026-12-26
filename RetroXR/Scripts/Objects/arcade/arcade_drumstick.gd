@@ -117,12 +117,13 @@ func _read_buttons(ctrl: XRController3D) -> void:
 	var trigger := ctrl.get_float("trigger")
 	if not _trigger_down and trigger >= TRIGGER_ON:
 		_trigger_down = true
-		strike(DON, half)
+		if strike(DON, half):
+			_hint.note_used(&"don_vr")
 	elif _trigger_down and trigger < TRIGGER_OFF:
 		_trigger_down = false
 	var a_now := ctrl.is_button_pressed("ax_button")
-	if a_now and not _a_down:
-		strike(KA, half)
+	if a_now and not _a_down and strike(KA, half):
+		_hint.note_used(&"ka_vr")
 	_a_down = a_now
 	var b_now := ctrl.is_button_pressed("by_button")
 	if b_now and not _b_down:
@@ -148,6 +149,7 @@ func _read_swing(delta: float) -> void:
 		if not found.is_empty():
 			_struck_cap = found["cap"] as MeshInstance3D
 			_make_hit(found["zone"] as Dictionary)
+			_hint.note_used(&"swing_vr")
 	# The drum's SIDE is the rim too (a real drum is struck on its edge as well as on the ring of its head): a head that comes in from outside, sideways, level with the shell, is a ka on that half (DrumSide).
 	if _side_struck:
 		if DrumSide.clear(points, zones):
@@ -157,6 +159,7 @@ func _read_swing(delta: float) -> void:
 		if not side.is_empty():
 			_side_struck = true
 			_make_hit(side["zone"] as Dictionary)
+			_hint.note_used(&"swing_vr")
 	_side_prev = points
 
 
@@ -329,7 +332,10 @@ func click(kind: StringName) -> bool:
 	if _turn == 1 and is_instance_valid(mate) and mate is ArcadeDrumstick and mate.held_by_desktop():
 		stick = mate as ArcadeDrumstick
 	_turn = 1 - _turn
-	return stick.strike(kind, stick.side)
+	if not stick.strike(kind, stick.side):
+		return false
+	stick._hint.note_used(&"don_pc" if kind == DON else &"ka_pc")
+	return true
 
 
 # ── the stick swinging on the desktop ────────────────────────────────────────

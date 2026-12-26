@@ -2217,6 +2217,11 @@ func _group_sticks() -> void:
 	await _take(hl, left)
 	_ok(left.holding_controller() == _ctrl(hl) and not left.held_by_desktop() and input.engaged(),
 		"sticks: a stick taken by a headset's hand is held by that controller, and somebody is at the cabinet")
+	# Its tips as if shown in this hold, whatever the player's own switch says; put back with the counts below.
+	var tip_uses := AppPrefs.hint_uses.duplicate()
+	AppPrefs.hint_uses = {}
+	for id: String in ["don_vr", "ka_vr", "swing_vr"]:
+		left._hint._ever_shown[id] = true
 	input._taps.clear()
 	_trigger(hl, 1.0)
 	left._read_buttons(_ctrl(hl))
@@ -2251,6 +2256,9 @@ func _group_sticks() -> void:
 	_ok(_tapped(input) == [ka_left, don_left] or _tapped(input) == [don_left, ka_left] or _tapped(input).has(don_left), "sticks: B / Y is a don on the face (%s)" % str(_tapped(input)))
 	_button(hl, &"by_button", false)
 	left._read_buttons(_ctrl(hl))
+	_ok(AppPrefs.hint_uses == {"don_vr": 1, "ka_vr": 1},
+		"sticks: the trigger and A / X are each one use of their tip in this hold, and none of the swing's (%s)" % str(AppPrefs.hint_uses))
+	AppPrefs.hint_uses = tip_uses
 	# The right hand takes the right stick: the right half of the drum.
 	var hr := _hand("right")
 	await _take(hr, right)
@@ -2519,6 +2527,11 @@ func _group_guitar() -> void:
 		"guitar: held by both hands it keeps still when they are where the two places say (%.3f m)" % g.global_position.distance_to(settled.origin))
 	# The frets: the neck hand's trigger, X and Y, held as buttons are.
 	input._taps.clear()
+	# Its tips as if shown in this hold, whatever the player's own switch says; put back with the counts at the wail.
+	var tip_uses := AppPrefs.hint_uses.duplicate()
+	AppPrefs.hint_uses = {}
+	for id: String in ["fret_vr", "pick_vr", "wail_vr"]:
+		g._hint._ever_shown[id] = true
 	_trigger(hl, 1.0)
 	g._read_vr()
 	_ok(g.frets_down() == [true, false, false] and g.held_pad_bits() == red and input._taps.is_empty(),
@@ -2576,6 +2589,9 @@ func _group_guitar() -> void:
 	_stick_push(hr, Vector2(0.0, 1.0))
 	g._read_vr()
 	_ok(g.wailing() and (g.held_pad_bits() & wail) != 0, "guitar: the body hand's stick pushed up is the wail, BUTTON7")
+	_ok(AppPrefs.hint_uses == {"fret_vr": 1, "pick_vr": 1, "wail_vr": 1},
+		"guitar: the frets, the strums and the wail are each one use of their tip in this hold (%s)" % str(AppPrefs.hint_uses))
+	AppPrefs.hint_uses = tip_uses
 	_stick_push(hr, Vector2(0.0, 0.5))
 	g._read_vr()
 	_ok(g.wailing(), "guitar: and eased to half it is still the wail")

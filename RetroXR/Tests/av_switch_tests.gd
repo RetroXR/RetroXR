@@ -54,7 +54,10 @@ func _run() -> void:
 		["drag/a mouse drag along the slot on screen lands on the detent it reaches, from two viewing angles", _drag_angles],
 		["drag/the view does not turn while the mouse holds the switch, and does once it is let go", _drag_no_look],
 		["drag/the drag holds when the crosshair leaves the switch, and the button coming up snaps it", _drag_leaves],
+		["hint/sliding it, by the mouse or by hand, is a use of the tip that says how; the menu's button is not", _hint_used],
 	]
+	# What a tip has taught is counted in the player's own file: in memory here.
+	HeldHint.persist_uses = false
 	print("[avswitch] running %d cases%s" % [cases.size(), "" if only.is_empty() else " matching '%s'" % only])
 	for c: Array in cases:
 		var name: String = c[0]
@@ -654,6 +657,38 @@ func _drag_angles() -> void:
 			"value %.4f" % slider.value)
 		_ok(not slider.is_mouse_held(), "%s: let go" % view[0])
 		cam.queue_free()
+
+
+func _hint_used() -> void:
+	var saved_uses := AppPrefs.hint_uses.duplicate()
+	var saved_show := AppPrefs.show_hints
+	AppPrefs.show_hints = true
+	AppPrefs.hint_uses = {}
+	var sw := await _switch()
+	await _wait(10)
+	var slider := sw.get_node("Selector") as VRSlider
+	var cam := _camera(sw, Vector3(0.0, 0.10, 0.45))
+	await _wait(2)
+	await _press_tab(sw, cam)
+	await _wait(2)
+	var hint := sw.get_node_or_null("HeldHint") as HeldHint
+	_ok(hint != null and hint._ever_shown.has("av_select_pc"), "a pointer on the slide brings up its tip")
+	if hint != null:
+		sw.select(3, "menu")
+		_ok(AppPrefs.hint_uses.is_empty(), "the menu's button is no use of it", str(AppPrefs.hint_uses))
+		await _move_mouse(_slot_dir(slider, cam) * slider.mouse_px_per_travel() * 0.34)
+		XRToolsPointerEvent.released(_grabber, slider, _tab_mid(sw))
+		await _wait(2)
+		_eq(int(AppPrefs.hint_uses.get("av_select_pc", 0)), 1, "dragging it is")
+		_ok(not AppPrefs.hint_uses.has("av_select_vr"), "and none of the headset's, which was not shown", str(AppPrefs.hint_uses))
+		# The headset's: a hand on the tab.
+		hint._ever_shown["av_select_vr"] = true
+		slider._grab_offset = 0.0
+		slider._track_world_point(slider.to_global(-slider.axis_local.normalized() * slider.travel * 0.5))
+		slider._track_world_point(slider.to_global(slider.axis_local.normalized() * slider.travel * 0.5))
+		_eq(int(AppPrefs.hint_uses.get("av_select_vr", 0)), 1, "a hand sliding it is a use of the headset's tip")
+	AppPrefs.hint_uses = saved_uses
+	AppPrefs.show_hints = saved_show
 
 
 class _LookSpy extends Node:

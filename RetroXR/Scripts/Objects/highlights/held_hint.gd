@@ -39,7 +39,15 @@ const GLYPH_DIR := "res://Textures/InputPrompts"
 const GLYPH_TOKEN := "{g}"
 
 ## Rows stop appearing once the player has used that verb this many times.
+##
+## So every row must be COUNTED where its verb is performed (note_used, note_on, note_turned_on). One that is declared
+## and never counted stays on every grab for ever: the turn, catch, push-out and footprint rows did, which is four
+## lines over anything a laser took (2026-12-25). `held_hint_tests scan/` holds a new row to it. A verb whose control
+## differs between a headset and a desktop has an id for each: one count would retire the other's row unseen.
 const LEARNED_AFTER := 3
+
+## How far a thing is turned in one hold before that is a use of a turn row: a brush of the stick teaches nothing.
+const TURN_USED := deg_to_rad(20.0)
 
 ## Seconds fully visible, then seconds spent fading out.
 const HOLD_SECONDS := 5.0
@@ -99,6 +107,8 @@ var _time_left := 0.0
 ## frame the combo is held, so an uncounted note_used would burn through
 ## LEARNED_AFTER in three frames instead of three drops.
 var _used_this_hold: Dictionary = {}
+## Row id -> radians turned so far in this hold (note_turned).
+var _turned_this_hold: Dictionary = {}
 ## Row ids this popup has actually put on screen. note_used refuses to count a
 ## verb the player was never taught.
 var _ever_shown: Dictionary = {}
@@ -166,7 +176,7 @@ func remove_row(id: StringName) -> void:
 ## from the runtime, and the art defaults to the left hand, which is the one
 ## both of these verbs are on.
 func show_unheld() -> void:
-	_used_this_hold.clear()
+	_begin_hold()
 	_desktop_rows = not _is_vr()
 	var due := _due_rows(PLATFORM_DESKTOP if _desktop_rows else PLATFORM_VR, WHEN_PLACED)
 	if due.is_empty():
@@ -238,7 +248,7 @@ static func is_combo_pressed(ctrl: XRController3D) -> bool:
 ## the pickable reports: a member of "desktop_hand" for a desktop grab, otherwise
 ## an XRToolsFunctionPickup whose controller names the hand.
 func on_grabbed(by: Node3D) -> void:
-	_used_this_hold.clear()
+	_begin_hold()
 	var desktop := is_instance_valid(by) and by.is_in_group("desktop_hand")
 	var right := true
 	if not desktop and is_instance_valid(by) and by.has_method("get_controller"):
@@ -268,7 +278,7 @@ func on_taken_desktop() -> void:
 
 
 func _present(desktop: bool, right: bool) -> void:
-	_used_this_hold.clear()
+	_begin_hold()
 	_desktop_rows = desktop
 	var due := _due_rows(PLATFORM_DESKTOP if desktop else PLATFORM_VR, WHEN_HELD)
 	if due.is_empty():
@@ -286,6 +296,11 @@ func clear_rows() -> void:
 
 func on_dropped() -> void:
 	hide_now()
+
+
+func _begin_hold() -> void:
+	_used_this_hold.clear()
+	_turned_this_hold.clear()
 
 
 ## Whether a count of uses is written to the player's file as it is made. The suites switch it off: they count in memory and put the counts back.
@@ -309,8 +324,22 @@ func note_used(id: StringName) -> void:
 	if uses >= LEARNED_AFTER:
 		return
 	AppPrefs.hint_uses[key] = uses + 1
+	print("[Hint] %s used, %d of %d%s" % [key, uses + 1, LEARNED_AFTER,
+		": learned, its tip is gone" if uses + 1 >= LEARNED_AFTER else ""])
 	if persist_uses:
 		AppPrefs.save_prefs()
+
+
+## Count a turn of the held thing by `radians` toward the turn row `id`: a use once this hold has added up to
+## TURN_USED. Called for every frame of a turn.
+func note_turned(id: StringName, radians: float) -> void:
+	var key := String(id)
+	if _used_this_hold.has(key) or not _ever_shown.has(key):
+		return
+	var so_far := float(_turned_this_hold.get(key, 0.0)) + absf(radians)
+	_turned_this_hold[key] = so_far
+	if so_far >= TURN_USED:
+		note_used(id)
 
 
 ## Count a use against whichever object is holding the hint. Lets code that acts
@@ -322,6 +351,15 @@ static func note_on(host: Node, id: StringName) -> void:
 	var hint := host.get_node_or_null("HeldHint") as HeldHint
 	if hint != null:
 		hint.note_used(id)
+
+
+## note_turned against whichever object is holding the hint, as note_on is for note_used.
+static func note_turned_on(host: Node, id: StringName, radians: float) -> void:
+	if not is_instance_valid(host):
+		return
+	var hint := host.get_node_or_null("HeldHint") as HeldHint
+	if hint != null:
+		hint.note_turned(id, radians)
 
 
 func hide_now() -> void:

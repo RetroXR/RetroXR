@@ -351,6 +351,12 @@ func _boot(content: String, scratch: String, is_card: bool, title: String) -> bo
 	return true
 
 
+## The holding hand's buttons that just reached the unit (VmuInput): a use of the tip that names them.
+func note_hand_buttons(mask: int) -> void:
+	if _hint != null and mask & (1 << ControllerBindings.JOYPAD_A):
+		_hint.note_used(&"pocketstation_a")
+
+
 ## Made once and KEPT, as a VMU's is: freeing a Libretro node whose emulation thread is
 ## still unwinding ends in an access violation.
 func _ensure_lib() -> bool:
