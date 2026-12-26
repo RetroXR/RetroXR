@@ -465,5 +465,9 @@ func mouse_claims_port() -> bool:
 
 func body_boxes() -> Array[AABB]:
 	var split := HD_MM - 118.0
+	var block := HD_MM - 158.0
+	# The function keys stand in the band between the deck and the block, their tops under the block's: a box as
+	# tall as the block over them left the pointer on the computer from anywhere but straight above.
 	return [AABB(Vector3(-HALF, 0.0, split), Vector3(HALF * 2.0, 27.0, HD_MM - split)),
-		AABB(Vector3(-HALF, 0.0, -HD_MM), Vector3(HALF * 2.0, 60.0, split + HD_MM))]
+		AABB(Vector3(-HALF, 0.0, -HD_MM), Vector3(HALF * 2.0, 60.0, block + HD_MM)),
+		AABB(Vector3(-HALF, 0.0, block), Vector3(HALF * 2.0, BAND[2].y, split - block))]

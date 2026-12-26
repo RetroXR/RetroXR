@@ -20,7 +20,7 @@
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 119
+const EXPECTED_CASES := 121
 const ROOM := "__atari_computer_tests"
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const EXPANSION_SCENE := preload("res://Scenes/Objects/expansion.tscn")
@@ -287,6 +287,33 @@ func _socket_on(sys: RetroSystem, connector: String, anchor: String) -> bool:
 		and zone.global_basis.z.normalized().dot(-sys.global_basis.z) > 0.999
 
 
+## The keys and buttons a desktop pointer does not take, aimed at the middle of each from in front; and what it takes in
+## place of a key at the edges of its cap, where that is no key (RESET). A cap cut slantwise has its neighbors' corners in its bounds.
+func _unaimed(buttons: Array, model: Node3D) -> Array:
+	var hand := Node3D.new()
+	add_child(hand)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var space := model.get_world_3d().direct_space_state
+	var out: Array = []
+	for button: VRButton in buttons:
+		var cap := (model.call("cap_of", int(button.get_meta(model.get("key_meta"), 0))) if button.has_meta(model.get("key_meta")) else null) as MeshInstance3D
+		var frame: Node3D = cap if cap != null else button
+		var box := cap.get_aabb() if cap != null else AABB()
+		for spot: Vector2 in [Vector2(0.5, 0.5), Vector2(0.5, 0.1), Vector2(0.5, 0.9), Vector2(0.1, 0.5), Vector2(0.9, 0.5)]:
+			var middle := spot == Vector2(0.5, 0.5)
+			if cap == null and not middle:
+				continue
+			var at := frame.to_global(Vector3(box.position.x + box.size.x * spot.x, box.end.y, box.position.z + box.size.z * spot.y))
+			for pitch: float in [30.0, 45.0, 60.0, 85.0]:
+				var way := Vector3(0.0, sin(deg_to_rad(pitch)), cos(deg_to_rad(pitch)))
+				var got := InteractionResolver.resolve_desktop(space, at + way * 0.6, at - way * 0.05, hand).action_node
+				if got != button and (middle or (got is VRButton and not got.has_meta(model.get("key_meta")))):
+					out.append("%s %s at %d: %s" % [button.name, spot, pitch, got.name if got != null else "nothing"])
+	hand.queue_free()
+	return out
+
+
 func _xl() -> void:
 	var sys := await _spawn(XL, "pc_tower")
 	var model := sys.get_model() as RetroSystemModelAtari800XL
@@ -294,6 +321,8 @@ func _xl() -> void:
 	if model == null:
 		await _clear()
 		return
+	var unaimed := await _unaimed(model.key_buttons(), model)
+	_ok(unaimed.is_empty(), "system/a desktop pointer takes every key of the 800XL", str(unaimed))
 	_ok(_ports_right(sys, ["ControlPort1Anchor", "ControlPort2Anchor"]), "system/its two CONTROLLER JACKS are in the right side")
 	_ok(_socket_on(sys, "atari_sio", "SioAnchor"), "system/PERIPHERAL is on the back, a plug going straight in")
 	var car := await _game(XL, "Game.car")
@@ -324,6 +353,8 @@ func _st() -> void:
 	if model == null:
 		await _clear()
 		return
+	var unaimed := await _unaimed(model.key_buttons(), model)
+	_ok(unaimed.is_empty(), "system/a desktop pointer takes every key of the ST, F1 to F10 too", str(unaimed))
 	_ok(_ports_right(sys, ["ControlPort0Anchor", "ControlPort1Anchor"]), "system/ports 0 and 1 are in the right side, 0 nearer the front")
 	_ok(_socket_on(sys, "atari_st_floppy", "FloppyAnchor"), "system/Floppy Disk is on the back, a plug going straight in")
 	_ok(not sys.accepts_media(await _game(ST, "Game.st")), "system/the 520ST takes no disk itself: it has no drive")

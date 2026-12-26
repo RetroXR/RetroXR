@@ -21,7 +21,7 @@
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 116
+const EXPECTED_CASES := 117
 const ROOM := "__msx_tests"
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const EXPANSION_SCENE := preload("res://Scenes/Objects/expansion.tscn")
@@ -364,6 +364,33 @@ func _takes(zone: XRToolsSnapZone, obj: Node3D) -> bool:
 	return bool(zone.snap_filter.call(obj)) if zone.snap_filter.is_valid() else obj.is_in_group(zone.snap_require)
 
 
+## The keys and buttons a desktop pointer does not take, aimed at the middle of each from in front; and what it takes in
+## place of a key at the edges of its cap, where that is no key (RESET). A cap cut slantwise has its neighbors' corners in its bounds.
+func _unaimed(buttons: Array, model: Node3D) -> Array:
+	var hand := Node3D.new()
+	add_child(hand)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var space := model.get_world_3d().direct_space_state
+	var out: Array = []
+	for button: VRButton in buttons:
+		var cap := (model.call("cap_of", int(button.get_meta(model.get("key_meta"), 0))) if button.has_meta(model.get("key_meta")) else null) as MeshInstance3D
+		var frame: Node3D = cap if cap != null else button
+		var box := cap.get_aabb() if cap != null else AABB()
+		for spot: Vector2 in [Vector2(0.5, 0.5), Vector2(0.5, 0.1), Vector2(0.5, 0.9), Vector2(0.1, 0.5), Vector2(0.9, 0.5)]:
+			var middle := spot == Vector2(0.5, 0.5)
+			if cap == null and not middle:
+				continue
+			var at := frame.to_global(Vector3(box.position.x + box.size.x * spot.x, box.end.y, box.position.z + box.size.z * spot.y))
+			for pitch: float in [30.0, 45.0, 60.0, 85.0]:
+				var way := Vector3(0.0, sin(deg_to_rad(pitch)), cos(deg_to_rad(pitch)))
+				var got := InteractionResolver.resolve_desktop(space, at + way * 0.6, at - way * 0.05, hand).action_node
+				if got != button and (middle or (got is VRButton and not got.has_meta(model.get("key_meta")))):
+					out.append("%s %s at %d: %s" % [button.name, spot, pitch, got.name if got != null else "nothing"])
+	hand.queue_free()
+	return out
+
+
 func _system() -> void:
 	var sys := await _spawn("pc_tower")
 	var model := sys.get_model() as RetroSystemModelSonyHb75p
@@ -371,6 +398,8 @@ func _system() -> void:
 	if model == null:
 		await _clear()
 		return
+	var unaimed := await _unaimed(model.key_buttons() + [sys.get_node("ResetButton"), sys.get_node("PowerButton")], model)
+	_ok(unaimed.is_empty(), "system/a desktop pointer takes every key, RESET and POWER, and neither of those in a key's place", str(unaimed))
 	var off := []
 	for i in 2:
 		var port := sys.get_node_or_null("ControllerPort%d" % (i + 1)) as XRToolsSnapZone

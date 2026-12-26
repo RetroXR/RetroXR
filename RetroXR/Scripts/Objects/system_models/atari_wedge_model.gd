@@ -345,7 +345,7 @@ func configure_lead_socket(connector: String, socket: Node3D, index := 0, count 
 
 # --- placement ----------------------------------------------------------------------
 
-## The boxes under the keys in front and over the whole back behind them, [front, back] (mm).
+## The boxes under the keys in front and over the whole back behind them, [front, back] (mm), and any more it takes.
 func body_boxes() -> Array[AABB]:
 	return []
 
@@ -362,10 +362,11 @@ func configure_collision(host: Node3D) -> void:
 		var body := col.get_parent()
 		if body == null or body.has_node("RearBandShape3D"):
 			continue
-		var back := CollisionShape3D.new()
-		back.name = "RearBandShape3D"
-		var shape := BoxShape3D.new()
-		shape.size = boxes[1].size * MM
-		back.shape = shape
-		body.add_child(back)
-		back.position = boxes[1].get_center() * MM
+		for i in range(1, boxes.size()):
+			var back := CollisionShape3D.new()
+			back.name = "RearBandShape3D" if i == 1 else "BandShape3D%d" % i
+			var shape := BoxShape3D.new()
+			shape.size = boxes[i].size * MM
+			back.shape = shape
+			body.add_child(back)
+			back.position = boxes[i].get_center() * MM

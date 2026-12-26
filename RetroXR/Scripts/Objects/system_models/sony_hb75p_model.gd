@@ -79,6 +79,9 @@ const POWER_AT := Vector3(-184.15, 70.35, -26.9)
 const POWER_SIZE := Vector3(17.5, 6.0, 8.0)
 const POWER_TRAVEL := 2.3
 const RESET_AT := Vector3(101.2, 54.71, 1.01)
+const RESET_SIZE := Vector3(16.6, 4.0, 6.8)
+## A fingertip's reach to it: BS begins 6.5 mm in front of its middle.
+const RESET_REACH := 0.006
 const LAMP_AT := Vector3(171.45, 66.9, -23.76)
 
 const LCODE := 313
@@ -442,7 +445,7 @@ func _build_power() -> void:
 func _build_reset() -> void:
 	_reset_cap = MeshInstance3D.new()
 	_reset_cap.name = "Key_Reset"
-	_reset_cap.mesh = _cap_block(Vector2(16.6, 6.8), Vector2(0.6, 0.6), 4.0)
+	_reset_cap.mesh = _cap_block(Vector2(RESET_SIZE.x, RESET_SIZE.z), Vector2(0.6, 0.6), RESET_SIZE.y)
 	_reset_cap.set_surface_override_material(0, _mat(RESET_RED, 0.5))
 	add_child(_reset_cap)
 	_reset_cap.transform = Transform3D(_tilt(), RESET_AT * MM)
@@ -581,6 +584,14 @@ func configure_reset(reset_btn: VRButton) -> void:
 	reset_btn.position = _reset_cap.position
 	reset_btn.set_button_mesh(_reset_cap)
 	reset_btn.depress_axis = _tilt() * Vector3.DOWN
+	reset_btn.trigger_radius = RESET_REACH
+	# The console's stock box is 30 mm square: it lay over a third of BS, whose clicks reset the machine.
+	var col := reset_btn.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if col != null:
+		var box := BoxShape3D.new()
+		box.size = RESET_SIZE * MM
+		col.shape = box
+		col.transform = Transform3D(_tilt(), _tilt() * Vector3(0.0, -RESET_SIZE.y * 0.5, 0.0) * MM)
 
 
 ## POWER stays down while the computer is on.
