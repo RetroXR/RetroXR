@@ -5,7 +5,7 @@ sheets the owner chose; invented pieces, sizes estimated (that folder's MEASUREM
 `*_mobile_lod1.glb`, `*_mobile_lod2.glb` and `*_contract.json` of each piece here; never edit a GLB. The GLBs' own LODs
 stay off and the extracted textures import VRAM Compressed on the streaming importer (`texture_import_tests`).
 
-`BedroomDecor` (`Scripts/Objects/decor/bedroom_decor.gd`) reads each contract at run time: `collision` (boxes fitted by
+`BedroomDecor` (`Scripts/Objects/decor/bedroom_decor.gd`) reads each contract at run time: `collision` (hulls fitted by
 that repo's `tools/collision.py`; a `soft` one is leaves, `Shade` is what a pointer switches a lamp by), `light` and
 `switch`, `display`, `hands`. See docs/dev/decor.md.
 

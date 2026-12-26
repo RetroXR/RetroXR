@@ -75,8 +75,13 @@ the model's stand-in 7:42, redrawn only when the minute changes; twelve-hour, no
 
 ## Collision
 
-The boxes are the contract's. **A piece on feet is one box down to the ground**: the twin-bell clock on its own three
-14 mm feet sank into the table and went over. **Leaves are met by a pointer only**: a pothos trails over a shelf's edge.
+Each part is the contract's convex `hull` (`BedroomDecor.solid_shape`, the boomboxes too), written by RetroXR-models'
+`tools/collision.py`: change that, never a contract. **They were boxes until 2026-12-26, and a box round anything turned
+has empty corners**: a 3.5in floppy lay on the corner of the gooseneck lamp's round base, 42 mm over the desk, and looked
+to float (`decor_tests` `corner/`; fifteen pieces of eighteen had it). The cuts are made AT the flat faces, or a base and the
+collar on it are one cone. `centre` / `size` stay the box round the hull, which is what the pointer and finger boxes use.
+**A piece on feet is one hull down to the ground**: the twin-bell clock on its own three 14 mm feet sank into the table
+and went over, and the robot leaned on 18 mm soles. **Leaves are met by a pointer only**: a pothos trails over a shelf's edge.
 The center of mass is a fifth of the way up.
 
 - **The corkboard** (`corkboard`) is a frame with no `picture`: its cork is a surface like any other, so a Poster let go

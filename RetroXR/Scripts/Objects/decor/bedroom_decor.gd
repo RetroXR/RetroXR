@@ -15,8 +15,8 @@
 ##   picture          a FRAME: a Poster let go against it fits itself into it (picture_pose, picture_size).
 ##   none of those    a prop. (The boomboxes are of the same set, on a script of their own: Boombox.)
 ##
-## Collision is the contract's boxes, fitted to the drawn parts by the models repo (tools/collision.py). The frame is
-## glTF meters, the origin the middle of the base on the floor (or of a wall piece's back), the front +Z.
+## Collision is the contract's hulls (`solid_shape`), fitted to the drawn parts by the models repo (tools/collision.py).
+## The frame is glTF meters, the origin the middle of the base on the floor (or of a wall piece's back), the front +Z.
 class_name BedroomDecor
 extends XRToolsPickable
 
@@ -81,7 +81,7 @@ func _ready() -> void:
 	var boxes: Array = _contract.get("collision", [])
 	for i in boxes.size():
 		if not bool(boxes[i].get("soft", false)):
-			add_child(_shape("Part%d" % i, _box(boxes[i])))
+			add_child(solid_shape("Part%d" % i, boxes[i]))
 	if DrawerFurniture.build_pointer_area(self) == 0:
 		push_warning("[%s] %s: no collision in %s: it falls through the floor and no laser can take it" % [TAG, name,
 			contract_path.get_file()])
@@ -390,6 +390,24 @@ static func _shape(shape_name: String, box: AABB) -> CollisionShape3D:
 	var cs := CollisionShape3D.new()
 	cs.name = shape_name
 	ApplianceModel.fit_box(cs, box)
+	return cs
+
+
+## One part of a contract's `collision`: its hull (points about the middle), or its box where it is too thin to have one.
+## A box alone stood out round everything turned: a floppy lay on the empty corner of a lamp's round base, in the air.
+static func solid_shape(shape_name: String, row: Dictionary) -> CollisionShape3D:
+	var hull: Array = row.get("hull", [])
+	if hull.is_empty():
+		return _shape(shape_name, _box(row))
+	var points := PackedVector3Array()
+	for i in range(0, hull.size() - 2, 3):
+		points.append(Vector3(hull[i], hull[i + 1], hull[i + 2]))
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = points
+	var cs := CollisionShape3D.new()
+	cs.name = shape_name
+	cs.shape = shape
+	cs.position = _box(row).get_center()
 	return cs
 
 

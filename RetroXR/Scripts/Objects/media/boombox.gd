@@ -119,18 +119,13 @@ func _setup_loader() -> void:
 		output_level = _volume.value
 
 
-## Solid as the contract's boxes; taken by a pointer where it is drawn: the case's own faces, so a key on its rounded
+## Solid as the contract's hulls; taken by a pointer where it is drawn: the case's own faces, so a key on its rounded
 ## brow is met before a box round the whole of it would be, and the battery bay is open to a ray once its cover is off.
 func _build_body() -> void:
 	var size: Array = _contract["size"]
 	var n := 0
 	for row: Dictionary in _contract.get("collision", []):
-		var col := CollisionShape3D.new()
-		col.name = "Part%d" % n
-		var box := BoxShape3D.new()
-		box.size = _vec(row["size"])
-		col.shape = box
-		col.position = _vec(row["centre"])
+		var col := BedroomDecor.solid_shape("Part%d" % n, row)
 		add_child(col)
 		if str(row["name"]) == "CDLid":
 			_lid_shapes.append(col)

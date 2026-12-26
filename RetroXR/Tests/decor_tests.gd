@@ -26,6 +26,7 @@ func _ready() -> void:
 	add_child(_grabber)
 	_registered()
 	await _pieces()
+	await _corners()
 	await _lamps()
 	await _finger()
 	_poses()
@@ -53,6 +54,52 @@ func _registered() -> void:
 		_ok(str(ScenePersistence.PLAIN_SCENES.get(id, "")) == DIR + id + ".tscn", "registry/%s loads its own scene" % id)
 
 
+## Nothing solid stands beside a piece's foot where nothing is drawn: a floppy lay on the empty corner of the gooseneck
+## lamp's round base (a box round it), 42 mm over the desk, and looked to be floating.
+func _corners() -> void:
+	for id: String in ScenePersistence.BEDROOM_DECOR_IDS:
+		var piece := _spawn(id, Vector3(0, 0, -20))
+		if piece.get_node_or_null("WallHanger") != null:
+			piece.free()
+			continue
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		var foot := PackedVector2Array()
+		for m: MeshInstance3D in (piece.get_node("Model") as ApplianceModel).levels[0].find_children("*", "MeshInstance3D", true, false):
+			var to_piece := piece.global_transform.affine_inverse() * m.global_transform
+			var tris := to_piece * MeshArraysCache.faces(m.mesh)
+			for i in range(0, tris.size() - 2, 3):
+				if minf(tris[i].y, minf(tris[i + 1].y, tris[i + 2].y)) < 0.012:
+					for k in 3:
+						foot.append(Vector2(tris[i + k].x, tris[i + k].z) * 1000.0)
+		# In millimeters.
+		var outline := Geometry2D.offset_polygon(Geometry2D.convex_hull(foot), 4.0)[0]
+		var reach := Rect2()
+		for p in outline:
+			reach = reach.expand(p)
+		var space := piece.get_world_3d().direct_space_state
+		var q := PhysicsPointQueryParameters3D.new()
+		q.collision_mask = piece.collision_layer
+		var air := 0
+		var met := 0
+		for ix in range(floori(reach.position.x / 4.0), ceili(reach.end.x / 4.0) + 1):
+			for iz in range(floori(reach.position.y / 4.0), ceili(reach.end.y / 4.0) + 1):
+				var at := Vector2(ix, iz) * 4.0
+				q.position = piece.to_global(Vector3(at.x * 0.001, 0.006, at.y * 0.001))
+				var solid := space.intersect_point(q).any(func(h: Dictionary) -> bool: return h["collider"] == piece)
+				met += 1 if solid else 0
+				if solid and not Geometry2D.is_point_in_polygon(at, outline):
+					air += 1
+		_ok(met > 0 and air == 0, "corner/%s: nothing solid beside its foot" % id, "%d of %d points in the air" % [air, met])
+		if id == "lamp_gooseneck":
+			var ray := PhysicsRayQueryParameters3D.create(piece.to_global(Vector3(0, 0.1, 0.055)),
+				piece.to_global(Vector3(0, -0.01, 0.055)), piece.collision_layer)
+			var hit := space.intersect_ray(ray)
+			var top := piece.to_local(hit["position"]).y if not hit.is_empty() else -1.0
+			_ok(top > 0.02 and top < 0.032, "corner/the gooseneck's base is as low as it is drawn (28 mm)", "%.1f mm" % (top * 1000.0))
+		piece.free()
+
+
 ## Built, standing upright where it is dropped, and no part of the drawn piece far from its collision.
 func _pieces() -> void:
 	var ground := StaticBody3D.new()
@@ -76,8 +123,7 @@ func _pieces() -> void:
 			var cs := c as CollisionShape3D
 			if cs == null:
 				continue
-			var size := (cs.shape as BoxShape3D).size
-			var box := AABB(cs.position - size * 0.5, size)
+			var box := cs.transform * ShapeBounds.aabb(cs.shape)
 			solid = box if n == 0 else solid.merge(box)
 			n += 1
 		var pointer := piece.get_node("PointerArea") as Node
