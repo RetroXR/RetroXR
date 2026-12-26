@@ -275,7 +275,10 @@ no drag, `continuous_cd`; the six that weighed Godot's 1 kg have a real one (a d
   is seated by the height it is growing to (it hung, dropped and dipped the view
   30 cm); under a ceiling it hangs as upstream does. A body that falls
   `FELL_OUT_DISTANCE` (30 m) below its last floor anyway is put back there, logged
-  `[PlayerBody] fell …`. The Height Offset still works by standing the feet under
+  `[PlayerBody] fell …`. **One that has not stood on a floor since the room opened goes back to the spawn**
+  (2026-12-26; it had no last floor, so it fell for ever: a Quest whose tracking restarted as the room opened).
+  Either way it is the FEET that are put back, the origin moved aside for it: with the head meters from where it
+  was over the same origin, the origin alone stood the body outside the room again. The Height Offset still works by standing the feet under
   the floor (the floor lifts the view), capped by `player_height_max` (2.5 m: +1.0
   gives a 1.6 m head +0.8). `player_body_tests`.
 - **vlc-godot** (libVLC) — the `VlcPlayer` GDExtension; single video backend for both the DVD

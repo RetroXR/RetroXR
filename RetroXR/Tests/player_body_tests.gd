@@ -9,7 +9,8 @@
 ##            lap, or one reporting a pose at the floor while it is off) does not put the feet under the
 ##            floor: it did, the body fell through it, and the view with it, for ever (2026-12-07, "whenever I
 ##            put the headset back on I fall to hell")
-##   rescue/  a body that has fallen out of the world anyway is put back where it last stood
+##   rescue/  a body that has fallen out of the world anyway is put back where it last stood, and one that has
+##            not stood on a floor since the room opened at the spawn, wherever the headset says the head is
 extends "res://Tests/test_suite.gd"
 
 var _only := ""
@@ -25,7 +26,7 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):
 			_only = a.substr(7)
-	get_tree().create_timer(60.0).timeout.connect(func() -> void:
+	get_tree().create_timer(120.0).timeout.connect(func() -> void:
 		print("[player_body] TIMED OUT")
 		get_tree().quit(1))
 	await _run()
@@ -60,13 +61,14 @@ func _run() -> void:
 
 ## The player rig's body as Scenes/player_rig.tscn sets it (shortest body 0.4 m, a head pushed away), on an
 ## origin at the floor, the head 1.6 m up.
-func _make_rig(offset: float = 0.0) -> void:
+func _make_rig(offset: float = 0.0, at := Vector3.ZERO, head := Vector3(0.0, 1.6, 0.0)) -> void:
 	_rig = Node3D.new()
+	_rig.position = at
 	_origin = XROrigin3D.new()
 	_rig.add_child(_origin)
 	_origin.owner = _rig
 	_camera = XRCamera3D.new()
-	_camera.position = Vector3(0.0, 1.6, 0.0)
+	_camera.position = head
 	_origin.add_child(_camera)
 	_camera.owner = _rig
 	_body = XRToolsPlayerBody.new()
@@ -201,4 +203,56 @@ func _group_rescue() -> void:
 	_ok(fell < -XRToolsPlayerBody.FELL_OUT_DISTANCE + 5.0 and absf(p.y) < 0.05 and absf(p.x - 1.0) < 0.3 and absf(p.z + 0.5) < 0.3,
 		"rescue: fallen %.1f m out of the world, the player is put back where they last stood (%s)" % [-fell, str(p)])
 	_ok(_body.velocity.length() < 1.0, "rescue: and arrives at rest (%s)" % str(_body.velocity))
+	_drop_rig()
+	await _group_rescue_spawn()
+
+
+## Waits out a fall and says where it ended: how far down the origin went, and where the body then stands. The
+## floor, when it is off, comes back once the fall is well past it.
+func _fall_and_land() -> Dictionary:
+	var fell := 0.0
+	for i in 60 * 8:
+		await get_tree().physics_frame
+		fell = minf(fell, _origin.global_position.y)
+		if fell < -25.0:
+			_floor.process_mode = Node.PROCESS_MODE_INHERIT
+			if _origin.global_position.y > -1.0:
+				break
+	_floor.process_mode = Node.PROCESS_MODE_INHERIT
+	await _ticks(60)
+	return {"fell": -fell, "feet": _body.global_position, "ground": _body.on_ground}
+
+
+func _stands_at(got: Dictionary, want: Vector3, near: float = 0.05) -> bool:
+	return float(got["fell"]) > 25.0 and bool(got["ground"]) and (got["feet"] as Vector3).distance_to(want) < near
+
+
+func _group_rescue_spawn() -> void:
+	# No floor under the player as the room opens: they never stand, so there is no last place to go back to.
+	var spawn := Vector3(1.0, 0.0, -0.5)
+	_floor.process_mode = Node.PROCESS_MODE_DISABLED
+	await _make_rig(0.0, spawn)
+	var got := await _fall_and_land()
+	_ok(_stands_at(got, spawn), "rescue: a player who never stood on a floor is put back at the spawn (%s)" % str(got))
+	# The rig is carried into the next room: its spawn is that room's, not the first one's.
+	var next := Vector3(-1.5, 0.0, 2.0)
+	_body.enabled = false
+	_origin.global_position = next
+	_floor.process_mode = Node.PROCESS_MODE_DISABLED
+	_body.reset_for_new_world()
+	_body.enabled = true
+	got = await _fall_and_land()
+	_ok(_stands_at(got, next), "rescue: and in the next room at that room's spawn (%s)" % str(got))
+	_drop_rig()
+	# Tracking that starts with the head 10 m from the origin: over the room's edge, with the floor there all along.
+	await _make_rig(0.0, spawn, Vector3(10.0, 1.6, 0.0))
+	got = await _fall_and_land()
+	_ok(_stands_at(got, spawn), "rescue: a head 10 m from the origin is put over the spawn, not over the edge again (%s)" % str(got))
+	_drop_rig()
+	# The same jump on a player who stood: back where they stood (or the step the body took after the head).
+	await _make_rig(0.0, spawn)
+	_ok(_body.on_ground, "rescue: (standing before the head jumps)")
+	_camera.position = Vector3(0.0, 1.6, 10.0)
+	got = await _fall_and_land()
+	_ok(_stands_at(got, spawn, 0.3), "rescue: a head that jumps 10 m away goes back where the player stood (%s)" % str(got))
 	_drop_rig()

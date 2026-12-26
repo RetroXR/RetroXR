@@ -53,7 +53,8 @@ const NEAR_GROUND_DISTANCE := 1.0
 const MAX_GROUND_VELOCITY := 5.0
 
 ## RetroXR: how far below the last floor stood on a falling body is taken to have
-## left the world, and is put back on that floor (_rescue_if_fell_out).
+## left the world, and is put back on that floor (_rescue_if_fell_out). A body that has
+## stood on none yet is measured from the spawn, and goes back there.
 const FELL_OUT_DISTANCE := 30.0
 
 
@@ -180,11 +181,16 @@ var _previous_ground_node : Node3D = null
 # RetroXR: a head under the shortest body has been logged (once until it stands again)
 var _short_view_logged := false
 
-# RetroXR: the origin where the body last stood on the ground, and the body's height
+# RetroXR: the origin where the body last stood on the ground, and the body's feet
 # then, for _rescue_if_fell_out
 var _last_ground_origin := Transform3D()
-var _last_ground_body_y := 0.0
+var _last_ground_feet := Vector3.ZERO
 var _has_last_ground := false
+
+# RetroXR: the origin as the body's first tick in this world found it, before anything
+# moved it: where a body that never got to stand is put back
+var _spawn_origin := Transform3D()
+var _has_spawn := false
 
 # Previous ground local position
 var _previous_ground_local : Vector3 = Vector3.ZERO
@@ -329,6 +335,10 @@ func _physics_process(delta: float) -> void:
 	# We're handling physics right now
 	_in_physics_movement = true
 
+	if not _has_spawn:
+		_spawn_origin = origin_node.global_transform
+		_has_spawn = true
+
 	# Remember where we are now
 	var current_transform : Transform3D = global_transform
 
@@ -412,23 +422,33 @@ func _physics_process(delta: float) -> void:
 ## 2026-12-07; a room's hole; a teleport off its edge), a fall with no floor under it
 ## never ends, and the only way back was to quit. FELL_OUT_DISTANCE below that floor is
 ## far past any drop a room has.
+## One that has not stood on a floor since the room opened goes back to the spawn: it
+## had nowhere to be put back to, so it fell for ever (2026-12-26, a Quest whose
+## tracking restarted as the room opened).
 func _rescue_if_fell_out() -> void:
 	if on_ground:
 		_last_ground_origin = origin_node.global_transform
-		_last_ground_body_y = global_position.dot(up_player)
+		_last_ground_feet = global_position
 		_has_last_ground = true
 		return
-	if not _has_last_ground:
-		return
-	var below := _last_ground_body_y - global_position.dot(up_player)
+	var origin := _last_ground_origin if _has_last_ground else _spawn_origin
+	var feet := _last_ground_feet if _has_last_ground else _spawn_origin.origin
+	var below := (feet - global_position).dot(up_player)
 	if below < FELL_OUT_DISTANCE:
 		return
-	print("[PlayerBody] fell %.1f m out of the world: put back where it last stood (origin %s, head %.2f m over the origin)"
-			% [below, str(_last_ground_origin.origin), camera_node.transform.origin.y])
 	velocity = Vector3.ZERO
 	ground_velocity = Vector3.ZERO
-	origin_node.global_transform = _last_ground_origin
+	origin_node.global_transform = origin
 	_update_body_under_camera(0.0)
+	# The body stands under the head, and the head may be meters from where it was over
+	# the same origin (tracking that restarted somewhere else): the origin alone put
+	# back would stand the body outside the room again. So it is the feet that go back.
+	var aside := (feet - global_position).slide(up_player)
+	origin_node.global_position += aside
+	global_position += aside
+	print("[PlayerBody] fell %.1f m out of the world: put back %s (feet %s, head %s from the origin, origin moved %.2f m aside)"
+			% [below, "where it last stood" if _has_last_ground else "at the spawn, it had not stood on a floor yet",
+			str(feet), str(camera_node.transform.origin), aside.length()])
 
 
 ## RetroXR: the vertical part of the view's movement while standing on the ground.
@@ -486,6 +506,7 @@ func _steady_on_ground(movement : Vector3, seated : Vector3, exclusive : bool) -
 ## Call it with the body disabled, then enable.
 func reset_for_new_world() -> void:
 	_has_last_ground = false
+	_has_spawn = false
 	_height_offset_now = NAN
 	velocity = Vector3.ZERO
 	ground_velocity = Vector3.ZERO
