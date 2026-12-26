@@ -11,7 +11,9 @@ sixteen rows.
 | in the room | `game_and_watch_<unit>`, sixteen ids, all PERSISTED (`pr21` `mc25` `eg26` `tl28` `sp30` Wide Screen, `dk52` `jr55` `mw56` `tc58` Multi Screen, `sm91` `cj93` `tb94` `dc95` `mk96` Panorama, `cj71` `sm73` Table Top) |
 | cells | two LR43 (Wide Screen), LR44 (Multi Screen, Panorama) or C (Table Top) |
 
-**A unit is its game** (`OwnGame`, a row's `"games"`): the game's tile spawns the unit with the game sealed in it. The
+**A unit is its game** (`OwnGame`, a row's `"games"`): the game's tile spawns the unit with the game sealed in it, and
+that is the only place it comes from (not the Systems page). A game is known by its file's name, `(Nintendo, Multi
+Screen)` part and all. The
 core's other games are other makers' handhelds: they have no unit and are cards for the Primitive System, which the
 card keeps for them (`SpawnCatalog`, `one_game_only`). The sixteen are not in the boot warm (`ModelWarmer`), and lend their
 cells to no other machine of the platform (`PowerProfiles._base_for`).

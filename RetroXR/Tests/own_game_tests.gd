@@ -151,7 +151,7 @@ func _test_card() -> void:
 	var items := SpawnCatalog.items_for(SYS)
 	var ids := items.map(func(i: Dictionary) -> String: return str(i.get("model_id", "")))
 	_ok(ids.has(SystemModelRegistry.PLACEHOLDER_ID), "card/the Primitive System is offered for the other games", str(ids))
-	_ok(ids.has(ONE) and ids.has(TWO), "card/beside the machines that are a game")
+	_ok(not ids.has(ONE) and not ids.has(TWO), "card/the machines that are a game are not: their games are where they come from")
 	_ok(items.all(func(i: Dictionary) -> bool: return not i.has("default")), "card/none of them is a default")
 
 

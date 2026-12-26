@@ -946,6 +946,9 @@ static func _items_for(systemid: String) -> Array:
 				sockets.append(str(socket))
 		if SystemModelRegistry.is_mod_row(str(row.get("id", ""))):
 			mod_console = true
+		# A machine that is one game (OwnGame) comes from that game's own tile, not from here.
+		if row.has("games"):
+			continue
 		var item := {"kind": "system", "model_id": row.get("id", ""),
 			"label": row.get("label", "Console")}
 		# The colors the shell comes in, for a row that lists them: the menu

@@ -72,10 +72,12 @@ func _tables() -> void:
 	var ids := SpawnCatalog.items_for(SYS).map(func(i: Dictionary) -> String: return str(i.get("model_id", "")))
 	for unit: String in GameAndWatchUnits.ROWS:
 		var row := GameAndWatchUnits.row(unit)
-		_ok(ids.has(ID + unit), "tables/%s is on its card" % unit)
+		_ok(not ids.has(ID + unit), "tables/%s is not on the Systems page" % unit)
 		_eq(SystemModelRegistry.machine_for_game(SYS, "/x/%s.mgw" % row["game"]), ID + unit, "tables/%s is its game's machine" % unit)
 		_eq(PowerProfiles.for_machine(ID + unit, SYS).get("cells", ""), "2 x %s" % row["cells"], "tables/%s runs on its cells" % unit)
 	_ok(ids.has(SystemModelRegistry.PLACEHOLDER_ID), "tables/the Primitive System is there for the other games")
+	_ok(GameAndWatchUnits.ROWS.keys().all(func(u: String) -> bool:
+		return SystemModelRegistry.one_game_tokens().has("model:%s:%s" % [SYS, ID + u])), "tables/the picture bake still makes all sixteen")
 	_ok(PowerProfiles.for_machine(SystemModelRegistry.PLACEHOLDER_ID, SYS).is_empty(), "tables/and takes none of their cells")
 	_ok(GameAndWatchUnits.row("nothing").is_empty(), "tables/no row for no unit")
 

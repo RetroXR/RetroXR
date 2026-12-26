@@ -323,7 +323,8 @@ one when the same game goes by several names). Case, punctuation and spaces do n
 
 - The game's tile then shows and spawns that machine, with the game sealed in it: nothing is seen in the slot
   and nothing can be taken out.
-- The machine takes no other game. Spawned from the Systems page it finds its own in the library; with no
+- The machine is not on its platform's Systems page: its game is where it comes from. It takes no other game. One
+  in a room without its game (an older save) finds its own in the library; with no
   such file it still stands in the room, and switching it on says which file is missing.
 - A platform whose models are all like this keeps its Primitive System, for the games that have no machine.
 - In an older room, a unit with another game's cartridge in it is loaded with its own game, and the cartridge is

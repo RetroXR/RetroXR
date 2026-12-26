@@ -415,8 +415,8 @@ static func cabinet_for_romset(romset: String) -> String:
 # `"games": ["Donkey Kong II (Nintendo, Multi Screen)"]` names the one game a machine is, by its
 # ROM file's name without its extension (more than one when the game goes by several). Case, punctuation and spaces
 # do not count. The game spawns as that machine, with the game sealed in it, and the
-# machine takes no other. A platform with only such rows keeps its Primitive System beside them, for
-# the games that have no machine of their own.
+# machine takes no other. It is not on its platform's Systems page: the game's tile is where it comes from. A
+# platform with only such rows has its Primitive System there, for the games that have no machine of their own.
 
 ## A game's name as it is compared: its letters and digits.
 static func game_key(game_name: String) -> String:
@@ -435,6 +435,18 @@ static func games_of(model_id: String) -> Array:
 static func is_game_of(model_id: String, rom_path: String) -> bool:
 	var key := game_key(rom_path.get_file().get_basename())
 	return not key.is_empty() and games_of(model_id).any(func(g: Variant) -> bool: return game_key(str(g)) == key)
+
+
+## The spawn tokens of every machine that is one game and can be built.
+static func one_game_tokens() -> Array[String]:
+	var out: Array[String] = []
+	for model_id: String in _table():
+		var row: Dictionary = _table()[model_id]
+		if row.has("games") and is_available(model_id):
+			var platform: Variant = row.get("platform", "")
+			var sid := str((platform as Array)[0] if platform is Array else platform)
+			out.append(SpawnCatalog.spawn_token(sid, {"kind": "system", "model_id": model_id}))
+	return out
 
 
 ## The machine that is this game, or "". The first available row that names it wins.

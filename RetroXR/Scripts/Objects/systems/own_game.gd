@@ -4,7 +4,7 @@
 ## The game is still a RetroCartridge in the machine's slot, so its saves, the room's save, a shared
 ## room and the Game tab work as for any console. It is only sealed in: not seen, not taken out, and
 ## not listed as a thing in the room. It comes with a machine spawned from its game's tile
-## (SpawnMenuController), and one with no game in it (spawned from the Systems page, or saved before
+## (SpawnMenuController), and one with no game in it (saved before
 ## its model named a game) looks for its own in the library, as it enters the room and again when it
 ## is switched on.
 ##

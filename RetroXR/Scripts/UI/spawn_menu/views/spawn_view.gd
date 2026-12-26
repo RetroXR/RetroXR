@@ -4235,6 +4235,9 @@ func collect_page_tokens() -> Array:
 	var tokens := {}
 	for row: Array in HEADSET_ONLY_ROWS:
 		tokens[str(row[1])] = true
+	# A machine that is one game is on no page: its game's tile draws it.
+	for token: String in SystemModelRegistry.one_game_tokens():
+		tokens[token] = true
 	await _until_tiled()
 	_collect_tile_tokens(tokens)
 	var ids := _system_tab_ids()
