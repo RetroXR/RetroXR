@@ -1297,7 +1297,7 @@ func _log_state() -> void:
 		+ "shadows %d, ao %d, atlas %d") % [
 		RenderingServer.get_current_rendering_method(), root.scaling_3d_scale,
 		root.scaling_3d_mode, root.msaa_3d, root.screen_space_aa,
-		shadow_quality, ao_quality, root.positional_shadow_atlas_size])
+		effective_shadow_quality(), ao_quality, root.positional_shadow_atlas_size])
 	# Which thread draws: project.godot sets Godot's experimental SEPARATE render
 	# thread on Windows (thread_model.windows=2; 2026-11-07, 8.5-9.6 -> 5.1 ms a
 	# frame in the Starlight Arcade). A crash report needs to say which one ran.
@@ -2247,7 +2247,19 @@ func set_starting_quality(starts: Dictionary) -> void:
 
 
 func shadows_enabled() -> bool:
-	return shadow_quality != ShadowQuality.OFF
+	return effective_shadow_quality() != ShadowQuality.OFF
+
+
+## Whether the Shadows setting is offered: never on a standalone headset. Its rooms and what stands in them are lit from
+## a bake, with every room light out of the renderer (PropLighting._retire_light), so a tier above Off drew no shadow
+## there and only held the atlas's memory (up to 4096 square, and twice that for a sun).
+func supports_shadows() -> bool:
+	return _desktop
+
+
+## The tier in use. A tier saved on a headset before the setting left it there is kept in the file and not used.
+func effective_shadow_quality() -> ShadowQuality:
+	return shadow_quality if supports_shadows() else ShadowQuality.OFF
 
 
 ## A desktop with Shadows off draws the rooms' shells as a headset does, from the baked light with no light loop: nothing
@@ -2263,7 +2275,7 @@ func _tell_baked_walls() -> void:
 		return
 	_baked_walls_told = on
 	print("[Quality] walls %s (shadows %s, path tracing %s)" % ["from their bake alone" if on else "lit",
-		ShadowQuality.keys()[shadow_quality], "on" if effective_path_tracing() else "off"])
+		ShadowQuality.keys()[effective_shadow_quality()], "on" if effective_path_tracing() else "off"])
 	baked_walls_changed.emit(on)
 
 
@@ -2276,7 +2288,7 @@ func set_shadow_quality(level: int) -> void:
 ## Push the current tier at the renderer, then at every Light3D already in the
 ## tree. Lights added later are caught by _on_node_added.
 func apply_shadow_quality() -> void:
-	var tier: Dictionary = SHADOW_TIERS[shadow_quality]
+	var tier: Dictionary = SHADOW_TIERS[effective_shadow_quality()]
 	var atlas: int = tier["atlas"]
 	var bits16: bool = tier["bits16"]
 
@@ -2322,7 +2334,7 @@ func configure_light(light: Light3D) -> void:
 		# the higher tiers are paying for.
 		var dir_light := light as DirectionalLight3D
 		dir_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL \
-			if shadow_quality == ShadowQuality.LOW \
+			if effective_shadow_quality() == ShadowQuality.LOW \
 			else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 
 

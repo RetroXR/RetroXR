@@ -37,6 +37,12 @@ uniform float metallic_share = 1.0;
 uniform float roughness_share = 1.0;
 #endif
 
+// SEE_THROUGH (PropLighting._see_through): the material is see-through and its alpha is written. An opaque prop must
+// never write one (the note at the end). ALPHA_CUT: a cutout, dropped under the material's own threshold.
+#ifdef ALPHA_CUT
+uniform float alpha_scissor_threshold : hint_range(0.0, 1.0) = 0.5;
+#endif
+
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap;
 uniform sampler2D emission_tex : source_color, filter_linear_mipmap;
@@ -212,14 +218,18 @@ void fragment() {
 	}
 #endif
 	vec3 base = albedo_color.rgb;
+	float see = albedo_color.a;
 	if (has_albedo_tex) {
-		base *= texture(albedo_tex, uv).rgb;
+		vec4 texel = texture(albedo_tex, uv);
+		base *= texel.rgb;
+		see *= texel.a;
 	}
 #ifdef SURFACE_UV
 	base = mix(base, albedo_color.rgb, paint_over);
 #endif
 #ifdef VERTEX_COLOR
 	base *= COLOR.rgb;
+	see *= COLOR.a;
 #endif
 
 #ifdef VERTEX_GI
@@ -326,6 +336,12 @@ void fragment() {
 	}
 
 	ALBEDO = colour + emission;
+#ifdef SEE_THROUGH
+	ALPHA = see;
+#endif
+#ifdef ALPHA_CUT
+	ALPHA_SCISSOR_THRESHOLD = alpha_scissor_threshold;
+#endif
 	// Opaque props must not write ALPHA: even 1.0 selects the transparent pass
 	// and depth_draw_opaque then stops writing depth.
 }

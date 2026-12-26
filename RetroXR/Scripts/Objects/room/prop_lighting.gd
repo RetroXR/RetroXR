@@ -11,7 +11,9 @@
 ##     FLAT_SHADERS, which become a flat colour. Any other ShaderMaterial is
 ##     somebody's authored effect — the CRT phosphor, the screen, the outline —
 ##     and replacing one would be replacing the thing it was written for.
-##   • Opaque only. A transparent surface keeps its native material, unshaded.
+##   • Opaque and plainly sampled only. A see-through surface, and one whose
+##     texture is point-sampled or does not repeat, keeps its material and is
+##     drawn as an override is (below).
 ##   • An override keeps its material too, since its scripts may hold it, but
 ##     the renderer draws it with the prop shader (see _unlight).
 ##   • Nothing on the exterior layer. The volume is fitted to the room's inside,
@@ -332,7 +334,8 @@ func _give_back(base: BaseMaterial3D, entry: Dictionary) -> void:
 ## shader again, which undoes LIVE.
 static func _look(base: BaseMaterial3D) -> int:
 	return int(base.emission_enabled) | int(base.normal_enabled) << 1 | base.transparency << 2 | base.cull_mode << 5 \
-		| int(base.vertex_color_use_as_albedo) << 7 | int(base.vertex_color_is_srgb) << 8
+		| int(base.vertex_color_use_as_albedo) << 7 | int(base.vertex_color_is_srgb) << 8 \
+		| base.texture_filter << 9 | int(base.texture_repeat) << 12 | base.depth_draw_mode << 13 | base.blend_mode << 15
 
 
 ## Probe switch (sweep step `"kept_unshaded": true`): false draws kept materials in their flat color, to price the bake.
@@ -356,7 +359,7 @@ func _draw_native(base: BaseMaterial3D, entry: Dictionary) -> void:
 	entry.glow = base.emission_enabled
 	if base.emission_enabled:
 		entry.state = NATIVE
-	elif kept_bake and _supported(base):
+	elif kept_bake and _drawable(base):
 		entry.state = LIVE
 	else:
 		entry.state = UNSHADED
@@ -414,14 +417,59 @@ func _live_shader(base: BaseMaterial3D) -> Shader:
 	var from := _shader_for(base)
 	if base.normal_texture == null or not base.normal_enabled:
 		from = _without_normal_map(from)
-	var key := from.get_instance_id()
+	var key := [from.get_instance_id(), base.texture_filter, base.texture_repeat, base.transparency,
+		base.depth_draw_mode if base.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED else 0]
 	if not _live_shaders.has(key):
 		var head := "shader_type spatial;"
 		var shader := Shader.new()
-		shader.code = head + NL + "#define NATIVE_PARAMS" + from.code.substr(head.length())
+		shader.code = head + NL + "#define NATIVE_PARAMS" + _see_through(_sampled(from.code, base), base).substr(head.length())
 		_live_shaders[key] = shader
 		print("[PropLighting] prop shader for kept materials built (%d so far)" % _live_shaders.size())
 	return _live_shaders[key]
+
+
+## How the prop shader's maps are sampled, and what a kept material's own filter and repeat are in the same words.
+const MAPS_SAMPLED := "filter_linear_mipmap;"
+const FILTER_HINTS := {
+	BaseMaterial3D.TEXTURE_FILTER_NEAREST: "filter_nearest",
+	BaseMaterial3D.TEXTURE_FILTER_LINEAR: "filter_linear",
+	BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS: "filter_nearest_mipmap",
+	BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS: "filter_linear_mipmap",
+	BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC: "filter_nearest_mipmap_anisotropic",
+	BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC: "filter_linear_mipmap_anisotropic",
+}
+
+
+## The prop shader's `code` reading its maps as `base` does: point-sampled for a palette or pixel art, not repeating for
+## a sticker. Such a material used to be left unshaded, and glowed in a dark room: a merged model's plain colors are
+## one point-sampled palette, so a cable's purple clips and a console's feet stayed lit with the lamps out (2026-12-25).
+func _sampled(code: String, base: BaseMaterial3D) -> String:
+	if base.texture_filter == BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS and base.texture_repeat:
+		return code
+	if not code.contains(MAPS_SAMPLED):
+		push_warning("[PropLighting] the prop shader changed: a kept material's texture is sampled as any other's")
+		return code
+	return code.replace(MAPS_SAMPLED,
+		"%s, %s;" % [FILTER_HINTS[base.texture_filter], "repeat_enable" if base.texture_repeat else "repeat_disable"])
+
+
+## The prop shader's `code` for a see-through `base`: its alpha, and the depth it writes, as its own shader has them.
+## Left unshaded, a cabinet's glass doors were two white panels in a dark room (2026-12-25).
+func _see_through(code: String, base: BaseMaterial3D) -> String:
+	if base.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED:
+		return code
+	var head := "shader_type spatial;"
+	var depth := "depth_draw_opaque"
+	if base.depth_draw_mode == BaseMaterial3D.DEPTH_DRAW_ALWAYS:
+		depth = "depth_draw_always"
+	elif base.depth_draw_mode == BaseMaterial3D.DEPTH_DRAW_DISABLED:
+		depth = "depth_draw_never"
+	if base.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS:
+		depth += ", depth_prepass_alpha"
+	var defines := NL + "#define SEE_THROUGH"
+	if base.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
+		defines += NL + "#define ALPHA_CUT"
+	return head + defines + code.substr(head.length()).replace("blend_mix, depth_draw_opaque", "blend_mix, " + depth)
 
 
 ## Whether `material` is a kept one drawn from the bake: its own shading mode still reads as lit.
@@ -635,15 +683,26 @@ func _adopt(mi: MeshInstance3D, i: int) -> bool:
 	return true
 
 
-# Leave features this shader cannot reproduce on their authored material. In
-# particular, changing a pixel-art texture's filter would sacrifice sharpness.
+## Whether the prop shader can take the material's place altogether: what it can draw, less what only a kept
+## material's own variant does (_live_shader). In particular, changing a pixel-art texture's filter would
+## sacrifice sharpness, and a script may fade a see-through one.
 func _supported(src: BaseMaterial3D, constant_emission := false) -> bool:
-	return src != null and src.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED \
+	return _drawable(src, constant_emission) and src.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED \
+		and src.texture_filter == BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS and src.texture_repeat
+
+
+## Whether some variant of the prop shader draws this material as its own shader would but for the light. What none
+## does (a hashed or additive see-through, triplanar maps, a second pass) is left unshaded.
+func _drawable(src: BaseMaterial3D, constant_emission := false) -> bool:
+	if src == null:
+		return false
+	var opaque := src.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED
+	return (opaque or (src.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA_HASH
+			and src.blend_mode == BaseMaterial3D.BLEND_MODE_MIX)) \
 		and (src.shading_mode == BaseMaterial3D.SHADING_MODE_PER_PIXEL or _unlit.has(src.get_instance_id())) \
 		and src.cull_mode != BaseMaterial3D.CULL_FRONT and not src.no_depth_test \
-		and src.depth_draw_mode == BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY \
-		and src.texture_filter == BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS \
-		and src.texture_repeat and not src.uv1_triplanar and not src.uv2_triplanar \
+		and (not opaque or src.depth_draw_mode == BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY) \
+		and not src.uv1_triplanar and not src.uv2_triplanar \
 		and (constant_emission or not src.emission_enabled) \
 		and not src.grow and not src.proximity_fade_enabled \
 		and src.distance_fade_mode == BaseMaterial3D.DISTANCE_FADE_DISABLED \

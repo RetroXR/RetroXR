@@ -70,20 +70,27 @@ func _ready() -> void:
 	lens.emission_enabled = false
 	lighting._recheck_native()
 	_ok(PropLighting.is_live(lens), "kept/switched off it is on the bake again")
+	# See-through, point-sampled or not repeating, it is still the room's to light: a cabinet's glass was white and a
+	# cable's purple clips were lit in a dark room (2026-12-25).
 	lens.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	lighting._recheck_native()
+	_ok(PropLighting.is_live(lens), "kept/one made see-through stays on the bake")
+	lens.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	lighting._recheck_native()
 	_ok(not PropLighting.is_live(lens) and lens.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED,
-		"kept/one made see-through falls back to unshaded")
+		"kept/one that adds its light, which the prop shader cannot, falls back to unshaded")
+	_check_kept_variants(lighting)
 	# A material that goes with its object is not given back first: that built a shader for each (4.7 s on a Quest).
 	var own := StandardMaterial3D.new()
 	own.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	own.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	var own_id := own.get_instance_id()
 	var own_mesh := _mesh(null)
 	own_mesh.set_surface_override_material(0, own)
 	mod.add_child(own_mesh)
 	await get_tree().process_frame
 	_ok(lighting._unlit.has(own_id) and own.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED,
-		"kept/a see-through material of the object's own is kept unshaded")
+		"kept/a material of the object's own that the prop shader cannot draw is kept unshaded")
 	mod.remove_child(own_mesh)
 	_ok(own.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED and lighting._leaving.has(own_id),
 		"kept/a mesh leaving the room does not give its material back in that frame")
@@ -609,6 +616,7 @@ func _ready() -> void:
 	if DisplayServer.get_name() != "headless":
 		await _check_rendered_lights(volume)
 		await _check_rendered_override()
+		await _check_rendered_variants()
 	_finish()
 
 
@@ -655,6 +663,132 @@ func _check_rendered_lights(volume: Dictionary) -> void:
 	lighting.free()
 	_ok(await _center_red(viewport) > 0.25, "renderer/teardown restores lighting")
 	viewport.free()
+
+
+## What a kept material's own prop shader says: its maps sampled as the material samples them, its alpha written only
+## where it is see-through, its depth as its own shader has it.
+func _check_kept_variants(lighting: PropLighting) -> void:
+	var plain := StandardMaterial3D.new()
+	var base := lighting._live_shader(plain).code
+	_ok(base.contains("filter_linear_mipmap;") and not base.contains("#define SEE_THROUGH")
+		and not base.contains("depth_prepass_alpha"), "kept/a plain one reads its maps as before and writes no alpha")
+	var hints := {
+		BaseMaterial3D.TEXTURE_FILTER_NEAREST: "filter_nearest,",
+		BaseMaterial3D.TEXTURE_FILTER_LINEAR: "filter_linear,",
+		BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS: "filter_nearest_mipmap,",
+		BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS: "filter_linear_mipmap,",
+		BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC: "filter_nearest_mipmap_anisotropic,",
+		BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC: "filter_linear_mipmap_anisotropic,",
+	}
+	for filter: int in hints:
+		var m := StandardMaterial3D.new()
+		m.texture_filter = filter as BaseMaterial3D.TextureFilter
+		m.texture_repeat = false
+		var code := lighting._live_shader(m).code
+		# Counted over the plain one's: the light volumes are read filter_linear, repeat_disable too.
+		var said: String = hints[filter] + " repeat_disable;"
+		_ok(lighting._drawable(m) and not lighting._supported(m) and code.count(said) - base.count(said) == 3
+			and not code.contains("filter_linear_mipmap;"), "kept/%s all three maps are read so" % hints[filter])
+	var modes := {
+		BaseMaterial3D.TRANSPARENCY_ALPHA: ["blend_mix, depth_draw_opaque, cull_back", false],
+		BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR: ["blend_mix, depth_draw_opaque, cull_back", true],
+		BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS: ["blend_mix, depth_draw_opaque, depth_prepass_alpha, cull_back", false],
+	}
+	for mode: int in modes:
+		var m := StandardMaterial3D.new()
+		m.transparency = mode as BaseMaterial3D.Transparency
+		var code := lighting._live_shader(m).code
+		_ok(lighting._drawable(m) and not lighting._supported(m) and code.contains("#define SEE_THROUGH")
+			and code.contains(modes[mode][0]) and code.contains("#define ALPHA_CUT") == modes[mode][1],
+			"kept/see-through mode %d has its alpha and its depth" % mode)
+	var hashed := StandardMaterial3D.new()
+	hashed.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_HASH
+	_ok(not lighting._drawable(hashed), "kept/a hashed one is not drawn by it")
+	var again := StandardMaterial3D.new()
+	again.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var first := lighting._live_shader(again)
+	_ok(first == lighting._live_shader(again.duplicate()), "kept/materials alike share one shader")
+
+
+## The same in the picture (windowed): glass and a palette's color follow the room's light down to dark, a pane covers
+## what is behind it by its alpha and no more, a cutout is cut, and a texel's edge stays an edge.
+func _check_rendered_variants() -> void:
+	var viewport := SubViewport.new()
+	viewport.own_world_3d = true
+	viewport.size = Vector2i(128, 128)
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(viewport)
+	var room := Node3D.new()
+	viewport.add_child(room)
+	var camera := Camera3D.new()
+	room.add_child(camera)
+	camera.position.z = 2
+	camera.current = true
+	camera.environment = Environment.new()
+	camera.environment.background_mode = Environment.BG_COLOR
+	camera.environment.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
+	camera.environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	var pane := MeshInstance3D.new()
+	pane.mesh = QuadMesh.new()
+	(pane.mesh as QuadMesh).size = Vector2(4, 4)
+	room.add_child(pane)
+	var level := func(v: float) -> Dictionary: return {"irr": _flat_volume(Color(v, v, v)),
+		"dir": _flat_volume(Color(0.5, 0.5, 1.0, 0.0)), "min": -Vector3.ONE * 5.0, "size": Vector3.ONE * 10.0}
+	var lighting := PropLighting.new()
+	room.add_child(lighting)
+	lighting._start(room, load(PropLighting.PROP_SHADER), level.call(0.5))
+	var wear := func(m: BaseMaterial3D) -> void:
+		m.roughness = 1.0
+		pane.set_surface_override_material(0, m)
+		lighting._prepare_geometry(pane)
+	var texels := Image.create(2, 1, false, Image.FORMAT_RGBA8)
+	texels.set_pixel(0, 0, Color(1, 1, 1, 1))
+	texels.set_pixel(1, 0, Color(0, 0, 0, 0))
+	var two := ImageTexture.create_from_image(texels)
+
+	var solid := StandardMaterial3D.new()
+	wear.call(solid)
+	var full := (await _picture(viewport)).get_pixel(64, 64).srgb_to_linear().r
+	for mode: int in [BaseMaterial3D.TRANSPARENCY_ALPHA, BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS]:
+		var glass := StandardMaterial3D.new()
+		glass.albedo_color.a = 0.25
+		glass.transparency = mode as BaseMaterial3D.Transparency
+		wear.call(glass)
+		lighting._on_volume_changed(level.call(0.5))
+		var lit := (await _picture(viewport)).get_pixel(64, 64).srgb_to_linear().r
+		lighting._on_volume_changed(level.call(0.0))
+		var dark := (await _picture(viewport)).get_pixel(64, 64).srgb_to_linear().r
+		print("[probe] glass, mode %d: %.3f lit (a solid one %.3f), %.3f in the dark" % [mode, lit, full, dark])
+		_ok(absf(lit - full * 0.25) < 0.02, "variants/glass of mode %d covers by its alpha" % mode, "%.3f of %.3f" % [lit, full])
+		_ok(dark < 0.005, "variants/and is not seen in a dark room", "%.3f" % dark)
+	lighting._on_volume_changed(level.call(0.5))
+	var palette := StandardMaterial3D.new()
+	palette.albedo_texture = two
+	palette.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	palette.texture_repeat = false
+	wear.call(palette)
+	var crisp := await _picture(viewport)
+	_ok(absf(crisp.get_pixel(58, 64).srgb_to_linear().r - full) < 0.02 and crisp.get_pixel(70, 64).r < 0.12,
+		"variants/a point-sampled texel keeps its edge", "%s | %s" % [crisp.get_pixel(58, 64), crisp.get_pixel(70, 64)])
+	lighting._on_volume_changed(level.call(0.0))
+	_ok((await _picture(viewport)).get_pixel(58, 64).r < 0.02, "variants/and goes dark with the room")
+	lighting._on_volume_changed(level.call(0.5))
+	var leaf := StandardMaterial3D.new()
+	leaf.albedo_texture = two
+	leaf.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	leaf.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	camera.environment.background_color = Color(0, 0, 1)
+	wear.call(leaf)
+	var cut := await _picture(viewport)
+	_ok(cut.get_pixel(58, 64).r > 0.3 and cut.get_pixel(70, 64).b > 0.9, "variants/a cutout is cut",
+		"%s | %s" % [cut.get_pixel(58, 64), cut.get_pixel(70, 64)])
+	viewport.free()
+
+
+func _picture(viewport: SubViewport) -> Image:
+	for i in 8:
+		await RenderingServer.frame_post_draw
+	return viewport.get_texture().get_image()
 
 
 # A mod's painted plug: an opaque override its owner keeps. It must take the room's light, follow a repaint made on

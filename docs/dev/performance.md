@@ -1502,6 +1502,30 @@ are unchanged to the eye (`bedroom_probe --stills=tv_corner,desk --shell-unshade
 time and a headset look OWED.** The Sega CD stand-in (`SegaCd2Primitive`) is on Godot's lighting (it sets
 `material_override`, which `PropLighting` passes by); its blacks were RGB 18 (0.6% linear) and are now 38.
 
+## A material the prop shader refuses glows in a dark room (2026-12-26)
+
+On a headset every room light is out of the renderer, so a material `PropLighting` will not carry onto the bake is drawn
+UNSHADED: its own color at full strength, whatever the switches say. Two kinds were refused that a room is full of:
+
+- **See-through ones**: the oak wall unit's `LIV_ClearGlass` was two white panels in a dark room.
+- **Ones whose texture is point-sampled or does not repeat**: the GameCube-GBA cable's clips, boot and connector
+  (`FoldedPaletteTwoSided`), the GameCube's own folded parts and decals, cartridge stickers. `fold_glb_draws.py` (RetroXR-models)
+  merges a model's plain colors into one palette texture, read NEAREST with no repeat, to save draws, and that is what
+  put them there: before the fold the same clips were plain colors and went dark with the room.
+
+Both are drawn from the bake now. `_drawable()` (what a KEPT material may be, `is_live`) is wider than `_supported()` (what
+is replaced outright), and `_live_shader` builds one variant of `pbr_prop_unshaded` per filter, repeat, transparency and
+depth mode: `SEE_THROUGH` writes the albedo's alpha, `ALPHA_CUT` its scissor, the map hints are the material's own. **The
+opaque variant still writes no ALPHA**, which on a tiled GPU is what keeps early depth. Still refused, and so still
+unshaded: `ALPHA_HASH`, additive and multiplied blends, triplanar, `next_pass`, grow, fades, billboards. Against the
+desktop's real lights the glass, the clips and the console are the same picture, lamps on and off. `prop_lighting_tests`
+`kept/`, and `variants/` in a windowed run. **The fragments that were a constant now read the volume: Quest cost and a
+headset look OWED.**
+
+**Shadows is not a setting on a standalone headset** (`QualityManager.supports_shadows`): with no light in the renderer a
+tier above Off drew no shadow and only held its atlas. A tier an old file holds is kept there and not used
+(`effective_shadow_quality`); PC VR keeps the row.
+
 ## A mesh instance given ANOTHER MESH in the room keeps the old mesh's look (2026-12-11)
 
 The bake's override is translated from the materials of the mesh a `MeshInstance3D` has when it is converted, and a

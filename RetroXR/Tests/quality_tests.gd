@@ -325,6 +325,7 @@ func _group_page() -> void:
 				rows.append((node as Label).text)
 		_ok(rows.has("Edge Smoothing") == desktop and rows.has("Anti-Aliasing"),
 			"page/Edge Smoothing is %s, MSAA is" % ("on a desktop's page" if desktop else "not on a Quest's"), str(rows))
+		_eq(rows.has("Shadows"), desktop, "page/Shadows is %s" % ("on a desktop's page" if desktop else "not on a Quest's"))
 		built.free()
 	_live._desktop = was
 
@@ -520,7 +521,13 @@ func _group_effective() -> void:
 	qm.shadow_quality = QM.ShadowQuality.OFF
 	_ok(not qm.shadows_enabled(), "effective/shadow tier OFF casts nothing")
 	qm.shadow_quality = QM.ShadowQuality.LOW
-	_ok(qm.shadows_enabled(), "effective/and LOW casts")
+	qm._desktop = false
+	_ok(not qm.supports_shadows() and not qm.shadows_enabled(), "effective/a headset casts none whatever tier its file holds")
+	_eq(qm.shadow_quality, QM.ShadowQuality.LOW, "effective/and that tier is left in the file")
+	qm._desktop = true
+	_ok(qm.shadows_enabled(), "effective/on a desktop LOW casts")
+	qm.shadow_quality = QM.ShadowQuality.OFF
+	_ok(not qm.shadows_enabled(), "effective/and OFF does not")
 	qm.free()
 
 	if _live.is_desktop():
@@ -722,13 +729,18 @@ func _group_lights() -> void:
 	# (_desktop false); the live one on this run is the desktop.
 	var headset := _fresh()
 	headset.shadow_quality = QM.ShadowQuality.MEDIUM
+	var desk := _fresh()
+	desk._desktop = true
+	desk.shadow_quality = QM.ShadowQuality.MEDIUM
 	var omni := OmniLight3D.new()
-	headset.configure_light(omni)
+	desk.configure_light(omni)
 	_ok(omni.shadow_enabled, "lights/a light casts at a tier with shadows")
+	headset.configure_light(omni)
+	_ok(not omni.shadow_enabled, "lights/and never on a headset, whatever tier it saved")
 	var opted := OmniLight3D.new()
 	opted.add_to_group("no_shadow")
 	opted.shadow_enabled = true
-	headset.configure_light(opted)
+	desk.configure_light(opted)
 	_ok(not opted.shadow_enabled, "lights/a no_shadow light never casts")
 	var mobile_only := OmniLight3D.new()
 	mobile_only.add_to_group("no_shadow_mobile")
@@ -742,16 +754,17 @@ func _group_lights() -> void:
 		_live.shadow_quality = keep
 
 	var sun := DirectionalLight3D.new()
-	headset.configure_light(sun)
+	desk.configure_light(sun)
 	_eq(sun.directional_shadow_mode, DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS,
 		"lights/the sun takes four splits above LOW")
-	headset.shadow_quality = QM.ShadowQuality.LOW
-	headset.configure_light(sun)
+	desk.shadow_quality = QM.ShadowQuality.LOW
+	desk.configure_light(sun)
 	_eq(sun.directional_shadow_mode, DirectionalLight3D.SHADOW_ORTHOGONAL,
 		"lights/and one orthogonal map at LOW")
-	headset.shadow_quality = QM.ShadowQuality.OFF
-	headset.configure_light(sun)
+	desk.shadow_quality = QM.ShadowQuality.OFF
+	desk.configure_light(sun)
 	_ok(not sun.shadow_enabled, "lights/and none at OFF")
+	desk.free()
 
 	var we := WorldEnvironment.new()
 	we.environment = Environment.new()
@@ -862,6 +875,7 @@ func _group_rtx() -> void:
 	# A lamp with a real size (TRACED_SIZE_META) has it only under the tracer, and there every lamp casts with Shadows off
 	# too: that setting is hidden while the room is traced.
 	var tq := TracingQuality.new()
+	tq._desktop = true
 	var lamp := OmniLight3D.new()
 	lamp.set_meta(QM.TRACED_SIZE_META, 0.07)
 	var plain := OmniLight3D.new()

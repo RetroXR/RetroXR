@@ -345,19 +345,21 @@ func _build(vr_mode: bool) -> void:
 			if QualityManager.supports_smaa() else "FXAA softens the whole picture a little."
 		vbox.add_child(MenuStyle.hint(post_aa_hint))
 
-	var shadow_opt := VRDropdown.create("Shadows",
-		[["Off", QualityManager.ShadowQuality.OFF],
-		 ["Low", QualityManager.ShadowQuality.LOW],
-		 ["Medium", QualityManager.ShadowQuality.MEDIUM],
-		 ["High", QualityManager.ShadowQuality.HIGH]],
-		int(QualityManager.shadow_quality), 4, Vector2(110, 52), 20)
-	shadow_opt.item_selected.connect(func(id: Variant) -> void:
-		QualityManager.set_shadow_quality(int(id)))
-	vbox.add_child(shadow_opt)
+	# A headset's rooms are lit from a bake and draw no shadow at any tier (supports_shadows).
+	if QualityManager.supports_shadows():
+		var shadow_opt := VRDropdown.create("Shadows",
+			[["Off", QualityManager.ShadowQuality.OFF],
+			 ["Low", QualityManager.ShadowQuality.LOW],
+			 ["Medium", QualityManager.ShadowQuality.MEDIUM],
+			 ["High", QualityManager.ShadowQuality.HIGH]],
+			int(QualityManager.shadow_quality), 4, Vector2(110, 52), 20)
+		shadow_opt.item_selected.connect(func(id: Variant) -> void:
+			QualityManager.set_shadow_quality(int(id)))
+		vbox.add_child(shadow_opt)
 
-	vbox.add_child(MenuStyle.hint("Off is the fastest: nothing casts, and the walls, floor and ceiling show light worked out "
-		+ "ahead of time, so a lamp or TV you bring does not light them. "
-		+ "Every room light, TV and handheld screen casts from Low up."))
+		vbox.add_child(MenuStyle.hint("Off is the fastest: nothing casts, and the walls, floor and ceiling show light worked out "
+			+ "ahead of time, so a lamp or TV you bring does not light them. "
+			+ "Every room light, TV and handheld screen casts from Low up."))
 
 	# Screen-space AO is a no-op on the mobile backend Quest renders with, so the
 	# row is not offered there rather than sitting dead in the list.
