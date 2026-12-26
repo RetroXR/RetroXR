@@ -122,6 +122,10 @@ var _active_controller : XRController3D
 # LOCAL PATCH (RetroXR): whether this hand's fingertip was on a control last frame
 # (PokeTip.is_engaged), to put the laser back the frame it leaves.
 var _hand_was_busy := false
+# LOCAL PATCH (RetroXR): the room's body the laser ends at, and what it would have met behind
+# it, by instance id; 0 while nothing stands in the way (_stop_at_the_room).
+var _stopped_by := 0
+var _stopped_short_of := 0
 
 
 ## Add support for is_xr_class on XRTools classes
@@ -236,7 +240,9 @@ func _process(delta):
 		_hand_was_busy = hand_busy
 		_update_pointer()
 
+	_reach_full()
 	_aim_at_menu_on_top()
+	_stop_at_the_room()
 
 	# Find the new pointer target
 	var new_target : Node3D
@@ -444,6 +450,40 @@ func _aim_at_menu_on_top() -> void:
 		ray.force_raycast_update()
 
 
+# LOCAL PATCH (RetroXR): the laser ends at a wall (PointerSight). The RayCast itself is cut
+# short, so the ray grab and its highlight, which read the RayCast, stop there too. It is
+# given its whole length back first thing every frame, and only a ray that meets something
+# is asked about.
+func _reach_full() -> void:
+	if _stopped_by == 0:
+		return
+	_stopped_by = 0
+	_stopped_short_of = 0
+	_update_distance()
+	if $RayCast.enabled:
+		$RayCast.force_raycast_update()
+
+
+func _stop_at_the_room() -> void:
+	var ray := $RayCast as RayCast3D
+	# A menu drawn over the room is met through it (the mask is that menu's: _aim_at_menu_on_top).
+	if not ray.enabled or ray.collision_mask != collision_mask or not ray.is_colliding():
+		return
+	var from := ray.global_position
+	var met := ray.get_collider() as Node
+	# Freed since the ray met it.
+	if met == null:
+		return
+	var room := PointerSight.room_before(get_world_3d().direct_space_state, from, ray.get_collision_point(), met)
+	if room.is_empty():
+		return
+	_stopped_by = (room.collider as Node).get_instance_id()
+	_stopped_short_of = met.get_instance_id()
+	# Never to nothing: a page being turned follows the ray's direction (PageGrab).
+	ray.target_position.z = minf(ray.to_local(room.position).z, -0.01)
+	ray.force_raycast_update()
+
+
 # Pointer collision_mask update handler
 func _update_collision_mask() -> void:
 	$RayCast.collision_mask = collision_mask
@@ -497,6 +537,11 @@ func _button_pressed() -> void:
 		target = $RayCast.get_collider()
 		last_collided_at = $RayCast.get_collision_point()
 		XRToolsPointerEvent.pressed(self, target, last_collided_at)
+	elif _stopped_by != 0:
+		var wall := instance_from_id(_stopped_by) as Node
+		var behind := instance_from_id(_stopped_short_of) as Node
+		print("[Pointer] press not sent to %s: %s of the room is in front of it" % [
+			behind.get_path() if behind else NodePath("?"), wall.name if wall else &"?"])
 
 
 # Pointer-activation button released handler

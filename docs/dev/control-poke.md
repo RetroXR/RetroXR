@@ -70,6 +70,24 @@ a VRButton whose `press_gate` keeps a fingertip to that key alone (`av-suite.md`
   the RETRO XR appliances fired twice in a headset (the set's POWER switched itself back off). A suite's poke must
   push THROUGH the key and hold there past `CONTACT_GRACE`, or it cannot see either fault (av-suite.md).
 
+## A laser stops at the room (`PointerSight`, 2026-12-26)
+
+The laser's RayCast meets only the pointable layers, so a wall was nothing to it: from the high-rise's living room the
+bedroom's things were lit, pressed and grabbed through the partition. `function_pointer.gd` (LOCAL PATCH
+`_stop_at_the_room`) now asks for one World-layer ray up to what it met, and **cuts the RayCast itself short** at a wall, a
+floor or a shut door, because the ray grab and its highlight (`function_pickup.gd`) read that RayCast too. A ray that
+meets nothing asks nothing. A refused press says so (`[Pointer] press not sent to ...`).
+
+- **Only the room counts.** A World body under an `XRToolsPickable` is seen through: a first version let every object's
+  boxes stand in the way, a console hid its own buttons, and it was backed out (`cdbaeb16d`). So is `RealRoomSurface`,
+  the player's scanned room (boxes round the furniture, a mesh some centimeters off).
+- **What is set into a wall is met**: `SET_IN`, 5 cm past the surface (outlets, plates, a poster). A thing deeper in than
+  that, or a wall thinner, would need it changed; the high-rise's partition is 11 cm.
+- A menu drawn over the room is met through whatever it is drawn over (`MenuOnTop`).
+- The desktop's crosshair always stopped at walls: World is in its one mask.
+- `pointer_wall_tests`: `rule/` on the real laser and pickup, `rooms/` that everything in the three furnished layouts is
+  still reached. Headset OWED.
+
 ## A hand on a control has no laser (`PokeTip.engage`, 2026-12-10)
 
 **One press, one thing.** The trigger that takes a control with the fingertip (a page, a lid, a knob, a

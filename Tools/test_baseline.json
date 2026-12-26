@@ -139,6 +139,7 @@
     "pointer_fit_tests": 353,
     "pointer_hover_tests": 48,
     "poke_engage_tests": 27,
+    "pointer_wall_tests": 26,
     "poke_wake_tests": 20,
     "poster_tests": 138,
     "power_tests": 599,
