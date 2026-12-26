@@ -34,12 +34,19 @@ func _ready() -> void:
 func _sums() -> void:
 	var per := Vector2(656.0, 656.0)  # a Quest 3's recommended size
 	var gba := ScreenLayer.pixels_for(Vector2(0.061, 0.041), 0.45, per, 2.0)
-	_ok(absi(gba.x - 178) <= 4 and absi(gba.y - 120) <= 4, "sums/a GBA's picture is twice the room's pixels at 45 cm", str(gba))
+	_ok(absi(gba.x - 178) <= 8 and absi(gba.y - 120) <= 8, "sums/a GBA's picture is twice the room's pixels at 45 cm", str(gba))
 	var card := ScreenLayer.pixels_for(Vector2(0.021, 0.021), ScreenLayer.NEAR_CARD, per, 2.0)
 	_ok(card.x >= 32 * 4 and card.y >= 32 * 4, "sums/a PocketStation's dots are four pixels each", str(card))
-	_ok(gba.x % 4 == 0 and gba.y % 4 == 0, "sums/every smaller copy is whole pixels", str(gba))
+	var even := 1 << (ScreenLayer.COPIES - 1)
+	_ok(gba.x % even == 0 and gba.y % even == 0, "sums/every smaller copy is whole pixels", str(gba))
+	var held := ScreenLayer.pixels_for(Vector2(0.061, 0.041), ScreenLayer.NEAR_HANDHELD, per, 2.0)
+	_ok(held.x >= 240 * 1.5 and held.y >= 160 * 1.5, "sums/a GBA held to the face has more pixels than its game draws", str(held))
+	_ok(held.x >> (ScreenLayer.COPIES - 1) <= 61, "sums/and its smallest copy will do from across the room", str(held))
 	_eq(ScreenLayer.pixels_for(Vector2(0.122, 0.082), 0.9, per, 2.0), gba, "sums/twice as large and twice as far is the same picture")
 	_sums_window()
+	_steps()
+	_eq(ScreenLayer.full_size(LoweredEyes.new()), Vector2(1680, 1760), "sums/Eye Buffer lowered while playing makes no layer larger")
+	_ok(ClassDB.class_has_method("OpenXRInterface", "get_recommended_target_size"), "sums/and the engine can be asked")
 	var wall := ScreenLayer.pixels_for(Vector2(4.0, 2.0), 1.0, per, 2.0)
 	_ok(wall.x <= ScreenLayer.LONGEST_SIDE + 3 and absf(wall.x / float(wall.y) - 2.0) < 0.01, "sums/a huge screen is held to a limit, its shape kept", str(wall))
 
@@ -52,6 +59,46 @@ func _sums() -> void:
 	_eq(ScreenLayer.looks(eye, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, -1)), size), 0.0, "looks/the back of a screen is nothing to show")
 	var aside := ScreenLayer.looks(eye, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, 1)), size)
 	_ok(aside > 0.0 and aside < near, "looks/one behind the player counts for less, not nothing", str(aside))
+
+
+## A layer has 2 to 2.8 pixels to each of the panel's that its screen covers, near and far, and a player who sways at the
+## edge of a step does not get a new one a sway.
+func _steps() -> void:
+	var near := ScreenLayer.NEAR_SET
+	var per := Vector2(758.0, 735.0)  # a Quest 3's recommended eye, and its panel is 943
+	var glass := Vector2(0.4, 0.3)
+	for away: float in [3.5, 2.5, 1.7, 1.2, 0.95, 0.7, 0.55]:
+		var px := ScreenLayer.pixels_at(glass, near, ScreenLayer.steps_for(away, near), per, 2.0, 320)
+		var by := px.x / (glass.x / away * 943.0)
+		_ok(by > 1.95 and by < 3.0, "steps/at %.2f m it has %.2f pixels to each of the panel's" % [away, by], str(px))
+	var edge := near * ScreenLayer.SPARE
+	_eq(ScreenLayer.steps_for(edge, near), 0, "steps/one is made for a little nearer than the player is")
+	_eq(ScreenLayer.steps_for(0.01, near), ScreenLayer.MOST_STEPS, "steps/an eye on the glass is held to a limit")
+	_eq(ScreenLayer.steps_for(edge * 1.05, near, 1), 1, "steps/a sway back past the edge keeps it")
+	_eq(ScreenLayer.steps_for(edge * 1.2, near, 1), 0, "steps/a step back does not")
+	_eq(ScreenLayer.steps_for(edge * 1.35, near, 4), 0, "steps/and walking off drops every step at once")
+	var made: Array = range(ScreenLayer.MOST_STEPS + 1).map(func(n: int) -> Vector2i: return ScreenLayer.pixels_at(glass, near, n, per, 2.0, 320))
+	_eq(made[0], ScreenLayer.pixels_for(glass, near, per, 2.0), "steps/none is the size it is offered at")
+	_ok(ScreenLayer.outgrown(made[0], made[1]) and ScreenLayer.outgrown(made[1], made[2]), "steps/one step is enough to make it again", str(made))
+	_ok(made[-1].x <= ScreenLayer.NEARER_SIDE and made[-1].x > ScreenLayer.NEARER_SIDE * 0.9, "steps/a television's never costs more than its cap", str(made))
+	_ok(not ScreenLayer.outgrown(made[-2], made[-1]), "steps/and is not made again for nothing past it", str(made))
+	var huge := Vector2(2.0, 1.5)
+	_eq(ScreenLayer.pixels_at(huge, near, 3, per, 2.0, 320), ScreenLayer.pixels_for(huge, near, per, 2.0), "steps/one larger than that already gets no smaller")
+	# Far off it is smaller, but its shader must still reach every pixel of what it shows.
+	var game := ScreenLayer.pixels_at(glass, near, -4, per, 2.0, 320)
+	var video := ScreenLayer.pixels_at(glass, near, -4, per, 2.0, 1080)
+	_ok(game.x >= 160 and game.x < 200, "steps/across the room a game's is small", str(game))
+	_ok(video.x >= 540 and video.x < 560, "steps/a video's no smaller than half the video", str(video))
+	_eq(ScreenLayer.pixels_at(glass, near, -4, per, 2.0, 1920), made[0], "steps/nor ever larger than up close")
+	_eq(ScreenLayer.pixels_at(glass, near, -4, per, 2.0, 0), made[0], "steps/a picture whose size is not known keeps the whole of it")
+	var tex := ImageTexture.create_from_image(Image.create(480, 272, false, Image.FORMAT_RGB8))
+	var worn := _wearing("res://Shaders/screen_area.gdshader")
+	_eq(ScreenLayer.source_of(worn), 0, "steps/a dark screen shows no picture")
+	worn.set_shader_parameter("source_tex", tex)
+	_eq(ScreenLayer.source_of(worn), 480, "steps/a game's picture is asked for its size")
+	var plain := StandardMaterial3D.new()
+	plain.albedo_texture = tex
+	_eq(ScreenLayer.source_of(plain), 480, "steps/on a plain material too")
 
 
 func _eyes() -> void:
@@ -152,6 +199,9 @@ func _handheld() -> void:
 	var mat := screen.get_surface_override_material(0) as ShaderMaterial
 	_ok(mat != null and mat.shader.resource_path.contains("screen_area") and mat.get_shader_parameter("source_tex") == host.picture,
 		"handheld/on a layer every pixel counts by its area")
+	_debug_rows(node, slot, model)
+	await _made_again(node, slot, model)
+	slot = node._slots[0]
 	node._take_down(slot, "the test is over")
 	_eq(screen.layers, 512 | ScreenLayer.EYE_ONLY, "handheld/taken down, the player sees the screen itself again")
 	model.call("_update_screen")
@@ -160,6 +210,85 @@ func _handheld() -> void:
 	node.free()
 	host.queue_free()
 	await get_tree().process_frame
+
+
+## The menu's Debug tab says how large the layer is.
+func _debug_rows(node: ScreenLayer, slot: ScreenLayer.Slot, model: RetroSystemModelHandheld) -> void:
+	slot.view = SubViewport.new()
+	slot.view.size = Vector2i(464, 304)
+	slot.density = 2.0
+	slot.near = 0.2
+	node.add_child(slot.view)
+	var machine := FakeMachine.new()
+	machine.panel = model
+	var rows := SystemDebugReport.screen_rows(machine)
+	_eq(rows, [["Screen layer", "464 × 304 (200% at 20 cm)"]], "debug/the menu says what size it is")
+	node._slots.clear()
+	_eq(SystemDebugReport.screen_rows(machine), [["Screen layer", "none, drawn in the room"]], "debug/and when it has none")
+	node._slots.append(slot)
+	machine.free()
+
+
+## A layer made again at another size takes over only once it has been drawn, so the glass is never empty.
+func _made_again(node: ScreenLayer, was: ScreenLayer.Slot, model: RetroSystemModelHandheld) -> void:
+	add_child(node)
+	node.set_process(false)
+	var eye := Camera3D.new()
+	add_child(eye)
+	var now := ScreenLayer.Slot.new()
+	now.offer = was.offer
+	now.before = was
+	for s: ScreenLayer.Slot in [was, now]:
+		if s.view == null:
+			s.view = SubViewport.new()
+			s.view.size = Vector2i(656, 432)
+			node.add_child(s.view)
+		s.camera = Camera3D.new()
+		s.view.add_child(s.camera)
+		s.layer = Node3D.new()
+		node.add_child(s.layer)
+		s.hole = MeshInstance3D.new()
+		s.hole.visible = s == was
+		node.add_child(s.hole)
+		s.cut = ShaderMaterial.new()
+	node._slots.append(now)
+	var screen: MeshInstance3D = model.get("_screen")
+	var worn := screen.layers
+	for i in ScreenLayer.SETTLE_FRAMES - 1:
+		node._follow(now, eye)
+	_ok(node._slots.has(was) and was.hole.visible and not now.hole.visible, "again/the old one is on show until the new one is drawn")
+	_ok(ScreenLayer.report(screen).begins_with("464"), "again/which the menu still names")
+	node._follow(now, eye)
+	_ok(ScreenLayer.report(screen).begins_with("656"), "again/then it names the new one")
+	_ok(node._slots == [now] and now.hole.visible and now.before == null and was.hole.is_queued_for_deletion(), "again/and then gives way")
+	_ok(now.offer.layers == (512 | ScreenLayer.EYE_ONLY) and screen.layers == worn, "again/the screen's own layers are still remembered")
+	eye.queue_free()
+	await get_tree().process_frame
+
+
+## A headset whose Eye Buffer went from 200% to 125%: its picture is still the larger one.
+class LoweredEyes:
+	extends RefCounted
+
+	var render_target_size_multiplier := 1.25
+
+	func get_render_target_size() -> Vector2:
+		return Vector2(3360, 3520)
+
+	func get_recommended_target_size() -> Vector2:
+		return Vector2(2100, 2200)
+
+
+class FakeMachine:
+	extends RetroSystem
+
+	var panel: RetroSystemModel = null
+
+	func get_model() -> RetroSystemModel:
+		return panel
+
+	func get_channel_count() -> int:
+		return 0
 
 
 ## The offer made for `mesh`, answering whether it would be on a layer now. Off a headset renderer nothing is offered,

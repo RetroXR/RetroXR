@@ -2671,7 +2671,7 @@ headset layer (`OpenXRCompositionLayerQuad`), sampled once, at **Graphics > Scre
   material, corners, sheen and the room's light on it are untouched, and its owner goes on painting the same mesh.
 - **A new screen** calls `ScreenLayer.offer_wearing(mesh, near_m, mats)`: it is on a layer while the mesh wears one of
   the materials `mats` returns (its picture, never its dark or attract-off glass). `near_m` is how close it is held,
-  which sizes the picture. So far: every TV, every handheld's screens, an arcade cabinet's monitor, its two side monitors
+  where the picture's sizes are counted from (below). So far: every TV, every handheld's screens, an arcade cabinet's monitor, its two side monitors
   and the rifle's eyepiece, the Wii U GamePad, the VMU, the PocketStation.
 - **A glass may face any way in its own mesh** (`ScreenLayer.front`, its box's thinnest side): the PocketStation's is a
   `PlaneMesh`, facing +Y, and was measured 21 x 0 mm until this was asked. All 18 others face +Z.
@@ -2684,8 +2684,42 @@ headset layer (`OpenXRCompositionLayerQuad`), sampled once, at **Graphics > Scre
   Chicago snow drawn in front of a TV was black streaks (2026-12-25; the sun's dust, the city's lights, a clear cartridge's
   gloss and the arcade panel's glow had it too). The same picture otherwise, within 2 of 255 in both renderers
   (`screen_layer_tests` `added/`). A clear cartridge's TINT multiplies, and cannot tint a screen on a layer behind it.
-- Three sizes of the picture (`COPIES`) keep it from shimmering at a distance: 5.9 -> 3.5-4.2 shades a pixel for a GBA
-  at 1.5 m as the head moves, 7.7-9.2 in the room at 1.75x.
+- Smaller sizes of the picture (`COPIES`, four; three until 2026-12-25) keep it from shimmering at a distance: 5.9 -> 3.5-4.2
+  shades a pixel for a GBA at 1.5 m as the head moves, 7.7-9.2 in the room at 1.75x.
+- **How large the picture is** (2026-12-25): 2 to 2.8 of its pixels to each of the panel's that the screen covers, with Screen
+  Eye Buffer at 200%. Measured on a Quest 3 with a 240 x 160 picture of fine text, how much of the finest detail is left
+  (1 = all a panel of those pixels can show), three captures each a part of a pixel apart:
+
+| layer pixels to a panel pixel | 1.25 | 1.5 | 2 | 2.5 | 3.2 | 5 |
+|---|---:|---:|---:|---:|---:|---:|
+| 0.22 m | 0.56 | 0.66 | 0.83 | 0.87 | 0.89 | - |
+| 0.32 m | - | 0.61 | 0.82 | 0.93 | 0.99 | - |
+| 0.50 m | 0.53 | - | 0.81 | 0.94 | 0.97 | 0.73 |
+
+  More than that loses detail again, as the headset goes over to a smaller copy; from 3.2 it shimmers half as much again. So
+  the layer is made again as the player comes nearer or goes away: `steps_for`, 1.4x a step counted from `near_m`, always for
+  1.25x (`SPARE`) nearer than they are, and back only 15% past the edge. The old one stands until the new one has been drawn, and
+  no frame is longer for it (38 of them: 19.8 ms at worst, 19.9 for the same movement with none).
+  - Nearer stops at 1536 pixels (`NEARER_SIDE`): a television from 45 cm cost 3 ms at 2048.
+  - Farther stops at half the picture's own size (`LEAST_OF_SOURCE`), which its shader still reads every pixel of; a material
+    with no `source_tex` never gets smaller than at `near_m`.
+  - An eye's size comes from `get_recommended_target_size()` (`full_size`), never `get_render_target_size()`: the engine keeps
+    the larger eye picture when Eye Buffer is lowered, and 200% to 125% made every layer 1.6x what was asked for.
+  - A machine's Debug tab says it: "Screen layer  472 x 304 (200% at 20 cm)" (`SystemDebugReport.screen_rows`), the TVs' too.
+  - It was one size for each kind of screen, a handheld's for 45 cm: 208 x 136 for a GBA, fewer than the game's 240 x 160, so
+    held to the face it was blurrier than the room at 200% (Golden Sun, the player's own report).
+- **Its filter is Meta's supersampling at its best** (`XR_FB_composition_layer_settings/manual/supersampling_mode` 2), not the
+  sharpening the room has. The same picture, five captures each. Shimmer: how far a pixel moves between them, of 255:
+
+| | 0.3 m detail | shimmer | 0.6 m detail | shimmer | 1.2 m detail | shimmer |
+|---|---:|---:|---:|---:|---:|---:|
+| the room at 200% | 0.83 | 8.9 | 0.77 | 15.7 | - | - |
+| layer, 208 x 136, no filter (before) | 0.35 | 1.3 | 0.61 | 2.4 | 0.69 | 2.5 |
+| ~475 x 310, no filter | 0.54 | - | - | - | 0.69 | 2.5 |
+| ~475 x 310, sharpened | 0.77 | 4.0 | 0.84 | 6.3 | 0.87 | 9.5 |
+| **~475 x 310, supersampling** | **0.85** | **4.0** | **0.72** | **4.1** | **0.87** | **3.5** |
+
+  A 475 x 310 layer costs 0.2-0.3 ms of App time more than a 208 x 136 one, the filter nothing that shows in TimeWarp. The error against the best possible picture is lower than the room's at each (17 against 28 and 40 of 255).
 
 GPU ms a frame, App + TimeWarp of VrApi, MSAA 2x, High foveation, a TV and a GBA on:
 

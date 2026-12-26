@@ -72,6 +72,8 @@ static func rows(host: RetroSystem) -> Array:
 		["Frames run", str(frames)],
 		["Frames dropped", str(int(lib.GetDroppedFrameCount()))],
 	]])
+	if ScreenLayer.can_run():
+		(out[-1][1] as Array).append_array(screen_rows(host))
 	if not info.is_empty():
 		var hw := int(info.get("hw_context", 0))
 		var api := str(HW_CONTEXT_NAMES.get(hw, "type %d" % hw))
@@ -179,3 +181,19 @@ static func _bytes_or_none(n: int) -> String:
 static func _device_word(id: int) -> String:
 	var base := str(DEVICE_NAMES.get(id & 0xff, "device %d" % (id & 0xff)))
 	return base if id >> 8 == 0 else "%s #%d" % [base, (id >> 8) - 1]
+
+
+## The headset layer each screen showing this machine is on (ScreenLayer): its own panels', and its televisions'.
+static func screen_rows(host: RetroSystem) -> Array:
+	var out: Array = []
+	var model := host.get_model()
+	if model != null:
+		var own: Array = model.call("channel_screens") if model.has_method("channel_screens") else [model.get_builtin_screen()]
+		own = own.filter(func(m: MeshInstance3D) -> bool: return m != null)
+		for i in own.size():
+			out.append(["Screen layer" if own.size() == 1 else "Screen layer %d" % (i + 1), ScreenLayer.report(own[i])])
+	for ch in host.get_channel_count():
+		var tv := host.get_channel_tv(ch)
+		if tv != null:
+			out.append(["TV screen layer", ScreenLayer.report(tv.get_screen_mesh())])
+	return out

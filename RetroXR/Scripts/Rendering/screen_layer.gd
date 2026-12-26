@@ -19,6 +19,11 @@
 ## in use the player's camera looks at EYE_ONLY and no longer at SCREEN_LAYER, and a screen
 ## on a layer gives up EYE_ONLY to its hole. Every other camera goes on seeing the screen.
 ##
+## Its size follows the player: 2 to 2.8 of its pixels to each of the panel's that the screen covers, made again as they
+## come nearer or go away (steps_for), and the headset samples it with its own better filter (FILTER). Fewer lose detail; more
+## than 3.2 lose it too, as the headset goes over to a smaller copy (2026-12-25, performance.md). It was one size for each kind
+## of screen, and a GBA held to the face had 208 x 136, less than the game's own 240 x 160.
+##
 ## A layer costs a Quest 3 about 0.15 ms, so `most` of them are up at once: the screens that
 ## are on and look the largest. Needs RetroXR's engine (OpenXRCompositionLayer.mipmap_count);
 ## without it, off a headset, or for a picture that differs per eye, the screen is drawn in
@@ -30,11 +35,11 @@ extends Node
 const EYE_ONLY := 1 << 21
 ## Sizes the picture is kept in, each half the last. The headset picks between them, which
 ## is what keeps a screen seen from across the room from shimmering.
-const COPIES := 3
+const COPIES := 4
 ## How many screens at once, the ones that look largest: a cabinet's costs a Quest 3 ~0.6 ms.
 static var most := 4
-## How far away a screen is held or watched at its nearest: its layer is sized for that.
-const NEAR_HANDHELD := 0.45
+## How far away a screen is held or watched: the size its layer's steps are counted from.
+const NEAR_HANDHELD := 0.2
 const NEAR_SET := 1.0
 const NEAR_CABINET := 0.7
 ## An eyepiece, at the eye.
@@ -48,10 +53,28 @@ const GLASS_PRIORITY := -100
 const LOOK_S := 0.25
 ## A screen resized since its layer was made gets a new one past this much.
 const RESIZED := 1.25
+## Each step nearer is this much, and so are the picture's pixels; a step below 0 is one farther off.
+const NEARER := 1.4
+const MOST_STEPS := 4
+const FEWEST_STEPS := -6
+## A layer is made for this much nearer than the player is. Screen Eye Buffer's 200% is 1.6 pixels to each of a Quest 3's
+## panel, and the picture is at its best from 2.
+const SPARE := 1.25
+## No smaller for a player farther off than this much of the picture shown: its shader reads two of its pixels a side.
+const LEAST_OF_SOURCE := 0.5
+## Coming nearer makes a picture no longer than this: about what the panel can show of it, and a television's at 2048 cost a
+## Quest 3 3 ms (1.3 at this).
+const NEARER_SIDE := 1536
+## How far past a step the player must be before the smaller picture is made again.
+const BACK_OFF := 1.15
 ## A screen that has a layer keeps it unless another looks this much larger.
 const KEEP := 1.4
 ## Frames a new layer is drawn before the hole opens on it.
 const SETTLE_FRAMES := 3
+## Meta's filter for a layer with more pixels than the panel shows of it, at its best (2). Its sharpening, which the room
+## has, was as clear up close and shimmered three times as much from 1.2 m.
+const FILTER := "XR_FB_composition_layer_settings/manual/supersampling_mode"
+const FILTER_BEST := 2
 const HOLE := preload("res://Shaders/screen_layer_hole.gdshader")
 
 ## The switch (tests and measurements).
@@ -80,7 +103,13 @@ class Offer:
 class Slot:
 	## The player's Screen Eye Buffer when it was made.
 	var density := 0.0
+	## Steps nearer than its offer's `near_m` that it was made for, below 0 farther.
+	var steps := 0
+	## How far off it has `density` times the room's pixels: a menu's Debug tab says so.
+	var near := 0.0
 	var offer: Offer
+	## The one it takes over from, on show until this one has been drawn.
+	var before: Slot
 	var mesh_was: Mesh
 	var box: AABB
 	var view: SubViewport
@@ -134,6 +163,15 @@ static func carries(mesh: MeshInstance3D) -> bool:
 	return false
 
 
+## What a menu's Debug tab says of this screen: its layer's pixels, and the Screen Eye Buffer they come to at what distance.
+static func report(mesh: MeshInstance3D) -> String:
+	if is_instance_valid(_node) and mesh != null:
+		for s in _node._slots:
+			if s.offer.mesh == mesh and s.before == null:
+				return "%d × %d (%.0f%% at %.0f cm)" % [s.view.size.x, s.view.size.y, s.density * 100.0, s.near * 100.0]
+	return "none, drawn in the room"
+
+
 ## Whether this build and headset can show a screen on a layer at all.
 static func can_run() -> bool:
 	return ScreenCastLight.screens_on_own_layer() and engine_ready()
@@ -162,11 +200,44 @@ static func eye_mask(room: int) -> int:
 
 ## The picture's size for a glass of `size_m` watched from `near_m`, at `density` times the
 ## `per_radian` room pixels to a radian. Even at every smaller copy.
-static func pixels_for(size_m: Vector2, near_m: float, per_radian: Vector2, density: float) -> Vector2i:
+static func pixels_for(size_m: Vector2, near_m: float, per_radian: Vector2, density: float, longest := LONGEST_SIDE) -> Vector2i:
 	var px := size_m / maxf(near_m, 0.05) * per_radian * density
-	px *= minf(1.0, LONGEST_SIDE / maxf(maxf(px.x, px.y), 1.0))
+	px *= minf(1.0, longest / maxf(maxf(px.x, px.y), 1.0))
 	var step := 1 << (COPIES - 1)
 	return Vector2i(maxi(ceili(px.x / step), 4) * step, maxi(ceili(px.y / step), 4) * step)
+
+
+## The same for a player `steps` nearer than `near_m`, showing a picture whose longer side is `source` (0: not known, and
+## then never smaller than at `near_m`).
+static func pixels_at(size_m: Vector2, near_m: float, steps: int, per_radian: Vector2, density: float, source: int) -> Vector2i:
+	var from := pixels_for(size_m, near_m, per_radian, density)
+	var near := near_m / pow(NEARER, steps)
+	if steps >= 0:
+		return pixels_for(size_m, near, per_radian, density, maxi(NEARER_SIDE, maxi(from.x, from.y)))
+	if source <= 0:
+		return from
+	var side := maxf(size_m.x * per_radian.x, size_m.y * per_radian.y) * density
+	return pixels_for(size_m, clampf(side / (source * LEAST_OF_SOURCE), near_m, near), per_radian, density)
+
+
+## How many steps nearer than `near_m` a layer is made for, for a player `away` from its glass who has one made for `was`.
+## Nearer at once, farther only when well past the step: a head that sways at the edge must not remake it.
+static func steps_for(away: float, near_m: float, was := FEWEST_STEPS) -> int:
+	var at := maxf(away, 0.01) / SPARE
+	var want := clampi(ceili(log(near_m / at) / log(NEARER) - 0.001), FEWEST_STEPS, MOST_STEPS)
+	if want < was and at < near_m / pow(NEARER, was - 1) * BACK_OFF:
+		return was
+	return want
+
+
+## The longer side of the picture a screen wears: a game's frame, a video's. 0 when its material does not say.
+static func source_of(mat: Material) -> int:
+	var tex: Texture2D = null
+	if mat is ShaderMaterial:
+		tex = (mat as ShaderMaterial).get_shader_parameter("source_tex") as Texture2D
+	elif mat is BaseMaterial3D:
+		tex = (mat as BaseMaterial3D).albedo_texture
+	return maxi(tex.get_width(), tex.get_height()) if tex != null else 0
 
 
 ## How large a screen looks from `eye` (radians across its longer side), 0 from behind it.
@@ -279,7 +350,7 @@ func _process(delta: float) -> void:
 	if _since_look >= LOOK_S:
 		_since_look = 0.0
 		_choose(eye)
-	for s in _slots:
+	for s in _slots.duplicate():
 		_follow(s, eye)
 
 
@@ -299,9 +370,15 @@ static func _wants(o: Offer) -> bool:
 func _choose(eye: Camera3D) -> void:
 	_offers = _offers.filter(func(o: Offer) -> bool: return is_instance_valid(o.mesh))
 	var at := eye.get_global_transform_interpolated()
-	for s in _slots.duplicate():
-		if _resized(s):
-			_take_down(s, "its glass is another size")
+	var remake: Slot = null
+	for s in _slots:
+		if s.before != null:
+			remake = null
+			break
+		if remake == null and _outgrown(s, at.origin):
+			remake = s
+	if remake != null:
+		_put_up(remake.offer, eye, remake)
 	var ranked: Array = []
 	for o in _offers:
 		if not _wants(o):
@@ -323,8 +400,10 @@ func _choose(eye: Camera3D) -> void:
 		if not carries(o.mesh):
 			_put_up(o, eye)
 			break  # one a look: each makes the headset a set of images
-	# Nearest in front, should two overlap.
+	# Nearest in front, should two overlap; one not drawn yet behind them all, the one it takes over from still on show.
 	_slots.sort_custom(func(a: Slot, b: Slot) -> bool:
+		if (a.before != null) != (b.before != null):
+			return a.before != null
 		return at.origin.distance_squared_to(a.offer.mesh.global_position) > at.origin.distance_squared_to(b.offer.mesh.global_position))
 	for i in _slots.size():
 		var order := i - most - 1
@@ -332,11 +411,14 @@ func _choose(eye: Camera3D) -> void:
 			_slots[i].layer.set("sort_order", order)
 
 
-func _resized(s: Slot) -> bool:
-	var now := _size_of(_front_of(s.offer.mesh), lying(s.offer.mesh.mesh.get_aabb()))
+## Whether this layer wants another size: the glass was resized, or the player came nearer or went away.
+func _outgrown(s: Slot, eye: Vector3) -> bool:
+	var glass := _front_of(s.offer.mesh)
+	var now := _size_of(glass, lying(s.offer.mesh.mesh.get_aabb()))
 	var settled := now.is_equal_approx(s.offer.glass)
 	s.offer.glass = now
-	return settled and outgrown(s.view.size, pixels_for(now, s.offer.near_m, _per_radian(), s.density))
+	var steps := steps_for(eye.distance_to(glass * s.box.get_center()), s.offer.near_m, s.steps)
+	return settled and outgrown(s.view.size, pixels_at(now, s.offer.near_m, steps, _per_radian(), s.density, source_of(s.offer.mesh.get_active_material(0))))
 
 
 static func outgrown(has: Vector2i, wants: Vector2i) -> bool:
@@ -370,17 +452,23 @@ static func _size_of(glass: Transform3D, box: AABB) -> Vector2:
 	return Vector2(box.size.x * absf(by.x), box.size.y * absf(by.y))
 
 
-func _put_up(o: Offer, eye: Camera3D) -> void:
+## A layer for this screen, or a new one in place of `before`, which stays until this one has a picture.
+func _put_up(o: Offer, eye: Camera3D, before: Slot = null) -> void:
 	var from := Time.get_ticks_usec()
 	var s := Slot.new()
 	s.offer = o
 	s.density = QualityManager.screen_buffer_scale
 	s.mesh_was = o.mesh.mesh
 	s.box = lying(o.mesh.mesh.get_aabb())
-	var size := _size_of(_front_of(o.mesh), s.box)
+	var glass := _front_of(o.mesh)
+	var size := _size_of(glass, s.box)
+	s.before = before
+	s.steps = steps_for(eye.global_position.distance_to(glass * s.box.get_center()), o.near_m, before.steps if before != null else FEWEST_STEPS)
 	s.view = SubViewport.new()
 	s.view.name = "Picture"
-	s.view.size = pixels_for(size, o.near_m, _per_radian(), s.density)
+	var per := _per_radian()
+	s.view.size = pixels_at(size, o.near_m, s.steps, per, s.density, source_of(o.mesh.get_active_material(0)))
+	s.near = size.x * per.x * s.density / s.view.size.x
 	s.view.transparent_bg = true
 	s.view.msaa_3d = Viewport.MSAA_DISABLED
 	s.view.positional_shadow_atlas_size = 0
@@ -415,8 +503,9 @@ func _put_up(o: Offer, eye: Camera3D) -> void:
 	s.cut = hole
 	add_child(s.hole)
 	_slots.append(s)
-	print("[ScreenLayer] %s up: %d x %d px for %.0f x %.0f mm, %d of %d, %.1f ms" % [_who(o), s.view.size.x, s.view.size.y,
-		size.x * 1000.0, size.y * 1000.0, _slots.size(), most, (Time.get_ticks_usec() - from) / 1000.0])
+	print("[ScreenLayer] %s %s: %d x %d px for %.0f x %.0f mm from %.0f cm, %d of %d, %.1f ms" % [_who(o),
+		"up" if before == null else "made again", s.view.size.x, s.view.size.y, size.x * 1000.0, size.y * 1000.0,
+		s.near * 100.0, _slots.size() - (0 if before == null else 1), most, (Time.get_ticks_usec() - from) / 1000.0])
 
 
 func _make_layer(s: Slot, origin: Node) -> bool:
@@ -424,6 +513,7 @@ func _make_layer(s: Slot, origin: Node) -> bool:
 	s.layer.name = "ScreenLayerPiece"
 	s.layer.set("sort_order", -1)
 	s.layer.set("mipmap_count", COPIES)
+	s.layer.set(FILTER, FILTER_BEST)
 	origin.add_child(s.layer)
 	s.layer.set("layer_viewport", s.view)
 	return s.layer.call("is_natively_supported")
@@ -434,10 +524,14 @@ func _take_down(s: Slot, why: String) -> void:
 	if is_instance_valid(s.offer.mesh) and s.offer.layers != 0:
 		s.offer.mesh.layers = s.offer.layers
 	s.offer.layers = 0
+	_free(s)
+	print("[ScreenLayer] %s down%s" % [_who(s.offer), "" if why.is_empty() else ": " + why])
+
+
+func _free(s: Slot) -> void:
 	for n: Node in [s.hole, s.layer, s.view]:
 		if is_instance_valid(n):
 			n.queue_free()
-	print("[ScreenLayer] %s down%s" % [_who(s.offer), "" if why.is_empty() else ": " + why])
 
 
 ## The layer, its camera and the hole, all from the one pose the glass is drawn at.
@@ -445,9 +539,14 @@ func _follow(s: Slot, eye: Camera3D) -> void:
 	_place(s, eye)
 	s.drawn += 1
 	if s.drawn == SETTLE_FRAMES:
-		s.offer.layers = s.offer.mesh.layers
-		s.offer.mesh.layers = ScreenCastLight.SCREEN_LAYER
 		s.hole.visible = true
+		if s.before != null:
+			_slots.erase(s.before)
+			_free(s.before)
+			s.before = null
+		if s.offer.layers == 0:
+			s.offer.layers = s.offer.mesh.layers
+			s.offer.mesh.layers = ScreenCastLight.SCREEN_LAYER
 		var mask := eye_mask(eye.cull_mask)
 		if eye.cull_mask != mask:
 			eye.cull_mask = mask
@@ -494,12 +593,17 @@ static func overfill(px: Vector2i) -> float:
 ## Room pixels to a radian at the headset's own recommended size.
 static func _per_radian() -> Vector2:
 	var xr := XRServer.primary_interface
-	var full := xr.get_render_target_size()
-	var by: Variant = xr.get("render_target_size_multiplier")
-	if by != null and float(by) > 0.0:
-		full /= float(by)
+	var full := full_size(xr)
 	var p := xr.get_projection_for_view(0, full.x / full.y, 0.05, 100.0)
 	return Vector2(full.x * p.x.x, full.y * p.y.y) * 0.5
+
+
+## An eye's size at 100%. Never from get_render_target_size() where there is another way: that is the picture the engine has,
+## and it keeps the larger one when Eye Buffer is lowered (200% to 125% made every layer 1.6x what was asked for).
+static func full_size(xr: Object) -> Vector2:
+	var size: Vector2 = xr.call("get_recommended_target_size" if xr.has_method("get_recommended_target_size") else "get_render_target_size")
+	var by: Variant = xr.get("render_target_size_multiplier")
+	return size / float(by) if by != null and float(by) > 0.0 else size
 
 
 static func _who(o: Offer) -> String:
