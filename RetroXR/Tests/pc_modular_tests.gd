@@ -7,6 +7,7 @@
 ##   case/      the panel gates the seats; what is seated is the build; the front follows the drives
 ##   gap/       an incomplete machine says what it lacks and will not start; media with no drive is refused
 ##   preset/    the prebuilt PCs are whole, spawn with their parts seated and the panel on
+##   supply/    the switch on the power supply: off, the PC has no power, and goes off if it ran or was starting
 ##   save/      a part's record names its part; a built PC comes back from a save with every part where it was
 ##
 ## Headless, no core, no ROM.
@@ -14,8 +15,9 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 796
+const EXPECTED_CASES := 813
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
+const RockerChecks := preload("res://Tests/power_rocker_checks.gd")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
 
 var _only := ""
@@ -52,6 +54,8 @@ func _ready() -> void:
 		await _group_drives()
 	if _want("quit"):
 		await _group_quit()
+	if _want("supply"):
+		await _group_supply()
 	if _want("save"):
 		_group_save()
 		await _group_roundtrip()
@@ -950,6 +954,60 @@ func _group_preset() -> void:
 
 
 # ── save/ ─────────────────────────────────────────────────────────────────────
+
+## The rocker on the power supply's plate (RetroSystemModel.build_main_power_rocker on the case's own cap).
+func _group_supply() -> void:
+	var sys := await _pc("dos")
+	var m := _model(sys)
+	var sw := m.main_power_rocker()
+	var input := PowerInput.of(sys)
+	_ok(sw != null and input != null and input.main_switch == sw, "supply/the power supply's switch is the PC's main switch")
+	if sw == null or input == null:
+		return
+	_ok(sw.is_on() and input.is_live(), "supply/it starts ON, and the PC has power")
+	var caps := sw.target.find_children("*", "MeshInstance3D", true, false)
+	_eq(caps.size(), 2, "supply/both levels' caps turn on its pivot")
+	var close := sw.target.get_child(0) as MeshInstance3D
+	_ok(caps.all(func(c: MeshInstance3D) -> bool: return c.transform.is_equal_approx(close.transform)), "supply/and lie in the same place")
+	_ok(RockerChecks.lean(m, sw, Vector3.FORWARD, Vector3.RIGHT) > 0.0005, "supply/ON, the I half is the one pressed in")
+	# The laser at the middle of the cap from behind the case, panel on and off.
+	var grabber := Node3D.new()
+	add_child(grabber)
+	_spawned.append(grabber)
+	var face := sw.target.global_position
+	var out := -m.global_basis.z
+	for open: bool in [false, true]:
+		if open:
+			await _open(m)
+		var hit := InteractionResolver.resolve_desktop(get_viewport().world_3d.direct_space_state, face + out * 0.4, face - out * 0.05, grabber)
+		_eq(hit.action_node if hit != null else null, sw, "supply/the laser reaches it with the side panel %s" % ("off" if open else "on"))
+	# Off while it runs.
+	sys.is_powered_on = true
+	sw.set_on(false)
+	await _wait(3)
+	_ok(not input.is_live() and input.why_not().contains("MAIN POWER"), "supply/OFF, the PC has no power", input.why_not())
+	_ok(not sys.is_powered_on, "supply/and one that was running goes off")
+	_ok(RockerChecks.lean(m, sw, Vector3.FORWARD, Vector3.RIGHT) < -0.0005, "supply/OFF, the O half is the one pressed in")
+	_ok(not sys._power_ctl.allows_power_on(), "supply/the front button is refused")
+	var rec: Array = ScenePersistence.new()._serialize_articulated_controls(sys).filter(
+			func(r: Dictionary) -> bool: return str(r.get("path", "")).ends_with("MainPowerRocker"))
+	_ok(rec.size() == 1 and float(rec[0].get("value", 1.0)) < 0.001, "supply/a save records it OFF", str(rec))
+	_ok(RockerChecks.poke_on_half(m, sw, Vector3.FORWARD, Vector3.RIGHT), "supply/a fingertip on the I half switches it ON")
+	await _wait(3)
+	_ok(input.is_live() and not sys.is_powered_on, "supply/power again, and the PC stays off until its button is pressed")
+	# Off while the BIOS screen shows: the start behind it is dropped.
+	sys.rom_path = "/roms/dos/Doom.zip"
+	var ran: Array = [null]
+	var runner := func() -> void:
+		ran[0] = await sys._run_pre_core_screen()
+	runner.call()
+	await _wait(2)
+	_ok(sys.is_post_running(), "supply/the PC is on its BIOS screen")
+	sw.set_on(false)
+	await _wait(5)
+	_eq(ran[0], false, "supply/switched off there, the start is dropped")
+	_ok(not sys.is_post_running() and not sys.is_powered_on, "supply/and the PC is off")
+
 
 func _group_save() -> void:
 	var sp := ScenePersistence.new()

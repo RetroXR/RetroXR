@@ -50,6 +50,10 @@ const DRIVE_FACES := {
 const SHELL_BLANKS := ["Bay35Blank", "Bay525Blank"]
 ## The case from outside (_build_shell).
 const SHELL_MODEL := "pc_shell"
+## The power supply's switch in it, drawn flat.
+const SUPPLY_ROCKER := "PowerRocker"
+## How far it tips either way: the end pressed in sinks just under the 2 mm bezel, so ON and OFF are told apart from arm's length.
+const SUPPLY_THROW_DEG := 11.0
 ## The mains inlet's mouth on `Back` (common/boardkit/iec.py: a 3 mm collar on the supply's 0.9 mm plate).
 const INLET_MOUTH_Z := -0.2239
 ## The front with its bays cut out (Tools/glb/open_pc_bezel.py): the shell's own is solid behind the drives' faces, and filled their slots.
@@ -135,6 +139,19 @@ func _open_the_case() -> void:
 			n.visible = false
 
 
+## The power supply's own switch, on its plate beside the voltage selector: between the mains and the machine, as a PS2's (OFF, the front
+## button does nothing and a running PC goes off). Out of the back is -Z; the I half is toward +X, the left as seen from behind. The model
+## has a cap for each level it is modeled at (the far one has it painted), and they all turn on the one pivot.
+func _build_supply_switch(caps: Array[MeshInstance3D]) -> void:
+	var sw := build_main_power_rocker(caps[0] if not caps.is_empty() else null, Vector3.FORWARD, Vector3.RIGHT, SUPPLY_THROW_DEG)
+	if sw == null:
+		return
+	for i in range(1, caps.size()):
+		caps[i].get_parent().remove_child(caps[i])
+		sw.target.add_child(caps[i])
+		caps[i].transform = caps[0].transform
+
+
 func _open_the_bays(shell: Node) -> void:
 	var bezel := shell.find_child("Bezel", true, false) as MeshInstance3D if shell != null else null
 	var scene := load(OPEN_BEZEL) as PackedScene
@@ -155,9 +172,12 @@ func _build_shell(shell: Node) -> void:
 	_case_look.add_child(_shell_look)
 	for level in PcPartLook.LEVEL_ENDS.size():
 		PcPartLook.add_level(_shell_look, SHELL_MODEL, level)
+	var caps: Array[MeshInstance3D] = []
 	for n: Node in _shell_look.get_children():
 		var part_name := PcCaseInsides.base_name(str(n.name))
-		if part_name == "Panel":
+		if part_name == SUPPLY_ROCKER:
+			caps.append(n as MeshInstance3D)
+		elif part_name == "Panel":
 			_panel_meshes.append(n as MeshInstance3D)
 			(n as MeshInstance3D).visible = false
 		elif part_name.begins_with("Blank_"):
@@ -169,6 +189,7 @@ func _build_shell(shell: Node) -> void:
 			_shell_look.remove_child(n)
 			n.owner = null
 			(_blanks[kind] as Node3D).add_child(n)
+	_build_supply_switch(caps)
 	for stray: String in ["FanGrille", "FanHole", "Screws"]:
 		var drawn := shell.find_child(stray, true, false) as Node3D if shell != null else null
 		if drawn != null:

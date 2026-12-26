@@ -46,6 +46,7 @@ static func pages() -> Array:
 			["n", "Hard disks go in the two bays at the bottom. The power supply is the black block at the back; it cannot be taken out."],
 			["n", "Put the side panel back."],
 			["n", "Plug the monitor's cable into the video card's VGA socket, the keyboard and the mouse into the board's PS/2 sockets, and the mains lead into the inlet at the back."],
+			["n", "See that the power supply's own switch, beside that inlet, is on: its I side pressed in. Off, the PC has no power at all."],
 			["n", "Put a floppy or a disc in its drive and press the power button."],
 			["figure", "case"],
 		],

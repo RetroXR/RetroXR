@@ -415,7 +415,8 @@ static func _outward(p: Vector3, box: AABB) -> Vector3:
 func _on_power_changed(live: bool) -> void:
 	if not is_instance_valid(_host) or NetworkManager.is_client():
 		return
-	var running := _host.is_powered_on or _host.attracting
+	# A PC still on its BIOS screen is running too: left out, its core started after the screen with no supply.
+	var running := _host.is_powered_on or _host.attracting or _host.is_post_running()
 	if not live and running:
 		_switch_off("lost its supply (%s)" % input.why_not())
 	elif live and not running and _slide_on() and ExpansionPower.dead_unit(_host) == null:

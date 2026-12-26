@@ -302,6 +302,13 @@ put up by `RetroSystemModelPCModular._build_shell`. The front is still the share
   `common/iec_inlet.py` (the game's own is `ConnectorShapes.iec_inlet`). The lead's plug stops against the inlet's collar, so `PowerInlet` moves to
   `INLET_MOUTH_Z`: change the collar and that number together.
 - The outlet and the red 115/230 V selector are drawn only: neither does anything.
+- **The rocker beside the selector is the PC's main switch** (2026-12-26, `_build_supply_switch` over `RetroSystemModel.build_main_power_rocker`,
+  power.md): off, the PC has no power whatever is plugged in, so the front button is refused and a running PC goes off; on again, it waits for the
+  front button. It starts ON (a room saved before it had one too), and is saved and synced as any lever. `PowerRocker` is a node of the model's own
+  at the two near levels, drawn FLAT, both hung on one pivot; the far level has it painted. The cap stands out of the case's box, so
+  no pocket is carved for the laser. Its size is an estimate. `pc_modular_tests supply/`. Headset feel OWED.
+- **A supply lost during the BIOS screen drops the start** (`SystemPower._on_power_changed` asks `is_post_running` too): it only looked at
+  `is_powered_on`, so a PC unplugged while it typed started its core with no power.
 - A slot's cover lies 1.6 mm behind the back sheet, so a card's bracket covers it and nothing is switched.
 - The far level's back is a picture alone; what is modeled up close is painted under itself. Move a socket and move its painting too.
 - `pc_modular_probe`: a shut PC is 45,000-47,000 triangles (every pass counted) in 112-115 draws; it was about 35,000 in 130-133.
