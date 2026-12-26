@@ -325,7 +325,9 @@ until 2026-12-26). **An ejected disk keeps the slot's collision exception until 
 case it shoved the PC 41 mm (3.5 in) or 78 mm (5.25 in).
 **A plug's zone takes the TURN of the socket it stands on as well as its place** (`_follow_connectors`: a `Port_*` holder's +Y is the connector's up; a board's is the
 case's -X), or a PS/2 plug goes in a quarter turn off its key.
-**The machine's menu lists what is in every place** (`PcPartRows`, System tab, "Parts Installed").
+**The machine's menu lists what is in every place** (`PcPartRows`, System tab, "Parts Installed"), under the Power section, whose MAIN POWER row is the supply's rocker.
+**Which core a PC runs is decided by what is in the drive** (`PcBoot.is_scummvm`: a `.scummvm` marker, or a zip holding one, is ScummVM; everything else, and an installed
+OS, is DOSBox). Its menu opens on that core's options, and with nothing in the drive on those of the page it was spawned from (`RetroSystem.shows_scummvm`).
 Drives stand 1 mm proud of the case front (`PcCaseLayout.BAYS`, the spare bay's `EXTRA_FRONT_Z` 0.2315). `pc_modular_tests floppy/`.
 **The case is dumb, the drive has and does everything (2026-12-10):** the floppy drives' faces, eject button (3.5 in) and turning latch (5.25 in) are the PART's (`PcPart._build_face_buttons`: VRButtons that call `RetroSystemModelPCModular.drive_button_pressed(kind)`; the shell's floppy faces and levers are never shown, `_build_floppy_controls` is a no-op), and **the disk slot follows the seated floppy drive wherever it is** (`_sync_floppy_zones`: its own bay or the spare one; no drive, no slot). Before, the slot stood at the main bay's height whatever held the drive, so a disk could not be put into a drive in the spare bay. The CD tray is still the case's (`TrayPivot`): the same move for the CD would take the tray model, `MediaTray` and the EJECT anchor into the part.
 

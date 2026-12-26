@@ -76,7 +76,7 @@ func _anchor() -> Vector3:
 ## Show the panel for the given system, looking toward the given camera.
 func show_for(system: RetroSystem, camera: Node3D) -> void:
 	_system = system
-	_scumm_options = system.drive_slots_model() and PcBoot.is_scummvm(system.rom_path)
+	_scumm_options = system.shows_scummvm()
 	_camera = camera
 	# Pre-position before making visible to avoid a one-frame flash at the wrong spot
 	if _system:

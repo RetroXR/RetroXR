@@ -1,5 +1,6 @@
 ## PcPartRows — the Parts Installed section of a modular PC's System tab: every place a part goes and what is in it, an
-## empty one said so, and what the PC still needs before it starts. Built over the Power section, and redrawn whenever
+## empty one said so, and what the PC still needs before it starts. Built under the Power section (its MAIN POWER switch is what a player
+## looks for first, and this list is long), and redrawn whenever
 ## a part goes in or comes out (RetroSystemModelPCModular.build_changed).
 class_name PcPartRows
 extends VBoxContainer
@@ -34,7 +35,7 @@ static func ensure_in(ui: Control, model: Node) -> PcPartRows:
 	rows._model = pc
 	parent.add_child(rows)
 	if power != null:
-		parent.move_child(rows, power.get_index())
+		parent.move_child(rows, power.get_index() + 1)
 	rows._build()
 	return rows
 

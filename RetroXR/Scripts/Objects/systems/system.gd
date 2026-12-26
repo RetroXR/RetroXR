@@ -1166,6 +1166,14 @@ func default_core_name(scumm := false) -> String:
 	return CoreDefaults.saved_default_core(systemid)
 
 
+## Which of a PC's two cores its menu opens on: the one what is in the drive runs on, and with nothing in it the one of
+## the page the PC was spawned from (a ScummVM PC shows ScummVM's options). The boot goes by the medium alone.
+func shows_scummvm() -> bool:
+	if not drive_slots_model():
+		return false
+	return systemid == "scummvm" if rom_path.is_empty() else PcBoot.is_scummvm(rom_path)
+
+
 func pc_core(scumm: bool) -> String:
 	var selected := scummvm_core_name if scumm else core_name
 	return selected if not selected.is_empty() else default_core_name(scumm)

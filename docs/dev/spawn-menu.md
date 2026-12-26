@@ -726,3 +726,10 @@ one frame: containers sort through the deferred queue, the queue filled, and God
 2026-12-26; "Message queue out of memory", or nothing at all in the log). Work the size out from the SCROLL's width with
 the bar always taken off, as `SpawnMenuSceneView._fit_room_cards` and `MenuSettingGrid._columns_for` do.
 `room_options_tests cards/` sweeps the menu's height at four widths.
+
+## A seated part left behind in front of the menu (2026-12-26)
+
+A thing built for a tile (no shipped copy) is moved from the picture stage to its tile with its sockets still holding
+(`MenuThumbBaker.keep_seats`). What a socket holds is placed by a grab driver in the WORLD's frame, and the thing is stopped, so
+the driver put a PC's side panel back where the picture was taken, full size. `rest_drivers` unhooks them in `_hand_over`. Shipped
+copies have no drivers: reproduce with `XENU_NO_TWINS=1` and `game_menu_probe --system=<id> --live`. `menu_layout_tests stage/`.

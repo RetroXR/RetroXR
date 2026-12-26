@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 360
+const EXPECTED_CASES := 361
 
 var _stage: Control = null
 
@@ -1333,6 +1333,39 @@ var _cable: Node = null
 	pictured_parent.add_child(pictured)
 	_ok(beside_zone.picked_up_object == beside and chip_zone.picked_up_object == chip,
 		"stage/a thing moved whole keeps every part seated (keep_seats)")
+	# Handed from the picture stage to a tile, a seated cover goes with its thing: its grab driver, in the world's frame
+	# and stopped, put a PC's side panel back in front of the menu.
+	var booth := Node3D.new()
+	add_child(booth)
+	var cased := Node3D.new()
+	booth.add_child(cased)
+	var lid_zone := zone_scene.instantiate() as XRToolsSnapZone
+	cased.add_child(lid_zone)
+	lid_zone.position = Vector3(0.1, 0.2, 0.0)
+	var lid := CoverSlots.new_port_cover("test_lid", Vector3(0.1, 0.004, 0.1), "")
+	lid_zone.add_child(lid)
+	lid_zone.pick_up_object(lid)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	cased.process_mode = Node.PROCESS_MODE_DISABLED
+	var tile_box := Node3D.new()
+	add_child(tile_box)
+	tile_box.position = Vector3(0.0, 1.0, -2.0)
+	var handing := MenuThumbBaker.new()
+	handing._stage = booth
+	handing.add_taker(func(_job: Dictionary, took: Node3D) -> bool:
+		tile_box.add_child(took)
+		return true)
+	handing._hand_over({}, cased)
+	cased.position = Vector3(0.5, 0.0, 0.0)
+	cased.scale = Vector3.ONE * 0.2
+	await get_tree().physics_frame
+	await get_tree().process_frame
+	_ok(lid_zone.picked_up_object == lid and lid.global_transform.is_equal_approx(lid_zone.global_transform),
+		"stage/a cover seated on a thing handed to a tile stands on it there (%s, its slot %s)" % [lid.global_position, lid_zone.global_position])
+	handing.free()
+	tile_box.queue_free()
+	booth.queue_free()
 	# These stand-ins are not pickables: a zone letting go of one would call
 	# what it does not have.
 	for zone: XRToolsSnapZone in zones:

@@ -15,7 +15,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 850
+const EXPECTED_CASES := 854
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const RockerChecks := preload("res://Tests/power_rocker_checks.gd")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
@@ -366,6 +366,15 @@ func _group_drives() -> void:
 	_eq(sys.get_snapped_cartridge(), disc, "drives/the content stays the disc: the floppy is the second medium")
 	_eq(sys.rom_path, "/tmp/Win98 SE.iso", "drives/and so does the machine's rom path")
 	_eq(sys.pc_media(), [disc, disk], "drives/Media lists both drives")
+	var was := [sys.systemid, sys.rom_path]
+	var shown: Array = []
+	for row: Array in [["dos", ""], ["scummvm", ""], ["scummvm", "/tmp/Win98 SE.iso"], ["dos", "/tmp/Monkey/monkey.scummvm"]]:
+		sys.systemid = row[0]
+		sys.rom_path = row[1]
+		shown.append(sys.shows_scummvm())
+	sys.systemid = was[0]
+	sys.rom_path = was[1]
+	_eq(shown, [false, true, false, true], "drives/the menu opens on ScummVM for a PC off its page with nothing in it, else by the medium")
 	var ui := preload("res://Scenes/UI/core_options_2d.tscn").instantiate() as CoreOptions2D
 	add_child(ui)
 	ui.populate_cores([], "", "", "PC Core")
@@ -1406,6 +1415,16 @@ func _part_rows(m: RetroSystemModelPCModular) -> void:
 	_eq(_row_text(rows, "Processor"), "Intel Pentium III 500", "menu/put back, it is listed again")
 	_eq(PcPartRows.ensure_in(ui, m), rows, "menu/opened again it is the same section")
 	_eq(PcPartRows.ensure_in(ui, null), null, "menu/a machine that is no PC has none")
+	# The power supply's switch, in the Power section as a PS2's is, and over the long list of parts.
+	var power := PowerMenuRows.ensure_in(ui, PowerInput.of(CoverSlots.host_of(m)))
+	rows = PcPartRows.ensure_in(ui, m)
+	var row: Array = power._switches[0] if power != null and not power._switches.is_empty() else []
+	_ok(not row.is_empty() and row[0] == m.main_power_rocker() and (row[1] as VRToggle).button_pressed, "menu/MAIN POWER is listed, ON")
+	_ok(power != null and power.get_index() < rows.get_index(), "menu/above the parts")
+	if not row.is_empty():
+		m.main_power_rocker().set_on(false)
+		_ok(not (row[1] as VRToggle).button_pressed, "menu/the rocker thrown OFF, its row follows")
+		m.main_power_rocker().set_on(true)
 
 
 func _row_text(rows: PcPartRows, place: String) -> String:

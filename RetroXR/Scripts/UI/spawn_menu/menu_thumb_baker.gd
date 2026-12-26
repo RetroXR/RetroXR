@@ -2538,6 +2538,7 @@ func _hand_over(job: Dictionary, thing: Node3D) -> void:
 			# Taken out of the stage with its sockets holding on (keep_seats): a prebuilt PC handed over here had every
 			# part dropped, and its tile, and the copy that flies out of it, were an empty case.
 			var seats := keep_seats(thing)
+			rest_drivers(thing)
 			_stage.remove_child(thing)
 			give_back_seats(seats)
 		MenuFrameCosts.end("hand remove", cost)
@@ -2677,6 +2678,22 @@ static func keep_seats(thing: Node) -> Array:
 			kept.append([zone, held])
 			zone.picked_up_object = null
 	return kept
+
+
+## What `thing`'s sockets hold stays where it is seated, as a plain child of its socket. A grab driver stands in the
+## WORLD's frame and writes its own pose onto what it drives, and a picture's subject is stopped, so the driver never
+## follows: once the thing stood in its tile, the driver put a PC's side panel back where the picture had been taken, full
+## size, in front of the menu (2026-12-26). A shipped copy has no driver, so only a thing built here showed it.
+static func rest_drivers(thing: Node) -> int:
+	var rested := 0
+	for node: Node in thing.find_children("*", "RemoteTransform3D", true, false):
+		var driver := node as XRToolsGrabDriver
+		if driver != null and not driver.remote_path.is_empty():
+			driver.remote_path = NodePath("")
+			rested += 1
+	if rested > 0:
+		print("[Thumbs] %s: %d seated part(s) go with it, their grab drivers at rest" % [thing.name, rested])
+	return rested
 
 
 ## The sockets keep_seats let go of hold their parts again.
