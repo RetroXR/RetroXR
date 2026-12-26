@@ -60,8 +60,15 @@ const FEWEST_STEPS := -6
 ## A layer is made for this much nearer than the player is. Screen Eye Buffer's 200% is 1.6 pixels to each of a Quest 3's
 ## panel, and the picture is at its best from 2.
 const SPARE := 1.25
-## No smaller for a player farther off than this much of the picture shown: its shader reads two of its pixels a side.
-const LEAST_OF_SOURCE := 0.5
+## How many of its picture's pixels a side a shader takes the mean of: a layer smaller than the picture by more than that
+## would skip some, and shimmer. A 1080p video's is 480 pixels for a player across the room; the headset's smaller copies do
+## the rest, and a shader that reads ten a side cost more than the pixels it saved (performance.md).
+const REACH := {
+	"res://Shaders/crt_effect_mobile.gdshader": 4.0,
+	"res://Shaders/screen_area.gdshader": 3.0,
+	"res://Shaders/screen_area_lit.gdshader": 3.0,
+}
+const REACH_ELSE := 2.0
 ## Coming nearer makes a picture no longer than this: about what the panel can show of it, and a television's at 2048 cost a
 ## Quest 3 3 ms (1.3 at this).
 const NEARER_SIDE := 1536
@@ -207,17 +214,17 @@ static func pixels_for(size_m: Vector2, near_m: float, per_radian: Vector2, dens
 	return Vector2i(maxi(ceili(px.x / step), 4) * step, maxi(ceili(px.y / step), 4) * step)
 
 
-## The same for a player `steps` nearer than `near_m`, showing a picture whose longer side is `source` (0: not known, and
-## then never smaller than at `near_m`).
-static func pixels_at(size_m: Vector2, near_m: float, steps: int, per_radian: Vector2, density: float, source: int) -> Vector2i:
+## The same for a player `steps` nearer than `near_m`, its longer side no smaller than `least` for one farther off (least_of;
+## 0: not known, and then never smaller than at `near_m`).
+static func pixels_at(size_m: Vector2, near_m: float, steps: int, per_radian: Vector2, density: float, least: int) -> Vector2i:
 	var from := pixels_for(size_m, near_m, per_radian, density)
 	var near := near_m / pow(NEARER, steps)
 	if steps >= 0:
 		return pixels_for(size_m, near, per_radian, density, maxi(NEARER_SIDE, maxi(from.x, from.y)))
-	if source <= 0:
+	if least <= 0:
 		return from
 	var side := maxf(size_m.x * per_radian.x, size_m.y * per_radian.y) * density
-	return pixels_for(size_m, clampf(side / (source * LEAST_OF_SOURCE), near_m, near), per_radian, density)
+	return pixels_for(size_m, clampf(side / least, near_m, near), per_radian, density)
 
 
 ## How many steps nearer than `near_m` a layer is made for, for a player `away` from its glass who has one made for `was`.
@@ -230,14 +237,17 @@ static func steps_for(away: float, near_m: float, was := FEWEST_STEPS) -> int:
 	return want
 
 
-## The longer side of the picture a screen wears: a game's frame, a video's. 0 when its material does not say.
-static func source_of(mat: Material) -> int:
+## The fewest pixels a layer's longer side can have and still show every pixel of the picture its screen wears, a game's
+## frame or a video's. 0 when its material does not say.
+static func least_of(mat: Material) -> int:
 	var tex: Texture2D = null
-	if mat is ShaderMaterial:
+	var reach := REACH_ELSE
+	if mat is ShaderMaterial and (mat as ShaderMaterial).shader != null:
+		reach = REACH.get((mat as ShaderMaterial).shader.resource_path, REACH_ELSE)
 		tex = (mat as ShaderMaterial).get_shader_parameter("source_tex") as Texture2D
 	elif mat is BaseMaterial3D:
 		tex = (mat as BaseMaterial3D).albedo_texture
-	return maxi(tex.get_width(), tex.get_height()) if tex != null else 0
+	return ceili(maxi(tex.get_width(), tex.get_height()) / reach) if tex != null else 0
 
 
 ## How large a screen looks from `eye` (radians across its longer side), 0 from behind it.
@@ -418,7 +428,7 @@ func _outgrown(s: Slot, eye: Vector3) -> bool:
 	var settled := now.is_equal_approx(s.offer.glass)
 	s.offer.glass = now
 	var steps := steps_for(eye.distance_to(glass * s.box.get_center()), s.offer.near_m, s.steps)
-	return settled and outgrown(s.view.size, pixels_at(now, s.offer.near_m, steps, _per_radian(), s.density, source_of(s.offer.mesh.get_active_material(0))))
+	return settled and outgrown(s.view.size, pixels_at(now, s.offer.near_m, steps, _per_radian(), s.density, least_of(s.offer.mesh.get_active_material(0))))
 
 
 static func outgrown(has: Vector2i, wants: Vector2i) -> bool:
@@ -467,7 +477,7 @@ func _put_up(o: Offer, eye: Camera3D, before: Slot = null) -> void:
 	s.view = SubViewport.new()
 	s.view.name = "Picture"
 	var per := _per_radian()
-	s.view.size = pixels_at(size, o.near_m, s.steps, per, s.density, source_of(o.mesh.get_active_material(0)))
+	s.view.size = pixels_at(size, o.near_m, s.steps, per, s.density, least_of(o.mesh.get_active_material(0)))
 	s.near = size.x * per.x * s.density / s.view.size.x
 	s.view.transparent_bg = true
 	s.view.msaa_3d = Viewport.MSAA_DISABLED

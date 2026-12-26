@@ -2701,8 +2701,12 @@ headset layer (`OpenXRCompositionLayerQuad`), sampled once, at **Graphics > Scre
   1.25x (`SPARE`) nearer than they are, and back only 15% past the edge. The old one stands until the new one has been drawn, and
   no frame is longer for it (38 of them: 19.8 ms at worst, 19.9 for the same movement with none).
   - Nearer stops at 1536 pixels (`NEARER_SIDE`): a television from 45 cm cost 3 ms at 2048.
-  - Farther stops at half the picture's own size (`LEAST_OF_SOURCE`), which its shader still reads every pixel of; a material
-    with no `source_tex` never gets smaller than at `near_m`.
+  - Farther stops where the screen's shader would begin to skip pixels of the picture (`REACH`, `least_of`): a television's
+    takes the mean of four a side, so a 1080p video's layer is 480 wide and a DVD's 180; a handheld's three. A material with
+    no `source_tex` never gets smaller than at `near_m`. It was half the picture, which left a 1080p video at 784 from any
+    distance. On a PC, 60 televisions at once: 784 wide 1.56 ms, 480 wide 0.87, and closer to the exact mean (error 4.8 of 255
+    against 15.1). A shader that read ten a side, for the 200 a television 6 m off needs, was more exact still and cost
+    1.7-4.5 ms: the reads cost more than the pixels saved. Not run on a headset.
   - An eye's size comes from `get_recommended_target_size()` (`full_size`), never `get_render_target_size()`: the engine keeps
     the larger eye picture when Eye Buffer is lowered, and 200% to 125% made every layer 1.6x what was asked for.
   - A machine's Debug tab says it: "Screen layer  472 x 304 (200% at 20 cm)" (`SystemDebugReport.screen_rows`), the TVs' too.

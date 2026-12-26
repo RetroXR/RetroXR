@@ -68,7 +68,7 @@ func _steps() -> void:
 	var per := Vector2(758.0, 735.0)  # a Quest 3's recommended eye, and its panel is 943
 	var glass := Vector2(0.4, 0.3)
 	for away: float in [3.5, 2.5, 1.7, 1.2, 0.95, 0.7, 0.55]:
-		var px := ScreenLayer.pixels_at(glass, near, ScreenLayer.steps_for(away, near), per, 2.0, 320)
+		var px := ScreenLayer.pixels_at(glass, near, ScreenLayer.steps_for(away, near), per, 2.0, 120)
 		var by := px.x / (glass.x / away * 943.0)
 		_ok(by > 1.95 and by < 3.0, "steps/at %.2f m it has %.2f pixels to each of the panel's" % [away, by], str(px))
 	var edge := near * ScreenLayer.SPARE
@@ -77,28 +77,34 @@ func _steps() -> void:
 	_eq(ScreenLayer.steps_for(edge * 1.05, near, 1), 1, "steps/a sway back past the edge keeps it")
 	_eq(ScreenLayer.steps_for(edge * 1.2, near, 1), 0, "steps/a step back does not")
 	_eq(ScreenLayer.steps_for(edge * 1.35, near, 4), 0, "steps/and walking off drops every step at once")
-	var made: Array = range(ScreenLayer.MOST_STEPS + 1).map(func(n: int) -> Vector2i: return ScreenLayer.pixels_at(glass, near, n, per, 2.0, 320))
+	var made: Array = range(ScreenLayer.MOST_STEPS + 1).map(func(n: int) -> Vector2i: return ScreenLayer.pixels_at(glass, near, n, per, 2.0, 120))
 	_eq(made[0], ScreenLayer.pixels_for(glass, near, per, 2.0), "steps/none is the size it is offered at")
 	_ok(ScreenLayer.outgrown(made[0], made[1]) and ScreenLayer.outgrown(made[1], made[2]), "steps/one step is enough to make it again", str(made))
 	_ok(made[-1].x <= ScreenLayer.NEARER_SIDE and made[-1].x > ScreenLayer.NEARER_SIDE * 0.9, "steps/a television's never costs more than its cap", str(made))
 	_ok(not ScreenLayer.outgrown(made[-2], made[-1]), "steps/and is not made again for nothing past it", str(made))
 	var huge := Vector2(2.0, 1.5)
-	_eq(ScreenLayer.pixels_at(huge, near, 3, per, 2.0, 320), ScreenLayer.pixels_for(huge, near, per, 2.0), "steps/one larger than that already gets no smaller")
-	# Far off it is smaller, but its shader must still reach every pixel of what it shows.
-	var game := ScreenLayer.pixels_at(glass, near, -4, per, 2.0, 320)
-	var video := ScreenLayer.pixels_at(glass, near, -4, per, 2.0, 1080)
-	_ok(game.x >= 160 and game.x < 200, "steps/across the room a game's is small", str(game))
-	_ok(video.x >= 540 and video.x < 560, "steps/a video's no smaller than half the video", str(video))
-	_eq(ScreenLayer.pixels_at(glass, near, -4, per, 2.0, 1920), made[0], "steps/nor ever larger than up close")
-	_eq(ScreenLayer.pixels_at(glass, near, -4, per, 2.0, 0), made[0], "steps/a picture whose size is not known keeps the whole of it")
-	var tex := ImageTexture.create_from_image(Image.create(480, 272, false, Image.FORMAT_RGB8))
-	var worn := _wearing("res://Shaders/screen_area.gdshader")
-	_eq(ScreenLayer.source_of(worn), 0, "steps/a dark screen shows no picture")
-	worn.set_shader_parameter("source_tex", tex)
-	_eq(ScreenLayer.source_of(worn), 480, "steps/a game's picture is asked for its size")
-	var plain := StandardMaterial3D.new()
-	plain.albedo_texture = tex
-	_eq(ScreenLayer.source_of(plain), 480, "steps/on a plain material too")
+	_eq(ScreenLayer.pixels_at(huge, near, 3, per, 2.0, 120), ScreenLayer.pixels_for(huge, near, per, 2.0), "steps/one larger than that already gets no smaller")
+	# Six meters off, and its shader must still reach every pixel of what it shows.
+	var video := StandardMaterial3D.new()
+	video.albedo_texture = ImageTexture.create_from_image(Image.create(1920, 1080, false, Image.FORMAT_RGB8))
+	var tube := _wearing("res://Shaders/crt_effect_mobile.gdshader")
+	_eq(ScreenLayer.least_of(tube), 0, "steps/a dark screen shows no picture")
+	tube.set_shader_parameter("source_tex", video.albedo_texture)
+	_eq(ScreenLayer.least_of(tube), 480, "steps/a television's shader takes the mean of four a side")
+	_eq(ScreenLayer.least_of(video), 960, "steps/one that is not known to, two")
+	var small := _wearing("res://Shaders/screen_area.gdshader")
+	small.set_shader_parameter("source_tex", video.albedo_texture)
+	_eq(ScreenLayer.least_of(small), 640, "steps/a handheld's three")
+	var far := ScreenLayer.steps_for(6.0, near)
+	var px := ScreenLayer.pixels_at(glass, near, far, per, 2.0, 480)
+	_ok(px.x >= 480 and px.x <= 488, "steps/a 1080p video's is as small across a long room as its shader can draw", str(px))
+	var dvd := ScreenLayer.pixels_at(glass, near, far, per, 2.0, 180)
+	var by := dvd.x / (glass.x / 6.0 * 943.0)
+	_ok(by > 1.95 and by < 3.0, "steps/a DVD's is what the panel can show there (%.2f)" % by, str(dvd))
+	_eq(ScreenLayer.pixels_at(glass, near, far, per, 2.0, 960), made[0], "steps/none is larger than up close for it")
+	_eq(ScreenLayer.pixels_at(glass, near, far, per, 2.0, 0), made[0], "steps/a picture whose size is not known keeps the whole of it")
+	for path: String in ScreenLayer.REACH:
+		_ok(ResourceLoader.exists(path), "steps/%s is a shader" % path.get_file())
 
 
 func _eyes() -> void:
