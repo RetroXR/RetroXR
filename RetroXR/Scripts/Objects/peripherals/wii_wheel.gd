@@ -17,7 +17,8 @@ const RIM_HALF := Vector2(0.0109, 0.01425)
 const RIM_Z := 0.01625
 ## Where the remote's compartment cuts the rim, seen from the driver (degrees up from +X).
 ## The real rim runs on over it. This one is open at the right end, for what may stand in
-## the remote's socket: a MotionPlus reaches out to the rim's own edge.
+## the remote's socket: a Nunchuk's plug, or the MotionPlus of a room saved before the wheel
+## refused one, which reaches out to the rim's own edge.
 const RIM_TOP := Vector2(26.0, 154.0)
 const RIM_FOOT := Vector2(184.5, 355.5)
 ## The hands at nine and three, level hands leaning the wheel's top away by this much.

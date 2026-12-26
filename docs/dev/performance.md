@@ -1337,7 +1337,8 @@ its physics body is merged in the body's space into a shadows-only `MeshInstance
 `ShadowMerge`, in `outline_exclude`, with a material override so PropLighting passes it by); the parts keep drawing,
 with `cast_shadow` OFF and the old mode on `META_PART`. Parts with a detail range merge per range and the proxy
 carries the range. Left alone: parts under a pivot, hinge, button, stick, lid, door ... (`MOVER_WORDS`, by node name
-or script) or an animated track, unless under 4 cm (`SMALL_MOVER`: a cap moves a millimeter); alpha-cut/hashed
+or script) or an animated track, unless under 4 cm (`SMALL_MOVER`: a cap moves a millimeter); anything under a node
+in the `OWN_SHADOW` group (small but goes far: a wrist strap's lock); alpha-cut/hashed
 surfaces; skinned and blend-shape meshes; ropes. A flat see-through decal (thinner than 1.5 mm) casts nothing.
 Identical objects share one proxy mesh. A part added, removed, hidden, shown or given another mesh
 re-merges its object; a watchdog visits each object about once a second and makes a part that moved on its body a

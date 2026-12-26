@@ -166,9 +166,13 @@ func _add_seat(seat_name: String, at: Transform3D, takes: Callable, core: AABB, 
 	return zone
 
 
-## A jacket is wider than either shell's trough: it comes off first, as the real one does.
+## A jacket and a MotionPlus come off first, as Nintendo's manuals say of both shells: a jacket
+## is wider than either trough, and a MotionPlus would stand in the wheel's rim and on the gun's
+## hooks. A Remote Plus has its own inside and goes in. A room saved with one in is loaded so
+## (a restore does not ask).
 func _takes_remote(what: Node3D) -> bool:
-	return what is Wiimote and (what as Wiimote).fittings().jacket() == null
+	var remote := what as Wiimote
+	return remote != null and remote.fittings().jacket() == null and remote.get_motion_plus() == null
 
 
 ## What is seated comes out only while nobody holds the shell: a second hand closing on it

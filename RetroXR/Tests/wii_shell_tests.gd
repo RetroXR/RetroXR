@@ -27,7 +27,7 @@ func _ready() -> void:
 		print("[wiishell] TIMEOUT")
 		get_tree().quit(1))
 	HeldHint.persist_uses = false
-	for group: String in ["seat", "fit", "winding", "wheel", "wheel_ext", "zapper", "zapper_swap", "motion",
+	for group: String in ["seat", "dongle", "fit", "winding", "wheel", "wheel_ext", "zapper", "zapper_swap", "motion",
 			"take", "drop", "desktop", "save", "bare"]:
 		if _only.is_empty() or _only == group:
 			await call("_group_" + group)
@@ -200,6 +200,36 @@ func _group_seat() -> void:
 		str(nc.origin))
 	_ok(absf(rad_to_deg(nc.basis.get_euler().x) - 22.4) < 0.1, "seat/leaned as the model's is",
 		str(rad_to_deg(nc.basis.get_euler().x)))
+
+
+# ── dongle/ : a MotionPlus comes off first ────────────────────────────────────
+
+func _group_dongle() -> void:
+	var wheel := _make("wii_wheel", WHEEL_AT) as WiiWheel
+	var gun := _make("wii_zapper", WHEEL_AT + Vector3.RIGHT) as WiiZapper
+	var remote := _remote(AWAY)
+	var plus := _remote(AWAY + Vector3.BACK)
+	plus.motion_plus_inside = true
+	var dongle := _make("motion_plus", AWAY + Vector3.LEFT) as MotionPlus
+	var nunchuk := _make("nunchuk", AWAY + Vector3.RIGHT) as Nunchuk
+	nunchuk.freeze = true
+	await _frames(8)
+	var port := remote._expansion_port
+	for shell: WiiRemoteShell in [wheel, gun]:
+		port.pick_up_object(dongle)
+		await _frames(2)
+		_ok(not shell._seat.can_preview(remote), "dongle/%s refuses a remote with a MotionPlus on" % shell.name)
+		_ok(shell._seat.can_preview(plus), "dongle/%s takes a Remote Plus, which has it inside" % shell.name)
+		port.drop_object()
+		await _frames(2)
+		_ok(shell._seat.can_preview(remote), "dongle/%s takes it with the MotionPlus off" % shell.name)
+		_ok(port.can_preview(dongle), "dongle/(and a bare remote takes the MotionPlus)")
+		shell._seat.pick_up_object(remote)
+		await _frames(2)
+		_ok(not port.can_preview(dongle), "dongle/no MotionPlus goes on a remote in %s" % shell.name)
+		_ok(port.can_preview(nunchuk.get_plug()), "dongle/a Nunchuk's plug does")
+		shell._seat.drop_object()
+		await _frames(2)
 
 
 # ── fit/ : nothing seated sinks into its shell ────────────────────────────────

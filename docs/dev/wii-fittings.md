@@ -20,6 +20,8 @@ weight on it**: a rope cannot carry one (rope.md). It rests on tables and sleeps
 - It looks at the remote's hands only for 8 ticks after something changed (`look_again()`), so an
   idle one costs little. Anything new that changes who holds a remote must call
   `Wiimote.fittings_changed()`.
+- Its block and lock are in `ShadowMerge.OWN_SHADOW`, and a mod's parts under them with them: small as
+  they are, they swing 20 cm, and merged their shadows stayed in the air.
 - It comes off by the lock or the slide, and only while nobody holds the remote: a socket
   outranks what a hand touches, so the second hand would otherwise take it.
 

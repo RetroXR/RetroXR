@@ -511,6 +511,8 @@ func _soft(part_name: String, mesh: Mesh, at: Transform3D) -> void:
 func _hard(joint_name: String, part_name: String, size: Vector3, at: Vector3) -> Node3D:
 	var joint := Node3D.new()
 	joint.name = joint_name
+	# It swings, and a mod's parts under it do.
+	joint.add_to_group(ShadowMerge.OWN_SHADOW)
 	add_child(joint)
 	var part := MeshInstance3D.new()
 	part.name = part_name

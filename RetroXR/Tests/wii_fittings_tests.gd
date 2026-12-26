@@ -18,7 +18,7 @@ func _ready() -> void:
 		get_tree().quit(1))
 	HeldHint.persist_uses = false
 	for group: String in ["plain", "clip", "wear", "dangle", "table", "strap_shell", "exits", "jacket",
-			"jacket_dongle", "jacket_reach", "jacket_shell", "sleeve", "fit_save", "rows", "soft"]:
+			"jacket_dongle", "jacket_reach", "jacket_shell", "sleeve", "fit_save", "rows", "soft", "shadow"]:
 		if _only.is_empty() or _only == group:
 			await call("_group_" + group)
 			await _clear()
@@ -660,3 +660,34 @@ func _group_soft() -> void:
 		worst = maxf(worst, absf(where - at[v].z))
 	_ok(worst < 0.0001, "soft/each point on the bones either side of it", "%.5f" % worst)
 	_eq(crossed, 0, "soft/each layer on its own")
+
+
+# ── shadow/ : what swings takes its shadow along ──────────────────────────────
+
+func _group_shadow() -> void:
+	# QualityManager's, which a headless run has none of.
+	var was := ShadowMerge.enabled
+	ShadowMerge.enabled = true
+	var merge := ShadowMerge.new()
+	add_child(merge)
+	_made.append(merge)
+	var strap := _strap()
+	# A mod's lock, hung where the class says, and one fixed on the strap itself.
+	var mine := _slab_part(strap.get_node(^"LockSlide") as Node3D, "Clip")
+	_slab_part(strap, "FixedA")
+	var fixed := _slab_part(strap, "FixedB")
+	var ok := await _wait_until(func() -> bool: return fixed.has_meta(ShadowMerge.META_PART), 6.0)
+	_ok(ok, "shadow/(the strap was looked at: its fixed parts throw one shadow)")
+	for part: MeshInstance3D in [strap.get_node(^"BlockJoint/Block"), strap.get_node(^"LockSlide/Slide"), mine]:
+		_ok(part.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON and not part.has_meta(ShadowMerge.META_PART),
+			"shadow/%s throws its own, not one fixed where it first was" % part.name)
+	ShadowMerge.enabled = was
+
+
+func _slab_part(onto: Node3D, part_name: String) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	part.name = part_name
+	part.mesh = BoxMesh.new()
+	(part.mesh as BoxMesh).size = Vector3(0.01, 0.004, 0.01)
+	onto.add_child(part)
+	return part

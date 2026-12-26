@@ -84,6 +84,9 @@ func _make_object() -> RigidBody3D:
 	_box(obj, "Base", 0.25, Vector3(0, -0.2, 0))
 	_box(_pivot(obj, "ButtonPivot"), "Cap", 0.012, Vector3(0, 0.16, 0))
 	_box(_pivot(obj, "LidPivot"), "Lid", 0.20, Vector3(0, 0.3, 0))
+	var swings := _pivot(obj, "Tag")
+	swings.add_to_group(&"own_shadow")
+	_box(swings, "TagPlate", 0.012, Vector3(0.2, 0, 0))
 	var label := MeshInstance3D.new()
 	label.name = "Label"
 	var quad := QuadMesh.new()
@@ -155,6 +158,8 @@ func _run() -> void:
 		"parts/a merged part remembers the mode it had")
 	_ok(lid.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON,
 		"movers/a part under a pivot bigger than SMALL_MOVER keeps its own shadow")
+	_ok((obj.get_node("Tag/TagPlate") as MeshInstance3D).cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON,
+		"movers/and so does a small one in OWN_SHADOW, which goes further than a button does")
 	_ok((obj.get_node("Label") as MeshInstance3D).cast_shadow == off,
 		"decals/a flat see-through label casts nothing (the shell under it does)")
 	_ok((obj.get_node("Glass") as MeshInstance3D).cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON,

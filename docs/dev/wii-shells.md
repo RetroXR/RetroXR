@@ -13,7 +13,7 @@ it reads the hands on itself (`_holding_ctrl`, `_get_secondary_ctrl`, `_desktop_
 notion of a carrier there is: never copy bindings, stick or device-id code into a shell.** With
 no carrier both are exactly what they were.
 
-- **Wheel:** always the sideways remote (513, 2049 with a MotionPlus), with two hands, one or
+- **Wheel:** always the sideways remote (513, 2049 for a Remote Plus), with two hands, one or
   none. A Nunchuk in the remote still wins the id. Two hands steer by the line between them
   (`drive_aim`), not by their wrists.
 - **Zapper:** the grip under the barrel has the trigger, which is the remote's B. The hand on
@@ -39,7 +39,11 @@ no carrier both are exactly what they were.
   SYNC needs the cover off beforehand.
 - A strapped remote's strap hangs from the shell's `StrapExit`; a jacketed one does not go in
   (`wii-fittings.md`).
-- The stand-in wheel's rim is open at the right, where the real one is closed, for a MotionPlus.
+- **Neither takes a remote with a MotionPlus on, and none goes on a remote inside one.** Nintendo's
+  MotionPlus manual (2009, European): it can stay on "unless you are using your Wii Remote with the Wii
+  Zapper, Wii Wheel, or other accessories that attach in a similar way". A Remote Plus goes in. A room
+  saved earlier with one in the wheel still loads so: a restore does not ask the seat.
+- The stand-in wheel's rim is open at the right, where the real one is closed, for what is in the socket.
 
 **Motion needs nothing special:** a body frozen in a snap zone reports the carry in
 `linear_velocity` (measured 2026-12-25: a 1.88 m/s wave, no difference over 90 ticks).

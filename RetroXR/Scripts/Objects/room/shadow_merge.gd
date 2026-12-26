@@ -19,7 +19,8 @@
 ##   • a flat see-through part (a label or logo decal lying on the shell, thinner than DECAL_THICK) casts
 ##     nothing: the shell under it already casts that shadow.
 ##
-## What it leaves casting on its own: bigger parts under a hinge, a pivot, a button, a stick, a lid, a
+## What it leaves casting on its own: everything under a node in the OWN_SHADOW group, whatever its size (a
+## wrist strap's block and lock, which swing 20 cm); bigger parts under a hinge, a pivot, a button, a stick, a lid, a
 ## door ... (by node name or script, see MOVER_WORDS) or under an animated track; see-through surfaces
 ## with depth and alpha-cut ones; skinned and blend-shape meshes; ropes (a VerletRope rebuilds its mesh
 ## every frame) and everything under one; parts already OFF or SHADOWS_ONLY. Another spawned object
@@ -49,6 +50,9 @@ const MOVER_WORDS: Array[String] = [
 
 ## A moving part whose largest side is under this (meters) merges anyway, and is not watched.
 const SMALL_MOVER := 0.04
+## A node that says of itself that it, and all under it (a mod's parts too), goes further than SMALL_MOVER
+## allows for: merged, its shadow stayed in the air where the object was first looked at.
+const OWN_SHADOW := &"own_shadow"
 ## A see-through part whose smallest side is under this (meters) is a decal: it stops casting.
 const DECAL_THICK := 0.0015
 
@@ -317,7 +321,8 @@ func _merge(obj: Node3D) -> void:
 		var mover: bool = top[2]
 		var body: Node3D = top[3]
 		if node != obj:
-			if node.is_in_group("spawned") or node.has_meta(META_PROXY) or node.is_class("VerletRope") \
+			if node.is_in_group("spawned") or node.is_in_group(OWN_SHADOW) or node.has_meta(META_PROXY) \
+					or node.is_class("VerletRope") \
 					or off_body(node):
 				continue
 			if node is PhysicsBody3D:

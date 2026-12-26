@@ -122,9 +122,9 @@ func _takes_jacket(what: Node3D) -> bool:
 
 
 ## Whether the expansion socket takes `what` with what is on the remote now: no MotionPlus
-## goes in behind a jacket (Wiimote._accepts_extension).
+## goes in behind a jacket, or in a wheel or a gun (Wiimote._accepts_extension).
 func lets_in(what: Node3D) -> bool:
-	return not (what is MotionPlus and jacket() != null)
+	return not (what is MotionPlus and (jacket() != null or _remote.get_carrier() != null))
 
 
 ## Whether a finger can get to SYNC, the battery cover being off.

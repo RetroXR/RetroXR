@@ -165,7 +165,7 @@
     "sega32x_cart_tests": 20,
     "seventh_gen_tests": 71,
     "sfc_cart_tests": 159,
-    "shadow_merge_tests": 35,
+    "shadow_merge_tests": 36,
     "shape_bounds_tests": 10,
     "sinclair_tests": 78,
     "snap_watch_tests": 19,
@@ -195,8 +195,8 @@
     "vr_sliding_door_tests": 49,
     "web_server_tests": 157,
     "welcome_tests": 72,
-    "wii_fittings_tests": 128,
-    "wii_shell_tests": 120,
+    "wii_fittings_tests": 132,
+    "wii_shell_tests": 132,
     "wiiu_tests": 131,
     "xbox_tests": 192
   }
