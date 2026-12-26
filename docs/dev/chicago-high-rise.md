@@ -249,6 +249,12 @@ pictures, 6.2-11.3 after (the headset lay turned another way, so the headings do
 545 and 640 MHz under the same level). Hiding the frames in view changed nothing past the noise (+-0.4 ms). The bedroom
 and the balcony are not measured: the probe only turns in place.
 
+**The light through the bedroom's door costs about 0.03 ms** (2026-12-26, a player's own room of 74 objects, the door
+93 degrees open, the living room off, eye buffer 1.0, 2x MSAA, 456 MHz throughout): the bedroom's lamps on (every
+living room surface takes the light) against both rooms off (nothing fetched), two launches each in turn, eight
+headings, 193 draws and 123,153 primitives in all four. VrApi App 2.6-6.4 ms, 72 fps; the headings differ by -0.07 to
++0.10 ms. A larger eye buffer scales it with its pixels.
+
 ## Path traced (desktop, NVIDIA's engine fork)
 
 **Under the game's Path Tracing switch the room keeps none of its bake** (2026-12-18, `chicago_set.gd` `path_traced`,
