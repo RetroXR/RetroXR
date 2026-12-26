@@ -1672,6 +1672,30 @@
    "off": 0.25,
    "bed": 1.2419
   },
+  "spill": {
+   "light": "lightmaps/spill_light.png",
+   "bed": "lightmaps/spill_bed.png"
+  },
+  "spill_range": {
+   "light": 0.8332,
+   "bed": 0.4671
+  },
+  "spill_share": {
+   "light": 0.0053,
+   "bed": 0.0432
+  },
+  "doorway": [
+   [
+    3.675,
+    1.0475,
+    -0.75
+   ],
+   [
+    0.02,
+    2.095,
+    0.956
+   ]
+  ],
   "reflect_tex": {
    "off": "lightmaps/reflect_bed_off.png",
    "bed": "lightmaps/reflect_bed_bed.png"

@@ -15,12 +15,14 @@ switch groups) and `Shaders/chicago/` (the tonemap include is the Starlight Arca
 | `model/chicago_tower.glb` | the room, its tower's face and balconies, the city's two proxies, the snowflakes' boxes, the city's moving lights |
 | `tex/*.png` | tiled surface textures; `flakes`, `frost` and `snow_relief` are data (far snowfall and squalls, the glass's ice, the snow's relief and crystals) |
 | `lightmaps/lightmap_*.png`, `reflect_*.png` | the four light states' baked light and the glass's reflection of each |
+| `lightmaps/bed_*.png`, `reflect_bed_*.png` | the bedroom's own light, dark and lit, and its glass's reflection |
+| `lightmaps/spill_light.png`, `spill_bed.png` | what each room's lamps send through the bedroom's open door, on the other room's layout |
 | `lightmaps/outside_bg.png`, `outside_fg.png` | the city from the balcony: the backdrop, and the near towers on their own layer |
 | `lightmaps/home_wall.png` | the tower's own face, baked |
 | `audio/*.wav` | the wind, behind the glass and out in it (synthesized) |
 | `room_data.json` | lights, colliders, doors, probe, the storm, in Godot's frame |
 
-After a re-import: every texture VRAM Compressed (`texture_import_tests`), High Quality on `lightmap_*`, `reflect_*`,
+After a re-import: every texture VRAM Compressed (`texture_import_tests`), High Quality on `lightmap_*`, `bed_*`, `spill_*`, `reflect_*`,
 `outside_*`, `home_wall`, `floor` and `snow_relief`, and the GLB at `generate_lods=false` (its flakes and proxies must keep every
 triangle).
 

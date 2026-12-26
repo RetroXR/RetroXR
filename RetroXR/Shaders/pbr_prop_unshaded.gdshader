@@ -109,6 +109,11 @@ uniform vec3 outside_light : source_color = vec3(0.35, 0.33, 0.30);
 // its ends and legs near black (RuntimePropVolume.is_uniform).
 uniform bool gi_unbounded = false;
 
+// How far in front of itself, in metres, a surface reads the volume. 0, but where one volume holds two rooms: its texel
+// is thicker than the wall between them, so a shut door read both, and its dark side glowed with the lit room's light
+// (RuntimePropVolume.reads_ahead: the light in the room that side faces).
+uniform float gi_ahead = 0.0;
+
 // How far inside the volume's face that fallback is fully faded out. A hand's
 // width: enough that a prop leaving the room does not pop, small enough that a
 // surface standing ON the boundary - which every wall in a room does, since the
@@ -169,6 +174,7 @@ void vertex() {
 	vec3 uvw = (v_world_pos - gi_min) / gi_size;
 	vec3 slack = min(uvw, vec3(1.0) - uvw) * gi_size / GI_FADE_METRES;
 	float inside = gi_unbounded ? 1.0 : clamp(min(slack.x, min(slack.y, slack.z)), 0.0, 1.0);
+	uvw += v_world_normal * gi_ahead / gi_size;
 	vec4 dr = textureLod(gi_dir, uvw, 0.0);
 	vec3 l = normalize(dr.rgb * 2.0 - 1.0);
 	vec3 irr = textureLod(gi_irr, uvw, 0.0).rgb * gi_tint;
@@ -248,6 +254,7 @@ void fragment() {
 	vec3 colour = mix(base * v_light, spec, f * dielectric_specular);
 #else
 	vec3 n = normalize(v_world_normal);
+	vec3 face = n;
 #ifndef NO_NORMAL_MAP
 	if (has_normal_tex) {
 		// Z reconstructed, not read: a hint_normal map compresses to two-channel
@@ -276,7 +283,7 @@ void fragment() {
 		vec3(0.0), vec3(1.0));
 	float inside = gi_unbounded ? 1.0 : min(min(slack.x, slack.y), slack.z);
 
-	vec3 c = clamp(uvw, vec3(0.0), vec3(1.0));
+	vec3 c = clamp(uvw + face * gi_ahead / gi_size, vec3(0.0), vec3(1.0));
 	vec4 dr = texture(gi_dir, c);
 	vec3 l = normalize(dr.rgb * 2.0 - 1.0);
 	float ndl = clamp((dot(n, l) + diffuse_wrap) / (1.0 + diffuse_wrap), 0.0, 1.0);

@@ -47,6 +47,11 @@ const KITCHEN_LAYER := 1 << 2
 const KITCHEN_DRAWER_BOX := Vector3(0.05, 0.12, 0.34)
 ## The bedroom's door counts as open past this, or whenever its latch is off.
 const DOOR_SHOW_DEG := 0.25
+## What of the living room's shell sees the bedroom's doorway, and takes its lamps' light through it (_apply_spill).
+const SPILL_PARTS := ["floor", "wall", "ceiling", "trim", "kitchen"]
+## How clear the doorway must be for the lamps to reach through it on a headset's props. Their volume is one light state or
+## another, never a fade.
+const DOORWAY_PROPS := 0.5
 ## How often, in seconds, what has been carried or put down since is looked at again while a room is hidden.
 const ROOMS_POLL := 0.5
 ## The blended layers, back to front: the storm and the city's lights, the rail's glass, the window. All BELOW 0, the
@@ -175,6 +180,9 @@ var _wind_out: AudioStreamPlayer = null
 var _glass_z := 3.0
 var _split_x := INF
 var _bed_door: Node3D = null
+## How much of the bedroom's doorway its leaf leaves clear, 0 to 1.
+var _doorway := 0.0
+var _spilling := false
 var _bed_probe: ReflectionProbe = null
 ## What each room is made of: the GLB's parts, the doors that are one room's alone.
 var _living_nodes: Array[Node3D] = []
@@ -418,6 +426,7 @@ func _build_materials() -> void:
 			m.set_shader_parameter("shadow_strength", float(SHADOW_STRENGTH["surface"]))
 			m.set_shader_parameter("cone_attenuation", RIG_CONE_ATTENUATION)
 			m.set_shader_parameter("room_tag", 2.0 * (BED_LIGHT_SPECULAR if part in BAKED_BED else ROOM_LIGHT_SPECULAR))
+		m.set_shader_parameter("spill_tex", _tex(data["bedroom"]["spill"]["bed" if part in BAKED_BED else "light"]))
 		_mats[part] = m
 	# the snow: the same baked light, turned by a scanned surface's relief
 	var sn: Dictionary = data["snow"]
@@ -628,6 +637,8 @@ func _build_lights() -> void:
 		var stops := _stops_at(str(d["group"]))
 		if stops.has_volume():
 			l.set_meta("prop_box", global_transform * stops)
+			var way: Array = data["bedroom"]["doorway"]
+			l.set_meta("prop_doorway", global_transform * AABB(_v3(way[0]) - _v3(way[1]) * 0.5, _v3(way[1])))
 		l.add_to_group("no_shadow")
 		add_child(l)
 		if d.has("pos"):
@@ -753,12 +764,19 @@ func prop_volume_bounds() -> AABB:
 
 
 ## Every light state the wall switches reach, for the run-time prop volume to build ahead (it asks the nodes of its
-## BOUNDS_GROUP): which of this set's lights are on and off in it, and its ambient, linear.
+## BOUNDS_GROUP): which of this set's lights are on and off in it, whether the bedroom's doorway is clear, and its ambient,
+## linear. Built from the last to the first: with the door shut before with it open.
 func prop_volume_states() -> Array:
+	return _volume_states(true) + _volume_states(false)
+
+
+func _volume_states(clear: bool) -> Array:
 	var out: Array = []
 	for s: String in data["states"]:
 		var sw: Array = data["states"][s]
 		for bed: bool in [true, false]:
+			if clear and not bed and not bool(sw[0]):
+				continue        # both rooms dark: nothing to come through
 			var lit := {"room": bool(sw[0]), "balcony": bool(sw[1]), "bed": bed, "always": true}
 			var on: Array[Light3D] = []
 			var off: Array[Light3D] = []
@@ -767,7 +785,32 @@ func prop_volume_states() -> Array:
 					on.append(l)
 				else:
 					off.append(l)
-			out.append({"on": on, "off": off, "ambient": _linear_ambient(data["ambient"][s]), "zones": _bed_zone(bed)})
+			var way := 1.0 if clear else 0.0
+			out.append({"on": on, "off": off, "ambient": _living_ambient(s, bed, way), "zones": _bed_zone(bed, bool(sw[0]), way),
+				"doorway": clear})
+	return out
+
+
+## Whether a lamp reaches through the bedroom's doorway on a headset's props (RuntimePropVolume).
+func prop_volume_doorway() -> bool:
+	return _doorway >= DOORWAY_PROPS
+
+
+## A room's ambient, linear, with what the other room's lamps add through a doorway this clear: its share of what the
+## room's own lamps would (measured off the bake, `spill_share`).
+func _living_ambient(s: String, bed: bool, way: float) -> Vector3:
+	var amb: Dictionary = data["ambient"]
+	var out := _linear_ambient(amb[s])
+	if bed and way > 0.0:
+		out += (_linear_ambient(amb["room"]) - _linear_ambient(amb["off"])) * float(data["bedroom"]["spill_share"]["light"]) * way
+	return out
+
+
+func _bed_ambient(bed: bool, room: bool, way: float) -> Vector3:
+	var amb: Dictionary = data["bedroom"]["ambient"]
+	var out := _linear_ambient(amb["bed" if bed else "off"])
+	if room and way > 0.0:
+		out += (_linear_ambient(amb["bed"]) - _linear_ambient(amb["off"])) * float(data["bedroom"]["spill_share"]["bed"]) * way
 	return out
 
 
@@ -777,14 +820,19 @@ static func _linear_ambient(amb: Array) -> Vector3:
 
 ## The bedroom's own ambient, for RuntimePropVolume: what its switch gives it, whatever the living room's says.
 func prop_volume_zones() -> Array:
-	return _bed_zone(bed_on)
+	return _bed_zone(bed_on, room_on, _volume_way())
 
 
-func _bed_zone(on: bool) -> Array:
+## The doorway as a headset's props know it: clear or not.
+func _volume_way() -> float:
+	return 1.0 if prop_volume_doorway() else 0.0
+
+
+func _bed_zone(on: bool, room: bool, way: float) -> Array:
 	var b: Dictionary = data["bedroom"]
 	var lo := Vector3(_split_x, -1.0, _v3(b["min"]).z - 1.0)
 	var hi := Vector3(_v3(b["max"]).x + 1.0, _v3(b["max"]).y + 1.0, _glass_z)
-	return [{"box": global_transform * AABB(lo, hi - lo), "ambient": _linear_ambient(b["ambient"]["bed" if on else "off"])}]
+	return [{"box": global_transform * AABB(lo, hi - lo), "ambient": _bed_ambient(on, room, way)}]
 
 
 func _collider_body(body_name: String, layer: int, boxes: Array) -> StaticBody3D:
@@ -1069,6 +1117,40 @@ func _bed_door_open() -> bool:
 	return float(_bed_door.call("get_angle_deg")) > DOOR_SHOW_DEG or not bool(_bed_door.call("is_latched"))
 
 
+## How much of a doorway a leaf at this angle leaves clear: what its edge no longer covers, seen straight on.
+static func doorway_clear(degrees: float) -> float:
+	return 1.0 - cos(deg_to_rad(clampf(degrees, 0.0, 90.0)))
+
+
+## The bedroom's door as it moves: the light through it grows with the gap.
+func _follow_bed_door() -> void:
+	var clear := 1.0        # the demo's opening stands empty
+	if _bed_door != null:
+		clear = doorway_clear(float(_bed_door.call("get_angle_deg"))) if _bed_door_open() else 0.0
+	if is_equal_approx(clear, _doorway):
+		return
+	var was := prop_volume_doorway()
+	_doorway = clear
+	_apply_spill()
+	_apply_ambient()
+	if prop_volume_doorway() != was:
+		_refresh_volume()
+
+
+## Each room's lamps on the OTHER room's shell, through the door: baked alone, added as far as the door is open.
+func _apply_spill() -> void:
+	var bd: Dictionary = data["bedroom"]
+	for e: Array in [[SPILL_PARTS, "light", bed_on], [BAKED_BED, "bed", room_on]]:
+		var level := float(bd["spill_range"][e[1]]) * _doorway if e[2] else 0.0
+		for part: String in e[0]:
+			(_mats[part] as ShaderMaterial).set_shader_parameter("spill", level)
+	var now := _doorway > 0.0 and (room_on or bed_on)
+	if now != _spilling:
+		_spilling = now
+		print("[chicago] light through the bedroom's door: %s" % ("none" if not now else "into the bedroom" if not bed_on
+			else "into the living room" if not room_on else "both ways"))
+
+
 func _update_rooms(delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	var side := side_of(to_local(cam.global_position)) if cam != null else "out"
@@ -1234,6 +1316,7 @@ func _apply_state() -> void:
 		var m := _mats[part] as ShaderMaterial
 		m.set_shader_parameter("light_tex", _tex(bd["lightmaps"][bed]))
 		m.set_shader_parameter("light_range", float(bd["lightmap_range"][bed]))
+	_apply_spill()
 	(_mats["glow_bed"] as ShaderMaterial).set_shader_parameter("level", float(bd["glow"]["on" if bed_on else "off"]))
 	var sn: Dictionary = data["snow"]
 	(_mats["snow"] as ShaderMaterial).set_shader_parameter("lamp", float(sn["lamp"]) if balcony_on else 0.0)
@@ -1256,23 +1339,27 @@ func _apply_state() -> void:
 		m.set_shader_parameter("lamp_light", _v3(st["lamp_light"]) if balcony_on else Vector3.ZERO)
 	_apply_ambient()
 	_apply_lamps()
-	# On a headset the doors and the switch plate take their light from a volume built off these lights: told now,
-	# it changes with the walls instead of at its next look (half a second) plus a build.
+	_refresh_volume()
+	_recapture(_probe, living_shown)
+	_recapture(_bed_probe, bed_shown)
+
+
+## On a headset the doors and the switch plate take their light from a volume built off these lights: told now, it
+## changes with the walls instead of at its next look (half a second) plus a build.
+func _refresh_volume() -> void:
 	var vol := get_parent().get_node_or_null("RuntimePropVolume") if get_parent() != null else null
 	if vol != null and vol.has_method("refresh"):
 		vol.call("refresh")
-	_recapture(_probe, living_shown)
-	_recapture(_bed_probe, bed_shown)
 
 
 ## The ambient on what Godot lights: the living room's, or on a desktop the bedroom's while the player is in it. (A
 ## headset's comes from the prop volume, which knows both rooms at once: prop_volume_zones.)
 func _apply_ambient() -> void:
-	var amb: Array = data["ambient"][state]
-	if dynamic and _side == "bed":
-		amb = data["bedroom"]["ambient"]["bed" if bed_on else "off"]
-	_env.ambient_light_color = _color(amb[0])
-	_env.ambient_light_energy = float(amb[1]) * (DESKTOP_AMBIENT if dynamic else 1.0)
+	var way := _doorway if dynamic else _volume_way()
+	var amb := _bed_ambient(bed_on, room_on, way) if dynamic and _side == "bed" else _living_ambient(state, bed_on, way)
+	var level := maxf(maxf(amb.x, amb.y), maxf(amb.z, 0.0001))
+	_env.ambient_light_color = _color([amb.x / level, amb.y / level, amb.z / level])
+	_env.ambient_light_energy = level * (DESKTOP_AMBIENT if dynamic else 1.0)
 
 
 ## Each lamp by its switch; on a desktop a hidden room's lamps are off as well (they cast, and light nothing seen). A
@@ -1316,6 +1403,7 @@ func _push_shadow_lights(parts: Array, bed: bool) -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	_update_rooms(delta)
+	_follow_bed_door()
 	# the wind gusts: never still, now and then half again as hard
 	var gust := 0.85 + 0.22 * sin(_t * 0.13) + 0.16 * sin(_t * 0.31 + 1.7) + 0.10 * sin(_t * 0.83 + 0.4)
 	var vel := _wind * gust

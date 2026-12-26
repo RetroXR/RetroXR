@@ -20,7 +20,7 @@ RetroXR-models `rooms/chicago` from OpenStreetMap (credited in the About panel, 
 **GENERATED means written by RetroXR-models `rooms/chicago/make_scenes.py`** (`build_all.py --from scenes`; the
 checkout found by `--project`, `$RETROXR_PROJECT` or `~/RetroXR-project`): change the generator and run it, never
 the file. `rooms/chicago/import_game.py` then imports new assets as they ship: textures VRAM Compressed, High
-Quality on `lightmap_*`, `bed_*`, `reflect_*`, `outside_*`, `home_wall` and `floor`, the GLB at `generate_lods=false`. The
+Quality on `lightmap_*`, `bed_*`, `spill_*`, `reflect_*`, `outside_*`, `home_wall` and `floor`, the GLB at `generate_lods=false`. The
 script and shaders are hand-written and live only here; the models repo's `godot_demo` stages its copy of the set
 from this checkout at the same `res://` paths, so **`chicago_set.gd` must keep running with no game around it**:
 `VRSlidingDoor`, `VRDoor` and the interior door's model are looked up by path, never by class, and the demo falls
@@ -36,8 +36,8 @@ It was a studio until 2026-12-22. The living room kept its size, its place and i
 (`BedroomClosetLeft`, `BedroomClosetRight`: `VRSlidingDoor`s, each covering half), a bathroom door that never opens
 (`BathDoor`), a kitchenette in the living room (it opens, below) and the balcony run along both. The bedroom has its own
 1024 lightmap in two states (`BED_PASSES`: dark, lamps on; `BAKED_BED`), its own reflection in its window, its own
-probe and its own switch (group `chicago_bedroom`, `set_bedroom`). **Each room is baked with the door SHUT**: no light
-of one lies on the other's floor, and the balcony's lamp and the storm by the bedroom's window do not know the
+probe and its own switch (group `chicago_bedroom`, `set_bedroom`). **Each room is baked with the door SHUT**: what comes
+through it open is a bake of its own (next section), and the balcony's lamp and the storm by the bedroom's window do not know the
 bedroom's switch.
 
 **With that door shut, the room the player is not in is hidden, and everything standing in it** (`_update_rooms`,
@@ -59,6 +59,35 @@ A lamp knows its side of the wall three ways: on a desktop the shell reads only 
 (`ROOM_LIGHT_SPECULAR`, `BED_LIGHT_SPECULAR`), and three shadow-only boxes (`divider`) stop a lamp on what the player
 brought; on a headset a lamp's `prop_box` meta and `prop_volume_zones()` (the bedroom's own ambient) do it in
 `RuntimePropVolume`, to within its 0.3 m texel. `chicago_room_tests` `rooms/`.
+
+## The light through the bedroom's open door (2026-12-26)
+
+With one room lit and the other dark, the light stopped dead at the threshold: a lit floor ending in a straight line, and
+an open door leaf glowing white in the dark room. Now each room's lamps are baked ALONE as the OTHER room sees them with the
+door at 105 degrees (`bake.py` `spill`, `params.SPILL`), two 1024 maps on the two atlases' own layouts (`spill_light` the
+living room's, `spill_bed` the bedroom's). Light adds, so one map serves every state of the room's own switch.
+
+- **The shell**: `doorway.gdshaderinc` in `baked_surface` and `baked_surface_shadowed`, `spill` = the map's range times how much of
+  the doorway the leaf leaves clear (`doorway_clear`: 1 - cos of the angle, so half open is a third of it). `_follow_bed_door` moves
+  it with the door. At 0 (the door shut, or those lamps off) nothing is fetched. The map is the light at 105 degrees, dimmed: the
+  wedge on the floor does not swing with the leaf.
+- **A shadow on a desktop takes none of it away**: the shell's shadows are a fraction of its OWN room's lamps.
+- **What stands in the room**: on a desktop the real lamps cast through the opening in the divider, as before. On a headset
+  `RuntimePropVolume` lets a lamp past its `prop_box` where it sees through its `prop_doorway` (an AABB filling the opening), once
+  the doorway is half clear (`DOORWAY_PROPS`, 60 degrees; `prop_volume_doorway`): the volume is one state or another, never a fade.
+  That is 6 states more to build ahead (14 in all, so `CACHE_MAX` went from 16 to 32).
+- **A shut door's dark side glowed on a headset**, before any of this: one volume holds both rooms and its texel (0.3 m) is
+  thicker than the wall, so a surface at the wall blended the lit room in. A volume of two rooms (`prop_volume_zones`) is read
+  a texel in front of the surface (`gi_ahead`, `RuntimePropVolume.reads_ahead`), so each side has the room it faces. 0 everywhere
+  else.
+- **Both ambients follow**, by `spill_share`: the light on a middling texel beside what the room's own lamps give it there (4% of
+  the bedroom's, half a percent of the living room's).
+- **The strip the shut door stood on was baked black**, and with the door open it was a dark line between two lit floors.
+  `bake.py` `sill` lights it again in every pass.
+- The path tracer needs none of this: its lamps are real.
+
+`chicago_room_tests` `doorway/`; how it looks: `chicago_light_probe --door=100 --bed=off --states=room --cams=doorway,from_bed,bed_door`
+(`--volume` for the headset's props).
 
 ## The kitchenette opens (2026-12-22)
 

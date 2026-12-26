@@ -30,6 +30,7 @@ func _ready() -> void:
 	await _the_set()
 	await _options()
 	await _rooms()
+	await _doorway()
 	await _kitchen()
 	await _lit()
 	await _flat()
@@ -163,12 +164,14 @@ func _the_set() -> void:
 	# ...and it is told of a wall switch, and has every state the switches reach to build ahead: left to its poll
 	# the doors' light trailed the walls' by up to half a second and a build
 	var ahead: Array = set_node.call("prop_volume_states")
-	_eq(ahead.size(), 2 * (data["states"] as Dictionary).size(), "set/a light state for the props' volume a switch state, the bedroom's with it")
+	# ...and each again with the bedroom's door open, but the two with both rooms dark (nothing comes through it)
+	_eq(ahead.size(), 4 * (data["states"] as Dictionary).size() - 2, "set/a light state for the props' volume a switch state, the bedroom's and its door's with it")
+	_ok(not bool(ahead[-1]["doorway"]) and bool(ahead[0]["doorway"]), "set/...the door shut built first (the last of them)")
 	var keys := {}
 	for st: Dictionary in ahead:
 		var on_lights: Array[Light3D] = []
 		on_lights.assign(st["on"])
-		keys[RuntimePropVolume._key(on_lights, st["ambient"], st["zones"])] = true
+		keys[RuntimePropVolume._key(on_lights, st["ambient"], st["zones"], st["doorway"])] = true
 		_eq((st["on"] as Array).size() + (st["off"] as Array).size(), (data["lights"] as Array).size(), "set/...each naming every lamp, on or off")
 	_eq(keys.size(), ahead.size(), "set/...and no two alike")
 	_ok(RuntimePropVolume.new().has_method("refresh"), "set/the volume takes a switch's word at once")
@@ -466,6 +469,151 @@ func _holes_by_the_door(set_node: Node3D, side: float) -> int:
 			if not met:
 				holes += 1
 	return holes
+
+
+# --- doorway/ -------------------------------------------------------------------
+
+## Counts what the set tells a headset's props.
+class VolumeStub extends Node:
+	var told := 0
+	func refresh() -> void:
+		told += 1
+
+
+## The light through the bedroom's open door: each room's lamps on the other room's shell, as far as the door is open,
+## and on what stands there.
+func _doorway() -> void:
+	if not _wanted("doorway/"):
+		return
+	var script: GDScript = load("res://Scripts/Objects/room/chicago/chicago_set.gd")
+	var clear := func(deg: float) -> float: return float(script.call("doorway_clear", deg))
+	_ok(clear.call(0.0) == 0.0 and is_equal_approx(clear.call(90.0), 1.0) and is_equal_approx(clear.call(105.0), 1.0),
+		"doorway/shut it is closed, square to the wall and past it wide open")
+	_ok(clear.call(20.0) < clear.call(45.0) and clear.call(45.0) < clear.call(70.0), "doorway/...and the gap grows between")
+	var living: Array = script.get_script_constant_map()["SPILL_PARTS"]
+	for mode: String in ["off", "on"]:
+		var room := Node3D.new()
+		room.name = "Room"
+		add_child(room)
+		var stub := VolumeStub.new()
+		stub.name = "RuntimePropVolume"
+		room.add_child(stub)
+		var set_node := (load(SET_SCENE) as PackedScene).instantiate() as Node3D
+		set_node.name = "Set"
+		set_node.set("force_dynamic", mode)
+		room.add_child(set_node)
+		await get_tree().process_frame
+		var mats: Dictionary = set_node.get("_mats")
+		var bd: Dictionary = set_node.get("data")["bedroom"]
+		var full := {"living": float(bd["spill_range"]["light"]), "bed": float(bd["spill_range"]["bed"])}
+		_ok(full["living"] > 0.0 and full["bed"] > 0.0, "doorway/%s: both maps have a range" % mode)
+		# what reaches a room's shell, the same on every part of it (-1: they differ)
+		var spill := func(which: String) -> float:
+			var parts: Array = living if which == "living" else BAKED_BED
+			var v := float((mats[parts[0]] as ShaderMaterial).get_shader_parameter("spill"))
+			for p: String in parts:
+				if not is_equal_approx(float((mats[p] as ShaderMaterial).get_shader_parameter("spill")), v):
+					return -1.0
+			return v
+		var on_shader := 0
+		var wrong_map := 0
+		for p: String in living + BAKED_BED:
+			var m := mats[p] as ShaderMaterial
+			on_shader += 1 if m.shader.get_shader_uniform_list().any(func(u: Dictionary) -> bool: return u["name"] == "spill") else 0
+			var want: Texture2D = load("res://imported-assets/chicago_tower/" + str(bd["spill"]["bed" if p in BAKED_BED else "light"]))
+			wrong_map += 0 if m.get_shader_parameter("spill_tex") == want else 1
+		_eq(on_shader, living.size() + BAKED_BED.size(), "doorway/%s: every surface that sees the door takes light through it" % mode)
+		_eq(wrong_map, 0, "doorway/%s: ...from its own atlas's map" % mode)
+		var door := set_node.get_node("BedroomDoor") as VRDoor
+		set_node.call("set_state_name", "room")
+		set_node.call("set_bedroom", false)
+		await get_tree().process_frame
+		_ok(spill.call("bed") == 0.0 and spill.call("living") == 0.0, "doorway/%s: the door shut, nothing comes through" % mode)
+		var dark := _luma(set_node.call("prop_volume_zones")[0]["ambient"])
+		var told := stub.told
+		door.open_to(45.0, false)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var half: float = spill.call("bed")
+		_ok(half > 0.0 and half < full["bed"] * 0.6, "doorway/%s: half open, some of it" % mode, "%.3f of %.3f" % [half, full["bed"]])
+		_eq(stub.told, told, "doorway/%s: ...the props' volume is left alone" % mode)
+		door.open_to(105.0, false)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_ok(is_equal_approx(spill.call("bed"), full["bed"]), "doorway/%s: wide open, the living room's lamps are on the bedroom's shell" % mode)
+		_eq(spill.call("living"), 0.0, "doorway/%s: ...and the dark bedroom sends nothing back" % mode)
+		_eq(stub.told, told + 1, "doorway/%s: ...and the props' volume is told, once" % mode)
+		_ok(_luma(set_node.call("prop_volume_zones")[0]["ambient"]) > dark * 1.2, "doorway/%s: ...and what stands in the bedroom is less dark" % mode)
+		set_node.call("set_bedroom", true)
+		_ok(is_equal_approx(spill.call("living"), full["living"]), "doorway/%s: the bedroom's switch reaches the living room" % mode)
+		set_node.call("set_state_name", "off")
+		_ok(spill.call("bed") == 0.0 and is_equal_approx(spill.call("living"), full["living"]), "doorway/%s: the living room's off: the bedroom's light alone" % mode)
+		set_node.call("set_bedroom", false)
+		_ok(spill.call("bed") == 0.0 and spill.call("living") == 0.0, "doorway/%s: both off, nothing" % mode)
+		set_node.call("set_state_name", "room")
+		if mode == "off":
+			_through_the_door(set_node)
+		door.close(false)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_ok(spill.call("bed") == 0.0, "doorway/%s: shut again, nothing" % mode)
+		_ok(is_equal_approx(_luma(set_node.call("prop_volume_zones")[0]["ambient"]), dark), "doorway/%s: ...and the bedroom as dark as it was" % mode)
+		room.queue_free()
+		await get_tree().process_frame
+
+
+## A headset's props: the living room's lamps light what they see through the opening, and nothing beside it.
+func _through_the_door(set_node: Node3D) -> void:
+	var lamps: Array[Light3D] = []
+	for n: Node in set_node.get_children():
+		if n is OmniLight3D and str(n.get_meta("group")) == "room":
+			lamps.append(n)
+	var at := func(p: Vector3, open: bool) -> float:
+		var out := RuntimePropVolume.compute(RuntimePropVolume._snapshot(lamps, open), AABB(p - Vector3.ONE * 0.05, Vector3.ONE * 0.1), Vector3i.ONE, Vector3.ZERO)
+		return (out[0] as PackedByteArray).decode_half(0)
+	var by_door := Vector3(4.3, 0.55, -0.975)
+	var by_wall := Vector3(4.3, 0.55, 1.5)
+	_ok(at.call(by_door, true) > 0.02 and at.call(by_door, false) == 0.0, "doorway/a thing by the open door has the lamps' light, shut none",
+		"%.3f" % at.call(by_door, true))
+	_eq(at.call(by_wall, true), 0.0, "doorway/...one behind the wall has none either way")
+	_door_sides(set_node, lamps)
+	_ok(at.call(Vector3(0, 1, 0), true) == at.call(Vector3(0, 1, 0), false), "doorway/...and their own room is as it was")
+	_ok(RuntimePropVolume._key(lamps, Vector3.ZERO, [], true) != RuntimePropVolume._key(lamps, Vector3.ZERO, [], false),
+		"doorway/the door open is a light state of its own")
+	var none: Array[Light3D] = []
+	_eq(RuntimePropVolume._key(none, Vector3.ZERO, [], true), RuntimePropVolume._key(none, Vector3.ZERO, [], false), "doorway/...but not with those lamps off")
+
+
+## The shut door on a headset, the living room lit: its bedroom side is dark. The volume's texels are thicker than the wall,
+## so read at the surface both sides had the lit room's light (the control), and each reads a texel in front of itself.
+func _door_sides(set_node: Node3D, lamps: Array[Light3D]) -> void:
+	var door := set_node.get_node("BedroomDoor") as Node3D
+	var mid := door.global_position + Vector3(0.0, 1.0, 0.0)
+	var glow := 0.0
+	var dark := 0.0
+	var lit := INF
+	# where the texels fall against the wall is the room's bounds' affair: a texel's worth of offsets, not one
+	for i in 6:
+		var bounds := AABB(Vector3(-4.0 + i * 0.05, 0.0, -3.0), Vector3(12.0, 2.7, 6.0))
+		var dims := Vector3i((bounds.size / RuntimePropVolume.TEXEL).ceil())
+		var out := RuntimePropVolume.compute(RuntimePropVolume._snapshot(lamps, false), bounds, dims, Vector3.ZERO)
+		var ahead := RuntimePropVolume.reads_ahead(bounds.size, dims)
+		var read := func(p: Vector3) -> float:      # the sampler's blend, across the wall
+			var u := (p - bounds.position) / bounds.size * Vector3(dims) - Vector3.ONE * 0.5
+			var x := floori(u.x)
+			var row := roundi(u.y) * dims.x + roundi(u.z) * dims.x * dims.y
+			var a := (out[0] as PackedByteArray).decode_half((row + x) * 8)
+			return lerpf(a, (out[0] as PackedByteArray).decode_half((row + x + 1) * 8), u.x - x)
+		glow = maxf(glow, read.call(mid + Vector3(0.02, 0, 0)))
+		dark = maxf(dark, read.call(mid + Vector3(0.02 + ahead, 0, 0)))
+		lit = minf(lit, read.call(mid - Vector3(0.02 + ahead, 0, 0)))
+	_ok(glow > 0.02, "doorway/read at its surface, the shut door's dark side glows (the control)", "%.3f" % glow)
+	_ok(dark < 0.001, "doorway/...read a texel in front of it, it is dark", "%.3f" % dark)
+	_ok(lit > 0.02, "doorway/...and the lit side is lit", "%.3f" % lit)
+
+
+static func _luma(c: Vector3) -> float:
+	return c.x * 0.2126 + c.y * 0.7152 + c.z * 0.0722
 
 
 # --- kitchen/ -------------------------------------------------------------------

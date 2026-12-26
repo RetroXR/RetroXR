@@ -192,6 +192,15 @@ func _ready() -> void:
 	_ok(replacement.get_shader_parameter("gi_unbounded") == true, "unbounded/a volume that says so reaches the props")
 	lighting._on_volume_changed(volume)
 	_ok(replacement.get_shader_parameter("gi_unbounded") == false, "unbounded/...and goes again with it")
+	# One volume over two rooms: each side of the door between them reads the room it faces, a texel out.
+	for code: String in [(load(PropLighting.PROP_SHADER) as Shader).code, two_sided]:
+		_ok(code.contains("vec3 c = clamp(uvw + face * gi_ahead / gi_size,"), "ahead/both variants read in front of the surface")
+	_ok(two_sided.find("n = -n;") < two_sided.find("vec3 face = n;"), "ahead/...a back face in front of the back")
+	_ok(replacement.get_shader_parameter("gi_ahead") == 0.0, "ahead/one room's volume is read where the surface is")
+	lighting._on_volume_changed({"irr": null, "dir": null, "min": Vector3.ZERO, "size": Vector3.ONE, "ahead": 0.3})
+	_ok(replacement.get_shader_parameter("gi_ahead") == 0.3, "ahead/a volume that says so reaches the props")
+	lighting._on_volume_changed(volume)
+	_ok(replacement.get_shader_parameter("gi_ahead") == 0.0, "ahead/...and goes again with it")
 	var sun_row := {"kind": 2, "col": Vector3.ONE, "dir": Vector3.UP}
 	var lamp_row := {"kind": 0, "col": Vector3.ONE, "pos": Vector3.ZERO, "range": 3.0, "decay": 1.0}
 	_ok(RuntimePropVolume.is_uniform([sun_row]) and RuntimePropVolume.is_uniform([]),
@@ -218,6 +227,7 @@ func _ready() -> void:
 			break
 		await get_tree().process_frame
 	_ok(not built.is_empty() and bool(built["unbounded"]), "unbounded/a sun-lit room's volume is built without an edge")
+	_ok(not built.is_empty() and float(built["ahead"]) == 0.0, "ahead/one room's volume is built to be read in place")
 	var lights_were := QualityManager.screen_lights_enabled
 	QualityManager.screen_lights_enabled = true
 	var glow := ScreenCastLight.new()

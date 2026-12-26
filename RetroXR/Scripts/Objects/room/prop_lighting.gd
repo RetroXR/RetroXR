@@ -407,6 +407,7 @@ func _set_live_volume(rid: RID, volume: Dictionary) -> void:
 	RenderingServer.material_set_param(rid, "gi_size", volume["size"])
 	RenderingServer.material_set_param(rid, "gi_tint", volume.get("tint", Vector3.ONE))
 	RenderingServer.material_set_param(rid, "gi_unbounded", bool(volume.get("unbounded", false)))
+	RenderingServer.material_set_param(rid, "gi_ahead", float(volume.get("ahead", 0.0)))
 
 
 ## The prop shader reading a StandardMaterial3D's own parameters (the shader's note on NATIVE_PARAMS), by variant.
@@ -983,6 +984,7 @@ func _set_volume(mat: ShaderMaterial, volume: Dictionary) -> void:
 	mat.set_shader_parameter("gi_size", volume["size"])
 	mat.set_shader_parameter("gi_tint", volume.get("tint", Vector3.ONE))
 	mat.set_shader_parameter("gi_unbounded", bool(volume.get("unbounded", false)))
+	mat.set_shader_parameter("gi_ahead", float(volume.get("ahead", 0.0)))
 
 
 ## The controller art the XR runtime hands over is not a prop, and converting it

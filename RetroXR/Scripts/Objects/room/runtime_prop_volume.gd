@@ -35,7 +35,7 @@ const INTERIOR_LAYER := 1
 const BOUNDS_GROUP := &"prop_volume_bounds"
 ## Light states kept once built (a room has a handful: its wall switches' combinations), so a switch thrown back is
 ## answered at once.
-const CACHE_MAX := 16
+const CACHE_MAX := 32
 
 var room: Node3D
 var _prop: PropLighting
@@ -179,8 +179,11 @@ static func _of_a_screen(light: Node) -> bool:
 
 func _fingerprint() -> String:
 	var parts := PackedStringArray()
-	for l in _lights():
+	var lights := _lights()
+	for l in lights:
 		parts.append("%d:%.3f:%s" % [l.get_instance_id(), l.light_energy, l.light_color.to_html()])
+	if RuntimePropVolume._comes_through(lights, _doorway()):
+		parts.append("doorway")
 	return ",".join(parts)
 
 
@@ -195,7 +198,7 @@ func refresh() -> void:
 
 
 ## What a built volume is kept under: the lights that made it and the ambient.
-static func _key(lights: Array[Light3D], ambient: Vector3, zones: Array = []) -> String:
+static func _key(lights: Array[Light3D], ambient: Vector3, zones: Array = [], doorway := false) -> String:
 	var parts := PackedStringArray()
 	for l in lights:
 		parts.append("%d:%.3f:%s" % [l.get_instance_id(), l.light_energy, l.light_color.to_html()])
@@ -203,6 +206,8 @@ static func _key(lights: Array[Light3D], ambient: Vector3, zones: Array = []) ->
 	for z: Dictionary in zones:
 		var a: Vector3 = z["ambient"]
 		parts.append("zone %d/%d/%d" % [roundi(a.x * 500.0), roundi(a.y * 500.0), roundi(a.z * 500.0)])
+	if RuntimePropVolume._comes_through(lights, doorway):
+		parts.append("doorway")
 	return ",".join(parts)
 
 
@@ -216,11 +221,12 @@ func _rebuild() -> void:
 		_bounds = _room_bounds(lights)
 	var ambient := _ambient()
 	var zones := _zones()
-	var key := RuntimePropVolume._key(lights, ambient, zones)
+	var doorway := _doorway()
+	var key := RuntimePropVolume._key(lights, ambient, zones, doorway)
 	if _cache.has(key):
 		_use(_cache[key])       # a state seen before (or built ahead): at once
 		return
-	_build(key, RuntimePropVolume._snapshot(lights), ambient, true, zones)
+	_build(key, RuntimePropVolume._snapshot(lights, doorway), ambient, true, zones)
 
 
 ## Where in the room the ambient is another (a node of BOUNDS_GROUP answers `prop_volume_zones()`: for each, a world
@@ -233,15 +239,32 @@ func _zones() -> Array:
 	return out
 
 
+## Whether the door between the rooms stands open (a node of BOUNDS_GROUP answers `prop_volume_doorway()`): lamps reach
+## through it then.
+func _doorway() -> bool:
+	for n: Node in get_tree().get_nodes_in_group(BOUNDS_GROUP):
+		if room.is_ancestor_of(n) and n.has_method("prop_volume_doorway"):
+			return bool(n.call("prop_volume_doorway"))
+	return false
+
+
+## A light state is another one with the door open only if a lamp that is on has a doorway to shine through.
+static func _comes_through(lights: Array[Light3D], doorway: bool) -> bool:
+	return doorway and lights.any(func(l: Light3D) -> bool: return l.has_meta("prop_doorway"))
+
+
 ## A lamp with a `prop_box` meta (a world AABB) lights nothing outside it: the wall between two rooms, which this
-## arithmetic does not otherwise see.
-static func _snapshot(lights: Array[Light3D]) -> Array:
+## arithmetic does not otherwise see. With `doorway` (the door stands open) it also lights what it sees through its
+## `prop_doorway`, a world AABB filling the opening in that wall.
+static func _snapshot(lights: Array[Light3D], doorway := false) -> Array:
 	var snap: Array = []
 	for l in lights:
 		var col := l.light_color.srgb_to_linear()
 		var row := {"col": Vector3(col.r, col.g, col.b) * l.light_energy}
 		if l.has_meta("prop_box"):
 			row["box"] = l.get_meta("prop_box")
+			if doorway and l.has_meta("prop_doorway"):
+				row["doorway"] = l.get_meta("prop_doorway")
 		if l is DirectionalLight3D:
 			row["kind"] = 2
 			row["dir"] = l.global_transform.basis.z.normalized()
@@ -282,7 +305,7 @@ func _build(key: String, snap: Array, ambient: Vector3, show: bool, zones: Array
 	var t0 := Time.get_ticks_msec()
 	BackgroundTask.start(func() -> void:
 		var out := RuntimePropVolume.compute(snap, bounds, dims, ambient, zones)
-		_apply.call_deferred(out, bounds, dims, snap.size(), t0, key, show, uniform),
+		_apply.call_deferred(out, bounds, dims, snap.size(), t0, key, show, uniform, not zones.is_empty()),
 		show, "RuntimePropVolume" if show else "RuntimePropVolume (ahead)")
 
 
@@ -337,7 +360,8 @@ static func compute(snap: Array, bounds: AABB, dims: Vector3i, ambient: Vector3,
 				var axis := Vector3.ZERO
 				for row: Dictionary in snap:
 					if row.has("box") and not (row["box"] as AABB).has_point(p):
-						continue
+						if not row.has("doorway") or (row["doorway"] as AABB).intersects_segment(row["pos"], p) == null:
+							continue
 					var kind: int = row["kind"]
 					var to_light: Vector3
 					var atten := 1.0
@@ -380,8 +404,15 @@ static func compute(snap: Array, bounds: AABB, dims: Vector3i, ambient: Vector3,
 	return [irr, dir]
 
 
+## How far in front of itself a surface reads a volume of two rooms (`gi_ahead`): one of its texels, the least that keeps
+## both texels it blends on its own side of the wall.
+static func reads_ahead(size: Vector3, dims: Vector3i) -> float:
+	var texel := size / Vector3(dims)
+	return texel[texel.max_axis_index()]
+
+
 func _apply(out: Array, bounds: AABB, dims: Vector3i, lights: int, t0: int, key: String, show: bool,
-		unbounded := false) -> void:
+		unbounded := false, two_rooms := false) -> void:
 	if show:
 		_busy = false
 	else:
@@ -393,6 +424,7 @@ func _apply(out: Array, bounds: AABB, dims: Vector3i, lights: int, t0: int, key:
 		"dir": _texture(out[1], Image.FORMAT_RGBA8, dims),
 		"min": bounds.position, "size": bounds.size, "tint": Vector3.ONE,
 		"unbounded": unbounded,
+		"ahead": RuntimePropVolume.reads_ahead(bounds.size, dims) if two_rooms else 0.0,
 	}
 	if _cache.size() >= CACHE_MAX:
 		_cache.clear()
@@ -445,9 +477,10 @@ func _build_ahead() -> void:
 				lights.append(l)
 		var ambient: Vector3 = s["ambient"]
 		var zones: Array = s.get("zones", [])
-		var key := RuntimePropVolume._key(lights, ambient, zones)
+		var doorway := bool(s.get("doorway", false))
+		var key := RuntimePropVolume._key(lights, ambient, zones, doorway)
 		if not _cache.has(key):
-			_build(key, RuntimePropVolume._snapshot(lights), ambient, false, zones)
+			_build(key, RuntimePropVolume._snapshot(lights, doorway), ambient, false, zones)
 			return
 
 

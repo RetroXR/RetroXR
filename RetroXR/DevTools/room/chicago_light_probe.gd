@@ -4,6 +4,8 @@
 ## `--states=room,off` keeps to those light states, `--bed=off` puts the bedroom's lamps out, `--door=<deg>` stands the
 ## bedroom's door open (shut, the room the camera is not in is not drawn: `--time` measures both). `--kitchen` stands
 ## the kitchenette open with things on its shelves (cameras `kit`, `kit_low`, `kit_fridge`).
+## `--sweep=<frames>` films the bedroom's door from shut to open (sweep_000.png on, the first camera and state).
+## `--volume` lights the doors and props as a headset does (RuntimePropVolume, with `--dynamic=off`).
 ## Builds the real set (not the room scene: its PlayerRig wants a headset), forces its lighting (`--dynamic`, the
 ## control `off` is the Quest's baked path), and shoots every light state through the data's review cameras and,
 ## with `--props`, a coffee table and a Genesis in the room and a NES on the balcony's table, from `table` and
@@ -46,6 +48,8 @@ var _bed := true
 var _door := 0.0
 ## With --pt=on: the tracer runs but the set keeps its raster shaders (a control for the traced shell's).
 var _set_raster := false
+var _volume := false
+var _sweep := 0
 
 
 func _ready() -> void:
@@ -62,6 +66,10 @@ func _ready() -> void:
 			_props = true
 		elif a == "--kitchen":
 			_kitchen = true
+		elif a.begins_with("--sweep="):
+			_sweep = int(a.trim_prefix("--sweep="))
+		elif a == "--volume":
+			_volume = true
 		elif a == "--time":
 			_time = true
 		elif a.begins_with("--states="):
@@ -110,6 +118,12 @@ func _run() -> void:
 	set_node.call("set_bedroom", _bed)
 	if _door > 0.0:
 		set_node.get_node("BedroomDoor").call("open_to", _door, false)
+	if _volume:
+		var vol := RuntimePropVolume.new()
+		vol.name = "RuntimePropVolume"
+		vol.room = self
+		add_child(vol)
+		await get_tree().create_timer(8.0).timeout      # its states built, the ones ahead too
 	if _kitchen:
 		_open_kitchen(set_node, data)
 		for i in 20:
@@ -146,6 +160,8 @@ func _run() -> void:
 			if img.save_png(path) == OK:
 				written += 1
 			print("[probe] %s %s (%s) -> %s, mean %s" % [n, st, _mode(), path, _mean(img)])
+	if _sweep > 0:
+		await _film_door(set_node, cam, cams[names[0]])
 	if _time:
 		await _measure(set_node, cam, cams["spawn"])
 	print("[probe] %s: %d shots" % ["PASS" if written > 0 else "FAIL", written])
@@ -184,8 +200,14 @@ func _measure(set_node: Node3D, cam: Camera3D, s: Array) -> void:
 	RenderingServer.viewport_set_measure_render_time(vp, true)
 	cam.fov = float(s[2])
 	cam.look_at_from_position(s[0], s[1], Vector3.UP)
-	for st: String in _states:
+	# with the bedroom's door open each state twice: with the light that comes through it, and without
+	for leg: Array in _legs():
+		var st: String = leg[0]
 		set_node.call("set_state_name", st)
+		if not leg[1]:
+			for m: ShaderMaterial in set_node.get("_mats").values():
+				if m.get_shader_parameter("spill_tex") != null:
+					m.set_shader_parameter("spill", 0.0)
 		for i in 60:
 			await get_tree().process_frame
 		var t0 := Time.get_ticks_usec()
@@ -195,8 +217,31 @@ func _measure(set_node: Node3D, cam: Camera3D, s: Array) -> void:
 			await get_tree().process_frame
 			gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp)
 		var ms := float(Time.get_ticks_usec() - t0) / 1000.0 / n
-		print("[probe] time %s %s, door %s: %.3f ms a frame, %.3f ms GPU, %d draws" % [st, _mode(), "open" if _door > 0.0 else "shut",
+		print("[probe] time %s %s, door %s: %.3f ms a frame, %.3f ms GPU, %d draws" % [st, _mode(),
+			"shut" if _door <= 0.0 else "open" if leg[1] else "open, no light through it",
 			ms, gpu / n, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
+
+
+func _film_door(set_node: Node3D, cam: Camera3D, s: Array) -> void:
+	set_node.call("set_state_name", _states[0])
+	cam.fov = float(s[2])
+	cam.look_at_from_position(s[0], s[1], Vector3.UP)
+	var door := set_node.get_node("BedroomDoor")
+	for i in _sweep:
+		door.call("open_to", 105.0 * smoothstep(0.0, 1.0, float(i) / maxf(_sweep - 1, 1.0)), false)
+		for k in 2:
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(_out.path_join("sweep_%03d.png" % i))
+	print("[probe] filmed %d frames" % _sweep)
+
+
+func _legs() -> Array:
+	var out: Array = []
+	for st: String in _states:
+		for lit: bool in ([true, false, true, false] if _door > 0.0 else [true]):
+			out.append([st, lit])
+	return out
 
 
 ## The tracer leaves a surface out until its hit shader has compiled in the background, so on a cold shader cache the
