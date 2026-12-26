@@ -366,6 +366,7 @@ func _ready() -> void:
 	apply_render_scale()
 	RenderingServer.global_shader_parameter_set(&"path_traced", effective_path_tracing())
 	_sync_pt_decals()
+	_sync_pt_hold.call_deferred()   # LoadingOverlay enters the tree after this
 	apply_msaa()
 	apply_post_aa()
 	apply_forced_quality()
@@ -1538,6 +1539,9 @@ func set_path_tracing(on: bool) -> void:
 	_tell_baked_walls()
 	if effective_path_tracing() != was:
 		path_tracing_changed.emit(effective_path_tracing())
+		_sync_pt_hold()
+		if _pt_hold != null and effective_path_tracing():
+			_pt_hold.hold()
 
 
 func set_pt_bounces(count: int) -> void:
@@ -1603,6 +1607,30 @@ func _sync_pt_decals() -> void:
 		_pt_decals.name = "PathTracedDecals"
 		add_child(_pt_decals)
 	_pt_decals.set_active(effective_path_tracing())
+
+
+## The loading card stays up while the tracer leaves surfaces out (PathTracerHold): made when the tracer first runs,
+## gone when it is switched off.
+var _pt_hold: PathTracerHold = null
+
+func _sync_pt_hold() -> void:
+	if not effective_path_tracing():
+		if _pt_hold != null:
+			_pt_hold.queue_free()
+			_pt_hold = null
+		return
+	if _pt_hold != null:
+		return
+	var overlay := get_node_or_null(^"/root/LoadingOverlay")
+	if overlay == null or not PathTracerHold.engine_can_say():
+		push_warning("[PathTracer] the loading card cannot wait for the traced surfaces (overlay %s, engine reports %s)"
+			% [overlay != null, PathTracerHold.engine_can_say()])
+		return
+	_pt_hold = PathTracerHold.new()
+	_pt_hold.name = "PathTracerHold"
+	_pt_hold.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_pt_hold)
+	_pt_hold.watch(overlay)
 
 
 func _configure_path_tracing(env: Environment) -> void:

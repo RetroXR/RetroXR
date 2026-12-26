@@ -233,6 +233,14 @@ editor converts project files. Test from a copy:
    room's shell can be missing for a minute on the first run: the walls gone and what is behind them seen. Not a bug
    to chase: `RenderingServer.get_rendering_not_ready_reasons()` (the fork's, kept through the 4.8-stable rebase) is
    non-zero until frames are final; a probe must wait on it before judging a shot (`chicago_light_probe._wait_ready`).
+   **The player never sees it (2026-12-26): `PathTracerHold` keeps the loading card up** until no surface has been left
+   out for five looks in a row, counted once nothing else holds the card. QualityManager makes it only while the tracer
+   is on; it joins every card that goes up (launch, room change) and puts one up when Path Tracing is switched on in a
+   room. A surface whose shader FAILED would stay pending for good, so it lets go after 3 s with nothing compiling, and
+   after 300 s whatever happens (`loading_overlay_tests` `tracer/`). An object spawned later can still miss for a moment.
+   Measured on the RTX 5070 (editor build, bedroom, one run each), card up after the room was done: first launch 31.5 s,
+   **second launch 30.3 s too**, third 0.9 s; switched on in a running room 34.5 s cold and 34.0 s on the next launch.
+   The compiling is one thread's (`_build_pipeline_worker`), slot after slot; why the second launch pays again is not known.
 5. Godot 4.8-dev logs ~11k "causing RenderingServer synchronizations" warnings a
    run with RetroXR's separate render thread, raster or traced alike.
 9. **The 3D menu tiles crashed the engine -- FIXED** (engine `74f4cceafe`, 2026-12-02, upstream's

@@ -18,13 +18,13 @@ extends "res://Tests/test_suite.gd"
 ## them, so that hangs rather than fails. The panel's own rendering is a question
 ## for Tools/loading_screen_probe.tscn, which has a display.
 
-const GROUPS := ["refcount", "aggregate", "status", "failure", "panel", "place", "card", "layer", "netplay"]
+const GROUPS := ["refcount", "aggregate", "status", "failure", "panel", "place", "card", "layer", "netplay", "tracer"]
 
 var _only := ""
 
 
 func _ready() -> void:
-	get_tree().create_timer(60.0).timeout.connect(func() -> void:
+	get_tree().create_timer(120.0).timeout.connect(func() -> void:
 		print("[test] TIMEOUT")
 		get_tree().quit(1))
 	get_tree().current_scene = self
@@ -52,6 +52,8 @@ func _ready() -> void:
 		await _test_layer()
 	if _want("netplay"):
 		await _test_netplay()
+	if _want("tracer"):
+		await _test_tracer()
 	_clear()
 
 	_finish()
@@ -643,6 +645,54 @@ func _test_netplay() -> void:
 	LoadingOverlay.end(&"netplay")
 	await _settle()
 	LoadingOverlay.join_timeout_s = saved_timeout
+
+
+## Path traced, the room stood without walls, floor and ceiling for 30 s after the card had
+## gone (2026-12-26).
+func _test_tracer() -> void:
+	_clear()
+	await get_tree().process_frame
+	var state := [PathTracerHold.NOT_READY_COMPILING | PathTracerHold.NOT_READY_PENDING]
+	var hold := PathTracerHold.new()
+	hold.reasons = func() -> int: return state[0]
+	add_child(hold)
+	hold.watch(LoadingOverlay)
+	_ok(not LoadingOverlay.is_active(), "tracer/watching alone puts no card up")
+
+	LoadingOverlay.begin(&"room", "LOADING")
+	LoadingOverlay.set_phase(&"room", "RESTORING OBJECTS", 0.2)
+	_ok(LoadingOverlay.owners().has(PathTracerHold.OWNER), "tracer/a card that goes up is held")
+	_ok(_panel().get_node("Screen/StatusLabel").text.begins_with("RESTORING OBJECTS"), "tracer/the words stay the restore's")
+	LoadingOverlay.end(&"room")
+	await get_tree().create_timer(1.5).timeout
+	_ok(LoadingOverlay.is_active() and LoadingOverlay.is_up(), "tracer/the room done, the card stays while surfaces are missing")
+	_ok(_panel().get_node("Screen/StatusLabel").text.begins_with(PathTracerHold.TEXT), "tracer/and says what it waits for")
+	state[0] = PathTracerHold.NOT_READY_COMPILING
+	_ok(await _until(func() -> bool: return not LoadingOverlay.is_up(), 3.0), "tracer/every surface traced, the card goes")
+
+	# While the restore still runs, whole frames say nothing: its objects are not there yet.
+	state[0] = 0
+	LoadingOverlay.begin(&"room", "LOADING")
+	await get_tree().create_timer(1.0).timeout
+	_ok(LoadingOverlay.owners().has(PathTracerHold.OWNER), "tracer/not let go before the room is done")
+	state[0] = PathTracerHold.NOT_READY_COMPILING | PathTracerHold.NOT_READY_PENDING
+	LoadingOverlay.end(&"room")
+	await get_tree().create_timer(1.0).timeout
+	_ok(LoadingOverlay.is_active(), "tracer/so what the restore brought is waited for")
+
+	# A shader that failed leaves its surface out for good.
+	state[0] = PathTracerHold.NOT_READY_PENDING
+	await get_tree().create_timer(1.0).timeout
+	_ok(LoadingOverlay.is_active(), "tracer/nothing compiling for a moment is not the end")
+	_ok(await _until(func() -> bool: return not LoadingOverlay.is_up(), 6.0), "tracer/a surface that never comes does not hold it for ever")
+
+	# Switched on in a running room.
+	state[0] = PathTracerHold.NOT_READY_PENDING | PathTracerHold.NOT_READY_COMPILING
+	hold.hold()
+	_ok(LoadingOverlay.is_up(), "tracer/switched on in the room, a card goes up")
+	hold.queue_free()
+	await _settle()
+	_ok(not LoadingOverlay.is_up(), "tracer/switched off again, it goes")
 
 
 func _join_failed() -> bool:
