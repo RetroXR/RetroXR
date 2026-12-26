@@ -1970,6 +1970,7 @@ static func prepare_shaders(root: Node3D, shapes: bool) -> bool:
 	if not RenderingServer.has_method(&"mesh_prepare_materials"):
 		return false
 	var shapes_left := false
+	var pairs := []
 	var nodes: Array[Node] = [root]
 	nodes.append_array(root.find_children("*", "GeometryInstance3D", true, false))
 	for node: Node in nodes:
@@ -2001,9 +2002,10 @@ static func prepare_shaders(root: Node3D, shapes: bool) -> bool:
 			worn.append(material.get_rid() if material != null else RID())
 			if drawn.material_overlay != null:
 				over.append(drawn.material_overlay.get_rid())
-		RenderingServer.call(&"mesh_prepare_materials", mesh.get_rid(), worn)
+		pairs.append([mesh.get_rid(), worn])
 		if not over.is_empty():
-			RenderingServer.call(&"mesh_prepare_materials", mesh.get_rid(), over)
+			pairs.append([mesh.get_rid(), over])
+	ShaderAhead.prepare(pairs)
 	return shapes_left
 
 

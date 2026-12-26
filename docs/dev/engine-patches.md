@@ -5,8 +5,8 @@ Moved verbatim out of `CLAUDE.md` on 2026-09-18; `CLAUDE.md` keeps the summary a
 ### Godot 4.8 (2026-12-04): the engine every build ships now
 
 The project moved to 4.8 on 2026-12-04. The engine is upstream 4.8-stable (`6b1d9928da`, merged 2026-12-11; RC 3,
-`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 45 commits in `docs/patches/godot-4.8/series`, on
-branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`0f8d63622e`, the 45th patch on the 4.8-stable merge `a76bd8e473`; `1ff9cf4aac` and its revert `8f40a583c7` before it come to nothing). Everything
+`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 48 commits in `docs/patches/godot-4.8/series`, on
+branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`2dea5a51f5`, the 48th patch on the 4.8-stable merge `a76bd8e473`; `1ff9cf4aac` and its revert `8f40a583c7` before it come to nothing). Everything
 below about the 4.7.2 patches still describes what each one does; how the 4.8 set differs:
 
 - **Carried over unchanged** (12): the discardable scene buffers and their subsampled twins, every clear
@@ -179,6 +179,26 @@ could do it, and told a script nothing. `OpenXRInterface` now has `foveation_eye
 device and every image are still made for it once, from what the headset SUPPORTS, so the switch only changes the
 profile and the offsets. On a headset without eye tracking nothing differs. What RetroXR does with it:
 performance.md, "Foveation that follows the eyes".
+
+### Three fixes from reading these patches again (2026-12-25)
+
+- `mesh-prepare-materials-queue` (engine `93615ad442`): on a worker, `mesh_prepare_materials` read the mesh and the
+  materials while the render thread could still be making or changing them. A mesh made just before was "mesh is null"
+  and nothing was compiled; one being DRAWN while its materials changed crashed the render thread (a Quest 3: 2 runs in 5
+  of 15 s, always the same index check; the PC: 4 in 4; none with the fix, 4 and 6 runs). It now waits for the command
+  queue, and leaves the mesh's cache of materials alone, which is the render thread's. A wait costs up to a frame a call, so
+  `meshes_prepare_materials(meshes, materials)` takes a list and waits once (150 meshes: 7 ms, not 350). RetroXR calls it
+  through `ShaderAhead.prepare`, never the one-mesh call in a loop.
+- `quit-serve-rendering-server` (`c18e89c15b`): with no render thread of its own (`thread_model` 1, the default, which is
+  Linux and macOS here) the server runs other threads' calls on the main thread, and at quit the main thread only waited for
+  the pool: a task waiting for an answer from the server hung the quit. It now serves the server while it waits. Run on
+  Windows in that mode only.
+- `eye-tracked-foveation-stale-answer` (`2dea5a51f5`): `is_foveation_eye_tracked_valid()` still said true once foveation
+  was off or the session over. Never run on a headset that tracks eyes.
+
+Looked at and NOT changed: a layer's picture is waited for inside the frame (`xrWaitSwapchainImage`), which reads like late
+frames for every screen on a layer. Measured on a Quest 3 with three layers: 0.007-0.01 ms a frame, the same before
+the frame begins, and the same with the GPU at 100% (46 fps).
 
 ### A load's leftover pool run (2026-12-21): `godot-4.8-resource-loader-leftover-run.patch`
 

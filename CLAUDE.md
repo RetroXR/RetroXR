@@ -95,10 +95,10 @@ python Tools/build.py windows --jobs 8 -- verbose=yes    # extra args go to scon
 
 ### The Quest ships a PATCHED engine — `docs/dev/engine-patches.md`
 
-**The project is on Godot 4.8 since 2026-12-04**: upstream 4.8-stable (`6b1d9928da`, merged in 2026-12-11, as RC 2 and RC 3 were) plus the 45 commits of
+**The project is on Godot 4.8 since 2026-12-04**: upstream 4.8-stable (`6b1d9928da`, merged in 2026-12-11, as RC 2 and RC 3 were) plus the 48 commits of
 `docs/patches/godot-4.8/series` on engine branch `retroxr-4.8` in `~/godot` (github.com/RetroXR/godot):
 the Quest defects stock Godot has (a boot deadlock among them), a view that blinked black under MSAA with foveation, the two quit hangs, a background job's `load()` kept in memory for good and crashing the quit, a release build's abort on quit with a visual node leaked past the tree, 64 MiB VMA blocks and
-the XR viewport's unused color buffer freed (~-450 MB on a Quest together, performance.md), texture streaming's levels worked out on the CPU and not by a write per fragment (~-1 ms of a Quest's GPU, performance.md), smaller copies of a headset layer's picture (what `ScreenLayer` needs), a worn material's shader compiled on a worker before its first draw (`RenderingServer.mesh_prepare_materials`, performance.md), a session that stayed two frames late for good after a load, a block-compressed
+the XR viewport's unused color buffer freed (~-450 MB on a Quest together, performance.md), texture streaming's levels worked out on the CPU and not by a write per fragment (~-1 ms of a Quest's GPU, performance.md), smaller copies of a headset layer's picture (what `ScreenLayer` needs), a worn material's shader compiled on a worker before its first draw (`RenderingServer.meshes_prepare_materials`, performance.md), a session that stayed two frames late for good after a load, a block-compressed
 texture's upload staging sized to its data and not four times it (performance.md, "Hitches as a game list opens"), and the
 ETC2 encoder on in Android templates (upstream's `etcpak_export_templates`, defaulted on). The 4.7.2
 set (`docs/patches/godot-4.7.2/`, branch `retroxr-4.7.2`) is history now. **No engine binary is committed**

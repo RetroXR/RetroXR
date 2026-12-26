@@ -1,2 +1,4 @@
 *.glb filter=lfs diff=lfs merge=lfs -text
 RetroXR/Textures/menu_copies/** filter=lfs diff=lfs merge=lfs -text
+# A patch whose line endings were converted does not apply (git for Windows does that by default).
+docs/patches/** text eol=lf

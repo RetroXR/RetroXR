@@ -3,8 +3,8 @@
 The release workflow installs Godot's stock 4.8 Android build template and
 exports with it, so an engine patch only ships if its libgodot_android.so
 replaces the stock one inside godot-lib.template_<target>.aar first. The
-library is built from the `retroxr-4.8` branch of the engine (upstream 4.8 at
-a98fd89c1d plus docs/patches/godot-4.8/series) at the commit pinned in Tools/engine/ENGINE_COMMIT,
+library is built from the `retroxr-4.8` branch of the engine (upstream
+4.8-stable plus docs/patches/godot-4.8/series) at the commit pinned in Tools/engine/ENGINE_COMMIT,
 and it must name that commit: a library from any other commit is refused.
 
 Nothing is committed to this repo. CI builds the library in release.yml's

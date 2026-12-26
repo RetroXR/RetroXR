@@ -1,0 +1,100 @@
+From 2dea5a51f515528a785388c9fa6b593f0124834a Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Fri, 25 Dec 2026 21:28:38 -0500
+Subject: [PATCH] OpenXR: no stale answer from is_foveation_eye_tracked_valid()
+
+It kept what the last frame that followed the gaze found out, so it still said
+true after foveation was switched off or the session ended. A frame that does
+not ask for the gaze now clears it. The members' order in the class reference
+is the generator's.
+
+Not run on a headset that tracks eyes.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ modules/openxr/doc_classes/OpenXRInterface.xml     |  6 +++---
+ .../extensions/openxr_fb_foveation_extension.cpp   | 14 ++++++++++++++
+ .../extensions/openxr_fb_foveation_extension.h     |  3 +++
+ 3 files changed, 20 insertions(+), 3 deletions(-)
+
+diff --git a/modules/openxr/doc_classes/OpenXRInterface.xml b/modules/openxr/doc_classes/OpenXRInterface.xml
+index 1276bc3015..f2456c633d 100644
+--- a/modules/openxr/doc_classes/OpenXRInterface.xml
++++ b/modules/openxr/doc_classes/OpenXRInterface.xml
+@@ -203,12 +203,12 @@
+ 		<member name="foveation_dynamic" type="bool" setter="set_foveation_dynamic" getter="get_foveation_dynamic" default="false">
+ 			If [code]true[/code], enables dynamic foveation adjustment. The interface must be initialized before this is accessible. If enabled, foveation will automatically be adjusted between low and [member foveation_level].
+ 		</member>
+-		<member name="foveation_level" type="int" setter="set_foveation_level" getter="get_foveation_level" default="0">
+-			The foveation level, from [code]0[/code] (off) to [code]3[/code] (high). The interface must be initialized before this is accessible.
+-		</member>
+ 		<member name="foveation_eye_tracked" type="bool" setter="set_foveation_eye_tracked" getter="get_foveation_eye_tracked" default="false">
+ 			If [code]true[/code], foveation follows the user's gaze where [method is_foveation_eye_tracked_supported] says it can. Set this to [code]false[/code] to use fixed foveation, for example while the user has not granted the eye tracking permission. Requires [member ProjectSettings.xr/openxr/foveation_eye_tracked].
+ 		</member>
++		<member name="foveation_level" type="int" setter="set_foveation_level" getter="get_foveation_level" default="0">
++			The foveation level, from [code]0[/code] (off) to [code]3[/code] (high). The interface must be initialized before this is accessible.
++		</member>
+ 		<member name="foveation_with_subsampled_images" type="bool" setter="set_foveation_with_subsampled_images" getter="get_foveation_with_subsampled_images" default="false">
+ 			If [code]true[/code], enables subsampled images with foveation, which can provide a performance boost on Vulkan.
+ 		</member>
+diff --git a/modules/openxr/extensions/openxr_fb_foveation_extension.cpp b/modules/openxr/extensions/openxr_fb_foveation_extension.cpp
+index 980be9fc4b..494ed32950 100644
+--- a/modules/openxr/extensions/openxr_fb_foveation_extension.cpp
++++ b/modules/openxr/extensions/openxr_fb_foveation_extension.cpp
+@@ -175,10 +175,23 @@ void *OpenXRFBFoveationExtension::set_swapchain_create_info_and_get_next_pointer
+ 	return next;
+ }
+ 
++void OpenXRFBFoveationExtension::on_session_destroyed() {
++	foveation_eye_tracked_valid.clear();
++}
++
+ void OpenXRFBFoveationExtension::on_main_swapchains_created() {
+ 	update_profile();
+ }
+ 
++void OpenXRFBFoveationExtension::on_pre_render() {
++	// A frame drawn without following the gaze (foveation is off, for the headset or for the viewport) says nothing
++	// about it, so what the last one that did found out no longer holds.
++	if (!foveation_eye_tracked_used) {
++		foveation_eye_tracked_valid.clear();
++	}
++	foveation_eye_tracked_used = false;
++}
++
+ XrFoveationLevelFB OpenXRFBFoveationExtension::get_foveation_level() const {
+ 	return foveation_level;
+ }
+@@ -246,6 +259,7 @@ void OpenXRFBFoveationExtension::get_fragment_density_offsets(LocalVector<Vector
+ 		0, // flags
+ 	};
+ 	XrResult result = xrGetFoveationEyeTrackedStateMETA(openxr_api->get_session(), &state);
++	foveation_eye_tracked_used = true;
+ 	foveation_eye_tracked_valid.set_to(XR_SUCCEEDED(result) && (state.flags & XR_FOVEATION_EYE_TRACKED_STATE_VALID_BIT_META));
+ 	if (XR_FAILED(result)) {
+ 		print_line("OpenXR: Unable to get foveation offsets [", openxr_api->get_error_string(result), "]");
+diff --git a/modules/openxr/extensions/openxr_fb_foveation_extension.h b/modules/openxr/extensions/openxr_fb_foveation_extension.h
+index b355e16b5a..1b04d4095a 100644
+--- a/modules/openxr/extensions/openxr_fb_foveation_extension.h
++++ b/modules/openxr/extensions/openxr_fb_foveation_extension.h
+@@ -64,7 +64,9 @@ public:
+ 	virtual void *set_system_properties_and_get_next_pointer(void *p_next_pointer) override;
+ 	virtual void *set_swapchain_create_info_and_get_next_pointer(void *p_next_pointer) override;
+ 
++	virtual void on_session_destroyed() override;
+ 	virtual void on_main_swapchains_created() override;
++	virtual void on_pre_render() override;
+ 
+ 	bool is_enabled() const;
+ 
+@@ -101,6 +103,7 @@ private:
+ 	XrFoveationDynamicFB foveation_dynamic = XR_FOVEATION_DYNAMIC_DISABLED_FB;
+ 	bool foveation_eye_tracked_enabled = true;
+ 	SafeFlag foveation_eye_tracked_valid; // Written on the rendering thread.
++	bool foveation_eye_tracked_used = false; // Whether this frame asked for the gaze. Rendering thread only.
+ 	bool foveation_with_subsampled_images_enabled = false;
+ 	bool foveation_with_subsampled_images_active = false;
+ 
+-- 
+2.55.0.windows.3
+

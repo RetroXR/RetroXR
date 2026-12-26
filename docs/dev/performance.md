@@ -2354,7 +2354,9 @@ while filling, before -> after: nes 896 -> 127 ms, ps2 960 -> 46, n64 46 -> 46, 
 no freeze either way and a page fills as fast (14 copies 998 -> 1095 ms, one run each). The price is the first time ever:
 wiiu's 11 copies took 2.5 s to come in, not 0.5, their flat pictures standing meanwhile. Left over with an empty cache:
 0.1-0.17 s frames of the menu's own unshaded shaders (`menu_tile_box`, `tile_cameo`), and a thing BUILT for a tile
-(no copy yet) is not prepared.
+(no copy yet) is not prepared. Since engine `2dea5a51f5` (2026-12-25) the whole list goes in ONE call
+(`ShaderAhead.prepare`, `meshes_prepare_materials`): the call waits for the renderer now, or it could crash on a mesh the
+room was using (engine-patches.md, "Three fixes").
 
 **What a games page holds in texture memory (2026-12-05).** The "426 MiB on the page" above is
 the whole process's (the room, every model, the menu, 295 mods): 415 MiB before any games page

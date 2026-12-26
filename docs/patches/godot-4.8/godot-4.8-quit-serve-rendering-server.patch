@@ -1,0 +1,82 @@
+From c18e89c15ba05e2785b8297eafbf47ef3780f57d Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Fri, 25 Dec 2026 21:28:38 -0500
+Subject: [PATCH] Main: serve the rendering server while tasks finish at quit
+
+Without a rendering thread of its own the server runs what other threads ask of
+it on the main thread. At quit the main thread waits for the tasks that still
+run, and one that was waiting for an answer from the server never got it: the
+process hung. The main thread now keeps serving it while it waits.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ core/object/worker_thread_pool.cpp | 12 ++++++++++--
+ core/object/worker_thread_pool.h   |  2 +-
+ main/main.cpp                      |  8 +++++++-
+ 3 files changed, 18 insertions(+), 4 deletions(-)
+
+diff --git a/core/object/worker_thread_pool.cpp b/core/object/worker_thread_pool.cpp
+index fb4f7861e3..61ac6ee79d 100644
+--- a/core/object/worker_thread_pool.cpp
++++ b/core/object/worker_thread_pool.cpp
+@@ -899,7 +899,7 @@ void WorkerThreadPool::init(int p_thread_count, float p_low_priority_task_ratio)
+ 	}
+ }
+ 
+-void WorkerThreadPool::exit_languages_threads() {
++void WorkerThreadPool::exit_languages_threads(void (*p_while_waiting)()) {
+ 	if (threads.is_empty()) {
+ 		return;
+ 	}
+@@ -909,7 +909,15 @@ void WorkerThreadPool::exit_languages_threads() {
+ 	// Wait until all threads are idle.
+ 	_switch_runlevel(RUNLEVEL_PRE_EXIT_LANGUAGES);
+ 	while (runlevel_data.pre_exit_languages.num_idle_threads != threads.size()) {
+-		control_cond_var.wait(lock);
++		if (p_while_waiting) {
++			// A task may be waiting for this very thread to do something for it.
++			lock.temp_unlock();
++			p_while_waiting();
++			OS::get_singleton()->delay_usec(500);
++			lock.temp_relock();
++		} else {
++			control_cond_var.wait(lock);
++		}
+ 	}
+ 
+ 	// Wait until all threads have detached from scripting languages.
+diff --git a/core/object/worker_thread_pool.h b/core/object/worker_thread_pool.h
+index 11b7182e1b..10a5d1f074 100644
+--- a/core/object/worker_thread_pool.h
++++ b/core/object/worker_thread_pool.h
+@@ -297,7 +297,7 @@ public:
+ #endif
+ 
+ 	void init(int p_thread_count = -1, float p_low_priority_task_ratio = 0.3);
+-	void exit_languages_threads();
++	void exit_languages_threads(void (*p_while_waiting)() = nullptr);
+ 	void finish();
+ 	WorkerThreadPool(bool p_singleton = true);
+ 	~WorkerThreadPool();
+diff --git a/main/main.cpp b/main/main.cpp
+index a1352e6d67..14a67a0c70 100644
+--- a/main/main.cpp
++++ b/main/main.cpp
+@@ -5318,7 +5318,13 @@ void Main::cleanup(bool p_force) {
+ 
+ 	ResourceLoader::clear_translation_remaps();
+ 
+-	WorkerThreadPool::get_singleton()->exit_languages_threads();
++	// Without a thread of its own the rendering server runs what other threads ask of it on this one, so a task waiting
++	// for an answer from it would wait forever if this thread only waited for the task.
++	void (*serve_rendering)() = nullptr;
++	if (rendering_server && !OS::get_singleton()->is_separate_thread_rendering_enabled()) {
++		serve_rendering = []() { RenderingServer::get_singleton()->sync(); };
++	}
++	WorkerThreadPool::get_singleton()->exit_languages_threads(serve_rendering);
+ 
+ 	ScriptServer::finish_languages();
+ 
+-- 
+2.55.0.windows.3
+

@@ -74,12 +74,25 @@ static func compile(make: Callable, what: String) -> Array:
 	var pairs: Array = state["pairs"]
 	if RenderingServer.has_method(&"mesh_prepare_materials"):
 		BackgroundTask.start(func() -> void:
-			for pair: Array in pairs:
-				RenderingServer.call(&"mesh_prepare_materials", (pair[0] as Mesh).get_rid(), _rids(pair[1]))
+			prepare(pairs.map(func(pair: Array) -> Array: return [(pair[0] as Mesh).get_rid(), _rids(pair[1])]))
 			land.call_deferred("done", true), true, what + " shaders")
 		while not state.has("done"):
 			await tree.process_frame
 	return pairs
+
+
+## Compile [[mesh RID, material RIDs], ...] and wait for it: on a WORKER only. One call for all of them, because each call
+## waits until the renderer has caught up, which can be most of a frame; an engine from before 2026-12-25 has only the
+## call for one mesh, which did not wait (and could crash on a mesh the room was using).
+static func prepare(pairs: Array) -> void:
+	if pairs.is_empty():
+		return
+	if RenderingServer.has_method(&"meshes_prepare_materials"):
+		RenderingServer.call(&"meshes_prepare_materials",
+			pairs.map(func(pair: Array) -> RID: return pair[0]), pairs.map(func(pair: Array) -> Array: return pair[1]))
+	elif RenderingServer.has_method(&"mesh_prepare_materials"):
+		for pair: Array in pairs:
+			RenderingServer.call(&"mesh_prepare_materials", pair[0], pair[1])
 
 
 static func _rids(worn: Variant) -> Array:
