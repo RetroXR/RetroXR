@@ -202,6 +202,13 @@ var _gpu_max_hz := 0
 var _cpu_cur_paths: PackedStringArray = PackedStringArray()
 var _clocks_scanned := false
 
+# Per-core CPU use, on the slow tick too: it is a mean over the time between two reads.
+## Cores on one line of the row; a desktop's many go on several.
+const CORES_PER_LINE := 6
+var _core_load: CpuCoreLoad = null
+var _core_text := "--"
+var _core_busiest := -1
+
 ## Per-system sampling state, keyed by ObjectID — never by the node itself. A
 ## cabinet can be freed between two ticks, and holding a reference across that is
 ## how this project has crashed before.
@@ -461,6 +468,11 @@ func _build_frame() -> void:
 		_row(g, "gpuclk", "gpu clock")
 	if not _sysfs_line(CPU_DIR + "/cpu0/cpufreq/scaling_cur_freq").is_empty():
 		_row(g, "cpuclk", "cpu clock")
+	# A new reader with each build, so the first figures never cover the time the section was off.
+	_core_load = CpuCoreLoad.new()
+	_core_text = "--"
+	if _core_load.available():
+		_row(g, "cores", "cpu cores %")
 
 
 func _build_memory() -> void:
@@ -568,6 +580,7 @@ func _sample_slow() -> void:
 		_budget_ms = _refresh_budget_ms()
 		_eye_text = _eye_buffer_text()
 		_sample_clocks()
+		_sample_cores()
 
 
 func _sample_fast() -> void:
@@ -650,6 +663,9 @@ func _update_frame() -> void:
 		_put("gpuclk", _gpu_clock_text, DIM)
 	if _val.has("cpuclk"):
 		_put("cpuclk", _cpu_clock_text, DIM)
+	# Graded by the busiest core: one core full is what holds a frame up, however idle the rest are.
+	if _val.has("cores"):
+		_put("cores", _core_text, DIM if _core_busiest < 0 else _grade(float(_core_busiest), 85.0, 97.0))
 
 	if _spark != null:
 		_spark.set_trace(_ring, _ring_i, _budget_ms, miss_ms)
@@ -971,6 +987,26 @@ func _read_cpu_clock() -> String:
 	if cur_khz <= 0:
 		return "n/a"
 	return "%.2f / %.2f GHz" % [cur_khz / 1_000_000.0, _cpu_max_khz / 1_000_000.0]
+
+
+func _sample_cores() -> void:
+	if not _val.has("cores"):
+		return
+	var busy := _core_load.sample()
+	_core_busiest = -1
+	for percent in busy:
+		_core_busiest = maxi(_core_busiest, percent)
+	_core_text = _cores_text(busy)
+
+
+## Every core in order, "35 31 40 13 14 9"; "-" for one with no figure.
+static func _cores_text(busy: PackedInt32Array) -> String:
+	var text := ""
+	for i in busy.size():
+		if i > 0:
+			text += "\n" if i % CORES_PER_LINE == 0 else "  "
+		text += str(busy[i]) if busy[i] >= 0 else "-"
+	return text
 
 
 ## The eye buffer as the runtime actually sized it, and the foveation level.

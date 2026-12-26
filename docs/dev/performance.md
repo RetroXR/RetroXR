@@ -2838,3 +2838,15 @@ also loads first. The guess, NOT tested, is that the compositor cannot get in wh
 scan-out. `QualityManager.supports_post_aa()` is false on Android: the row is not on the page and a saved choice stays off
 (`quality_tests` `page/`, `effective/`). Anything else with a full-screen pass of its own there (glow) was not looked at:
 read `Tear=` before offering it.
+
+## How busy each CPU core is, in the overlay (2026-12-25)
+
+OPTIONS > Debug, FRAME section, "cpu cores %": every core in order, a mean over the 2 s between reads,
+colored by the busiest (`CpuCoreLoad`, `cpu_core_load_tests`). It is the whole machine, not RetroXR alone,
+and a thread that moves between cores is spread over them, so a full main thread can read as two half-busy cores.
+
+- **A Quest refuses an app `/proc/stat`** (SELinux) and allows `/sys/devices/system/cpu/cpuN/cpuidle/state*/time`,
+  the microseconds each core has slept. Measured from adb on a Quest 3 against `/proc/stat`: within about 4 points
+  on all six cores, and 100% on both for a core kept busy. Read through `run-as`; the row in the running app is OWED.
+- Desktop Linux reads `/proc/stat`. Windows and macOS have neither, so the row is not built there.
+- The counters pass 32 bits within the hour: never a `Vector2i`.
