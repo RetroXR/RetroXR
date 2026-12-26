@@ -250,7 +250,7 @@ editor converts project files. Test from a copy:
    not help, because a WORKER thread still pushes. With `74f4cceafe` the same v0.16.0 export, live 3D on,
    ran 180 s with the copy made. No other `FUNC?C` in `servers/` takes a pointer.
 
-## In a release (2026-12-26; not run yet)
+## In a release (2026-12-26; built by CI and run on the RTX 5070)
 
 release.yml makes `RetroXR-RTX-windows-x86_64-v<ver>-experimental.zip` in jobs of its own, which no job of the release
 needs, so they can fail or be slow without touching it:
@@ -272,7 +272,16 @@ RetroXR's own mark (`gen_corner_splash.py`; 7.3 b forbids combining the two). An
 zip alone (`UpdatePlan.pick_asset(..., rtx)`, told by the `Streamline` singleton; `update_tests` `assets/`).
 
 Checked on the RTX 5070 with the editor build and exactly those twelve DLLs: every Streamline capability the engine
-asks about. Not checked: the exported RTX game out of CI.
+asks about. **The game out of CI too** (release.yml run 51968448086, `publish=false`, every job passed): path tracing at
+DLSS 67% in the furnished bedroom, right from 45 s to 170 s, a clean exit. That was its THIRD launch. The first, all caches
+cold, was still on the loading screen and not answering Windows after about two minutes, when it was stopped; the second had
+its room in about 35 s with the walls, floor and ceiling missing at 67 s (problem 10). **A cold first launch left to finish** (empty
+scratch home, exe renamed; one run each, sampled every 5 s): with the DEFAULT settings (path tracing and DLSS off) the room is
+whole at 58 s; with both already on, the room is up at 88 s and its walls, floor and ceiling come together at 120 s. The window
+answers nothing for about 25 s of the first and 55 s of the second, from about 26 s in. Not checked: switching path tracing on
+in a running room with a cold cache (expect the same missing walls), and Reflex and frame generation, which no setting turns
+on. To run it apart from the player's own files, point
+`APPDATA`, `LOCALAPPDATA` and `USERPROFILE` at a scratch folder.
 
 ## Making a release build by hand (2026-12-02; v0.16.0's was held for problem 9, fixed since)
 
