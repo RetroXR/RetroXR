@@ -1,7 +1,7 @@
 """A bare N64 program that asks the four controller ports what they are, for checking a core's peripherals.
 
     python RetroXR/DevTools/cores/n64_port_rom.py <out.z64>
-    gcc -O1 -I<core>/libretro-common/include RetroXR/DevTools/cores/n64_port_host.c -o host -ldl
+    gcc -O1 -I<core>/libretro-common/include RetroXR/DevTools/cores/n64_port_host.c -o host -ldl -lEGL
     ./host <core .so> <out.z64> [after|early|hot|pad]
 
 Every loop it sends joybus 00 (what are you) and 01 (your state) to all four ports, leaves the answers in RDRAM

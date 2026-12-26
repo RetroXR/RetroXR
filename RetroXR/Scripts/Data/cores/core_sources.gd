@@ -641,7 +641,7 @@ const SOURCES := {
 	# binary — same arrangement as Dolphin, gambatte and pcsx_rearmed.
 	"mupen64plus_next": {
 		"repo":  "RetroXR/mupen64plus-libretro-nx",
-		"known_tag": "retroxr-mupen64plus-next-libretro-v10",  # v10: the Android build gets the desktop release flags (+6% on a Quest 3)
+		"known_tag": "retroxr-mupen64plus-next-libretro-v11",  # v11: the N64 Mouse (docs/dev/n64-mouse.md)
 		"label": "Mupen64Plus-Next (retroXR build)",
 		"assets": {
 			"Windows": "mupen64plus_next_libretro.dll.zip",
@@ -660,7 +660,7 @@ const SOURCES := {
 	# CoreRecommendations already names for nintendo_64 on Android.
 	"mupen64plus_next_gles3": {
 		"repo":  "RetroXR/mupen64plus-libretro-nx",
-		"known_tag": "retroxr-mupen64plus-next-libretro-v10",  # v10: the Android build gets the desktop release flags (+6% on a Quest 3)
+		"known_tag": "retroxr-mupen64plus-next-libretro-v11",  # v11: the N64 Mouse (docs/dev/n64-mouse.md)
 		"label": "Mupen64Plus-Next GLES3 (retroXR build)",
 		"assets": {
 			"Android": "mupen64plus_next_gles3_libretro_android.so.zip",

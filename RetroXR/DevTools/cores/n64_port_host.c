@@ -6,6 +6,19 @@
 #include <stdlib.h>
 #include <string.h>
 #include "libretro.h"
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
+/* A core built with GLideN64 alone (the released mupen64plus-next) loads only on OpenGL: a context with no window. */
+static struct retro_hw_render_callback hw;
+static uintptr_t fbo(void){ return 0; }
+static bool gl_up(void){
+  EGLDisplay d=eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA,EGL_DEFAULT_DISPLAY,NULL); EGLConfig cf; EGLint n;
+  EGLint ca[]={EGL_RENDERABLE_TYPE,EGL_OPENGL_BIT,EGL_SURFACE_TYPE,EGL_PBUFFER_BIT,EGL_DEPTH_SIZE,24,EGL_NONE}, sz[]={EGL_WIDTH,640,EGL_HEIGHT,480,EGL_NONE};
+  if(!eglInitialize(d,NULL,NULL)||!eglBindAPI(EGL_OPENGL_API)||!eglChooseConfig(d,ca,&cf,1,&n)||!n) return false;
+  EGLint xa[]={EGL_CONTEXT_MAJOR_VERSION,hw.version_major?hw.version_major:3,EGL_CONTEXT_MINOR_VERSION,hw.version_major?hw.version_minor:3,EGL_CONTEXT_OPENGL_PROFILE_MASK,
+    hw.context_type==RETRO_HW_CONTEXT_OPENGL_CORE?EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT:EGL_CONTEXT_OPENGL_COMPATIBILITY_PROFILE_BIT,EGL_NONE};
+  EGLContext x=eglCreateContext(d,cf,EGL_NO_CONTEXT,xa); EGLSurface s=eglCreatePbufferSurface(d,cf,sz);
+  return x!=EGL_NO_CONTEXT&&eglMakeCurrent(d,s,s,x); }
 static int dx, dy, btn, pad_a, verbose;
 static void logf_(enum retro_log_level l, const char *f, ...){ if(l<RETRO_LOG_WARN && !verbose) return; va_list a; va_start(a,f); vfprintf(stderr,f,a); va_end(a);}
 static struct { const char *part, *val; } opts[]={{"-rdp-plugin","angrylion"},{"-gfxplugin","angrylion"},{"-rsp-plugin","hle"},{"-rspplugin","hle"},{"-cpucore","pure_interpreter"},{"-angrylion-multithread","1"},{"-pak1","none"},{"-pak2","memory"}};
@@ -14,6 +27,9 @@ static bool env(unsigned c, void *d){
   case RETRO_ENVIRONMENT_GET_LOG_INTERFACE: ((struct retro_log_callback*)d)->log=logf_; return true;
   case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY: case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY: *(const char**)d="./sys"; return true;
   case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT: return true;
+  case RETRO_ENVIRONMENT_SET_HW_RENDER: { struct retro_hw_render_callback*r=d;
+    if(r->context_type!=RETRO_HW_CONTEXT_OPENGL&&r->context_type!=RETRO_HW_CONTEXT_OPENGL_CORE) return false;
+    r->get_current_framebuffer=fbo; r->get_proc_address=(retro_hw_get_proc_address_t)eglGetProcAddress; hw=*r; return true; }
   case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE: *(bool*)d=false; return true;
   case RETRO_ENVIRONMENT_GET_VARIABLE: { struct retro_variable*v=d; v->value=NULL;
     for(size_t i=0;i<sizeof opts/sizeof*opts;i++) if(v->key){ size_t n=strlen(v->key),m=strlen(opts[i].part); if(n>=m&&!strcmp(v->key+n-m,opts[i].part)) v->value=opts[i].val; }
@@ -37,6 +53,7 @@ int main(int c,char**v){
   int early=c>3&&!strcmp(v[3],"early");
   if(early) retro_set_controller_port_device_(1,RETRO_DEVICE_MOUSE);
   if(!retro_load_game_(&g)){puts("load failed");return 2;}
+  if(hw.context_reset){ if(!gl_up()){puts("no OpenGL");return 2;} hw.context_reset(); }
   if(!early&&!hot&&!none) retro_set_controller_port_device_(1,RETRO_DEVICE_MOUSE);   /* as RetroXR: after the load, before the first frame */
   int cases[][4]={{0,0,0,0},{5,-3,1<<2,1},{-7,9,1<<3,0},{4000,-4000,0,0},{-4000,4000,(1<<2)|(1<<3),0}};
   for(int k=0;k<5;k++){ dx=cases[k][0];dy=cases[k][1];btn=cases[k][2];pad_a=cases[k][3];
