@@ -139,9 +139,9 @@ static func find_rom(sys_dir: String, candidates: Array, size: int) -> String:
 	return ""
 
 
+## `rel` as it is written on the disk, or "". Always read from the folders: on Windows a file is
+## there under any case, which says nothing of its own. An exact name goes before another case's.
 static func _match_case(root: String, rel: String) -> String:
-	if FileAccess.file_exists(root.path_join(rel)):
-		return rel
 	var built := ""
 	var parts := rel.split("/")
 	for i in parts.size():
@@ -150,9 +150,9 @@ static func _match_case(root: String, rel: String) -> String:
 		if dir == null:
 			return ""
 		var names := dir.get_files() if i == parts.size() - 1 else dir.get_directories()
-		var hit := ""
+		var hit := parts[i] if names.has(parts[i]) else ""
 		for n in names:
-			if n.to_lower() == parts[i].to_lower():
+			if hit.is_empty() and n.to_lower() == parts[i].to_lower():
 				hit = n
 				break
 		if hit.is_empty():
