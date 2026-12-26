@@ -1,6 +1,7 @@
 # PC (IBM Compatible)
 
-The Systems menu offers one modular tower for all entries in `SystemIds.PC_MEDIA`. Keep the library IDs
+The Systems menu offers one modular tower for all entries in `SystemIds.PC_MEDIA`, under two tiles: "PC (IBM Compatible)" for DOS and
+Windows, and ScummVM's own (since 2026-12-26: folded into the PC's it read as removed), whose card is the PC's. Keep the library IDs
 `dos`, `win`, `win3x`, `win9x` and `scummvm` when searching for games, syncing with RomM or resolving
 save paths. The old folder aliases still belong to their original libraries. A saved closed PC gets
 a populated modular case. A legacy ScummVM core selection becomes the machine’s ScummVM override.
@@ -74,7 +75,9 @@ the board stands on the +X wall (its up is the case's -X, so the cards stick out
 the board's own sockets (`Cpu`, `Ram<i>`, `Slot<i>`) are zones under the board part, filtered by `snap_filter` (processor class,
 SIMM or DIMM, ISA or PCI bus, one video and one sound card at most). The side panel is a `PortCover` on the -X side
 (`CoverSlots.on(host).build`); **with it on, every seat and every socket refuses** (`enabled`), and `PcPart.set_sockets_enabled`
-carries that to the parts seated in the board. While it is off the case's pointer box is swapped for wall boxes (`OpenWalls`) so a ray reaches the parts.
+carries that to the parts seated in the board. While it is off the case's pointer box is swapped for wall boxes (`OpenWall*`, direct children of the area, or they are no shapes at all) so a ray reaches the parts, and the machine's BODY, one box, is
+marked `InteractionResolver.POINTER_BY_AREA` so the desktop's crosshair passes it too (before 2026-12-26 every seated part answered as the PC on a
+desktop; a headset's laser meets no body). `pc_modular_tests aim/`.
 
 **What the build does**: `refresh()` reads the seats into a `PcBuild` after every change. `power_gap()` (new hook on
 `RetroSystemModel`, asked by `RetroSystem.power_on` before the core starts) returns the POST ("no processor, no memory...") and
@@ -317,6 +320,12 @@ put up by `RetroSystemModelPCModular._build_shell`. The front is still the share
 ## The floppy drives' faces (2026-12-10)
 
 A disk lies in its drive's slot (`PcPartLook.FLOPPY_MOUTH_Y`, above the drive's middle). **The eject springs a disk out to HALF its length** (`_pop_of`, a hook the classic tower leaves at its old constants).
+**Pushed home, the whole disk is in the drive** (`FLOPPY_IN_M`, 2 mm past the face `PcPartLook.FLOPPY_FACE_Z`, in front of the slot's dark back; it left 22 mm out
+until 2026-12-26). **An ejected disk keeps the slot's collision exception until a hand lets it go** (`RetroSystemModelPCTower._hold_off`): frozen half inside the
+case it shoved the PC 41 mm (3.5 in) or 78 mm (5.25 in).
+**A plug's zone takes the TURN of the socket it stands on as well as its place** (`_follow_connectors`: a `Port_*` holder's +Y is the connector's up; a board's is the
+case's -X), or a PS/2 plug goes in a quarter turn off its key.
+**The machine's menu lists what is in every place** (`PcPartRows`, System tab, "Parts Installed").
 Drives stand 1 mm proud of the case front (`PcCaseLayout.BAYS`, the spare bay's `EXTRA_FRONT_Z` 0.2315). `pc_modular_tests floppy/`.
 **The case is dumb, the drive has and does everything (2026-12-10):** the floppy drives' faces, eject button (3.5 in) and turning latch (5.25 in) are the PART's (`PcPart._build_face_buttons`: VRButtons that call `RetroSystemModelPCModular.drive_button_pressed(kind)`; the shell's floppy faces and levers are never shown, `_build_floppy_controls` is a no-op), and **the disk slot follows the seated floppy drive wherever it is** (`_sync_floppy_zones`: its own bay or the spare one; no drive, no slot). Before, the slot stood at the main bay's height whatever held the drive, so a disk could not be put into a drive in the spare bay. The CD tray is still the case's (`TrayPivot`): the same move for the CD would take the tray model, `MediaTray` and the EJECT anchor into the part.
 
@@ -450,7 +459,7 @@ start menu again), and the machine looked hung. Two halves, both needed:
 
 Every board carries, besides the PS/2 pair and the game port, **two 9-pin serial ports (`serial_1` / `serial_2`, COM1 / COM2) and the long
 25-pin parallel port (`parallel`, LPT1)** (`PcPartLook.DSUB_SIZES`: the DA-15 game port 38.4 mm, the DE-9 30.8 mm, the DB-25 53 mm; one
-`_dsub_mesh(size, row_pins)` draws all of them, pins 8/7, 5/4, 13/12). **They lie BESIDE the first row, not under it** (the owner's first
+the shared `ConnectorShapes.dsub_socket` draws all of them (`PcPartLook.DSUBS`; the PC had a D-sub of its own until 2026-12-26), pins 8/7, 5/4, 13/12). **They lie BESIDE the first row, not under it** (the owner's first
 build stacked them down the back wall, past the game port and into the cards' brackets): the I/O shield (`IoBlock`) is three rows deep up the
 board's Y, which is across the back wall in the case -- row 1 keyboard / mouse / game port, row 2 COM1 and COM2 side by side, row 3 the
 parallel port (`PcPartLook.IO_ROW_Y`); the column along X is as long as before. They are in `PcBuild.BOARD_CONNECTORS`, so the build
@@ -506,8 +515,8 @@ nothing while this or another PC holds its disks (a running machine's files are 
 
 ## The board's I/O plate, drawn as the real parts are (2026-12-11)
 
-`PcPartLook`: a D-sub is its FLANGE (the sizes the standard names: DE-9 30.8, DA-15 38.4, DB-25 53.0 mm wide, 12.5 high) with two hex
-jackscrews, a narrower trapezoid shell (`SHELL_NARROWER`) 7.5 mm deep and, inside, **pins for a male (COM1/COM2, `DSUB_MALE`) and sockets for a
+`PcPartLook`: a D-sub is its FLANGE (the sizes the standard names: DE-9 30.8, DA-15 39.1, DB-25 53.0 mm wide, 12.5 high) with two hex
+jackscrews, a narrower trapezoid shell 7.5 mm deep (`DSUB_DEPTH`) and, inside, **pins for a male (COM1/COM2) and sockets for a
 female (LPT1, the game port)**; metal is matte (0.35 metallic), the shiny version blew out under the room's light. Positions are
 `IO_AT` (offsets from the keyboard socket): COM1 and COM2 start at the line the parallel port starts at, 7 mm clear of the plate's end
 (a 1 mm margin read as "sticking out"), 7.5 mm between COM1 and COM2 (their `PORT_LABELS` name stands in it); the plate is 114 mm long,

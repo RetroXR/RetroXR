@@ -76,7 +76,7 @@ stands out (`proud`) and how deep its insert sits.
 | `pin_header(s, rows, count, pitch, body, depth)` | `ConnectorShapes.pin_header(s, 2, 28, 2.54, Rect2(-36, -3, 72, 6), 3.0)` |
 | `iec_inlet(s, kind, proud, in_cutout)` | `ConnectorShapes.iec_inlet(s, "c14")`: in a host's `iec_cutout("c14")` hole |
 
-Sizes: `DSUB` (E, B, B23), `DIN_LAYOUTS` (`262` the 8-pin, `240-6` the 6-pin, `240` the
+Sizes: `DSUB` (E, A, B, B23; A is the PC's DA-15 game port), `DIN_LAYOUTS` (`262` the 8-pin, `240-6` the 6-pin, `240` the
 5-pin, `270-7` the 7-pin, `180` the ordinary 5-pin), `DIN_SPOTS` (`13` and `14`, the Atari ST's
 Monitor and Floppy Disk, whose pins are on no one circle), the `SQ_*`, `KBD_*`, `IEC_*` constants. The primitives under
 them (`walls`, `face`, `band`, `ring_band`, `post`, `box`, `slab`, `dot`, `d_outline`,

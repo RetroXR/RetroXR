@@ -12,7 +12,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_systems_tests.tscn
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 57
+const EXPECTED_CASES := 62
 
 const WIN := ["win", "win3x", "win9x"]
 
@@ -34,8 +34,13 @@ func _ready() -> void:
 	view._populate_systems_tab()
 	var pcs := view._systems_browser._systems.filter(func(row: Dictionary) -> bool:
 		return row.systemid in SystemIds.PC_MEDIA)
-	_eq(pcs.size(), 1, "grid/one hardware tile for all five libraries")
+	_eq(pcs.map(func(row: Dictionary) -> String: return row.systemid), ["dos", "scummvm"], "grid/one tile for DOS and Windows, and ScummVM's own")
 	_eq(pcs.front().name if not pcs.is_empty() else "", "PC (IBM Compatible)", "grid/PC hardware title")
+	_ok(pcs.size() == 2 and str(pcs[1].name).contains("ScummVM"), "grid/and ScummVM's is named for it")
+	for sid: String in ["dos", "scummvm"]:
+		var rows := SpawnCatalog.items_for(sid)
+		_ok(rows.any(func(r: Dictionary) -> bool: return str((r.get("power_row", {}) as Dictionary).get("key", "")) == "cord_c13"), "grid/%s: the card has the PC's power cord" % sid)
+		_ok(rows.any(func(r: Dictionary) -> bool: return str(r.get("spawn", "")).begins_with(PcPresets.PREFIX)), "grid/%s: and a built PC" % sid)
 	view._systems_browser.queue_free()
 	view.free()
 	_group_media()

@@ -16,6 +16,12 @@ extends VRLever
 ## Emitted when the switch changes between ON and OFF (not while a finger is still rocking it), with what moved it.
 signal toggled(on: bool)
 
+## The hint over a rocker is its state, not VRHinge's hand: Nerd Font md-power_on, green, and md-power_off, red.
+const ICON_ON := 0xF0903
+const ICON_OFF := 0xF0902
+const COLOR_ON := Color(0.30, 0.90, 0.40)
+const COLOR_OFF := Color(1.0, 0.30, 0.26)
+
 ## Half the throw: the cap rests at -throw_deg (OFF) or +throw_deg (ON).
 @export var throw_deg: float = 9.0
 ## Tag for the log lines ("[Subwoofer]").
@@ -141,7 +147,17 @@ func toggle() -> void:
 	set_on(not is_on())
 
 
-## A press toggles; the hover still shows the hint icon.
+## The hint says which way the switch is: a rocker is pressed, so a hand or a fist over it said nothing.
+func _update_icon() -> void:
+	super()
+	if _icon == null or not _icon.visible:
+		return
+	var on := is_on()
+	_icon.text = String.chr(ICON_ON if on else ICON_OFF)
+	_icon.modulate = COLOR_ON if on else COLOR_OFF
+
+
+## A press toggles; the hover shows the hint icon.
 func pointer_event(event: XRToolsPointerEvent) -> void:
 	match event.event_type:
 		XRToolsPointerEvent.Type.ENTERED:
@@ -209,6 +225,7 @@ func _on_value(v: float) -> void:
 	if on == _on:
 		return
 	_on = on
+	_update_icon()
 	toggled.emit(on)
 
 

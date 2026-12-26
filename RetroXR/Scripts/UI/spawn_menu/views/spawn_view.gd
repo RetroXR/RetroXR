@@ -775,7 +775,8 @@ func _system_tab_ids() -> Array[String]:
 	ids.append_array(_extra_systemids(seen))
 	var hardware: Array[String] = []
 	for id in ids:
-		var platform := SystemIds.hardware_id(id)
+		# ScummVM's games run on the same PC, but it is looked for by its own name: a tile of its own, with the PC's card.
+		var platform := id if id == "scummvm" else SystemIds.hardware_id(id)
 		if not hardware.has(platform):
 			hardware.append(platform)
 	return hardware

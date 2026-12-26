@@ -496,6 +496,11 @@ stops): code must not count on an idle zone's overlaps. It was 85% of the Jolt s
 - C++latest (MSVC), C++20 elsewhere. Logging via `Log`, `LogOK`, `LogWarning`, `LogError`.
 - Option data reaches GDScript as `LibretroOptionCategory` / `Definition` / `Value` objects.
 - Write code that matches the surrounding file's comment density and idiom.
+- **Look for a shared connector builder before drawing a connector** (socket, plug, jack, inlet):
+  `ConnectorShapes` in the game (`docs/dev/connector-shapes.md`) and `common/*.py` in RetroXR-models
+  (`dsub.py`, `din.py`, `rca.py`, `iec_inlet.py`, ...). Use it, adding a size or an option where it falls
+  short, never a private copy of the shape. **None there and the connector is common enough that another
+  machine will want it: make it a shared builder first**, then use it, with a test and a row in the doc.
 
 ## Logging — do it
 

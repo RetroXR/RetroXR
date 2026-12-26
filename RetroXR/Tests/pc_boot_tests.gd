@@ -190,7 +190,7 @@ func _group_machine() -> void:
 	_ok(seat != null, "machine/a floppy platform's floppy drive is a slot of its own")
 	if seat != null:
 		var out_m := seat.transform.origin.z + MediaDimensions.FLOPPY_SIZE.y * 0.5 - PcCaseLayout.EXTRA_FRONT_Z
-		_ok(out_m > 0.005 and out_m < 0.03, "machine/a floppy goes into its drive: %.0f mm outside, not hanging off the front" % (out_m * 1000.0))
+		_ok(out_m < 0.0 and out_m > -0.005, "machine/a floppy goes all the way into its drive: %.1f mm inside the face" % (-out_m * 1000.0))
 	else:
 		_ok(false, "machine/the machine has its media slot")
 	var plain := await _machine("dos")

@@ -15,7 +15,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 813
+const EXPECTED_CASES := 850
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const RockerChecks := preload("res://Tests/power_rocker_checks.gd")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
@@ -491,8 +491,19 @@ func _group_tray() -> void:
 	_ok(opening35 != null and absf(opening35.global_position.y - floppy_zone.global_position.y) < 0.001, "floppy/the disk lies in the drive's mouth, not under it")
 	_ok(part35.find_child("EjectButton", true, false) is VRButton, "floppy/the 3.5 in drive carries its own eject button")
 	_ok(dm.get_node_or_null("Floppy35EjectButton") == null and dm.get_node_or_null("Floppy525LatchButton") == null, "floppy/and the case builds none of its own")
-	_ok(is_equal_approx(dm._pop_of(false), (0.094 * 0.5 - 0.022)), "floppy/the eject springs a 3.5 in disk out to half its length")
-	_ok(is_equal_approx(dm._pop_of(true), 0.1333 * 0.5 - 0.022), "floppy/and a 5.25 in one too")
+	# Pushed home the whole disk is in the drive: its back edge just inside the face, in front of the slot's dark back.
+	for row: Array in [["floppy35", floppy_zone, 0.094], ["floppy525", null, 0.1333]]:
+		var drv: PcPart = part35 if row[0] == "floppy35" else _part("drive_floppy525")
+		var face := (drv.find_child("Face", true, false) as MeshInstance3D)
+		var face_z := (drv.global_transform.affine_inverse() * face.global_transform * face.get_aabb()).end.z
+		var dark_z := drv.to_local((drv.find_child("Opening", true, false) as Node3D).global_position).z
+		_ok(absf(face_z - float(PcPartLook.FLOPPY_FACE_Z[row[0]])) < 0.0003, "floppy/%s: the face is where its model has it (%.1f mm)" % [row[0], face_z * 1000.0])
+		_ok(face_z - dm.FLOPPY_IN_M > dark_z + 0.001, "floppy/%s: a disk's edge shows in the slot" % row[0])
+		if row[1] != null:
+			var edge := drv.to_local((row[1] as Node3D).global_position).z + float(row[2]) * 0.5
+			_ok(absf(face_z - edge - 0.002) < 0.0003, "floppy/%s: the disk goes in 2 mm past the face (%.1f)" % [row[0], (face_z - edge) * 1000.0])
+	_ok(is_equal_approx(dm._pop_of(false), 0.094 * 0.5 + 0.002), "floppy/the eject springs a 3.5 in disk out to half its length")
+	_ok(is_equal_approx(dm._pop_of(true), 0.1333 * 0.5 + 0.002), "floppy/and a 5.25 in one too")
 	var disc2 := (load("res://Scenes/Objects/media/disc.tscn") as PackedScene).instantiate()
 	disc2.set("systemid", "dos")
 	disc2.set("rom_path", "/tmp/Other.iso")
@@ -547,6 +558,11 @@ func _group_tray() -> void:
 	_ok(dos.get_snapped_cartridge() == null and dos.rom_path.is_empty(), "floppy/the drive's own eject button takes the disk out of the machine")
 	_ok(absf((disk.global_position - dm.global_position).dot(dm.global_basis.z) - (z_in - dm.global_position.z) - dm._pop_of(false)) < 0.004,
 		"floppy/and springs it out by the half-length step")
+	_ok(dos.get_collision_exceptions().has(disk), "floppy/still half in the case, it does not push the PC")
+	disk.picked_up.emit(disk)
+	_ok(not bool(disk.restore_freeze) and floppy_zone.enabled, "floppy/taken by a hand it falls when let go, and the slot is open")
+	disk.dropped.emit(disk)
+	_ok(not dos.get_collision_exceptions().has(disk), "floppy/let go, the two are solid to each other again")
 	floppy_zone.drop_object()
 	await _wait(3)
 	_ok(dos.get_snapped_cartridge() == null and dos.rom_path.is_empty(), "tray/dos: the floppy out, the machine reads nothing")
@@ -823,6 +839,10 @@ func _group_gap() -> void:
 			continue
 		var d := m.to_local(zn.global_position) - m.to_local(h.global_position)
 		_ok(absf(d.x) < 0.0015 and absf(d.y) < 0.0015, "gap/the %s zone is on its part's connector (off by %.1f, %.1f mm)" % [pair[1], d.x * 1000.0, d.y * 1000.0])
+		var zone_up := (m.global_basis.inverse() * zn.global_basis).y
+		var home_up := (m._authored_pose(zn) as Transform3D).basis.y
+		var sock_up := m.global_basis.inverse() * h.global_basis.y
+		_ok(sock_up.normalized().dot(Vector3(zone_up.x, zone_up.y, 0).normalized() * signf(home_up.y)) > 0.99, "gap/the %s plug is turned to its socket's key (socket up %s, plug up %s)" % [pair[1], sock_up, zone_up])
 		_ok(d.z < 0.0 and d.z > -0.012, "gap/and its plug stands %.1f mm out from the flange" % (-d.z * 1000.0))
 	_ok(not m.get_node("Back/DviOut").visible, "gap/a card without DVI leaves the DVI socket off")
 	_eq(m.power_gap(), "", "gap/a board with a processor, memory and a video card is whole: %s" % m.power_gap())
@@ -981,9 +1001,17 @@ func _group_supply() -> void:
 			await _open(m)
 		var hit := InteractionResolver.resolve_desktop(get_viewport().world_3d.direct_space_state, face + out * 0.4, face - out * 0.05, grabber)
 		_eq(hit.action_node if hit != null else null, sw, "supply/the laser reaches it with the side panel %s" % ("off" if open else "on"))
+	# Pointed at, it shows its state: the power-on mark in green, the power-off one in red.
+	sw._hover_pointers[grabber] = true
+	sw._update_icon()
+	_ok(sw._icon.visible and sw._icon.text == String.chr(0xF0903) and sw._icon.modulate == RockerSwitch.COLOR_ON, "supply/pointed at while ON it shows the power-on mark, green")
 	# Off while it runs.
 	sys.is_powered_on = true
 	sw.set_on(false)
+	_ok(sw._icon.text == String.chr(0xF0902) and sw._icon.modulate == RockerSwitch.COLOR_OFF, "supply/thrown OFF, the mark over it is power-off, red")
+	sw._hover_pointers.erase(grabber)
+	sw._update_icon()
+	_ok(not sw._icon.visible, "supply/pointed away from, no mark")
 	await _wait(3)
 	_ok(not input.is_live() and input.why_not().contains("MAIN POWER"), "supply/OFF, the PC has no power", input.why_not())
 	_ok(not sys.is_powered_on, "supply/and one that was running goes off")
@@ -1133,9 +1161,9 @@ func _group_front() -> void:
 		var jack := holder.get_node("Jack") as MeshInstance3D if holder != null else null
 		var jb := board.global_transform.affine_inverse() * jack.global_transform * jack.get_aabb() if jack != null else AABB()
 		com_boxes.append(jb)
-		var want := (PcPartLook.DSUB_SIZES[id] as Vector3).x
+		var want := PcPartLook.dsub_flange(id).x
 		_ok(absf(jb.size.x - want) < 0.0005 and jb.size.x > jb.size.y * 1.3, "serial/%s is a %.1f mm D-sub, flat along the edge: %s" % [id, want * 1000.0, jb.size])
-	_ok(absf((PcPartLook.DSUB_SIZES["serial_1"] as Vector3).x - 0.0308) < 0.0001 and absf((PcPartLook.DB25_SIZE.x) - 0.053) < 0.0001, "serial/a DE-9 is 30.8 mm and the DB-25 53 mm")
+	_ok(absf(PcPartLook.dsub_flange("serial_1").x - 0.0308) < 0.0001 and absf(PcPartLook.dsub_flange("parallel").x - 0.053) < 0.0001, "serial/a DE-9 is 30.8 mm and the DB-25 53 mm")
 	if com_boxes.size() == 3:
 		var io_block := board.find_child("IoBlock", true, false) as MeshInstance3D
 		var io_box := board.global_transform.affine_inverse() * io_block.global_transform * io_block.get_aabb() if io_block != null else AABB()
@@ -1174,7 +1202,7 @@ func _group_front() -> void:
 			var holder := board.find_child("Port_%s" % id, true, false) as Node3D
 			var jm := holder.get_node("Jack") as MeshInstance3D if holder != null else null
 			return jm.mesh.get_surface_count() if jm != null else 0
-		_ok(int(pins.call("serial_1")) == 3 and int(pins.call("parallel")) == 3, "serial/a D-sub is metal, insulator and contacts")
+		_ok(int(pins.call("serial_1")) == 4 and int(pins.call("parallel")) == 4, "serial/a D-sub is metal, insulator, holes and contacts (ConnectorShapes)")
 		var male_h := (board.find_child("Port_serial_1", true, false).get_node("Jack") as MeshInstance3D).get_aabb()
 		var fem_h := (board.find_child("Port_parallel", true, false).get_node("Jack") as MeshInstance3D).get_aabb()
 		_ok(male_h.size.z > 0.006 and fem_h.size.z > 0.006, "serial/a D-sub's shell stands about 7.5 mm out of its flange")
@@ -1287,7 +1315,10 @@ func _group_reach() -> void:
 	_spawned.append(sys)
 	await _wait(30)
 	var m := _model(sys)
+	var panel := m.panel_zone().picked_up_object as RigidBody3D
 	m.panel_zone().drop_object()
+	panel.freeze = true
+	panel.global_position += Vector3(0, 0, 50)   # out of the crosshair's way, as a hand carries it off
 	await _wait(5)
 	var checked := 0
 	var seated: Array = []   # [zone, part]
@@ -1324,6 +1355,19 @@ func _group_reach() -> void:
 	_ok(m.seat("BoardSeat").reaches(at) < 0.0, "reach/nor one on the processor's body")
 	_ok(m.seat("BoardSeat").reaches(board.global_position + Vector3(0.05, 0, 0.05)) >= 0.0 or true, "reach/(the bare board is the board's)")
 	_ok(board.socket("Cpu").reaches(at) >= 0.0, "reach/it is reaching for the processor")
+	# The desktop's crosshair, from the open side, meets the part and not the case round it (the case's body is one box).
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var hand := Node3D.new()
+	add_child(hand)
+	_spawned.append(hand)
+	for pair: Array in seated:
+		var aimed := pair[1] as PcPart
+		var hit := _aim(m, aimed.to_global(PcPartLook.body_center(aimed.part_id)), hand)
+		_ok(hit.can_grab and hit.action_node is XRToolsSnapZone and hit.highlight_node is PcPart, "aim/%s: the crosshair takes a part, not the case (%s)" % [aimed.part_id, hit.action_node])
+	_eq(_aim(m, cpu_part.to_global(PcPartLook.body_center(cpu_part.part_id)), hand).highlight_node, cpu_part, "aim/on the processor it is the processor")
+	_eq(_aim(m, m.global_transform * Vector3(0, 0.21, 0), hand, Vector3(1, 0, 0)).action_node, sys, "aim/from the shut side it is the PC")
+	_part_rows(m)
 	# An emptied seat gets its small ball back.
 	var disk_zone := m.seat("HddBay0")
 	disk_zone.drop_object()
@@ -1334,6 +1378,42 @@ func _group_reach() -> void:
 	_ok(str(cpu_part.name).begins_with("CPU Intel Pentium III 50"), "name/a processor is called what it is (%s)" % cpu_part.name)
 	for n in get_tree().get_nodes_in_group("pc_part"):
 		_ok(not str(n.name).contains("RigidBody") and not str(n.name).begins_with("@"), "name/%s is not named for its class (%s)" % [(n as PcPart).part_id, n.name])
+
+
+## What the desktop's crosshair is on, aimed at `at` from `side` (the case's frame; the open side by default).
+func _aim(m: RetroSystemModelPCModular, at: Vector3, hand: Node3D, side := Vector3(-1, 0, 0)) -> InteractionTarget:
+	var out := (m.global_basis * side).normalized()
+	return InteractionResolver.resolve_desktop(get_viewport().world_3d.direct_space_state, at + out * 0.9, at - out * 0.05, hand)
+
+
+## The menu's Parts Installed section: what is in each place, and it follows a part taken out.
+func _part_rows(m: RetroSystemModelPCModular) -> void:
+	var ui := VBoxContainer.new()
+	add_child(ui)
+	_spawned.append(ui)
+	var rows := PcPartRows.ensure_in(ui, m)
+	_eq(_row_text(rows, "Processor"), "Intel Pentium III 500", "menu/the processor is listed")
+	_eq(_row_text(rows, "Motherboard"), "Slot 1 PCI (1998)", "menu/and the board")
+	_eq(_row_text(rows, "Memory slot 1"), "128 MB DIMM", "menu/and the memory")
+	_eq(_row_text(rows, "Memory slot 2"), "Empty", "menu/an empty slot says so")
+	_ok(not rows._missing.visible, "menu/nothing is missing")
+	var cpu_zone := (m.seat("BoardSeat").picked_up_object as PcPart).socket("Cpu")
+	var cpu := cpu_zone.picked_up_object as PcPart
+	cpu_zone.drop_object()
+	_eq(_row_text(rows, "Processor"), "Empty", "menu/the processor taken out, its row follows")
+	_ok(rows._missing.visible and rows._missing.text.contains("no processor"), "menu/and it says what the PC needs (%s)" % rows._missing.text)
+	cpu_zone.pick_up_object(cpu)
+	_eq(_row_text(rows, "Processor"), "Intel Pentium III 500", "menu/put back, it is listed again")
+	_eq(PcPartRows.ensure_in(ui, m), rows, "menu/opened again it is the same section")
+	_eq(PcPartRows.ensure_in(ui, null), null, "menu/a machine that is no PC has none")
+
+
+func _row_text(rows: PcPartRows, place: String) -> String:
+	var cells := rows._grid.get_children()
+	for i in range(0, cells.size(), 2):
+		if (cells[i] as Label).text == place:
+			return (cells[i + 1] as Label).text
+	return "(no row)"
 
 
 ## A whole built PC through the room's own save: the machine, its board in the bay, the processor, memory and cards in the

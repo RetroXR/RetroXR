@@ -70,6 +70,7 @@ const _ROWS := {
 	"tg16":       {"inlet": "dc", "plug": "barrel_5_5x2_1", "brick": "tg16_ac_adapter"},
 	# The PC tower's model authors its own C14 inlet; the row only says so.
 	"pc_tower":   {"inlet": "c14"},
+	"pc_modular": {"inlet": "c14"},
 	# The Commodore 64's wedge: an external brick's 7-pin DIN in the right side, the
 	# jack in the model's DCInPort. A mod's C64 inherits this (_base_for) under its own.
 	"c64_wedge":  {"inlet": "dc", "plug": "c64_power_plug", "brick": "c64_power_supply"},

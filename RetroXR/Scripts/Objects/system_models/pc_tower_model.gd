@@ -200,6 +200,7 @@ func _on_floppy_eject(is_525: bool) -> void:
 	slot.enabled = false
 	slot.drop_object()
 	cart.freeze = true
+	_hold_off(host as PhysicsBody3D, cart, slot)
 	cart.global_transform = seated
 	var out := global_basis.z.normalized() * _pop_of(is_525)
 	var tw := cart.create_tween()
@@ -210,10 +211,28 @@ func _on_floppy_eject(is_525: bool) -> void:
 			slot.enabled = true
 			print("[PCTower] %s drive takes disks again" % drive)
 	if cart.has_signal("picked_up"):
-		cart.connect("picked_up", func(_by: Variant) -> void: reopen.call(), CONNECT_ONE_SHOT)
+		cart.connect("picked_up", func(_by: Variant) -> void:
+			# It noted it was frozen as the state to go back to, and would hang where the hand lets go (CartridgeEjector does the same).
+			if "restore_freeze" in cart:
+				cart.set("restore_freeze", false)
+			reopen.call(), CONNECT_ONE_SHOT)
 	cart.tree_exiting.connect(reopen, CONNECT_ONE_SHOT)
 	print("[PCTower] %s drive ejected %s (%s): out %.0f mm, the slot waits for a hand" % [drive,
 		cart.name, sid, out.length() * 1000.0])
+
+
+## The slot's collision exception between disk and machine went with the disk, which still stands half inside the case: frozen, it shoved
+## the whole PC aside as it sprang out. So the two pass through each other until a hand has carried it off and let it go
+## (CartridgeEjector._hold_off's arrangement).
+func _hold_off(host: PhysicsBody3D, cart: RigidBody3D, slot: XRToolsSnapZone) -> void:
+	if host == null:
+		return
+	host.add_collision_exception_with(cart)
+	if not cart.has_signal("dropped"):
+		return
+	cart.connect("dropped", func(_what: Variant) -> void:
+		if is_instance_valid(host) and not (is_instance_valid(slot) and slot.picked_up_object == cart):
+			host.remove_collision_exception_with(cart), CONNECT_ONE_SHOT)
 
 
 ## Print an icon over each socket instead of its name.

@@ -355,7 +355,11 @@ func _hide_insides() -> void:
 
 
 ## Open, the case's pointer target leaves the left side clear (a ray would hit its whole box first and the parts inside
-## would never be aimed at); shut, it is the whole box again.
+## would never be aimed at); shut, it is the whole box again. The machine's own BODY is one box as well, and the desktop's ray meets
+## bodies too: open, it is aimed at by its pointer walls alone, or every part inside answered as the PC (a headset's laser meets no body).
+var _open_walls: Array[CollisionShape3D] = []
+
+
 func _apply_open_pointer(open: bool) -> void:
 	var host := get_parent()
 	var pointer := host.get_node_or_null("PointerArea") as CollisionObject3D if host != null else null
@@ -364,29 +368,31 @@ func _apply_open_pointer(open: bool) -> void:
 	var whole := pointer.get_node_or_null("CollisionShape3D") as CollisionShape3D
 	if whole != null:
 		whole.disabled = open
-	var walls := pointer.get_node_or_null("OpenWalls")
-	if open and walls == null:
-		walls = Node3D.new()
-		walls.name = "OpenWalls"
-		pointer.add_child(walls)
+	if open:
+		host.set_meta(InteractionResolver.POINTER_BY_AREA, true)
+	else:
+		host.remove_meta(InteractionResolver.POINTER_BY_AREA)
+	if open and _open_walls.is_empty():
 		var x := PcCaseLayout.CASE_HALF_X
 		for spec: Array in [
 			["Floor", Vector3(x * 2.0, 0.02, 0.44), Vector3(0, 0.01, 0)],
 			["Roof", Vector3(x * 2.0, 0.02, 0.44), Vector3(0, 0.41, 0)],
-			["Right", Vector3(0.02, 0.42, 0.44), Vector3(x - 0.01, 0.21, 0)],
+			# 6 mm proud of the case: the board against it is aimed at by a box that comes 4 mm out through the wall.
+			["Right", Vector3(0.026, 0.42, 0.44), Vector3(x - 0.007, 0.21, 0)],
 			["Back", Vector3(x * 2.0, 0.42, 0.02), Vector3(0, 0.21, -0.21)],
 			["Front", Vector3(x * 2.0, 0.42, 0.03), Vector3(0, 0.21, 0.215)],
 		]:
 			var cs := CollisionShape3D.new()
-			cs.name = str(spec[0])
+			cs.name = "OpenWall%s" % spec[0]
 			var bs := BoxShape3D.new()
 			bs.size = spec[1]
 			cs.shape = bs
 			cs.position = spec[2]
-			walls.add_child(cs)
-	if walls != null:
-		for c: Node in walls.get_children():
-			(c as CollisionShape3D).disabled = not open
+			# On the area itself: a shape under a plain node in between belongs to no area, and the walls were not there.
+			pointer.add_child(cs)
+			_open_walls.append(cs)
+	for cs: CollisionShape3D in _open_walls:
+		cs.disabled = not open
 
 
 # ── prebuilt ────────────────────────────────────────────────────────────────────────────────
@@ -542,6 +548,33 @@ func insides() -> PcCaseInsides:
 
 func current_build() -> Dictionary:
 	return _build.duplicate(true)
+
+
+## Every place a part goes, in the menu's order (PcPartRows): [what the place is called, the PcPart in it or null]. The board's own
+## sockets are there only while a board is.
+func part_places() -> Array:
+	var out: Array = [["Motherboard", _held_in(seat("BoardSeat"))]]
+	var board := out[0][1] as PcPart
+	if board != null:
+		var ram := 0
+		var card := 0
+		for zone: XRToolsSnapZone in board.sockets():
+			var place := "Processor"
+			if str(zone.name).begins_with("Ram"):
+				ram += 1
+				place = "Memory slot %d" % ram
+			elif str(zone.name).begins_with("Slot"):
+				card += 1
+				place = "Card slot %d" % card
+			out.append([place, _held_in(zone)])
+	for row: Array in [["CdBay", "CD-ROM bay"], ["Floppy525Bay", "5.25 in bay"], ["Floppy35Bay", "3.5 in bay"], [EXTRA_SEAT, "Spare bay"],
+			["HddBay0", "Hard disk bay 1"], ["HddBay1", "Hard disk bay 2"]]:
+		out.append([row[1], _held_in(seat(row[0]))])
+	return out
+
+
+static func _held_in(zone: XRToolsSnapZone) -> PcPart:
+	return zone.picked_up_object as PcPart if zone != null and is_instance_valid(zone.picked_up_object) else null
 
 
 func problems() -> Array[String]:
@@ -755,6 +788,10 @@ func _follow_connectors() -> void:
 		if holder != null:
 			var at := to_local(holder.global_position)
 			target.origin = Vector3(at.x, at.y, at.z + (home.origin.z - BACK_FACE_Z))
+			# And its turn: the zones were authored for sockets standing upright, and a board's lie on their side with it (its up is the
+			# case's -X), so a PS/2 plug went in a quarter turn off its own key.
+			var up := global_basis.inverse() * holder.global_basis.y
+			target.basis = Basis(Vector3.BACK, atan2(-up.x, up.y)) * home.basis
 		_place(zone, target)
 
 
@@ -945,9 +982,10 @@ func os_disk() -> PcPart:
 
 
 ## A disk goes INTO the drive: the classic tower's seat leaves 54-58 mm of it standing out in front (so it can be read from across the
-## room), which on this case, whose faces stand 0.2305 forward, reads as a floppy hanging off the front. Seated here it leaves
-## FLOPPY_OUT_M of its length outside the drive's face, a lip to take hold of; the eject button pushes it out as before.
-const FLOPPY_OUT_M := 0.022
+## room), which on this case, whose faces stand 0.2305 forward, reads as a floppy hanging off the front. A real drive takes the whole
+## disk: its back edge stands FLOPPY_IN_M inside the drive's face (in the slot, in front of its dark back), clear of the 5.25 in latch,
+## and the eject brings it out. (It left 22 mm outside until 2026-12-26, which looked like a disk not pushed home.)
+const FLOPPY_IN_M := 0.002
 const FLOPPY_LENGTH_M := 0.094
 const FLOPPY525_LENGTH_M := 0.1333
 
@@ -977,10 +1015,10 @@ var _floppy_drive_there := {"floppy35": true, "floppy525": true}
 var _floppy_drive_was_in := {}
 
 
-## The eject springs a disk out to HALF its length (what a real drive's button does: enough to take hold of, not to drop it). It
-## stands FLOPPY_OUT_M out already, so the spring is the rest of the way to the middle.
+## The eject springs a disk out to HALF its length (what a real drive's button does: enough to take hold of, not to drop it),
+## from FLOPPY_IN_M inside the face.
 func _pop_of(is_525: bool) -> float:
-	return maxf(0.0, (FLOPPY525_LENGTH_M if is_525 else FLOPPY_LENGTH_M) * 0.5 - FLOPPY_OUT_M)
+	return (FLOPPY525_LENGTH_M if is_525 else FLOPPY_LENGTH_M) * 0.5 + FLOPPY_IN_M
 
 
 ## The floppy drive in use: the one with a disk in it, else the 3.5 in one, else the 5.25 in one. The CASE decides nothing about
@@ -1023,6 +1061,7 @@ func _sync_floppy_zone(kind: String, zone: XRToolsSnapZone) -> void:
 		var t := zone.transform
 		t.origin.x = at.x
 		t.origin.y = at.y + float(PcPartLook.FLOPPY_MOUTH_Y[kind])
+		t.origin.z = at.z + float(PcPartLook.FLOPPY_FACE_Z[kind]) - FLOPPY_IN_M - _disk_length(kind) * 0.5
 		zone.transform = t
 	# Only a drive coming or going switches the slot: an eject keeps it shut until a hand has the disk.
 	var left: bool = _floppy_drive_was_in.get(kind, false) and not has
@@ -1043,7 +1082,7 @@ func _drop_disk_of_gone_drive(kind: String) -> void:
 		return
 	(_floppy_zones[kind] as XRToolsSnapZone).drop_object()
 	if disk.is_inside_tree() and is_inside_tree():
-		disk.global_position += global_basis.z.normalized() * _disk_length(kind)
+		disk.global_position += global_basis.z.normalized() * (_disk_length(kind) + FLOPPY_IN_M)
 	print("[PcModular] the %s drive left with %s in it: the disk is let go in front of the case" % [kind, disk.name])
 
 
@@ -1084,7 +1123,7 @@ func configure_cartridge_slot(slot: Node3D) -> void:
 		return
 	for kind: String in FLOPPY_SLOTS:
 		_build_floppy_slot(slot, kind)
-	print("[PcModular] floppy drives: a slot each beside the CD tray, %.0f mm of the disk outside the drive" % (FLOPPY_OUT_M * 1000.0))
+	print("[PcModular] floppy drives: a slot each beside the CD tray, a disk goes in %.0f mm past the drive's face" % (FLOPPY_IN_M * 1000.0))
 
 
 ## A floppy drive is a zone of its own, built like the primary one (a copy of it) and seated where the tower puts that size of
@@ -1095,7 +1134,7 @@ func _build_floppy_slot(slot: Node3D, kind: String) -> void:
 	zone.name = FLOPPY_SLOTS[kind]
 	slot.get_parent().add_child(zone)
 	var t := ($Front/Floppy525Seat as Node3D).transform if kind == "floppy525" else ($Front/FloppySeat as Node3D).transform
-	t.origin.z = PcCaseLayout.EXTRA_FRONT_Z + FLOPPY_OUT_M - _disk_length(kind) * 0.5
+	t.origin.z = PcCaseLayout.EXTRA_FRONT_Z - FLOPPY_IN_M - _disk_length(kind) * 0.5
 	zone.transform = t
 	zone.enabled = true
 	_floppy_zones[kind] = zone
