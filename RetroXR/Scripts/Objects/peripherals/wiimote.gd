@@ -241,6 +241,11 @@ var _allow_drop := false
 var _saved_by: Node3D = null
 var _holding_ctrl: XRController3D = null
 var _desktop_held: bool = false
+
+# Seated in a shell (WiiRemoteShell): see carried_by.
+var _carrier: Node3D = null
+var _carried_secondary: XRController3D = null
+var _carried_sideways := false
 var _upright_left_grip := Transform3D.IDENTITY
 var _upright_right_grip := Transform3D.IDENTITY
 
@@ -942,13 +947,62 @@ func _refresh_device_type() -> void:
 	_set_device_type(dev)
 
 
-## True when both hands have hold of the remote.
+# ── Carried in a shell ────────────────────────────────────────────────────────
+
+## This remote is seated in `shell` (a Wii Wheel, a Wii Zapper) and is worked by the
+## hands on IT: `primary` and `secondary` stand where the hands holding the remote
+## itself would, `desktop` where the desktop's hand would, and `sideways` says the
+## shell lies it on its side, however many hands are on it. The shell calls this as it
+## seats the remote and at every change of its own hold; null takes the remote out.
+##
+## The one notion of a carrier the remote has. Everything downstream (the bindings, the
+## stick, the locomotion block, Scroll Lock, the aim) reads the same members it reads
+## for a remote in a hand. The hands' models and pointers are the shell's to hide: it is
+## what they hold.
+func carried_by(shell: Node3D, primary: XRController3D = null, secondary: XRController3D = null,
+		desktop := false, sideways := false) -> void:
+	_carrier = shell
+	_holding_ctrl = primary
+	_carried_secondary = secondary
+	_desktop_held = desktop
+	_carried_sideways = sideways
+	_refresh_device_type()
+	_set_face_buttons_active(is_instance_valid(primary) or desktop)
+	_shut_battery_cover(shell != null)
+	if _capture:
+		_capture.refresh()
+	_update_locomotion_block()
+
+
+## The shell this remote is seated in, or null.
+func get_carrier() -> Node3D:
+	return _carrier if is_instance_valid(_carrier) else null
+
+
+## Whether one of the remote's own controls ("a", "b", "one"...) was down in the last frame,
+## by a binding, a poke or a key. What a shell's part that works one is drawn from.
+func control_down(control: String) -> bool:
+	return bool(_pressed_out.get(control, false))
+
+
+## The battery cover is against the shell's floor: a hand at the grip under it must not
+## take it off. One already off leaves SYNC as it was.
+func _shut_battery_cover(shut: bool) -> void:
+	var slots := CoverSlots.of(self)
+	var zone := slots.slot(BATTERY_COVER) if slots != null else null
+	if zone != null:
+		zone.enabled = not shut
+
+
+## True when both hands have hold of the remote, or a shell lies it on its side.
 ##
 ## Asked of the grab driver rather than tracked with a counter of our own: the
 ## driver already owns the answer, and a counter kept alongside it goes wrong the
 ## first time a hand is taken away by something other than a release — a teleport,
 ## a scene change, the object being freed under the hand.
 func _is_held_in_two_hands() -> bool:
+	if get_carrier() != null:
+		return _carried_sideways
 	if _grab_driver == null:
 		return false
 	return _grab_driver.secondary != null
@@ -961,6 +1015,8 @@ func _is_sideways() -> bool:
 
 ## Returns the XR controller carrying the secondary grab, if there is one.
 func _get_secondary_ctrl() -> XRController3D:
+	if get_carrier() != null:
+		return _carried_secondary if is_instance_valid(_carried_secondary) else null
 	if _grab_driver and _grab_driver.secondary:
 		return _grab_driver.secondary.controller
 	return null
@@ -1033,6 +1089,10 @@ func _set_device_type(dev: int) -> void:
 ## what turns the remote sideways.
 func _on_grabbed_signal(_pickable: Node3D, by: Node3D) -> void:
 	_refresh_device_type()
+	# Set into a shell: nobody is holding the remote. carried_by says who holds that.
+	if by is XRToolsSnapZone:
+		_set_face_buttons_active(is_instance_valid(_holding_ctrl) or _desktop_held)
+		return
 	if _hint:
 		_hint.on_grabbed(by)
 	_set_face_buttons_active(true)
@@ -1060,6 +1120,8 @@ func _on_grabbed_signal(_pickable: Node3D, by: Node3D) -> void:
 ## promoted the survivor when the primary left) before emitting this signal.
 func _on_released_signal(_pickable: Node3D, by: Node3D) -> void:
 	_refresh_device_type()
+	if by is XRToolsSnapZone:
+		return   # out of a shell: no hand had it, so there is no grip to set right
 	var pickup := by as XRToolsFunctionPickup
 	if not is_instance_valid(pickup):
 		_refresh_grip()
@@ -1105,7 +1167,9 @@ func _on_dropped_signal(_pickable: Node3D) -> void:
 	if _hint:
 		_hint.on_dropped()
 	_set_face_buttons_active(false)
-	VrHold.set_model_visible(_holding_ctrl, true)
+	# A shell's hands are still on the shell.
+	if get_carrier() == null:
+		VrHold.set_model_visible(_holding_ctrl, true)
 	_pointer_block.set_block(_holding_ctrl, false)
 	_allow_drop = false
 	_saved_by = null
@@ -1738,7 +1802,10 @@ func _process(delta: float) -> void:
 	_update_power_hold(delta)
 
 	var secondary_ctrl := _get_secondary_ctrl()
-	if _is_combo_pressed(secondary_ctrl):
+	# In a shell the combo is the shell's to answer: it is what the hands would drop.
+	if get_carrier() != null:
+		pass
+	elif _is_combo_pressed(secondary_ctrl):
 		_allow_drop = true
 		VrHold.set_model_visible(secondary_ctrl, true)
 		_pointer_block.set_block(secondary_ctrl, false)

@@ -1,0 +1,21 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/peripherals/wii_zapper.gd" id="1_script"]
+[ext_resource type="Script" uid="uid://myg1jnlsxhnm" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="2_pickhigh"]
+
+[sub_resource type="PhysicsMaterial" id="PhysMat_shell"]
+friction = 0.4
+bounce = 0.25
+
+; The shell itself is built in code (wii_zapper.gd): this is the body and nothing else.
+[node name="WiiZapper" type="RigidBody3D" groups=["hand_held_device"]]
+collision_layer = 4
+collision_mask = 196613
+mass = 0.22
+physics_material_override = SubResource("PhysMat_shell")
+freeze_mode = 1
+continuous_cd = true
+script = ExtResource("1_script")
+
+[node name="PickableHighlight" type="Node3D" parent="."]
+script = ExtResource("2_pickhigh")

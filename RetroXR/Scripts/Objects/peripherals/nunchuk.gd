@@ -71,6 +71,8 @@ var _hint: HeldHint = null
 var _allow_drop := false
 var _saved_by: Node3D = null
 var _desktop_held := false
+## The shell it is seated in (a Wii Zapper), or null: see carried_by.
+var _carrier: Node3D = null
 
 var _locomotion_manager: LocomotionManager = null
 
@@ -151,6 +153,20 @@ func _update_locomotion_block() -> void:
 		ctrl_valid and _holding_ctrl.tracker == &"right_hand")
 
 
+## This Nunchuk is seated in `shell` and is worked by the hand on IT: the remote's own
+## carried_by, with the one hand a Nunchuk has. null takes it out.
+func carried_by(shell: Node3D, ctrl: XRController3D = null, desktop := false) -> void:
+	_carrier = shell
+	_holding_ctrl = ctrl
+	_desktop_held = desktop
+	_update_locomotion_block()
+
+
+## The shell this Nunchuk is seated in, or null.
+func get_carrier() -> Node3D:
+	return _carrier if is_instance_valid(_carrier) else null
+
+
 func reload_bindings() -> void:
 	_load_bindings()
 
@@ -210,6 +226,8 @@ func _physics_process(delta: float) -> void:
 # describing.
 
 func _on_grabbed_signal(_pickable: Node3D, by: Node3D) -> void:
+	if by is XRToolsSnapZone:
+		return   # set into a shell, which nobody need be holding: see carried_by
 	if _hint:
 		_hint.on_grabbed(by)
 	var pickup := by as XRToolsFunctionPickup
@@ -238,7 +256,9 @@ func _on_dropped_signal(_pickable: Node3D) -> void:
 		return
 	if _hint:
 		_hint.on_dropped()
-	VrHold.set_model_visible(_holding_ctrl, true)
+	# A shell's hands are still on the shell.
+	if get_carrier() == null:
+		VrHold.set_model_visible(_holding_ctrl, true)
 	_pointer_block.set_block(_holding_ctrl, false)
 	_allow_drop = false
 	_saved_by = null
@@ -351,7 +371,8 @@ func _held(source: Variant) -> bool:
 func _process(_delta: float) -> void:
 	# The VR drop. Desktop drops through its own driver's click, which reaches
 	# _on_dropped_signal with _saved_by unset and so passes the gate.
-	if _is_combo_pressed(_holding_ctrl):
+	# In a shell the combo is the shell's to answer.
+	if get_carrier() == null and _is_combo_pressed(_holding_ctrl):
 		_drop_all()
 		return
 

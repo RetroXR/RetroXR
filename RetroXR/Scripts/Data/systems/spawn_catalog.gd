@@ -238,6 +238,9 @@ const _PERIPHERALS: Dictionary = {
 		# without the dongle a remote reports no rotation and Wii Sports Resort
 		# will not start.
 		{"kind": "peripheral", "label": "Wii MotionPlus", "spawn": "motion_plus"},
+		# The two shells a remote lies in; the Zapper takes the Nunchuk as well.
+		{"kind": "peripheral", "label": "Wii Wheel", "spawn": "wii_wheel"},
+		{"kind": "peripheral", "label": "Wii Zapper", "spawn": "wii_zapper"},
 		# A GameCube controller, and the Wii has those sockets.
 		{"kind": "peripheral", "label": "DK Bongos", "spawn": "dk_bongos"},
 		# Listed first among equals in spirit: without it the remote has nothing to
@@ -270,6 +273,8 @@ const _PERIPHERALS: Dictionary = {
 		{"kind": "peripheral", "label": "Wiimote", "spawn": "wiimote"},
 		{"kind": "peripheral", "label": "Nunchuk", "spawn": "nunchuk"},
 		{"kind": "peripheral", "label": "Wii MotionPlus", "spawn": "motion_plus"},
+		{"kind": "peripheral", "label": "Wii Wheel", "spawn": "wii_wheel"},
+		{"kind": "peripheral", "label": "Wii Zapper", "spawn": "wii_zapper"},
 		{"kind": "peripheral", "label": "Sensor Bar", "spawn": "sensor_bar"},
 		{"kind": "peripheral", "label": "Wii Composite Cable", "spawn": "wii_av_cable"},
 		# The WUP-008: HDMI OUT to a set's HDMI IN, picture and sound on one plug.

@@ -35,7 +35,7 @@ SYSTEM_TYPES = ("system", "retro_controller", "cartridge", "disc", "expansion", 
 # Fields that hold another object's id (ScenePersistence._ref), alone or in a list.
 REFERENCES = ("system", "tv", "device", "to", "console", "host", "speaker", "tape", "disc", "media", "media_b", "accessory",
               "cartridge", "cartridge_b", "memcard", "memcard_b", "expansion_cover", "bay", "board", "mic", "pad", "gamepad",
-              "pak", "nunchuk", "motion_plus", "extension", "power_unit", "sight", "gb_cart")
+              "pak", "remote", "nunchuk", "motion_plus", "extension", "power_unit", "sight", "gb_cart")
 REFERENCE_LISTS = ("sockets", "cards", "expansions", "extra_tvs")
 # Slots by name, each with an id (or, in cell_slots, a record with the cell's). A slot whose thing was left out is
 # taken out of the record, never set to null: null says the player had that cover OFF, and a slot not named gets a

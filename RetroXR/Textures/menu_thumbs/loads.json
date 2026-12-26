@@ -9401,6 +9401,26 @@
 		"res://Scenes/Objects/cables/rca_plug_yellow.res",
 		"res://Shaders/cable.gdshader"
 	],
+	"token:wii_wheel": [
+		"res://Scenes/Objects/controllers/wii/wii_wheel.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn"
+	],
+	"token:wii_zapper": [
+		"res://Scenes/Objects/controllers/wii/wii_zapper.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn"
+	],
 	"token:wiimote": [
 		"res://Scenes/Objects/controllers/wii/wiimote.tscn",
 		"res://Scenes/Objects/controllers/wii/wiimote_shell.res",

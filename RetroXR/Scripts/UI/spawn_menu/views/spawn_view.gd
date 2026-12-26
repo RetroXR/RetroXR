@@ -5296,7 +5296,9 @@ func _populate_controllers_tab() -> void:
 			["Keyboard",           "retro_keyboard"],
 			["Wiimote",            "wiimote"],
 			["Nunchuk",            "nunchuk"],
-			["Wii MotionPlus",     "motion_plus"]]:
+			["Wii MotionPlus",     "motion_plus"],
+			["Wii Wheel",          "wii_wheel"],
+			["Wii Zapper",         "wii_zapper"]]:
 		_controllers_vbox.add_child(_spawn_row(str(item[0]), str(item[1])))
 
 	# The keyboard and mouse dongles, VR only. On desktop the real keyboard and

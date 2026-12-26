@@ -108,6 +108,8 @@ const _REFERENCE_FIELDS := [
 	"bay", "board",
 	# The Wii U GamePad standing in a cradle.
 	"gamepad",
+	# The Wii Remote lying in a Wii Wheel or a Wii Zapper (its Nunchuk is "nunchuk").
+	"remote",
 ]
 ## Stamped on a mod prop when it spawns, so serialize_node can recognise it
 ## without a class to test against. The value is the registered type string.
@@ -560,6 +562,8 @@ const RETRO_KEYBOARD_SCENE   := "res://Scenes/Objects/peripherals/retro_keyboard
 const WIIMOTE_SCENE          := "res://Scenes/Objects/controllers/wii/wiimote.tscn"
 const NUNCHUK_SCENE          := "res://Scenes/Objects/controllers/wii/nunchuk.tscn"
 const MOTION_PLUS_SCENE      := "res://Scenes/Objects/controllers/wii/motion_plus.tscn"
+const WII_WHEEL_SCENE        := "res://Scenes/Objects/controllers/wii/wii_wheel.tscn"
+const WII_ZAPPER_SCENE       := "res://Scenes/Objects/controllers/wii/wii_zapper.tscn"
 const WIIU_GAMEPAD_SCENE     := "res://Scenes/Objects/controllers/wiiu/wiiu_gamepad.tscn"
 const WIIU_PRO_SCENE         := "res://Scenes/Objects/controllers/wiiu/wiiu_pro_controller.tscn"
 const WIIU_CRADLE_SCENE      := "res://Scenes/Objects/peripherals/wiiu/wiiu_gamepad_cradle.tscn"
@@ -950,6 +954,10 @@ const PLAIN_SCENES := {
 	# Same arrangement for the dongle: a pose here, and the fact that it is seated
 	# in a particular remote restored from the REMOTE's entry.
 	"motion_plus": MOTION_PLUS_SCENE,
+	# The two shells a remote lies in: a pose, and what is seated, restored from the
+	# SHELL's entry.
+	"wii_wheel": WII_WHEEL_SCENE,
+	"wii_zapper": WII_ZAPPER_SCENE,
 	# The Wii U's two pads: cordless, their pairing (port_index) restored as a
 	# remote's is.
 	"wiiu_gamepad": WIIU_GAMEPAD_SCENE,
@@ -2766,6 +2774,7 @@ static func _restore_kind_rows() -> Array:
 		[SpeakerStand, &"_restore_speaker_stand"],
 		[ConsoleStand, &"_restore_console_stand"],
 		[WiiUGamePadCradle, &"_restore_wiiu_cradle"],
+		[WiiRemoteShell, &"_restore_wii_shell"],
 		[SensorBar, &"_restore_sensor_bar"],
 		[ToyBase, &"_restore_toy_base"],
 		[EyeToy, &"_restore_eye_toy"],
@@ -3029,6 +3038,17 @@ func _restore_wiiu_cradle(root: Node, _id: int, obj: Node, spawned: Dictionary, 
 	var pad := _resolve_ref(root, spawned, rec.get("gamepad")) as Node3D
 	if pad != null:
 		(obj as WiiUGamePadCradle).restore_pad(pad)
+
+
+## The remote's own dongle and Nunchuk cord come back from ITS entry, in either order with
+## this: a socket on a seated remote takes a plug as one on a loose remote does.
+func _restore_wii_shell(root: Node, _id: int, obj: Node, spawned: Dictionary, rec: Dictionary) -> void:
+	var remote := _resolve_ref(root, spawned, rec.get("remote")) as Wiimote
+	if remote != null:
+		(obj as WiiRemoteShell).restore_remote(remote)
+	var nunchuk := _resolve_ref(root, spawned, rec.get("nunchuk")) as Nunchuk
+	if nunchuk != null and obj is WiiZapper:
+		(obj as WiiZapper).restore_nunchuk(nunchuk)
 
 
 func _restore_toy_base(root: Node, _id: int, obj: Node, spawned: Dictionary, rec: Dictionary) -> void:
@@ -3879,6 +3899,9 @@ static func _save_kind_rows() -> Array:
 		[MotionPlus, "motion_plus"],
 		# Which GamePad stands in it: the CRADLE records it, as a stand records its console.
 		[WiiUGamePadCradle, "wiiu_gamepad_cradle", &"_wiiu_cradle_fields"],
+		# What lies in it: the SHELL records it, for the cradle's reason.
+		[WiiWheel, "wii_wheel", &"_wii_shell_fields"],
+		[WiiZapper, "wii_zapper", &"_wii_shell_fields"],
 		[TVRemote, "tv_remote"],
 		[StorageBox, "trash_can"],
 		[RobotGamer, "robot_gamer"],
@@ -4410,6 +4433,16 @@ func _speaker_stand_entry(stand: SpeakerStand, id: int, n3d: Node3D,
 	return _base(id, stand_token, n3d).merged({
 		"speaker": _ref(node_to_id, stand.seated_speaker()),
 	})
+
+
+## Each only while it is in there, so an empty shell's entry is a pose.
+func _wii_shell_fields(shell: WiiRemoteShell, node_to_id: Dictionary) -> Dictionary:
+	var out := {}
+	if shell.seated_remote() != null:
+		out["remote"] = _ref(node_to_id, shell.seated_remote())
+	if shell is WiiZapper and (shell as WiiZapper).seated_nunchuk() != null:
+		out["nunchuk"] = _ref(node_to_id, (shell as WiiZapper).seated_nunchuk())
+	return out
 
 
 ## Only while a GamePad stands in it, so an empty cradle's entry is as it was.
