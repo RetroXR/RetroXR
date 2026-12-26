@@ -81,6 +81,15 @@ func _ready() -> void:
 	get_tree().create_timer(_deadline_s).timeout.connect(func() -> void:
 		_fail("timed out after %.0f s" % _deadline_s))
 
+	# The first frame carries the whole startup as its delta (35 s measured), and an
+	# HTTPRequest started in it spends its 10 s timeout at once: result 13, read as
+	# a dead server.
+	var calm := 0
+	while calm < 10:
+		await get_tree().process_frame
+		calm = calm + 1 if get_process_delta_time() < 0.25 else 0
+	_say("startup settled after %d ms" % Time.get_ticks_msec())
+
 	match _role:
 		"host":
 			await _run_host()
