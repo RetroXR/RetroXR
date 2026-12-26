@@ -53,6 +53,8 @@ var _objects_page:  SceneObjectsPage = null
 var _options_page:  RoomOptionsPage = null
 var _ribbon:        Control         = null
 
+const ROOM_CARD_MIN_HEIGHT := 190.0
+
 const ROOMS_TAB   := 0
 const OBJECTS_TAB := 1
 const OPTIONS_TAB := 2
@@ -140,6 +142,9 @@ func _build() -> void:
 	# Rooms mods brought, after the shipped ones. See _sync_mod_room_cards.
 	_sync_mod_room_cards()
 	_sync_room_pictures()
+	rooms_scroll.resized.connect(_fit_room_cards)
+	# A card that comes later (passthrough, a mod's room) is as tall as the others.
+	grid.child_entered_tree.connect(func(_card: Node) -> void: _fit_room_cards.call_deferred())
 
 	# ── Level 2: States panel ─────────────────────────────────────────────────
 	var states_root := VBoxContainer.new()
@@ -338,7 +343,7 @@ func _in_shown_room() -> bool:
 func _make_room_card(label_text: String, thumb_color: Color, room_id: String,
 		on_press: Callable) -> Button:
 	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(0, 190)
+	btn.custom_minimum_size = Vector2(0, ROOM_CARD_MIN_HEIGHT)
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	var card_vbox := VBoxContainer.new()
@@ -365,14 +370,23 @@ func _make_room_card(label_text: String, thumb_color: Color, room_id: String,
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card_vbox.add_child(lbl)
 
-	# The picture is 16:9 of whatever width the grid gives the card (half the
-	# menu, and the menu is resizable), so the card's height follows its width.
-	btn.resized.connect(func() -> void:
-		var want := roundf(btn.size.x * 9.0 / 16.0) + 46.0
-		if absf(btn.custom_minimum_size.y - want) > 1.0:
-			btn.custom_minimum_size.y = want)
 	btn.pressed.connect(on_press)
 	return btn
+
+
+## The picture is 16:9 of the width the grid gives a card (half the menu, and the menu is resizable), so a card's height
+## follows the panel's width. Worked out from the scroll with its bar ALWAYS taken off, never from the card's own width:
+## the bar comes and goes with the cards' height, so at some sizes the two chased each other inside one frame (bar in,
+## cards narrower and shorter, bar out, cards taller, bar in) until Godot's message queue was full and it aborted.
+func _fit_room_cards() -> void:
+	if _rooms_grid == null or _rooms_scroll.size.x <= 0.0:
+		return
+	var gap := float(_rooms_grid.get_theme_constant("h_separation"))
+	var width := _rooms_scroll.size.x - _rooms_scroll.get_v_scroll_bar().get_combined_minimum_size().x
+	var card := (width - gap * (_rooms_grid.columns - 1)) / _rooms_grid.columns
+	var want := maxf(roundf(card * 9.0 / 16.0) + 46.0, ROOM_CARD_MIN_HEIGHT)
+	for child: Node in _rooms_grid.get_children():
+		(child as Control).custom_minimum_size.y = want
 
 
 ## Rebuild the slot grid. Public because a save, load or delete lands on

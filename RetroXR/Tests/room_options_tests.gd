@@ -54,6 +54,7 @@ func _ready() -> void:
 	await _saves()
 	await _net()
 	await _page()
+	await _cards()
 	await _mods()
 	_names()
 	await _files()
@@ -491,6 +492,46 @@ func _net() -> void:
 
 
 # --- page/ ----------------------------------------------------------------------
+
+## The room cards settle at every size of the menu. Their height came from their own width, which the scroll bar takes
+## some of, and the bar comes and goes with their height: at some sizes the two went round for ever inside one frame and
+## Godot aborted with its message queue full (the SCENE tab, 2026-12-26).
+func _cards() -> void:
+	if not _wanted("cards/"):
+		return
+	for width: int in [760, 1000, 1240, 1500]:
+		var holder := Control.new()
+		add_child(holder)
+		holder.size = Vector2(width, 1300)
+		var view := SpawnMenuSceneView.create()
+		holder.add_child(view)
+		view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		view.show_rooms()
+		await get_tree().process_frame
+		var card := view._rooms_grid.get_child(0) as Control
+		var seen := {"now": 0, "worst": 0, "at": 0, "bar": 0, "bare": 0}
+		card.resized.connect(func() -> void:
+			seen["now"] += 1
+			if seen["now"] > 100:
+				view.hide())      # the only way out of the loop short of the abort
+		for height in range(1300, 392, -8):
+			seen["now"] = 0
+			holder.size.y = height
+			await get_tree().process_frame
+			seen["bar" if view._rooms_scroll.get_v_scroll_bar().visible else "bare"] += 1
+			if seen["now"] > seen["worst"]:
+				seen["worst"] = seen["now"]
+				seen["at"] = height
+			if not view.visible:
+				break
+		_ok(seen["worst"] <= 4, "cards/%d wide: they settle at every height" % width,
+			"%d resizes at %d high" % [seen["worst"], seen["at"]])
+		_ok(seen["bar"] > 0 and seen["bare"] > 0, "cards/%d wide: with the bar and without it" % width, str(seen))
+		var picture := card.size.y - 46.0
+		_ok(absf(picture - (view._rooms_scroll.size.x - 34.0 - 12.0) / 2.0 * 9.0 / 16.0) < 2.0,
+			"cards/%d wide: a picture is 16:9" % width, "%.0f x %.0f" % [card.size.x, picture])
+		holder.queue_free()
+
 
 func _page() -> void:
 	if not _wanted("page/"):

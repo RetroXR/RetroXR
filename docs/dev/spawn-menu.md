@@ -717,3 +717,12 @@ look), pointer clicks on the pop-out card, the curved panel, scrolling with live
   mipmaps (`texture_import_tests thumbs/`: re-check the `.import` after `menu_look_probe --ship`,
   which writes new ones that Godot imports Lossless), baked and saved ones go through
   `MediaArtCache.compress_flat` on a worker. A quarter of RGBA8 each.
+
+## A size inside a scroll never comes from the row's own width
+
+The scroll bar takes 34 px of the width, and it comes and goes with the content's HEIGHT. The SCENE tab's room cards took
+their height from their own width (16:9), so at some menu sizes the bar and the cards chased each other for ever inside
+one frame: containers sort through the deferred queue, the queue filled, and Godot aborted (a crash on opening the tab,
+2026-12-26; "Message queue out of memory", or nothing at all in the log). Work the size out from the SCROLL's width with
+the bar always taken off, as `SpawnMenuSceneView._fit_room_cards` and `MenuSettingGrid._columns_for` do.
+`room_options_tests cards/` sweeps the menu's height at four widths.
