@@ -1,10 +1,12 @@
 // The blizzard near the glass: a quad a flake, each at a place in its box (the mesh holds it), carried by the
 // wind and wrapped back into the box, turned to the eye and drawn out along its own motion as a shutter would.
 // Added over what is behind: no sorting, no depth written.
+// Added, by a premultiplied blend at alpha 0: blend_add also adds to the alpha, which filled the hole a TV on a headset
+// layer shows through (screen_layer_hole.gdshader) and drew black over its picture.
 //
 // `drift` is the wind's displacement so far, which the room accumulates so a gust changes speed without a jump.
 shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
+render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled;
 
 uniform vec3 box_min;
 uniform vec3 box_size = vec3(10.0);
@@ -58,4 +60,5 @@ void vertex() {
 void fragment() {
 	float a = clamp(1.0 - dot(corner, corner), 0.0, 1.0);
 	ALBEDO = tint * a * a;
+	ALPHA = 0.0;
 }

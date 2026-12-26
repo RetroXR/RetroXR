@@ -297,8 +297,15 @@ func _options() -> void:
 		== RoomFinishes.fit("paint_forest", Color(0.865, 0.854, 0.832))["tint"], "options/paint is over the room's own wall")
 	_eq((mats["wall"] as ShaderMaterial).get_shader_parameter("finish_tile"), Vector2.ZERO, "options/which lies as it did")
 	options.pick("living_floor", "boards_walnut")
-	options.pick("snowfall", false)
 	var flakes := (set_node.get("_model") as Node).find_children("flakes_*", "", true, false)
+	# The ones that blow in at the balcony door are black while it is shut, and stood in front of a TV as black streaks.
+	var blown := (set_node.get("_model") as Node).find_child("flakes_door", true, false) as Node3D
+	for opened: float in [0.0, 0.4, 0.0]:
+		set_node.set("door_open", opened)
+		set_node.set("_door_target", opened)
+		set_node.call("_process", 0.0)
+		_ok(blown != null and blown.visible == (opened > 0.0), "options/flakes blow in only at an open door (%.1f)" % opened)
+	options.pick("snowfall", false)
 	_ok(flakes.size() == 4 and flakes.all(func(n: Node) -> bool: return not (n as Node3D).visible), "options/no snow falls", str(flakes.size()))
 	var deaf: Array = []
 	for part: String in own:
@@ -312,7 +319,7 @@ func _options() -> void:
 		# null: nobody has touched it, and the shader's default is the room's own.
 		_ok(m.get_shader_parameter("albedo_tex") == own[part] and m.get_shader_parameter("tint") in [null, Color.WHITE]
 			and m.get_shader_parameter("finish_tile") in [null, Vector2.ZERO], "options/%s is the room's own again" % part)
-	_ok(flakes.all(func(n: Node) -> bool: return (n as Node3D).visible), "options/and it snows")
+	_ok(flakes.all(func(n: Node) -> bool: return (n as Node3D).visible == (n != blown)), "options/and it snows, outside")
 	room.queue_free()
 	await get_tree().process_frame
 

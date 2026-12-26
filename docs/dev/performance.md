@@ -2679,6 +2679,11 @@ headset layer (`OpenXRCompositionLayerQuad`), sampled once, at **Graphics > Scre
   and a 1440 x 1080 picture, in the middle and at the ends, and a layer cost 0.7-2.0 ms.
 - **It stays in the room** with a picture that differs per eye (Virtual Boy, a 3DS's top screen in 3D), off a headset,
   without RetroXR's engine, or past `most` (4): the ones that look largest win.
+- **Anything that ADDS light over a screen must leave the alpha alone**: `render_mode blend_premul_alpha` with `ALPHA = 0.0`,
+  never `blend_add`, which adds to the alpha as well. There the hole is solid again and covers the layer with black: the
+  Chicago snow drawn in front of a TV was black streaks (2026-12-25; the sun's dust, the city's lights, a clear cartridge's
+  gloss and the arcade panel's glow had it too). The same picture otherwise, within 2 of 255 in both renderers
+  (`screen_layer_tests` `added/`). A clear cartridge's TINT multiplies, and cannot tint a screen on a layer behind it.
 - Three sizes of the picture (`COPIES`) keep it from shimmering at a distance: 5.9 -> 3.5-4.2 shades a pixel for a GBA
   at 1.5 m as the head moves, 7.7-9.2 in the room at 1.75x.
 
@@ -2755,3 +2760,18 @@ cost bought about 1 of 255 on average in the bedroom. `QualityManager.configure_
 above 0. At High the furnished 90s bedroom is 1.8 to 2.5 of 255 darker for it on average, 12 to 14 in the corners and
 under the furniture. No extra pass, so no cost was looked for. The Chicago High-Rise changes by 0.3: its walls, floor and
 ceiling are unshaded over a baked light, which no SSAO reaches, and only what stands in it is darker.
+
+## FXAA tears the picture on a Quest, so it is not offered there (Quest 3, 2026-12-25)
+
+Edge Smoothing on FXAA showed, now and then with the head moving fast, a diagonal seam with the last picture behind it.
+That is a screen tear, and the runtime counts them: `Tear=` in logcat's once-a-second `VrApi` line. One played session, 611 s:
+601 tears in the 189 s from when FXAA was switched on (3.2 a second, 28 in the worst; 68 of those seconds had one), 18 in the other 422 s
+(0.04). The log has the switch ON (the "subsampled images ... forced it to be disabled" warning) and not OFF: that end is where the tears
+stop. The GPU was 79% busy with it and 75% without, so it is not an overload. A capture of a Quest 3 comes out turned by
+about 20 degrees, so the panels seem to stand at a slant, which would make a straight tear a diagonal one.
+
+FXAA cannot be the tonemap subpass, so it is a pass of its own: one full-screen triangle over the eye image, which it
+also loads first. The guess, NOT tested, is that the compositor cannot get in while that one draw runs and misses its
+scan-out. `QualityManager.supports_post_aa()` is false on Android: the row is not on the page and a saved choice stays off
+(`quality_tests` `page/`, `effective/`). Anything else with a full-screen pass of its own there (glow) was not looked at:
+read `Tear=` before offering it.

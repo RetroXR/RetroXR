@@ -13,8 +13,10 @@
 //
 // Everything is pulled a little toward the projection point along its own ray, so it stands in front of the
 // city's proxy and keeps its place in the picture; the storm dims it by its true distance. Added, never blended.
+// Added, by a premultiplied blend at alpha 0: blend_add also adds to the alpha, which filled the hole a TV on a headset
+// layer shows through (screen_layer_hole.gdshader) and drew black over its picture.
 shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
+render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled;
 
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;      // B: smooth noise (the steam's body)
 uniform vec3 proj_p;
@@ -121,4 +123,5 @@ void fragment() {
 		col = mix(vec3(1.0), hue, 0.9) * disc * 6.0 * wheel;
 	}
 	ALBEDO = col * dim * exposure;
+	ALPHA = 0.0;
 }

@@ -325,23 +325,25 @@ func _build(vr_mode: bool) -> void:
 		+ "combining the two eventually hangs the GPU. It returns automatically when "
 		+ "Foveation is turned off."))
 
-	# SMAA renders a stereo viewport black, so a headset session is offered only
-	# what can actually run there rather than a row that breaks the view.
-	var post_aa_opts: Array = [["Off", QualityManager.PostAA.OFF],
-		["FXAA", QualityManager.PostAA.FXAA]]
-	if QualityManager.supports_smaa():
-		post_aa_opts.append(["SMAA", QualityManager.PostAA.SMAA])
-	var post_aa_opt := VRDropdown.create("Edge Smoothing", post_aa_opts,
-		int(QualityManager.effective_post_aa()), post_aa_opts.size(), Vector2(110, 52), 20)
-	post_aa_opt.item_selected.connect(func(id: Variant) -> void:
-		QualityManager.set_post_aa(int(id)))
-	vbox.add_child(post_aa_opt)
+	# A Quest has none: FXAA tears its picture (QualityManager.supports_post_aa).
+	if QualityManager.supports_post_aa():
+		# SMAA renders a stereo viewport black, so a headset session is offered only
+		# what can actually run there rather than a row that breaks the view.
+		var post_aa_opts: Array = [["Off", QualityManager.PostAA.OFF],
+			["FXAA", QualityManager.PostAA.FXAA]]
+		if QualityManager.supports_smaa():
+			post_aa_opts.append(["SMAA", QualityManager.PostAA.SMAA])
+		var post_aa_opt := VRDropdown.create("Edge Smoothing", post_aa_opts,
+			int(QualityManager.effective_post_aa()), post_aa_opts.size(), Vector2(110, 52), 20)
+		post_aa_opt.item_selected.connect(func(id: Variant) -> void:
+			QualityManager.set_post_aa(int(id)))
+		vbox.add_child(post_aa_opt)
 
-	var post_aa_hint := "Catches what MSAA cannot — the carpet, wood and neon are drawn " \
-		+ "by shaders, whose aliasing is inside the surface rather than on its edge. "
-	post_aa_hint += "SMAA keeps detail; FXAA is cheaper but softens the whole picture." \
-		if QualityManager.supports_smaa() else "FXAA softens the whole picture a little."
-	vbox.add_child(MenuStyle.hint(post_aa_hint))
+		var post_aa_hint := "Catches what MSAA cannot — the carpet, wood and neon are drawn " \
+			+ "by shaders, whose aliasing is inside the surface rather than on its edge. "
+		post_aa_hint += "SMAA keeps detail; FXAA is cheaper but softens the whole picture." \
+			if QualityManager.supports_smaa() else "FXAA softens the whole picture a little."
+		vbox.add_child(MenuStyle.hint(post_aa_hint))
 
 	var shadow_opt := VRDropdown.create("Shadows",
 		[["Off", QualityManager.ShadowQuality.OFF],

@@ -1331,6 +1331,14 @@ func supports_smaa() -> bool:
 	return xr == null or not xr.is_initialized()
 
 
+## Not on a headset of its own (a Quest). SMAA cannot run there, and FXAA tears the picture: 3 tears a second over three
+## minutes in the runtime's own count and up to 28, against next to none without it, with the GPU only 79% busy. The
+## panels seem to stand at a slant, so a tear reads as a diagonal seam with the last picture behind it as the head moves
+## (Quest 3, 2026-12-25; performance.md, "FXAA tears"). MSAA stays.
+func supports_post_aa() -> bool:
+	return _desktop
+
+
 func _is_forward_plus() -> bool:
 	return RenderingServer.get_current_rendering_method() == "forward_plus"
 
@@ -2189,12 +2197,14 @@ func set_post_aa(mode: int) -> void:
 
 ## What `post_aa` resolves to in this session. SMAA stands down to FXAA rather
 ## than to nothing where it cannot run: the carpet, wood and neon are shader
-## aliasing, which MSAA does not touch at all.
+## aliasing, which MSAA does not touch at all. A Quest has neither (supports_post_aa).
 ##
 ## The stored preference is left alone, deliberately. A desktop install runs both
 ## flat and over PCVR out of the same user:// prefs file, so writing the fallback
 ## back would let one headset session strip SMAA from flat play as well.
 func effective_post_aa() -> PostAA:
+	if not supports_post_aa():
+		return PostAA.OFF
 	if post_aa == PostAA.SMAA and not supports_smaa():
 		return PostAA.FXAA
 	return post_aa
@@ -2202,6 +2212,8 @@ func effective_post_aa() -> PostAA:
 
 func apply_post_aa() -> void:
 	var root := get_tree().root
+	if post_aa != PostAA.OFF and not supports_post_aa():
+		print("[QualityManager] edge smoothing %s is saved but stays off: it tears a headset's picture" % PostAA.keys()[post_aa])
 	match effective_post_aa():
 		PostAA.FXAA:
 			root.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA

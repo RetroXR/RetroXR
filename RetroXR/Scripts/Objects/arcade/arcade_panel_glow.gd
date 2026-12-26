@@ -35,7 +35,8 @@ const BADGE_FADE := 0.6
 
 const _SHADER := """
 shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+// Added with alpha 0: blend_add also fills the hole a screen on a headset layer shows through (screen_layer_hole).
+render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
 uniform vec4 tint : source_color = vec4(1.0, 0.2, 0.2, 1.0);
 uniform vec2 half_size = vec2(0.14, 0.09);
 uniform vec2 quad_half = vec2(0.17, 0.12);
@@ -94,10 +95,11 @@ void fragment() {
 		float lit = mod(floor(ph), 3.0) < 1.0 ? 1.0 : 0.22;
 		g = (smoothstep(0.0048, 0.0025, dist) + exp(-dist / 0.004) * 0.35) * lit + inside * 0.05;
 	}
-	ALBEDO = tint.rgb * 1.3;
 	float edge = min(quad_half.x - abs(p.x), quad_half.y - abs(p.y));
 	float fade = smoothstep(0.0, pad, edge);
-	ALPHA = clamp(g * strength * fade * fade, 0.0, 1.0);
+	ALBEDO = tint.rgb * 1.3;
+	PREMUL_ALPHA_FACTOR = clamp(g * strength * fade * fade, 0.0, 1.0);
+	ALPHA = 0.0;
 }
 """
 

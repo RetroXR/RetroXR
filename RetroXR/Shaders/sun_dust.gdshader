@@ -3,9 +3,12 @@
 // line from the sun through the open part of the window. One additive draw, no sorting, no depth written, and
 // nothing runs on the CPU. A speck out of the light collapses to a point, so it covers no pixel.
 //
+// Added, by a premultiplied blend at alpha 0: blend_add also adds to the alpha, which filled the hole a TV on a headset
+// layer shows through (screen_layer_hole.gdshader) and drew black over its picture.
+//
 // Everything is in the node's own space. SunDust (Scripts/Objects/room/sun_dust.gd) sets the uniforms.
 shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
 
 uniform vec3 box_min;
 uniform vec3 box_size = vec3(1.0);
@@ -74,4 +77,5 @@ void vertex() {
 void fragment() {
 	float a = clamp(1.0 - dot(corner, corner), 0.0, 1.0);
 	ALBEDO = tint * a;
+	ALPHA = 0.0;
 }

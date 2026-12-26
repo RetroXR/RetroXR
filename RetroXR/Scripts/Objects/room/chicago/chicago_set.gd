@@ -159,6 +159,9 @@ var _env: Environment = null
 var _probe: ReflectionProbe = null
 var _model: Node3D = null
 var _flakes: Array[ShaderMaterial] = []
+## The flakes that blow in at the balcony door: drawn only while it is open. Null until the room has its model.
+var _door_flakes: Node3D = null
+var _snowfall := true
 var _gusty: Array = []
 var _drift := Vector3.ZERO
 var _wind := Vector3.ZERO
@@ -540,10 +543,11 @@ func _glass_material(rf: Dictionary, world_to_local: Projection) -> ShaderMateri
 ## the walls it was baked with.
 func set_room_option(id: String, value: Variant, finish: Dictionary) -> void:
 	if id == "snowfall":
+		_snowfall = bool(value)
 		for key: String in data["flakes"]:
 			var flakes := _model.find_child("flakes_" + key, true, false) as Node3D
 			if flakes != null:
-				flakes.visible = bool(value)
+				flakes.visible = _snowfall and (key != "door" or door_open > 0.0)
 		return
 	if not OPTION_SURFACES.has(id):
 		return
@@ -1327,6 +1331,10 @@ func _process(delta: float) -> void:
 		m.set_shader_parameter("drift", _drift)
 		m.set_shader_parameter("vel", vel)
 		m.set_shader_parameter("door_open", door_open)
+	if _door_flakes == null:
+		_door_flakes = _model.find_child("flakes_door", true, false) as Node3D
+	if _door_flakes != null and _door_flakes.visible != (_snowfall and door_open > 0.0):
+		_door_flakes.visible = not _door_flakes.visible
 	for e: Array in _gusty:
 		(e[0] as ShaderMaterial).set_shader_parameter("gain", float(e[1]) * clampf((gust - 0.78) * float(e[2]), 0.12, 2.0))
 	_mix_wind(gust)

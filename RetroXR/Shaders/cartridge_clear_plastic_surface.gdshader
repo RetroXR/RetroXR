@@ -6,11 +6,13 @@
 // multiply and an add do not commute, and with the same sort key the two passes
 // swapped as the cart moved, the shell jumping between that and a milky white.
 // Adds commute with each other, so shells over each other add up in any order.
+// Added, by a premultiplied blend at alpha 0: blend_add also adds to the alpha, which filled the hole a TV on a headset
+// layer shows through (screen_layer_hole.gdshader) and drew black over its picture.
 // `cloud` makes the scatter uneven, in soft patches fixed to the shell, as
 // moulded plastic is: the frosted look, with cartridge_frosted_interior.gdshader
 // blurring what is inside.
 shader_type spatial;
-render_mode blend_add, depth_draw_never, cull_back, diffuse_burley, specular_schlick_ggx;
+render_mode blend_premul_alpha, depth_draw_never, cull_back, diffuse_burley, specular_schlick_ggx;
 
 // Colour of the light the dye scatters back; its strength is `haze`.
 uniform vec4 albedo : source_color = vec4(0.76, 0.05, 0.1, 1.0);
@@ -74,4 +76,5 @@ void fragment() {
 		NORMAL_MAP = texture(texture_normal, UV * uv1_scale.xy + uv1_offset.xy).rgb;
 		NORMAL_MAP_DEPTH = normal_scale;
 	}
+	ALPHA = 0.0;
 }

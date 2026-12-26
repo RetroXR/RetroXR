@@ -27,6 +27,7 @@ func _ready() -> void:
 	await _handheld()
 	await _fronts()
 	await _others()
+	_added_light()
 	_finish()
 
 
@@ -198,6 +199,34 @@ func _others() -> void:
 	for mesh: String in ["_screen", "wing", "_lens"]:
 		_ok(monitor.contains("ScreenLayer.offer_wearing(%s," % mesh), "arcade/%s is offered a layer" % mesh)
 	await get_tree().process_frame
+
+
+## Light added over a screen must leave the hole its layer shows through alone. blend_add adds to the alpha as well, so
+## each speck of it was solid there and drawn black over the picture (the Chicago room's snow in front of a TV).
+func _added_light() -> void:
+	var adds: PackedStringArray = []
+	var asked := 0
+	for path in _shaders_in("res://Shaders"):
+		var code := FileAccess.get_file_as_string(path)
+		asked += int(code.contains("render_mode"))
+		if RegEx.create_from_string("render_mode[^;]*blend_add").search(code) != null:
+			adds.append(path)
+	_ok(asked > 50 and adds.is_empty(), "added/no shader fills a screen's hole with the light it adds (%d asked)" % asked, str(adds))
+	var glow := FileAccess.get_file_as_string("res://Scripts/Objects/arcade/arcade_panel_glow.gd")
+	_ok(glow.contains("render_mode") and RegEx.create_from_string("render_mode[^;]*blend_add").search(glow) == null, "added/nor does the arcade panel's glow")
+	for path: String in ["chicago/snow_flakes", "chicago/city_lights", "sun_dust", "cartridge_clear_plastic_surface"]:
+		var code := FileAccess.get_file_as_string("res://Shaders/%s.gdshader" % path)
+		_ok(code.contains("blend_premul_alpha") and code.contains("ALPHA = 0.0;"), "added/%s adds and covers nothing" % path)
+
+
+func _shaders_in(dir: String) -> PackedStringArray:
+	var out: PackedStringArray = []
+	for f in DirAccess.get_files_at(dir):
+		if f.get_extension() == "gdshader":
+			out.append(dir.path_join(f))
+	for d in DirAccess.get_directories_at(dir):
+		out.append_array(_shaders_in(dir.path_join(d)))
+	return out
 
 
 ## A glass is measured the way it faces, whichever side of its own mesh that is.

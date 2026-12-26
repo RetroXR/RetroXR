@@ -292,7 +292,7 @@ func _test_clear() -> void:
 	var filter_code := CartridgeColor.CLEAR_SHADER.code
 	var surface_code := CartridgeColor.CLEAR_SURFACE_SHADER.code
 	_ok(filter_code.contains("blend_mul") and filter_code.contains("depth_draw_never")
-		and surface_code.contains("blend_add") and surface_code.contains("depth_draw_never"),
+		and surface_code.contains("blend_premul_alpha") and surface_code.contains("depth_draw_never"),
 		"clear/the filter multiplies and the surface adds, neither writing depth")
 	var cm := _part(cart, "Front_Shell").get_active_material(0) as ShaderMaterial
 	_ok(cm.render_priority == (cm.next_pass as ShaderMaterial).render_priority + 1,

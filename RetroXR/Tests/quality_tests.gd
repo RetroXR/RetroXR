@@ -314,6 +314,19 @@ func _group_page() -> void:
 	_ok(said.has("Anti-Aliasing") and said.has("Shadows"), "page/the quality rows are on the page", str(said))
 	_ok(not said.has("Preset"), "page/and there is no Preset row")
 	page.free()
+	# Edge Smoothing is a desktop's: the same page, built as a Quest builds it.
+	var was: bool = _live._desktop
+	for desktop: bool in [true, false]:
+		_live._desktop = desktop
+		var built := SpawnMenuGraphicsView.create(false)
+		var rows := PackedStringArray()
+		for node: Node in built.find_children("*", "", true, false):
+			if node is Label:
+				rows.append((node as Label).text)
+		_ok(rows.has("Edge Smoothing") == desktop and rows.has("Anti-Aliasing"),
+			"page/Edge Smoothing is %s, MSAA is" % ("on a desktop's page" if desktop else "not on a Quest's"), str(rows))
+		built.free()
+	_live._desktop = was
 
 
 # ── clamps/ — every setter keeps its value in range ──────────────────────────
@@ -479,11 +492,17 @@ func _group_device() -> void:
 
 func _group_effective() -> void:
 	var qm := _fresh()
+	qm._desktop = false
+	for mode: int in [QM.PostAA.FXAA, QM.PostAA.SMAA]:
+		qm.post_aa = mode
+		_eq(qm.effective_post_aa(), QM.PostAA.OFF, "effective/a saved %s is off on a Quest" % QM.PostAA.keys()[mode])
+		_eq(qm.post_aa, mode, "effective/and stays saved")
+	qm._desktop = true
 	qm.post_aa = QM.PostAA.SMAA
 	_eq(qm.effective_post_aa(), QM.PostAA.SMAA if qm.supports_smaa() else QM.PostAA.FXAA,
 		"effective/SMAA stands down to FXAA, not to nothing, where it cannot run")
 	qm.post_aa = QM.PostAA.FXAA
-	_eq(qm.effective_post_aa(), QM.PostAA.FXAA, "effective/FXAA is FXAA everywhere")
+	_eq(qm.effective_post_aa(), QM.PostAA.FXAA, "effective/FXAA is FXAA on every desktop")
 	qm.post_aa = QM.PostAA.OFF
 	_eq(qm.effective_post_aa(), QM.PostAA.OFF, "effective/and off is off")
 	qm.render_scale = 1.3
