@@ -353,3 +353,9 @@ func _test_action_map() -> void:
 		if not fed.has(src):
 			unfed.append(src)
 	_eq(unfed, [], "map/feeds every source a held pad reads")
+	var felt: Array = []
+	for i in profile.get_binding_count():
+		felt.append(profile.get_binding(i).binding_path)
+	var unfelt: Array = legal.filter(func(p: String) -> bool:
+		return p.ends_with("/touch") and "/system/" not in p and "/squeeze/" not in p and p not in felt)
+	_eq(unfelt, [], "map/a finger resting on any control reaches the drawn hand")

@@ -32,11 +32,23 @@ Menu; both have a stick inboard, a bumper over a trigger, and a grip.
   Valve's documentation page still said bumper on 2026-12-18. A path the runtime does not know
   loses the WHOLE profile (`xrSuggestInteractionProfileBindings`), so if a Frame comes up as a
   Touch or dead, look here first: run with `--verbose` and grep `Interaction profile`.
+- **The hand that is drawn** (2026-12-25). The controllers sense each finger. Valve documents that
+  data for OpenVR (Skeletal Input) and says nothing about OpenXR; SteamVR gives an Index's as
+  `XR_EXT_hand_tracking` joints, and a Frame's are EXPECTED the same way, not confirmed. Nothing
+  found says SteamVR has Meta's hand MESH extension, so `CapsenseHand` puts joints with no mesh on
+  the game's own hand (`TouchHand.follow_joints` -> `JointHandPose`): only the joints' POSITIONS are
+  read (their axes are a convention the model does not share), bones turn and never move, and the
+  whole hand is sized once by its palm. The fingertip that is SEEN is then the one that pokes. With
+  no joints either, the same hand is posed from the touch sensors, the three grip fingers as one:
+  X, Y and the whole D-pad are `by_touch`/`ax_touch`, View and Menu `menu_touch`, a bumper
+  `shoulder_touch`. The log says which: `[Hands] left: ...`. `touch_hand_tests`;
+  `DevTools/vr/touch_hand_probe` (windowed) photographs six poses. A skeleton outside the tree
+  never marks a moved bone, so a test must add the hand to it before reading one.
 - Controls page: `ControllerDiagram.FRAME`, shown while a Frame is in either hand as the page
   is built. Art and anchors: `Tools/art/gen_frame_controller_art.py` (drawn, not traced).
 
 `frame_controller_tests`; `DevTools/input/controls_menu_probe` `--page=xbox --xr --frame`
 (windowed) photographs the page.
 
-OWED: everything on a real Frame (the profile accepted, the hold's 500 ms, the hand's angle:
+OWED: everything on a real Frame (whether finger joints arrive and how the hand looks on them, also on an Index, the profile accepted, the hold's 500 ms, the hand's angle:
 `XRTools.grip_rotations` has no row for it), and arcade panels reading the D-pad and ABXY.

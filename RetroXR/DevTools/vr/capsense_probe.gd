@@ -7,6 +7,11 @@ extends Node3D
 const PICKUP := preload("res://addons/godot-xr-tools/functions/function_pickup.tscn")
 const FINGER_SNAP_SCRIPT := preload("res://Scripts/XR/capsense_finger_snap.gd")
 
+## What the pickup asks of the thing in its hand.
+class Held extends Node3D:
+	func is_picked_up() -> bool: return true
+
+
 var _fail := false
 var _origin: XROrigin3D
 var _ctrl: XRController3D
@@ -45,6 +50,7 @@ func _run() -> void:
 
 	AppPrefs.xr_display_mode = AppPrefs.XRDisplayMode.CONTROLLERS
 	_hand.apply_display_mode()
+	await _frames(1)   # PokeTip keeps its answers for the frame
 	_check(not _hand.visible, "Controllers hides the Capsense hand")
 	_check(bool(_ctrl.get("_display_visible")), "Controllers shows controller art")
 	_check(PokeTip.tip_of(_ctrl).distance_to(fallback) < 0.0001,
@@ -52,6 +58,7 @@ func _run() -> void:
 
 	AppPrefs.xr_display_mode = AppPrefs.XRDisplayMode.HANDS
 	_hand.apply_display_mode()
+	await _frames(1)   # PokeTip keeps its answers for the frame
 	_check(_hand.visible, "Hands shows valid runtime geometry")
 	_check(not bool(_ctrl.get("_display_visible")), "Hands hides controller art")
 	_check(PokeTip.tip_of(_ctrl).distance_to(expected_tip) < 0.0001,
@@ -61,6 +68,7 @@ func _run() -> void:
 
 	AppPrefs.xr_display_mode = AppPrefs.XRDisplayMode.BOTH
 	_hand.apply_display_mode()
+	await _frames(1)   # PokeTip keeps its answers for the frame
 	_check(_hand.visible and bool(_ctrl.get("_display_visible")),
 		"Controllers + Hands shows both for controller-sourced joints")
 	_check(_hand.active_motion_range() == OpenXRInterface.HAND_MOTION_RANGE_CONFORM_TO_CONTROLLER,
@@ -68,6 +76,7 @@ func _run() -> void:
 
 	_set_tracking(true, XRHandTracker.HAND_TRACKING_SOURCE_UNOBSTRUCTED)
 	_hand.apply_display_mode()
+	await _frames(1)   # PokeTip keeps its answers for the frame
 	_check(_hand.visible and not bool(_ctrl.get("_display_visible")),
 		"camera hand takes over when the controller is put down")
 	_check(_hand.active_motion_range() == OpenXRInterface.HAND_MOTION_RANGE_UNOBSTRUCTED,
@@ -75,27 +84,33 @@ func _run() -> void:
 
 	_hand.set_mesh_ready_override(false)
 	_hand.apply_display_mode()
+	await _frames(1)   # PokeTip keeps its answers for the frame
 	_check(not _hand.visible and bool(_ctrl.get("_display_visible")),
 		"missing runtime mesh falls back to controller art")
 	_hand.set_mesh_ready_override(true)
 	_set_tracking(false, XRHandTracker.HAND_TRACKING_SOURCE_NOT_TRACKED)
 	_hand.apply_display_mode()
+	await _frames(1)   # PokeTip keeps its answers for the frame
 	_check(not _hand.visible and bool(_ctrl.get("_display_visible")),
 		"missing joints fall back to controller art")
 
 	_set_tracking(true, XRHandTracker.HAND_TRACKING_SOURCE_CONTROLLER)
 	AppPrefs.xr_display_mode = AppPrefs.XRDisplayMode.HANDS
 	_hand.apply_display_mode()
-	var held := Node3D.new()
+	await _frames(1)   # PokeTip keeps its answers for the frame
+	var held := Held.new()
 	add_child(held)
 	_pickup.picked_up_object = held
 	_pickup.has_picked_up.emit(held)
 	_hand.apply_display_mode()
+	await _frames(1)   # PokeTip keeps its answers for the frame
 	_check(not _hand.visible and not PokeTip.is_poking(_ctrl),
 		"a physical grab hides Capsense and suppresses poke")
 	_pickup.picked_up_object = null
 	_pickup.has_dropped.emit()
+	await get_tree().create_timer(0.6).timeout   # a hand is not free the moment it lets go
 	_hand.apply_display_mode()
+	await _frames(1)   # PokeTip keeps its answers for the frame
 	_check(_hand.visible and not bool(_ctrl.get("_display_visible")),
 		"drop restores Hands mode without restoring controller art")
 	_check(float(_ctrl.get("_fade_target")) < 0.01,
@@ -105,10 +120,13 @@ func _run() -> void:
 	add_child(ray_obj)
 	_pickup.set("_ray_grab_object", ray_obj)
 	_hand.apply_display_mode()
+	await _frames(1)   # PokeTip keeps its answers for the frame
 	_check(not _hand.visible and not PokeTip.is_poking(_ctrl),
 		"a ray grab hides Capsense and suppresses poke")
 	_pickup.set("_ray_grab_object", null)
+	await get_tree().create_timer(0.6).timeout   # a hand is not free the moment it lets go
 	_hand.apply_display_mode()
+	await _frames(1)   # PokeTip keeps its answers for the frame
 	_check(_hand.visible, "ending the ray grab restores the selected mode")
 
 	await _check_finger_snap()

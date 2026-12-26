@@ -1,8 +1,11 @@
 class_name TouchHand
 extends Node3D
 
-## A hand posed from the controller's own sensors, for runtimes that give no hand
-## joints (Meta's PC runtime over Link among them): the index finger from the
+## The hand drawn where the runtime gives no hand mesh. With hand joints (SteamVR
+## for an Index or a Steam Frame) every finger follows its own, JointHandPose.
+##
+## With no joints either (Meta's PC runtime over Link among them) it is posed from
+## the controller's own sensors: the index finger from the
 ## trigger's touch, proximity and pull, the other three from the grip, the thumb
 ## from whether it rests on the stick, a face button or the thumbrest. Each group
 ## blends on its own between the xr-tools open and closed poses. Shown by
@@ -23,7 +26,7 @@ const THUMB_DOWN := 0.85
 const SPEED := 14.0
 
 const THUMB_TOUCHES: Array[StringName] = [
-	&"primary_touch", &"secondary_touch", &"ax_touch", &"by_touch", &"thumbrest_touch",
+	&"primary_touch", &"secondary_touch", &"ax_touch", &"by_touch", &"thumbrest_touch", &"menu_touch",
 ]
 
 ## 0 left, 1 right.
@@ -37,6 +40,9 @@ var _tip_bone := -1
 var _index := 0.0
 var _grip := 0.0
 var _thumb := 0.0
+var _joints: JointHandPose = null
+## Posed from joints now, not from the sensors.
+var _on_joints := false
 
 
 func _ready() -> void:
@@ -53,17 +59,18 @@ func _ready() -> void:
 	_skeleton = _xr_hand.find_child("Skeleton3D", true, false) as Skeleton3D
 	if _skeleton != null:
 		_tip_bone = _skeleton.find_bone("Index_Tip_" + ("L" if hand == 0 else "R"))
+		_joints = JointHandPose.of(_skeleton, hand)
 
 
 func _physics_process(delta: float) -> void:
-	if controller == null or _tree == null:
+	if controller == null or _tree == null or _on_joints:
 		return
 	var step := SPEED * delta
 	var pull := controller.get_float(&"trigger")
 	var index := 0.0
 	if controller.is_button_pressed(&"trigger_touch"):
 		index = lerpf(INDEX_RESTING, 1.0, pull)
-	elif controller.is_button_pressed(&"trigger_proximity"):
+	elif controller.is_button_pressed(&"trigger_proximity") or controller.is_button_pressed(&"shoulder_touch"):
 		index = INDEX_NEAR
 	_index = move_toward(_index, maxf(index, pull), step)
 	_grip = move_toward(_grip, controller.get_float(&"grip"), step)
@@ -79,6 +86,35 @@ func _physics_process(delta: float) -> void:
 
 	_xr_hand.call("force_grip_trigger", _grip, _index)
 	_tree.set("parameters/Thumb/blend_amount", _thumb)
+
+
+## Takes the pose from `points` ({XRHandTracker joint: world position}). False when
+## they do not place a hand, and the sensors keep it.
+func follow_joints(points: Dictionary) -> bool:
+	if _joints == null or not JointHandPose.places_a_hand(points):
+		follow_sensors()
+		return false
+	if not _on_joints:
+		_on_joints = true
+		_tree.active = false
+		_xr_hand.set_physics_process(false)   # it puts itself on the controller
+		_joints.rest()
+	var skeleton_at := _joints.apply(points)
+	var held := _xr_hand.global_transform.affine_inverse() * _skeleton.global_transform
+	_xr_hand.global_transform = skeleton_at * held.affine_inverse()
+	return true
+
+
+func follow_sensors() -> void:
+	if not _on_joints:
+		return
+	_on_joints = false
+	_tree.active = true
+	_xr_hand.set_physics_process(true)
+
+
+func on_joints() -> bool:
+	return _on_joints
 
 
 ## World position of the drawn index fingertip, or null while hidden.

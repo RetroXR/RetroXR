@@ -5,7 +5,8 @@ extends XRNode3D
 ## simultaneous-hands-and-controllers extension supplies controller-inferred
 ## Capsense joints while the Touch controller is held, and unobstructed camera
 ## joints when it is put down. The display preference decides which geometry is
-## shown; unavailable joints or mesh always fall back to controller art.
+## shown. Joints without a mesh (SteamVR) are put on the game's own hand model
+## (TouchHand), and with neither it is posed from the controller's touch sensors.
 
 @export var controller_path: NodePath
 @export_enum("Left", "Right") var hand: int = 0
@@ -18,7 +19,7 @@ var _controller: XRController3D = null
 var _mesh: Node = null
 var _mesh_ready_override: Variant = null
 var _last_motion_range := -1
-## Drawn from the controller's touch sensors while no joints arrive.
+## The game's own hand, drawn while the runtime gives no mesh, or no joints either.
 var _touch: TouchHandScript = null
 var _no_hand_time := 0.0
 ## What this hand last drew from, for the log: "" until it draws anything.
@@ -50,7 +51,33 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_no_hand_time = 0.0 if is_hand_available() else _no_hand_time + delta
+	_pose_touch_hand()
 	apply_display_mode()
+
+
+## The runtime's joints onto the game's own hand, when there is no runtime mesh to
+## wear them.
+func _pose_touch_hand() -> void:
+	if not is_instance_valid(_touch) or not _touch.is_node_ready():
+		return
+	if mesh_ready() or not joints_valid() \
+			or ControllerArt.display_mode() == AppPrefs.XRDisplayMode.CONTROLLERS:
+		_touch.follow_sensors()
+	else:
+		_touch.follow_joints(joint_positions())
+
+
+## Every joint the runtime has a position for: {joint: world position}.
+func joint_positions() -> Dictionary:
+	var out := {}
+	var ht := hand_tracker()
+	if ht == null:
+		return out
+	var to_world := global_transform * ht.get_hand_joint_transform(PALM).affine_inverse()
+	for joint in XRHandTracker.HAND_JOINT_MAX:
+		if _joint_position_valid(ht, joint):
+			out[joint] = to_world * ht.get_hand_joint_transform(joint).origin
+	return out
 
 
 func hand_tracker() -> XRHandTracker:
@@ -90,6 +117,13 @@ func is_hand_available() -> bool:
 func index_tip_position() -> Variant:
 	if ControllerArt.display_mode() == AppPrefs.XRDisplayMode.CONTROLLERS:
 		return null
+	# The hand that is seen is the one that pokes: its finger is not the runtime's
+	# length. Asked before this frame's _process it is posed here.
+	if is_instance_valid(_touch) and _touch.on_joints() and _touch.is_visible_in_tree():
+		_pose_touch_hand()
+		var drawn: Variant = _touch.index_tip()
+		if drawn != null:
+			return drawn
 	var ht := hand_tracker()
 	if ht == null or not ht.has_tracking_data \
 			or not _joint_position_valid(ht, PALM) \
@@ -134,6 +168,7 @@ func apply_display_mode() -> void:
 	var touch := not available and _touch_hand_ready()
 	if _touch != null:
 		_touch.visible = touch and mode != AppPrefs.XRDisplayMode.CONTROLLERS and not holding
+	var on_joints := touch and _touch.on_joints()
 	_log_kind(available, touch, source)
 
 	# A controller-sourced hand wraps its visible controller in BOTH mode. An
@@ -141,6 +176,9 @@ func apply_display_mode() -> void:
 	var show_controller := mode == AppPrefs.XRDisplayMode.CONTROLLERS or not available
 	if mode == AppPrefs.XRDisplayMode.BOTH and available:
 		show_controller = source == XRHandTracker.HAND_TRACKING_SOURCE_CONTROLLER
+	elif mode == AppPrefs.XRDisplayMode.BOTH and on_joints:
+		# A runtime need not say where its joints come from.
+		show_controller = source != XRHandTracker.HAND_TRACKING_SOURCE_UNOBSTRUCTED
 	elif mode == AppPrefs.XRDisplayMode.HANDS and touch:
 		show_controller = false
 	if _controller != null and _controller.has_method("set_display_visible"):
@@ -165,6 +203,9 @@ func _log_kind(available: bool, touch: bool, source: int) -> void:
 	if available:
 		kind = "runtime hand, %s" % ("from the controller"
 			if source == XRHandTracker.HAND_TRACKING_SOURCE_CONTROLLER else "camera-tracked")
+	elif touch and _touch.on_joints():
+		kind = "game's own hand on the runtime's joints (no hand mesh), %s" % (
+			"camera-tracked" if source == XRHandTracker.HAND_TRACKING_SOURCE_UNOBSTRUCTED else "from the controller")
 	elif touch:
 		kind = "touch-sensor hand (no hand joints from the runtime)"
 	if kind == _logged_kind or (_logged_kind == "" and kind == "none"):
@@ -175,7 +216,7 @@ func _log_kind(available: bool, touch: bool, source: int) -> void:
 
 func _touch_hand_ready() -> bool:
 	return is_instance_valid(_touch) and _touch.is_inside_tree() \
-		and _no_hand_time >= TOUCH_HAND_DELAY and _controller.get_has_tracking_data()
+		and _no_hand_time >= TOUCH_HAND_DELAY and (_touch.on_joints() or _controller.get_has_tracking_data())
 
 
 func touch_hand() -> TouchHandScript:
