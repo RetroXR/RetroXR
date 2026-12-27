@@ -3533,7 +3533,7 @@ func _group_disk() -> void:
 	_ok(((mlo + mhi) * 0.5 - col.position).length() < 0.0005,
 		"disk/ and sits where the model sits")
 	var size := MediaDimensions.cart_size("n64dd")
-	_ok(size.is_equal_approx(Vector3(0.10025, 0.10165, 0.0102)), "disk/ sized as a 64DD disk, not a floppy")
+	_ok(size.is_equal_approx(Vector3(0.10025, 0.10165, 0.0100)), "disk/ sized as a 64DD disk, not a floppy")
 	_ok(model.scale.is_equal_approx(Vector3.ONE), "disk/ at the model's own size, not stretched to it")
 	_ok(_color_near(_disk_color(retail, "DDD_Case"), Color8(170, 170, 168))
 			and _color_near(_disk_color(retail, "DDD_Shutter"), Color8(110, 110, 112)),
@@ -3602,10 +3602,11 @@ func _group_disk() -> void:
 	_clear_label_fixture()
 	var devdisk := await _cart("n64dd", "/roms/n64dd/NUD-TEST-JPN.ndd")
 	_ok(_color_near(_disk_color(devdisk, "DDD_Case"), Nintendo64DD.DISK_DEV_COLORS["shell"])
-			and _color_near(_disk_color(devdisk, "DDD_Molded"), Nintendo64DD.DISK_DEV_COLORS["shell"]),
-		"disk/ a development disk is blue, the marks molded in it too")
+			and _color_near(_disk_color(devdisk, "DDD_CaseSmooth"), Nintendo64DD.DISK_DEV_COLORS["shell"]),
+		"disk/ a development disk is blue, its smooth sides and marks too")
 	_ok(_color_near(_disk_color(devdisk, "DDD_Shutter"), Nintendo64DD.DISK_DEV_COLORS["shutter"])
-			and _color_near(_disk_color(devdisk, "DDD_ShutterMolded"), Nintendo64DD.DISK_DEV_COLORS["shutter"]),
+			and _color_near((_disk_color(devdisk, "DDD_ShutterMolded").srgb_to_linear()
+				* Nintendo64DD.DISK_RETAIL_SHUTTER.srgb_to_linear()).linear_to_srgb(), Nintendo64DD.DISK_DEV_COLORS["shutter"]),
 		"disk/ its shutter khaki, the symbols molded in it too")
 	_ok(_color_near(_disk_color(retail, "DDD_Case"), Color8(170, 170, 168)),
 		"disk/ and the retail disk beside it stays gray")

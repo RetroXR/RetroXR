@@ -65,11 +65,13 @@ const DISK_MODEL := "res://imported-assets/carts/nintendo_64dd/n64dd_disk.glb"
 
 ## The development disk's colors, sRGB, from the model's colors.json (its
 ## "dev_blue" edition: a blue case, a khaki shutter). Each of the model's
-## plastics follows one of the two: the case and the marks molded in it, the
-## shutter and the symbols molded in it.
+## plastics follows one of the two: the case and its smooth parts (the
+## sides, the marks), the shutter and the symbols molded in it.
 const DISK_DEV_COLORS := {"shell": Color8(44, 52, 172), "shutter": Color8(100, 84, 60)}
-const DISK_PLASTICS := {"DDD_Case": "shell", "DDD_Molded": "shell", "DDD_Shutter": "shutter",
+const DISK_PLASTICS := {"DDD_Case": "shell", "DDD_CaseSmooth": "shell", "DDD_Shutter": "shutter",
 	"DDD_ShutterMolded": "shutter"}
+## The retail shutter's gray, sRGB: what the symbols' texture is drawn in, their floors darker.
+const DISK_RETAIL_SHUTTER := Color8(110, 110, 112)
 
 ## Development disks were blue; retail ones grey. Dumps of the dev disks are
 ## named by their system-area strings (DDDiskD-DMTJ0-0, NUD-TEST-JPN) rather
@@ -101,7 +103,11 @@ static func paint_dev_disk(model: Node) -> int:
 			if mat == null or not DISK_PLASTICS.has(mat.resource_name):
 				continue
 			var own := mat.duplicate() as BaseMaterial3D
-			own.albedo_color = DISK_DEV_COLORS[DISK_PLASTICS[mat.resource_name]]
+			var color: Color = DISK_DEV_COLORS[DISK_PLASTICS[mat.resource_name]]
+			if own.albedo_texture != null:
+				# The texture already holds the retail gray, so only the difference is painted on.
+				color = (color.srgb_to_linear() / DISK_RETAIL_SHUTTER.srgb_to_linear()).linear_to_srgb()
+			own.albedo_color = color
 			mi.set_surface_override_material(s, own)
 			painted += 1
 	return painted

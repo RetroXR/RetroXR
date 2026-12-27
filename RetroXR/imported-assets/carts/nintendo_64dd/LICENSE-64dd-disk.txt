@@ -11,7 +11,7 @@ paper that the cartridge script lays the scraped art on.
 Licensed with the rest of RetroXR (see the repository LICENSE).
 
 No third-party marks are carried. The Nintendo oval on the shutter face is left
-blank, its field kept, and the caution label is traced artwork with its warning
+off, the plain face kept, and the caution label is traced artwork with its warning
 text and model number only: the 64DD logo and the trademark, copyright and
 Randnet lines are left off. It is modified artwork, not a reproduction of an
 original print.
