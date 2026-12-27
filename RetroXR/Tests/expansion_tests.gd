@@ -2097,8 +2097,24 @@ func _group_lockon() -> void:
 		"lockon/ and lock-on is pinned ON")
 	await _clear()
 
+	await _nested_past_freed()
 	await _lockon_in_32x()
 	await _lockon_firmware_gate()
+
+
+## A medium freed in its slot (a cartridge deleted there) does not hide the units in the other slots.
+func _nested_past_freed() -> void:
+	var outer := await _unit("sega_32x")
+	var inner := await _unit("sonic_knuckles")
+	var gone := Node3D.new()
+	var held := outer._media.duplicate()
+	outer._media.assign([gone, inner])
+	gone.free()
+	var found: Variant = outer._nested_units()
+	_ok(found is Array and (found as Array).size() == 1 and (found as Array)[0] == inner,
+		"lockon/ a freed medium does not hide a nested unit", str(found))
+	outer._media.assign(held)
+	await _clear()
 
 
 ## S&K in a 32X's slot, as on the hardware (the 32X passes the cartridge bus

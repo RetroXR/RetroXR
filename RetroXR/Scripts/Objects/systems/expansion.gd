@@ -1738,7 +1738,7 @@ func _unbind_nested(media: Node3D) -> void:
 func _nested_units() -> Array[RetroExpansion]:
 	var out: Array[RetroExpansion] = []
 	for m: Variant in _media:
-		if m is RetroExpansion and is_instance_valid(m):
+		if is_instance_valid(m) and m is RetroExpansion:
 			out.append(m as RetroExpansion)
 	return out
 
