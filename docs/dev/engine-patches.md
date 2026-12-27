@@ -5,8 +5,8 @@ Moved verbatim out of `CLAUDE.md` on 2026-09-18; `CLAUDE.md` keeps the summary a
 ### Godot 4.8 (2026-12-04): the engine every build ships now
 
 The project moved to 4.8 on 2026-12-04. The engine is upstream 4.8-stable (`6b1d9928da`, merged 2026-12-11; RC 3,
-`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 51 commits in `docs/patches/godot-4.8/series`, on
-branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`f6ac9df7fa`, the 51st patch on the 4.8-stable merge `a76bd8e473`; `1ff9cf4aac` and its revert `8f40a583c7` before it come to nothing). Everything
+`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 52 commits in `docs/patches/godot-4.8/series`, on
+branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`9ed773b4ce`, the 52nd patch on the 4.8-stable merge `a76bd8e473`; `1ff9cf4aac` and its revert `8f40a583c7` before it come to nothing). Everything
 below about the 4.7.2 patches still describes what each one does; how the 4.8 set differs:
 
 - **Carried over unchanged** (12): the discardable scene buffers and their subsampled twins, every clear
@@ -179,6 +179,12 @@ could do it, and told a script nothing. `OpenXRInterface` now has `foveation_eye
 device and every image are still made for it once, from what the headset SUPPORTS, so the switch only changes the
 profile and the offsets. On a headset without eye tracking nothing differs. What RetroXR does with it:
 performance.md, "Foveation that follows the eyes".
+
+### `as` on a freed object crashed a release build (2026-12-27)
+
+`gdscript-cast-freed-object`: `as` checked for a freed object only in debug builds. A release build now gives null, as
+`is` already checks; a debug build still stops with "Trying to cast a freed object". Tested with a small Windows release
+template: 3/3 crashes before, 0/3 after. Not run on a Quest.
 
 ### Threaded web requests spun while they waited (2026-12-26)
 

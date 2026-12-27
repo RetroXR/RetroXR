@@ -1,0 +1,49 @@
+From 9ed773b4ce3984550d87c40c60b466fce178a021 Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Sun, 27 Dec 2026 11:47:02 -0500
+Subject: [PATCH] GDScript: a release build casts a freed object to null
+ instead of reading it
+
+`as` checked for a freed object only in debug builds. Validate it in both, as `is` does.
+---
+ modules/gdscript/gdscript_vm.cpp | 14 ++++++++------
+ 1 file changed, 8 insertions(+), 6 deletions(-)
+
+diff --git a/modules/gdscript/gdscript_vm.cpp b/modules/gdscript/gdscript_vm.cpp
+index ebea4540f4..e0aed617a5 100644
+--- a/modules/gdscript/gdscript_vm.cpp
++++ b/modules/gdscript/gdscript_vm.cpp
+@@ -1671,10 +1671,11 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
+ 					OPCODE_BREAK;
+ 				}
+ #endif
+-				Object *src_obj = src->operator Object *();
++				// Validated in release builds too, the object may be freed.
++				Object *src_obj = src->get_validated_object();
+ 
+-				if (src_obj && !src_obj->is_class(nc->get_name())) {
+-					*dst = Variant(); // invalid cast, assign NULL
++				if (src_obj ? !src_obj->is_class(nc->get_name()) : src->operator Object *() != nullptr) {
++					*dst = Variant(); // invalid cast or freed object, assign NULL
+ 				} else {
+ 					*dst = *src;
+ 				}
+@@ -1706,11 +1707,12 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
+ 
+ 				bool valid = false;
+ 
+-				if (src->get_type() != Variant::NIL && src->operator Object *() != nullptr) {
+-					ScriptInstance *scr_inst = src->operator Object *()->get_script_instance();
++				Object *src_obj = src->get_validated_object();
++				if (src_obj) {
++					ScriptInstance *scr_inst = src_obj->get_script_instance();
+ 
+ 					if (scr_inst) {
+-						Script *src_type = src->operator Object *()->get_script_instance()->get_script();
++						Script *src_type = scr_inst->get_script();
+ 
+ 						while (src_type) {
+ 							if (src_type == base_type) {
+-- 
+2.55.0.windows.3
+

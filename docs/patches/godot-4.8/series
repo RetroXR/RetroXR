@@ -49,3 +49,4 @@ godot-4.8-eye-tracked-foveation-stale-answer.patch
 godot-4.8-net-socket-http-shutdown.patch
 godot-4.8-http-threaded-wait-on-socket.patch
 godot-4.8-winsock-shutdown-wakes-wait.patch
+godot-4.8-gdscript-cast-freed-object.patch
