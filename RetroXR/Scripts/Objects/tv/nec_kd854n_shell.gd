@@ -70,11 +70,13 @@ func _markers() -> Dictionary:
 	}
 
 
-## Clear of the well the controls are in, of the socket, and of the picture.
+## Clear of the well the controls are in, of the socket, and of the picture. The hood's top edge in front of
+## the controls has no box: they stand behind it at its own height, and on the computer the monitor's top is
+## level with a seated player's eyes, whose pointer would stop on the hood.
 func _boxes_mm() -> Array:
 	return [
 		[Vector3(-172.0, 62.0, 36.0), Vector3(172.0, 322.0, 178.0)],
-		[Vector3(-172.0, 322.0, 80.0), Vector3(172.0, 336.0, 160.0)],
+		[Vector3(-172.0, 322.0, 80.0), Vector3(20.0, 336.0, 160.0)],
 		[Vector3(-168.0, 322.0, 40.0), Vector3(60.0, 331.0, 80.0)],
 		[Vector3(-145.0, 66.0, -90.0), Vector3(145.0, 268.0, 36.0)],
 		[Vector3(-122.0, 72.0, -200.0), Vector3(122.0, 260.0, -90.0)],
