@@ -1,0 +1,10 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/system_models/amiga1200_wedge_model.gd" id="1_a1200"]
+
+; The Amiga 1200 in primitives: everything is built by the script (RetroSystemModelAmiga1200,
+; the Amiga 500's behavior with the A1200's own body), in RetroXR-models'
+; commodore/amiga1200/console frame.
+
+[node name="Amiga1200WedgeModel" type="Node3D"]
+script = ExtResource("1_a1200")

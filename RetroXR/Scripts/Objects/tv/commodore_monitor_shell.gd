@@ -56,6 +56,7 @@ var _door: Node3D = null
 var _lit_lamp: StandardMaterial3D = null
 var _lamp_lit := false
 var _knobs_open := true
+var _volume_part := ""
 var _volume_seen := -1.0
 var _bright_seen := -1.0
 var _source_seen := -1
@@ -479,6 +480,7 @@ func _side_knob(pivot_name: String, size: Vector3) -> VRKnob:
 
 ## VOLUME and BRIGHT(NESS): the set's volume and the options panel's brightness.
 func _wire_knobs(volume_part: String, bright_part: String) -> void:
+	_volume_part = volume_part
 	var volume := knobs.get(volume_part) as VRKnob
 	if volume != null:
 		_volume_seen = _tv.audio().volume()
@@ -635,7 +637,7 @@ func _process(delta: float) -> void:
 		return
 	_sync_clock = 0.0
 	_sync_input_slide()
-	var volume_knob := knobs.get("KnobVolume") as VRKnob
+	var volume_knob := knobs.get(_volume_part) as VRKnob
 	var volume := _tv.audio().volume()
 	if volume_knob != null and not is_equal_approx(volume, _volume_seen):
 		_volume_seen = volume

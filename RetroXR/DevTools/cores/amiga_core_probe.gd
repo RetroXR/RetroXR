@@ -5,7 +5,7 @@
 ##
 ##   "$godot" --path RetroXR --resolution 320x240 --position 20,20 --disable-vsync \
 ##       --max-fps 60 res://DevTools/cores/amiga_core_probe.tscn -- --no-mods --leg=<leg> \
-##       [--model=a1000] [--control]
+##       [--model=a1000|a1200] [--control]
 ##
 ## --disable-vsync: with the display asleep a windowed run is held to 4 fps and every wait
 ## below stretches tenfold. --no-mods: the game's own stand-ins.
@@ -72,6 +72,8 @@ const SPEEDBALL := "Speedball 2 - Brutal Deluxe (USA).ipf"
 const LEM1 := "Lemmings (USA) (Disk 1).ipf"
 const LEM2 := "Lemmings (USA) (Disk 2).ipf"
 const KICK := "kick34005.A500"
+const KICK_1200 := "kick40068.A1200"
+const MODEL_IDS := {"a500": "amiga500_wedge", "a1000": "amiga1000_desktop", "a1200": "amiga1200_wedge"}
 const KICK_OFF := ".probe-off"
 
 const K_F1 := 282
@@ -243,18 +245,21 @@ func _ready() -> void:
 		_finish()
 		return
 	# A Kickstart left aside by a control leg that died is put back first.
-	if FileAccess.file_exists(_sysdir.path_join(KICK + KICK_OFF)) and not FileAccess.file_exists(_sysdir.path_join(KICK)):
-		DirAccess.rename_absolute(_sysdir.path_join(KICK + KICK_OFF), _sysdir.path_join(KICK))
+	if FileAccess.file_exists(_sysdir.path_join(_kick() + KICK_OFF)) and not FileAccess.file_exists(_sysdir.path_join(_kick())):
+		DirAccess.rename_absolute(_sysdir.path_join(_kick() + KICK_OFF), _sysdir.path_join(_kick()))
 		print("[amiga] put back a Kickstart a dead control leg left aside")
-	_ok(FileAccess.file_exists(_sysdir.path_join(KICK)), "Kickstart 1.3 is in PUAE's system dir")
-	_ok(FileAccess.file_exists(_sysdir.path_join("capsimg.dll")), "capsimg.dll is in PUAE's system dir")
+	_ok(FileAccess.file_exists(_sysdir.path_join(_kick())), "%s is in PUAE's system dir" % _kick())
+	# For the .ipf disks alone, under this platform's own name.
+	if not _leg in ["nodisk", "keyboard"]:
+		var caps := FirmwareRequirements.native_library_path("capsimg.dll")
+		_ok(FileAccess.file_exists(_sysdir.path_join(caps)), "%s is in PUAE's system dir" % caps)
 	if not _mod_zips.is_empty():
 		_mount_mods()
 	await _frames(5)
 	for o in LoadingOverlay.owners():
 		LoadingOverlay.end(o)
 	_stage()
-	var model_id := "amiga1000_desktop" if _model == "a1000" else "amiga500_wedge"
+	var model_id: String = MODEL_IDS[_model]
 	# A mounted mod's model that replaces the stand-in is the card's row now.
 	var tok := _token_for(func(i: Dictionary) -> bool:
 		return str(i.get("kind", "")) == "system" \
@@ -531,9 +536,24 @@ func _leg_explore() -> void:
 	await _timeline(_explore if _explore > 0.0 else 60.0, 10.0)
 
 
+## The ROM this machine starts on.
+func _kick() -> String:
+	return KICK_1200 if _model == "a1200" else KICK
+
+
+## The colour its insert-disk screen is filled with: 1.3's white field, 3.1's purple one.
+func _field() -> Color:
+	return Color8(68, 17, 68) if _model == "a1200" else Color(1, 1, 1)
+
+
+## The colour of the disk drawn on it.
+func _disk_ink() -> Color:
+	return Color8(34, 51, 136) if _model == "a1200" else Color(0.44, 0.44, 0.8)
+
+
 func _leg_nodisk() -> void:
 	if _control:
-		_kick_moved = DirAccess.rename_absolute(_sysdir.path_join(KICK), _sysdir.path_join(KICK + KICK_OFF)) == OK
+		_kick_moved = DirAccess.rename_absolute(_sysdir.path_join(_kick()), _sysdir.path_join(_kick() + KICK_OFF)) == OK
 		print("[amiga] Kickstart moved aside: %s" % _kick_moved)
 	var on := await _power_on()
 	await _wait(8.0)
@@ -541,11 +561,13 @@ func _leg_nodisk() -> void:
 	await _room_shot("kickstart")
 	# Kickstart 1.3's insert-disk screen: a white field, the hand holding the lilac disk
 	# (measured 2026-12-15: four colours, white, black, the disk's blue and its shutter grey).
-	var white := _share(img, Color(1, 1, 1), 0.1)
-	var blue := _share(img, Color(0.44, 0.44, 0.8), 0.12)
-	print("[amiga] insert-disk screen: white %.2f blue %.3f colours %d powered %s" % [white, blue, _colors(img), on])
-	_ok(on and img != null and white > 0.5 and blue > 0.005,
-		"Kickstart's insert-disk screen (white %.2f, blue %.3f)" % [white, blue])
+	# 3.1's is purple, with the tick, the ROM's version and a disk going into a drive
+	# (measured 2026-12-27: field 0.92, the disk's blue 0.012).
+	var field := _share(img, _field(), 0.1)
+	var blue := _share(img, _disk_ink(), 0.08 if _model == "a1200" else 0.12)
+	print("[amiga] insert-disk screen: field %.2f disk %.3f colours %d powered %s" % [field, blue, _colors(img), on])
+	_ok(on and img != null and field > 0.5 and blue > 0.005,
+		"Kickstart's insert-disk screen (field %.2f, disk %.3f)" % [field, blue])
 
 
 func _leg_turrican() -> void:
@@ -665,25 +687,25 @@ func _leg_keyboard() -> void:
 	await _wait(8.0)
 	var before := _shot("kickstart")
 	var led0 := int(_leds.get(0, 0))
-	var whitest := 1.0
+	var least := 1.0
 	if not _control:
 		for code in [K_LCTRL, K_LAMIGA, K_RAMIGA]:
 			_ok(_press_key(code), "RETROK %d is one of the machine's keys" % code)
 	for i in 40:
 		await _wait(0.1)
 		var f := _frame()
-		var w := _share(f, Color(1, 1, 1), 0.1)
-		if w < whitest:
-			whitest = w
+		var w := _share(f, _field(), 0.1)
+		if w < least:
+			least = w
 			if w < 0.5:
 				_shot("reset")
 	await _wait(6.0)
 	var after := _shot("after")
-	print("[amiga] CTRL-AMIGA-AMIGA: the whitest frame since %.2f; POWER lamp on %d -> %d times" % [
-		whitest, led0, int(_leds.get(0, 0))])
-	_ok(whitest < 0.5, "the screen left Kickstart's hand: the machine reset (white %.2f at least)" % whitest)
+	print("[amiga] CTRL-AMIGA-AMIGA: the least of Kickstart's field since %.2f; POWER lamp on %d -> %d times" % [
+		least, led0, int(_leds.get(0, 0))])
+	_ok(least < 0.5, "the screen left Kickstart's screen: the machine reset (field %.2f at least)" % least)
 	_ok(int(_leds.get(0, 0)) > led0, "the POWER lamp went off and on again (%d -> %d)" % [led0, int(_leds.get(0, 0))])
-	_ok(_share(after, Color(1, 1, 1), 0.1) > 0.5, "and Kickstart's hand came back")
+	_ok(_share(after, _field(), 0.1) > 0.5, "and Kickstart's screen came back")
 
 
 # --- controllers ---------------------------------------------------------------------
@@ -1401,7 +1423,7 @@ func _finish() -> void:
 		_sys.power_off()
 		await _wait(1.0)
 	if _kick_moved:
-		DirAccess.rename_absolute(_sysdir.path_join(KICK + KICK_OFF), _sysdir.path_join(KICK))
+		DirAccess.rename_absolute(_sysdir.path_join(_kick() + KICK_OFF), _sysdir.path_join(_kick()))
 		print("[amiga] Kickstart put back")
 	print("[amiga] leds seen %s" % str(_leds))
 	print("[amiga] %s (%d failed)" % ["ALL CHECKS PASSED" if _failures.is_empty() else "FAILURES", _failures.size()])

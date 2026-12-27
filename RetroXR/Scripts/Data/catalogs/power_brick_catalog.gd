@@ -341,6 +341,14 @@ static func _shipped() -> Dictionary:
 			# The 312503's plug: commodore/amiga500/psu `plug`, its clean chain (a mod's plug_model wins).
 			"plug_model": "res://imported-assets/connectors/cbm_power_plug/amiga500_power_plug.glb",
 			"variants": {"usa": _shaped(_inline([105.0, 80.4, 189.4], [25.0, 42.3, 94.7], [-23.5, 42.3, -94.7]), "a500_312503")}},
+		# The Amiga 1200's 391029-02 (commodore/amiga1200/psu): the slim off-white case 89 x 70 x
+		# 165 with a rocker switch at its mains end; the A500's square plug. The box holds the two
+		# cords' boots; the cords are 25.7 over the feet, both toward +X.
+		"amiga1200_power_supply": {"label": "Amiga 1200 Power Supply", "cord": Color8(204, 200, 189),
+			"fits": ["amiga1200_wedge"], "dc_plug": "amiga500_power_plug", "plug_mm": [16.5, 15.0, 52.5],
+			"source": "commodore/amiga1200/psu",
+			"plug_model": "res://imported-assets/connectors/cbm_power_plug/amiga500_power_plug.glb",
+			"variants": {"usa": _shaped(_inline([89.0, 70.4, 222.0], [25.0, 25.7, 111.0], [24.8, 25.7, -111.0]), "a1200_391029")}},
 		# Sinclair's two UK supplies (the ZX81's UK 700, sinclair/zx81/psu; the Spectrum's
 		# UK1400, sinclair/zx-spectrum/psu): one case, 82.5 x 64.3 x 121 with its cords'
 		# strain reliefs, on two leads.

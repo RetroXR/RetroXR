@@ -270,8 +270,8 @@ material.
 
 **Replacing ONE stand-in of a platform with several.** A model row of yours may name
 `"replaces": "<shipped model id>"`. It then takes the place of that stand-in only: the
-Amiga has two (`amiga500_wedge`, the default, and `amiga1000_desktop`), and a row for
-`xenu.amiga500` with `"replaces": "amiga500_wedge"` leaves the A1000's stand-in offered
+Amiga has three (`amiga500_wedge`, the default, `amiga1000_desktop` and `amiga1200_wedge`),
+and a row for `xenu.amiga500` with `"replaces": "amiga500_wedge"` leaves the other two offered
 beside it. A row with no `replaces` hides every stand-in of its platform, as before. The
 id must be a shipped model's, or the row is refused (`SystemModelRegistry.validate_row`).
 

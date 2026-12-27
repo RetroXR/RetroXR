@@ -41,7 +41,7 @@
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 128
+const EXPECTED_CASES := 141
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const RockerChecks := preload("res://Tests/power_rocker_checks.gd")
 const CART_SCENE := preload("res://Scenes/Objects/media/cartridge.tscn")
@@ -87,6 +87,7 @@ func _ready() -> void:
 	await _brick()
 	await _mouse()
 	await _monitors()
+	await _a1200()
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
 	_finish()
 
@@ -129,8 +130,8 @@ func _card(systemid: String) -> Array:
 # ── registry/ ─────────────────────────────────────────────────────────────────
 
 func _registry() -> void:
-	_eq(_ids(SystemModelRegistry.rows_for(SYS)), ["amiga500_wedge", "amiga1000_desktop"],
-		"registry/the Amiga's rows: the A500 and the A1000, and no tower")
+	_eq(_ids(SystemModelRegistry.rows_for(SYS)), ["amiga500_wedge", "amiga1200_wedge", "amiga1000_desktop"],
+		"registry/the Amiga's rows: the A500, the A1200 and the A1000, and no tower")
 	_eq(str(SystemModelRegistry.resolve("", SYS).get("id", "")), "amiga500_wedge", "registry/the A500 is its default")
 	_eq(SystemModelRegistry.current_id("pc_tower", SYS), "amiga500_wedge", "registry/a saved Amiga's tower is now the A500")
 	var a500 := PowerProfiles.for_machine("amiga500_wedge", SYS)
@@ -168,7 +169,7 @@ func _registry() -> void:
 		"registry/a native library is .dll on Windows and .so elsewhere (libretro-uae's names); a ROM keeps its own")
 	var card := _card(SYS)
 	var units_ok := true
-	for id: String in ["amiga_1010", "amiga_a501", "amiga_a520", "amiga1000_keyboard"]:
+	for id: String in ["amiga_1010", "amiga_a501", "amiga_a520", "amiga_vga_adapter", "amiga1000_keyboard"]:
 		units_ok = units_ok and card.has("expansion:" + id)
 	_ok(card.has("amiga500_mouse") and card.has("amiga1000_mouse") and units_ok
 			and not card.has("retro_keyboard") and not card.has("retro_mouse"),
@@ -1130,4 +1131,94 @@ func _trapdoor() -> void:
 	trap.pick_up_object(a520)
 	await _wait(5)
 	_ok(not slot.enabled, "trapdoor/a unit not under_cover in the socket shuts the cover slot, as before")
+	await _clear()
+
+
+# ── a1200/ ────────────────────────────────────────────────────────────────────
+
+const VGA_CABLE := preload("res://Scenes/Objects/cables/vga_cable.tscn")
+
+
+## The Amiga 1200: its keys, its own Kickstart and core settings, its supply, and the 1942 on the
+## 390682-01 adapter.
+func _a1200() -> void:
+	_eq(BiosBoot.boot_rom_paths("puae", BiosBoot.machine_row_id("puae", SYS, "a1200")), ["kick40068.A1200", "amiga-os-310-a1200.rom"],
+		"a1200/it starts on Kickstart 3.1")
+	_eq([BiosBoot.machine_row_id("puae", SYS, "a500"), BiosBoot.machine_row_id("puae", SYS, "a1000"), BiosBoot.machine_row_id("puae2021", SYS, "a1200")],
+		[SYS, SYS, SYS], "a1200/the A500 and the A1000 keep the platform's row, and so does a core with none for it")
+	var opts := ForcedCoreOptions.puae_machine("puae", SYS, "a1200", [], -1)
+	_ok(opts.get("puae_model") == "A1200OG" and opts.get("puae_bogomem_size") == "0" and opts.get("puae_floppy_multidrive") == "disabled",
+		"a1200/PUAE runs a bare A1200, no slow RAM, one drive", str(opts))
+	var profile := PowerProfiles.for_machine("amiga1200_wedge", SYS)
+	_ok(str(profile.get("inlet", "")) == "dc" and str(profile.get("brick", "")) == "amiga1200_power_supply"
+			and PowerBrickCatalog.for_machine("amiga1200_wedge", SYS).has("amiga1200_power_supply")
+			and not PowerBrickCatalog.for_machine("amiga500_wedge", SYS).has("amiga1200_power_supply"),
+		"a1200/its supply is the 391029", str(profile))
+
+	var sys := await _spawn("amiga1200_wedge")
+	var model := sys.get_model() as RetroSystemModelAmiga1200
+	_ok(model != null and model.amiga_machine() == "a1200", "a1200/it wears its own stand-in", str(sys.get_model()))
+	if model == null:
+		await _clear()
+		return
+	var codes := {}
+	for b in model.key_buttons():
+		codes[int(b.get_meta(&"amiga_key", 0))] = b
+	_ok(model.key_buttons().size() == 96 and codes.size() == 96 and codes.has(35) and codes.has(60),
+		"a1200/96 key zones, each its own code, the two blank international keys among them", "%d / %d" % [model.key_buttons().size(), codes.size()])
+	_ok(sys.get_node_or_null(SystemExpansions.unit_socket_name("amiga_trapdoor")) == null
+			and sys.get_node_or_null(SystemExpansions.unit_socket_name("amiga_rgb")) != null,
+		"a1200/no A501 goes in its trapdoor; its VIDEO port takes a unit")
+	var slot := sys.get_node("CartridgeSlot") as XRToolsSnapZone
+	var adf := await _disk("/roms/amiga/Game.adf")
+	slot.pick_up_object(adf)
+	await _wait(20)
+	var at := sys.to_local(adf.global_position)
+	var tilt := absf((sys.global_basis.inverse() * adf.global_basis.orthonormalized()).y.y)
+	_ok(sys.get_snapped_cartridge() == adf and at.x > 0.15,
+		"a1200/a disk goes in its right side", "%s, %.3f" % [at, tilt])
+
+	var adapter := await _unit("amiga_vga_adapter", Vector3(-0.9, 2, 0))
+	var rgb := sys.get_node_or_null(SystemExpansions.unit_socket_name("amiga_rgb")) as XRToolsSnapZone
+	adapter.freeze = false
+	rgb.pick_up_object(adapter)
+	await _wait(20)
+	var shell := adapter.get_node_or_null("Shell") as Node3D
+	var port := model.get_node_or_null("RGBAnchor") as Node3D
+	_ok(adapter.get_host() == sys and shell != null and port != null and shell.global_position.distance_to(port.global_position) < 0.0006,
+		"a1200/the 390682-01 on VIDEO, its DB-23 on the port's own")
+	var lead_out := sys.get_node_or_null("AmigaRgbOut") as AmigaRgbPort
+	_ok(lead_out != null and not lead_out.enabled, "a1200/with it on, no monitor cable goes in the same port")
+	var tv := await _monitor("cbm_1942", Vector3(0.9, 1, 0))
+	var out := adapter.get_node_or_null("VgaOut") as DockVgaPort
+	var into := tv.get_node_or_null("VgaPort") as VgaPort
+	_ok(tv.available_sources() == [int(RetroTV.Source.VGA)] and out != null and into != null
+			and tv.get_node_or_null("VgaAudioLIn") != null and tv.get_node_or_null("VgaAudioRIn") != null,
+		"a1200/the 1942 has VGA alone, with AUDIO L and R", str(tv.available_sources()))
+	if out != null and into != null:
+		var lead := await _lead(VGA_CABLE, Vector3(0.4, 1.4, -0.4))
+		out.pick_up_object(lead.get_node("PlugA0"))
+		into.pick_up_object(lead.get_node("PlugB0"))
+		var sound := await _lead(STEREO_RCA, Vector3(-0.4, 1.4, -0.4))
+		for p: Node in sys.find_children("*", "RcaPort", true, false):
+			var jack := p as RcaPort
+			if jack.direction == RcaPort.Direction.OUT and jack.get_device() == sys and jack.connector == Connectors.PHONO:
+				if jack.channel == RcaPort.Channel.AUDIO_L:
+					jack.pick_up_object(sound.get_node("PlugA0"))
+				elif jack.channel == RcaPort.Channel.AUDIO_R:
+					jack.pick_up_object(sound.get_node("PlugA1"))
+		(tv.get_node("VgaAudioLIn") as RcaPort).pick_up_object(sound.get_node("PlugB0"))
+		(tv.get_node("VgaAudioRIn") as RcaPort).pick_up_object(sound.get_node("PlugB1"))
+		await _wait(30)
+	var feed: AvSource.Feed = AvSource.resolve(sys, true)
+	_ok(_filed(tv, sys) == RetroTV.Source.VGA and feed.primary_sink() == tv and feed.audio_sink == tv,
+		"a1200/its picture and its sound both reach the 1942", "filed %d, sound %s" % [_filed(tv, sys), feed.audio_sink])
+	var cab := tv.shell() as Cbm1942Shell
+	cab.set_door_open(true)
+	await _wait(2)
+	var before := tv.audio().volume()
+	(cab.knobs["VolumeWheel"] as VRKnob).set_value(0.9 if before < 0.5 else 0.1)
+	await _wait(2)
+	_ok(cab.knobs.size() == 6 and cab.power_button != null and not is_equal_approx(tv.audio().volume(), before),
+		"a1200/the 1942's VOLUME wheel is the set's volume", "%.2f -> %.2f" % [before, tv.audio().volume()])
 	await _clear()

@@ -217,6 +217,11 @@ const _ROWS: Dictionary = {
 	# of its back panel. The Amiga's default; xenu.amiga500's replaces it.
 	"amiga500_wedge":       {"platform": "amiga", "label": "Amiga 500", "yields": true,
 		"scene": _SCENES + "amiga500_wedge.tscn"},
+	# The Amiga 1200 (RetroSystemModelAmiga1200) at the sizes of commodore/amiga1200/console:
+	# the tilted slab with its 96 keys, the drive along the slope in its right end, the
+	# A500's sockets in its own order. Its supply plugs in as the A500's does.
+	"amiga1200_wedge":      {"platform": "amiga", "label": "Amiga 1200", "yields": true,
+		"scene": _SCENES + "amiga1200_wedge.tscn"},
 	# The Amiga 1000 (RetroSystemModelAmiga1000) at the sizes of commodore/amiga1000/
 	# console: the desktop unit with its drive, its keyboard garage and its keyboard's
 	# 4P4C socket in front (the keyboard is a unit of its own on its coiled lead,

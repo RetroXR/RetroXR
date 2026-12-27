@@ -1162,7 +1162,7 @@ func _group_floppy() -> void:
 	await _clear()
 	# The Amiga 500's drive is in its right side, the 1000's in its front: both take
 	# the 3.5 in disk, label edge out of the slot so a hand can take it back.
-	for model_id: String in ["amiga500_wedge", "amiga1000_desktop"]:
+	for model_id: String in ["amiga500_wedge", "amiga1200_wedge", "amiga1000_desktop"]:
 		var amiga := await _console(model_id, "amiga")
 		var adf := await _cart_rom("amiga", "/roms/amiga/Game.adf")
 		var aslot := amiga.get_node("CartridgeSlot") as XRToolsSnapZone

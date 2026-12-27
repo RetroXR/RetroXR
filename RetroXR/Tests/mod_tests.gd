@@ -428,7 +428,7 @@ func _group_registry() -> void:
 		["t.reg:breadbin"], "registry/the mod's 64 replaces the wedge")
 	_eq(str(SystemModelRegistry.resolve("c64_wedge", "c64").get("id", "")), "c64_wedge",
 		"registry/a room saved with the wedge keeps it")
-	# A platform with two stand-ins (the Amiga's A500 and A1000): a mod row that names the
+	# A platform with several stand-ins (the Amiga's A500, A1200 and A1000): a mod row that names the
 	# one it `replaces` leaves the other offered; one that names none replaces both.
 	var amiga_ids := func() -> Array:
 		return SystemModelRegistry.rows_for("amiga").map(func(r: Dictionary) -> String: return str(r.get("id", "")))
@@ -436,13 +436,13 @@ func _group_registry() -> void:
 	# stays the Amiga's default (xenu.amiga1000 installed without xenu.amiga500).
 	_eq(SystemModelRegistry.register_mod_row("t.reg:a1000", {"platform": "amiga", "label": "A1000",
 		"script": _SCRIPT, "replaces": "amiga1000_desktop"}, owner), "", "registry/a mod's A1000 naming what it replaces registers")
-	_eq(amiga_ids.call(), ["amiga500_wedge", "t.reg:a1000"],
+	_eq(amiga_ids.call(), ["amiga500_wedge", "amiga1200_wedge", "t.reg:a1000"],
 		"registry/it replaces the A1000 stand-in in its place; the A500 stand-in stays the default")
 	_eq(str(SystemModelRegistry.resolve("", "amiga").get("id", "")), "amiga500_wedge",
 		"registry/with the A1000's mod alone the Amiga still defaults to the A500")
 	_eq(SystemModelRegistry.register_mod_row("t.reg:a500", {"platform": "amiga", "label": "A500",
 		"script": _SCRIPT, "replaces": "amiga500_wedge"}, owner), "", "registry/a mod's A500 naming what it replaces registers")
-	_eq(amiga_ids.call(), ["t.reg:a500", "t.reg:a1000"],
+	_eq(amiga_ids.call(), ["t.reg:a500", "amiga1200_wedge", "t.reg:a1000"],
 		"registry/it replaces the A500 stand-in only, and is the Amiga's default; the A1000's mod stays second")
 	_eq(SystemModelRegistry.register_mod_row("t.reg:amiga", {"platform": "amiga", "label": "Amiga",
 		"script": _SCRIPT}, owner), "", "registry/a mod's Amiga naming nothing registers")

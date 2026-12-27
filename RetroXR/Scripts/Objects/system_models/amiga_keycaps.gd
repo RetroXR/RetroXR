@@ -25,7 +25,7 @@ const BASE := 0.018
 const TOP_IN := Vector2(0.0056, 0.0052)
 const HEIGHT := 0.0105
 ## RETURN's upper row in key units (right-aligned over the lower one), per keyboard.
-const RETURN_UPPER_U := {"a500": 1.44, "a1000": 1.25}
+const RETURN_UPPER_U := {"a500": 1.44, "a1000": 1.25, "a1200": 1.5}
 ## CAPS LOCK's RETROK: PUAE toggles it on each press (a tap), so its cap stays down or
 ## comes up on the core's word that it went down.
 const CAPS_LOCK := 301

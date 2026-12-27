@@ -66,9 +66,13 @@ const KINDS := {
 	"vga": {"code": 2, "legacy": [6], "osd": "VGA", "title": "VGA",
 		"signal": TvSignal.Kind.RGB, "numbered": false,
 		"jacks": [{"name": "VgaPort", "scene": "res://Scenes/Objects/cables/vga_port.tscn",
-			"channel": RcaPort.Channel.VIDEO}],
+			"channel": RcaPort.Channel.VIDEO},
+			# A monitor with its own loudspeakers takes the sound on two phonos ("with"
+			# "audio": the Commodore 1942).
+			{"name": "VgaAudioLIn", "scene": RCA, "channel": RcaPort.Channel.AUDIO_L, "option": "audio"},
+			{"name": "VgaAudioRIn", "scene": RCA, "channel": RcaPort.Channel.AUDIO_R, "option": "audio"}],
 		# The monitor's DE-15 has never printed one.
-		"panel": [0], "legend": ""},
+		"panel": [0, 1, 2], "legend": ""},
 	"hdmi": {"code": 3, "legacy": [7], "osd": "HDMI", "title": "HDMI", "numbered": false,
 		"signal": TvSignal.Kind.RGB,
 		"jacks": [{"name": "HdmiPort", "scene": "res://Scenes/Objects/cables/hdmi_port.tscn",

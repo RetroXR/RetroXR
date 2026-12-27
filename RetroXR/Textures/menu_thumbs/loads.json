@@ -1982,6 +1982,15 @@
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
 		"res://Shaders/cable.gdshader"
 	],
+	"token:as:usa:power_brick:amiga1200_power_supply": [
+		"res://Scenes/Objects/power/power_brick.tscn",
+		"res://Scenes/Objects/cables/nema_1_15_plug.res",
+		"res://imported-assets/connectors/mains_plug/mains_plug_nema_grain_normal.png",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://imported-assets/connectors/cbm_power_plug/amiga500_power_plug.glb",
+		"res://imported-assets/connectors/cbm_power_plug/amiga500_power_plug_grain_normal.png",
+		"res://Shaders/cable.gdshader"
+	],
 	"token:as:usa:power_brick:amiga500_power_supply": [
 		"res://Scenes/Objects/power/power_brick.tscn",
 		"res://Scenes/Objects/cables/nema_1_15_plug.res",
@@ -3343,6 +3352,15 @@
 		"res://Shaders/connector.gdshader",
 		"res://Scenes/Objects/cables/rca_port.tscn"
 	],
+	"token:expansion:amiga_vga_adapter": [
+		"res://Scenes/Objects/expansion.tscn",
+		"res://Scenes/Objects/cables/vga_dock_port.tscn",
+		"res://Scenes/Objects/cables/vga_jack.tscn",
+		"res://Scenes/Objects/cables/vga_jack.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/Objects/cables/vga_port.tscn"
+	],
 	"token:expansion:amstrad_ddi1": [
 		"res://Scenes/Objects/expansion.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
@@ -4581,6 +4599,22 @@
 		"res://Scenes/Objects/cables/iec_c14_port.tscn",
 		"res://Scenes/Objects/cables/iec_c14_inlet.res",
 		"res://Scenes/Objects/cables/power_port.tscn",
+		"res://Scenes/Objects/cables/rca_port.tscn",
+		"res://Scenes/Objects/cables/rca_jack.tscn",
+		"res://Scenes/Objects/cables/rca_jack.res",
+		"res://Scenes/Objects/cables/amiga_rgb_port.tscn",
+		"res://Scenes/Objects/cables/unit_lead_port.tscn"
+	],
+	"token:model:amiga:amiga1200_wedge": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/system_models/amiga1200_wedge.tscn",
+		"res://Scenes/Objects/cables/barrel_dc_port.tscn",
 		"res://Scenes/Objects/cables/rca_port.tscn",
 		"res://Scenes/Objects/cables/rca_jack.tscn",
 		"res://Scenes/Objects/cables/rca_jack.res",
@@ -10745,6 +10779,30 @@
 		"res://Scenes/Objects/cables/scart_port.tscn",
 		"res://imported-assets/connectors/scart_port/scart_socket.glb",
 		"res://imported-assets/connectors/scart_port/scart_socket_grain_normal.png"
+	],
+	"token:tv:cbm_1942": [
+		"res://Scenes/Objects/tv.tscn",
+		"res://Shaders/tv_plastic.gdshader",
+		"res://Scenes/Objects/tv_models/tv_tube_collar.res",
+		"res://Scenes/Objects/tv_models/tv_screen_curved.res",
+		"res://Shaders/crt_effect.gdshader",
+		"res://Scenes/Objects/cables/rca_port.tscn",
+		"res://Scenes/Objects/cables/rca_jack.tscn",
+		"res://Scenes/Objects/cables/rca_jack.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/tv_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/tv_models/cbm_1942.tscn",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res",
+		"res://Scenes/Objects/cables/vga_port.tscn",
+		"res://Scenes/Objects/cables/vga_jack.tscn",
+		"res://Scenes/Objects/cables/vga_jack.res",
+		"res://Scenes/Objects/cables/iec_c14_port.tscn",
+		"res://Scenes/Objects/cables/iec_c14_inlet.res",
+		"res://Scenes/Objects/cables/power_port.tscn"
 	],
 	"token:tv:crt_plain": [
 		"res://Scenes/Objects/tv.tscn",

@@ -263,6 +263,8 @@ const PUAE_CORES: Array[String] = ["puae", "puae2021"]
 ##   machine "a1000": the Amiga 1000. PUAE HAS NO A1000 MODEL (no Kickstart disk, no WCS):
 ##     it is pinned "A500OG", the same OCS chips and Kickstart 1.3 with 512K of Chip RAM,
 ##     which is the A1000 with its front 256K expansion fitted. Said plainly in the log.
+##   machine "a1200": the Amiga 1200 as it was sold, "A1200OG" (Kickstart 3.1, AGA, 2M Chip, no
+##     Fast RAM), not the core's "A1200" preset, which adds an 8M card in the trapdoor.
 ##   anything else (a mod's other Amiga): nothing pinned.
 ## `puae_chipmem_size` "auto" lets the model decide the Chip RAM. A mouse in CONTROL PORT 2
 ## (`mouse_socket` 1) is read on libretro port 1 only with `puae_physicalmouse` "double";
@@ -289,6 +291,9 @@ static func puae_machine(core: String, systemid: String, machine: String, expans
 			out["puae_bogomem_size"] = "2" if a501 else "0"
 		"a1000":
 			out["puae_model"] = "A500OG"
+			out["puae_bogomem_size"] = "0"
+		"a1200":
+			out["puae_model"] = "A1200OG"
 			out["puae_bogomem_size"] = "0"
 		_:
 			return {}

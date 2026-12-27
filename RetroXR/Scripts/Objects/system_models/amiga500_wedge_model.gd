@@ -306,6 +306,25 @@ func press() -> Vector3:
 	return press_dir.normalized() * A500_TRAVEL
 
 
+## The keyboard's table (AmigaKeycaps' rows).
+func key_rows() -> Array:
+	return KEYS_A500
+
+
+## The caps' colors: the light ones, the gray ones.
+func key_colors() -> Array[Color]:
+	return [A500_KEY, A500_GRAY_KEY]
+
+
+## The deck under a key at z `z` (mm), and its slope: where the wells' dark plate lies.
+func deck_under(z: float) -> float:
+	return deck_y(FRONT_Z / MM - z)
+
+
+func deck_tan() -> float:
+	return DECK_TAN
+
+
 ## The Amiga this is to PUAE (ForcedCoreOptions.puae_machine).
 func amiga_machine() -> String:
 	return "a500"
@@ -501,17 +520,26 @@ func _build_bay() -> void:
 ## mouth on its anchor: the D-subs on their flanges at their windows' floors (2 in: the
 ## flange's front 2.8 in), the phono jacks on their round bosses, POWER's square DIN.
 func _build_ports(b: Dictionary) -> void:
+	_build_sockets(b, -FRONT_Z / MM + PANEL_IN, [[CP1, "E", true, false], [CP2, "E", true, false], [DISK_DRIVE, "B23", false, true],
+		[SERIAL, "B", true, true], [PARALLEL, "B", false, true], [RGB, "B23", true, true]],
+		[[AUDIO_R, RCA_RED], [AUDIO_L, RCA_RED], [VIDEO, RCA_RED]], POWER)
+
+
+## The sockets of a wedge Amiga's back (the A1200's too): `panel` the port wall's z (mm); `dsubs` [mouth, shell, male, wide];
+## `phonos` [tip, insulator color]; `power` the square DIN's mouth.
+func _build_sockets(b: Dictionary, panel: float, dsubs: Array, phonos: Array, power: Vector3) -> void:
 	var roles := {"metal": PORT_METAL, "core": PORT_BLACK, "cavity": Color(0.02, 0.02, 0.02), "insulator": RCA_RED,
-		"boss": Color8(190, 182, 162), "shell": A500_CASE}
-	var panel := -FRONT_Z / MM + PANEL_IN
+		"boss": Color8(190, 182, 162), "shell": case_color}
 	var flange_front := panel + 2.0 - FLANGE_T_MM
-	for row: Array in [[CP1, "E", true, false], [CP2, "E", true, false], [DISK_DRIVE, "B23", false, true],
-			[SERIAL, "B", true, true], [PARALLEL, "B", false, true], [RGB, "B23", true, true]]:
+	for row: Array in dsubs:
 		var at: Vector3 = row[0]
 		var s := _connector_sink(b, _rear_frame(at * MM), roles)
 		ConnectorShapes.dsub_socket(s, row[1], row[2], at.z - flange_front, row[3])
-	for at: Vector3 in [AUDIO_R, AUDIO_L, VIDEO]:
-		var s := _connector_sink(b, _rear_frame(at * MM), roles)
+	for row: Array in phonos:
+		var at: Vector3 = row[0]
+		var own := roles.duplicate()
+		own["insulator"] = row[1]
+		var s := _connector_sink(b, _rear_frame(at * MM), own)
 		var face := -(panel - at.z)
 		# The round boss sunk 1.0 into the panel, the barrel standing 1.6 out of its floor to
 		# the tip (amiga_ports.rca_jack's RCA_PROUD), the red insulator 0.8 under the tip.
@@ -519,7 +547,7 @@ func _build_ports(b: Dictionary) -> void:
 		ConnectorShapes.walls(s, "shell", ConnectorShapes.circle(RCA_BOSS * 0.5, 16), -1.6, face, true)
 		ConnectorShapes.band(s, "boss", ConnectorShapes.circle(RCA_BOSS * 0.5, 16), ConnectorShapes.circle(4.15, 16), -1.6)
 		ConnectorShapes.rca_jack(s, 1.6, 5.6, 2.5)
-	var ps := _connector_sink(b, _rear_frame(POWER * MM), roles)
+	var ps := _connector_sink(b, _rear_frame(power * MM), roles)
 	ConnectorShapes.square_din_socket(ps, 3.4)
 	print("[%s] built its ports' sockets" % log_tag)
 
@@ -559,11 +587,11 @@ func _build_keyboard() -> void:
 	add_child(holder)
 	var basis := AmigaKeycaps.cap_basis(press_dir)
 	var meshes := {}
-	for row: Array in KEYS_A500:
+	for row: Array in key_rows():
 		var key_name := str(row[0])
 		var units := float(row[4])
 		var depth := float(row[5])
-		var upper := float(AmigaKeycaps.RETURN_UPPER_U["a500"]) if key_name == "Return" else 0.0
+		var upper := float(AmigaKeycaps.RETURN_UPPER_U[amiga_machine()]) if key_name == "Return" else 0.0
 		var mesh_key := "%s|%s|%s" % [units, depth, upper]
 		if not meshes.has(mesh_key):
 			meshes[mesh_key] = AmigaKeycaps.cap_mesh(units, depth, upper)
@@ -574,7 +602,7 @@ func _build_keyboard() -> void:
 		var cap := MeshInstance3D.new()
 		cap.name = "Key_%s" % key_name
 		cap.mesh = meshes[mesh_key]
-		cap.material_override = AmigaKeycaps.material(A500_GRAY_KEY if bool(row[6]) else A500_KEY, 0.62)
+		cap.material_override = AmigaKeycaps.material(key_colors()[1 if bool(row[6]) else 0], 0.62)
 		pivot.add_child(cap)
 		cap.transform = Transform3D(basis, Vector3.ZERO)
 		var legend := str(row[1])
@@ -607,13 +635,12 @@ func _build_keyboard() -> void:
 func _build_wells() -> void:
 	var b := {}
 	var plate := _st(b, KEY_PLATE)
-	var tilt := Basis(Vector3.RIGHT, atan(DECK_TAN))
+	var tilt := Basis(Vector3.RIGHT, atan(deck_tan()))
 	var pad := 0.0013
-	for row: Array in KEYS_A500:
+	for row: Array in key_rows():
 		var at: Vector3 = row[3]
-		var f := FRONT_Z / MM - at.z / MM
 		var footprint := AmigaKeycaps.base_size(float(row[4]), float(row[5]))
-		var mid := Vector3(at.x, (deck_y(f) + 0.15) * MM, at.z)
+		var mid := Vector3(at.x, (deck_under(at.z / MM) + 0.15) * MM, at.z)
 		_box_turned(plate, mid, Vector3(footprint.x + pad, 0.0006, footprint.y + pad), tilt)
 	_commit(b, "KeyWells")
 
@@ -710,12 +737,16 @@ func _fit_power_box(power_btn: VRButton) -> void:
 		push_warning("[%s] the POWER button has no box to fit" % log_tag)
 		return
 	var size := (col.shape as BoxShape3D).size
-	var left := POWER_WORD_LEFT - led_at.x
+	var left := _power_word_left() - led_at.x
 	var right := size.x * 0.5
 	var box := BoxShape3D.new()
 	box.size = Vector3(right - left, size.y, size.z)
 	col.shape = box
 	col.position = Vector3((left + right) * 0.5, 0.0, 0.0)
+
+
+func _power_word_left() -> float:
+	return POWER_WORD_LEFT
 
 
 # --- the drive ----------------------------------------------------------------------
@@ -918,10 +949,16 @@ func configure_cable_attach(attach_point: Node3D) -> void:
 
 ## The case under the keys in front (they are buttons of their own), the rear block
 ## behind them; the block's ends let in, so the slot's end is the block's.
-func configure_collision(host: Node3D) -> void:
+func collision_boxes() -> Array[AABB]:
 	var split := FRONT_Z - 0.150
-	var front := AABB(Vector3(-HALF_W, 0.0, split), Vector3(HALF_W * 2.0, 0.022, FRONT_Z - split))
-	var rear := AABB(Vector3(-BLOCK_END, 0.0, -FRONT_Z), Vector3(BLOCK_END * 2.0, BLOCK_TOP, split + FRONT_Z))
+	return [AABB(Vector3(-HALF_W, 0.0, split), Vector3(HALF_W * 2.0, 0.022, FRONT_Z - split)),
+		AABB(Vector3(-BLOCK_END, 0.0, -FRONT_Z), Vector3(BLOCK_END * 2.0, BLOCK_TOP, split + FRONT_Z))]
+
+
+func configure_collision(host: Node3D) -> void:
+	var boxes := collision_boxes()
+	var front := boxes[0]
+	var rear := boxes[1]
 	for path in ["CollisionShape3D", "PointerArea/CollisionShape3D"]:
 		var col := host.get_node_or_null(path) as CollisionShape3D
 		if col == null or not (col.shape is BoxShape3D):

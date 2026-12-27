@@ -22,6 +22,9 @@
 ## `-- --orbit` also writes orbit_<panel>_NNN.png, the camera swinging round behind each
 ## port panel with its leads in (frames for a short film).
 ##
+## `-- --a1200` stages the Amiga 1200 alone: a mouse in its MOUSE port, a disk in its
+## drive, and a bare one beside it (amigap_a1200_*.png).
+##
 ## Prints [amigap] PASS/FAIL lines, then amigap_*.png. Compare with RetroXR-models'
 ## commodore/amiga500/console/review, amiga1000/console/review, amiga/floppy-drive,
 ## amiga500/a520 and amiga500/a501 review renders.
@@ -88,6 +91,10 @@ func _ready() -> void:
 		return
 	if "--rocker" in OS.get_cmdline_user_args():
 		await _rocker_scene()
+		_finish()
+		return
+	if "--a1200" in OS.get_cmdline_user_args():
+		await _a1200_scene()
 		_finish()
 		return
 	if _monitors:
@@ -414,6 +421,95 @@ func _closeups(a500: RetroSystem) -> void:
 				await _wait(0.3)
 				await _shoot("close_a1000_return_%s" % ("down" if down else "up"), at + Vector3(-0.03, 0.07, 0.07), at, 26.0)
 			keys.call("_show_key", 13, false)
+
+
+# ── --a1200 ──────────────────────────────────────────────────────────────────
+
+func _a1200_scene() -> void:
+	var sys := await _system("amiga1200_wedge", Vector3.ZERO)
+	var bare := await _system("amiga1200_wedge", BARE_A500)
+	var m := sys.get_model()
+	_ok(m is RetroSystemModelAmiga1200, "the A1200 wears its own primitive")
+	if m != null and m.has_method("set_power_light"):
+		m.call("set_power_light", true)
+	await _mouse("amiga500", Vector3(-0.42, 0.02, -0.10), sys)
+	var slot := sys.get_node("CartridgeSlot") as XRToolsSnapZone
+	var disk := await _disk(Vector3(0.6, 0.3, 0.5))
+	disk.freeze = false
+	slot.pick_up_object(disk)
+	await _frames(40)
+	_ok(sys.get_snapped_cartridge() == disk, "a disk in the A1200's drive")
+	# Its supply in POWER, the 390682-01 on VIDEO, and the 1942 on that by a VGA cable, its sound on the phonos.
+	var inlet: DcPort = null
+	for n in sys.find_children("*", "Port", true, false):
+		if n is DcPort:
+			inlet = n as DcPort
+	var brick := (load(BRICK_SCENE) as PackedScene).instantiate() as PowerBrick
+	brick.brick_id = "amiga1200_power_supply"
+	brick.variant = "usa"
+	add_child(brick)
+	brick.add_to_group("spawned")
+	await _frames(5)
+	brick.global_transform = Transform3D(Basis.IDENTITY, Vector3(-0.36, 0.0, -0.50))
+	if inlet != null and brick.dc_plug != null:
+		brick.dc_plug.freeze = false
+		inlet.pick_up_object(brick.dc_plug)
+		await _frames(30)
+	_ok(inlet != null and inlet.picked_up_object == brick.dc_plug, "the 391029's square DIN seats in POWER")
+	var adapter := await _unit("amiga_vga_adapter", Vector3(-0.8, 0.3, 0.6))
+	var rgb := sys.get_node_or_null(SystemExpansions.unit_socket_name("amiga_rgb")) as XRToolsSnapZone
+	if rgb != null:
+		adapter.freeze = false
+		rgb.pick_up_object(adapter)
+		await _frames(20)
+	_ok(adapter.get_host() == sys, "the 390682-01 on the VIDEO port")
+	var shell := adapter.get_node_or_null("Shell") as Node3D
+	var anchor := sys.get_model().get_node_or_null("RGBAnchor") as Node3D
+	if shell != null and anchor != null:
+		var off := shell.global_position - anchor.global_position
+		_ok(off.length() < 0.0006, "its DB-23 on the port's own (%s mm)" % (off * 1000.0))
+	var tv := await _monitor("cbm_1942", Vector3(0.0, 0.1842, -0.72))
+	var vga := await _lead("res://Scenes/Objects/cables/vga_cable.tscn", Vector3(0.3, 0.3, -0.5))
+	var out := adapter.get_node_or_null("VgaOut") as RcaPort
+	var into := tv.get_node_or_null("VgaPort") as RcaPort
+	_ok(out != null and into != null, "the adapter has a VGA socket and the 1942 its input")
+	if out != null and into != null:
+		out.pick_up_object(vga.get_node("PlugA0"))
+		into.pick_up_object(vga.get_node("PlugB0"))
+		await _frames(40)
+		_ok(_filed(tv, sys) == RetroTV.Source.VGA and sys.sends_video_to(tv), "the A1200 is filed on the 1942's VGA")
+	var card := StubFeed.new()
+	card.texture = _test_card()
+	add_child(card)
+	tv.panel()._connected_systems[RetroTV.Source.VGA] = card
+	tv.set_power(true)
+	await _wait(2.0)
+	var b := bare.global_position
+	var t := tv.global_position
+	await _shoot("a1200_set", Vector3(0.75, 0.75, 0.95), Vector3(0.0, 0.10, -0.35), 42.0)
+	await _shoot("a1200_mon_front", t + Vector3(0.0, 0.02, 0.95), t, 34.0)
+	await _shoot("a1200_mon_back", t + Vector3(-0.35, 0.20, -0.95), t, 34.0)
+	await _shoot("a1200_mon_side", t + Vector3(0.95, 0.25, 0.15), t, 34.0)
+	var cab := tv.shell() as Cbm1942Shell
+	cab.set_door_open(true)
+	await _wait(0.5)
+	await _shoot("a1200_mon_door", t + Vector3(0.0, -0.05, 0.50), t + Vector3(0.0, -0.11, 0.15), 38.0)
+	await _shoot("a1200_adapter", Vector3(-0.20, 0.16, -0.36), Vector3(-0.10, 0.02, -0.17), 34.0)
+	await _shoot("a1200_adapter_side", Vector3(0.0, 0.03, -0.32), Vector3(-0.09, 0.02, -0.16), 34.0)
+	await _shoot("a1200_brick", Vector3(-0.62, 0.22, -0.22), Vector3(-0.36, 0.03, -0.50), 34.0)
+	await _shoot("a1200_brick_back", Vector3(-0.56, 0.20, -0.86), Vector3(-0.36, 0.03, -0.52), 34.0)
+	await _shoot("a1200_three_quarter", Vector3(0.45, 0.42, 0.62), Vector3(0.0, 0.03, -0.02), 42.0)
+	await _shoot("a1200_top", b + Vector3(0.0, 0.80, 0.02), b, 40.0)
+	await _shoot("a1200_front", b + Vector3(0.0, 0.22, 0.65), b + Vector3(0.0, 0.03, 0.0), 40.0)
+	await _shoot("a1200_back", Vector3(-0.05, 0.22, -0.65), Vector3(0.0, 0.03, -0.08), 42.0)
+	await _shoot("a1200_ports_a", b + Vector3(0.12, 0.08, -0.36), b + Vector3(0.12, 0.02, -0.12), 40.0)
+	await _shoot("a1200_ports_b", b + Vector3(-0.12, 0.08, -0.36), b + Vector3(-0.12, 0.02, -0.12), 40.0)
+	await _shoot("a1200_right", Vector3(0.62, 0.12, 0.05), Vector3(0.20, 0.03, 0.0), 40.0)
+	await _shoot("a1200_left", Vector3(-0.62, 0.12, 0.05), Vector3(-0.20, 0.03, 0.0), 40.0)
+	await _shoot("a1200_keys", b + Vector3(0.10, 0.25, 0.22), b + Vector3(0.10, 0.03, 0.04), 40.0)
+	_floor_mesh.visible = false
+	await _shoot("a1200_under", b + Vector3(0.0, -0.75, 0.06), b, 40.0)
+	_floor_mesh.visible = true
 
 
 # ── --monitors ───────────────────────────────────────────────────────────────

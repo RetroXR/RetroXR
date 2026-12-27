@@ -166,6 +166,9 @@
 ##               edge, RetroSystemModel.expansion_foot) goes, so a Model 2 (220 wide) and
 ##               a Model 1 (280) both seat against the receptacle. Absent, the middle of
 ##               the roof at `seat_y`.
+##   foot_at     MOUNT_ABOVE only: where the unit's own foot is, a point in the unit's frame
+##               (metres), when it is not the middle of the underside: a second unit on a
+##               socket laid out for another's (the Amiga's 390682-01 on the A520's).
 ##   boxes       the shell's collision and pointer boxes, AABBs in its GLB frame
 ##               (metres), for a shell that is not its bounding box -- the Sega CD Model
 ##               2's long low base and its tall drive. Absent, one box of `size`.
@@ -437,6 +440,7 @@ const _UNITS: Array = [
 	preload("res://Scripts/Data/systems/expansions/amiga_1010.gd"),
 	preload("res://Scripts/Data/systems/expansions/amiga_a501.gd"),
 	preload("res://Scripts/Data/systems/expansions/amiga_a520.gd"),
+	preload("res://Scripts/Data/systems/expansions/amiga_vga_adapter.gd"),
 	preload("res://Scripts/Data/systems/expansions/amiga1000_keyboard.gd"),
 	preload("res://Scripts/Data/systems/expansions/apple2_disk2.gd"),
 	preload("res://Scripts/Data/systems/expansions/apple2_disk2_second.gd"),
@@ -478,7 +482,7 @@ const _ORDER: Array = [
 	"c1541", "c64_datasette",
 	"vic20_1541", "vic20_datasette",
 	"c128_1571", "c128_1581", "c128_1541", "c128_datasette",
-	"amiga_1010", "amiga_a501", "amiga_a520", "amiga1000_keyboard",
+	"amiga_1010", "amiga_a501", "amiga_a520", "amiga_vga_adapter", "amiga1000_keyboard",
 	"apple2_disk2", "apple2_disk2_second",
 	"zx81_ram_pack", "zx81_recorder", "zx_interface2", "zxspectrum_recorder",
 	"atari_1050", "atari_1010", "atari_sf354",
@@ -624,6 +628,7 @@ const FIELDS := {
 	"accessory_at": null,
 	"access_led": 0,
 	"seat": null,
+	"foot_at": null,
 	"boxes": [],
 	"lid_open_deg": NAN,
 	"line_out": false,
@@ -1128,6 +1133,11 @@ static func seat_y_of(id: String) -> float:
 ## null for the middle of the roof (seat_y_of). See the row docs above.
 static func seat_of(id: String) -> Variant:
 	return _field(id, "seat")
+
+
+## Where this unit's foot is in its own frame, or null for the middle of its underside.
+static func foot_at_of(id: String) -> Variant:
+	return _field(id, "foot_at")
 
 
 ## Which of the core's LEDs is the unit's ACCESS lamp (the row docs' `access_led`).

@@ -1757,7 +1757,8 @@ func _test_bios_boot_table() -> void:
 		if parts.size() != 2:
 			continue
 		_ok(not db.get_by_core_name(parts[0]).is_empty(), "table/%s names a real core" % key)
-		_ok(ResourceLoader.exists("res://SystemInfo/%s.tres" % parts[1]),
+		# "amiga:a1200" is one machine of the Amiga's, with a ROM of its own.
+		_ok(ResourceLoader.exists("res://SystemInfo/%s.tres" % parts[1].get_slice(":", 0)),
 			"table/%s names a real system" % key)
 		var row: Dictionary = BiosBoot._ROWS[key]
 		# The Wii's is the System Menu in its NAND, the Wii U's its Wii U Menu in

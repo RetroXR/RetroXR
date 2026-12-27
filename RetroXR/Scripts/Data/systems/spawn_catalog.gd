@@ -389,6 +389,9 @@ const _PERIPHERALS: Dictionary = {
 		{"kind": "peripheral", "label": "CABLE 1084 (6 TO 23)", "spawn": "amiga_1084_cable"},
 		{"kind": "peripheral", "label": "Amiga 1080 Monitor", "spawn": "tv:cbm_1080"},
 		{"kind": "peripheral", "label": "Amiga 1080 Cable", "spawn": "amiga_1080_cable"},
+		# The 1942 (2026-12-27) by a VGA cable on the 390682-01 adapter (an expansion row).
+		{"kind": "peripheral", "label": "Commodore 1942 Monitor", "spawn": "tv:cbm_1942"},
+		_VGA_CABLE,
 		{"kind": "peripheral", "label": "Stereo RCA Cable", "spawn": "stereo_rca_cable"},
 	],
 	# The 800XL's CONTROLLER JACKS take the 2600's own stick and paddles; its 1050 drive and 1010

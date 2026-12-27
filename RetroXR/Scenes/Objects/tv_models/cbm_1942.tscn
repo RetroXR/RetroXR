@@ -1,0 +1,14 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/tv/cbm_1942_shell.gd" id="1_shell"]
+
+; Commodore's 1942, the bi-sync monitor of the Amiga 1200 and 4000 (RetroXR-models
+; commodore/amiga/monitor-1942), the primitive stand-in (Cbm1942Shell builds it, in the GLB's frame
+; and names). A mod gives it its model by a scene of this script with model_levels set
+; (ModApi.override_tv_shell "cbm_1942").
+[node name="Cbm1942" type="Node3D"]
+script = ExtResource("1_shell")
+body_size = Vector3(0.355, 0.3683, 0.3862)
+show_button_row = false
+has_aerial = false
+print_legends = false

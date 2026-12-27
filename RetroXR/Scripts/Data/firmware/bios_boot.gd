@@ -438,6 +438,15 @@ const _ROWS := {
 		"no_content": true,
 		"why": "Starts to Kickstart's insert-disk screen with nothing in the drive",
 	},
+	# The Amiga 1200 (a model of the same platform: machine_row_id): PUAE's "A1200OG" preset
+	# loads Kickstart 3.1 for the A1200, or the same ROM under Amiga Forever's name.
+	"puae/amiga:a1200": {
+		"boot_rom": ["kick40068.A1200", "amiga-os-310-a1200.rom"],
+		"machine_firmware": true,
+		"empty_media": "",
+		"no_content": true,
+		"why": "Starts to Kickstart 3.1's insert-disk screen with nothing in the drive",
+	},
 	# The Sinclairs: their ROMs are inside both cores. Fuse takes the null game
 	# (SET_SUPPORT_NO_GAME) and shows "(C) 1982 Sinclair Research Ltd"; its disk control is
 	# up, so a tape put in afterwards goes in. 81 refuses the null game, and a 0-byte .p
@@ -548,6 +557,13 @@ static func entry(core_name: String, systemid: String) -> Dictionary:
 	return _mod_rows.get(key, {})
 
 
+## The row id for a platform's `machine` (RetroSystem.amiga_machine) on a core: "<systemid>:<machine>"
+## where that machine has a row of its own, else the platform's.
+static func machine_row_id(core_name: String, systemid: String, machine: String) -> String:
+	var own := systemid + ":" + machine
+	return own if not machine.is_empty() and _ROWS.has(core_name + "/" + own) else systemid
+
+
 ## Declare the BIOS of a platform a mod put on a core
 ## (CoreInfoDatabase.register_mod_system): which files are its boot ROM
 ## (`boot_rom`, any one of them), which must all be there as well
@@ -626,7 +642,7 @@ static func media_boot_rom_row(core_name: String, systemid: String) -> Dictionar
 	var wanted: Array = entry(core_name, systemid).get("boot_rom", [])
 	if wanted.is_empty():
 		return {}
-	var info := SystemInfo.for_system(systemid)
+	var info := SystemInfo.for_system(systemid.get_slice(":", 0))
 	var name := info.display_name if info != null else systemid
 	return {"path": str(wanted[0]), "desc": "%s BIOS" % name, "dest": "", "any_of": wanted}
 

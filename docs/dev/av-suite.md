@@ -1206,6 +1206,22 @@ and the same script wears the model when a mod sets `model_levels` and calls
   to its monitor; the glass shows a TEST CARD the probe hands the RGB input, since no core runs).
   A real Kickstart through either, a headset and the Quest OWED.
 
+### The Commodore 1942 and its VGA lead (2026-12-27)
+
+`cbm_1942` (`Cbm1942Shell`, a `CommodoreMonitorShell`; RetroXR-models `commodore/amiga/monitor-1942`)
+is the Amiga 1200's bi-sync monitor, offered on the Amiga card with a VGA cable. An Amiga reaches it
+through the 390682-01 adapter on its VIDEO port (expansion-carts.md, `amiga_vga_adapter`).
+- **One input, VGA with sound**: `TvInputKinds`' `vga` kind takes OPTIONAL sound phonos
+  (`VgaAudioLIn` / `VgaAudioRIn`), which a cabinet asks for with `"with": ["audio"]` in its layout
+  entry; one that does not is as before. The VGA lead carries no sound, so the Amiga's AUDIO L/R
+  go to these by a phono lead. The real monitor's picture lead is fixed; here it is a cable of its
+  own, and the socket stands where the real one comes out.
+- **Its POWER button is on the back** and presses along +Z. The door on the front hides the wheels;
+  VOLUME is the set's volume and BRIGHTNESS its brightness, the rest turn only.
+- `CommodoreMonitorShell._volume_part`: any of these monitors' volume knobs now follows a volume set
+  from elsewhere (the remote, the menu).
+- `amiga_tests a1200/`; `DevTools/models/amiga_probe -- --a1200` (windowed). OWED: headset, Quest.
+
 ### Separated video: the Commodore 1702's LUMA / CHROMA, the Monitor Cable and the Y/C adapters (2026-12-16)
 
 A player's report: the 1702's rear LUMA and CHROMA are S-Video in disguise (Wikipedia,

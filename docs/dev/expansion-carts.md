@@ -940,10 +940,11 @@ both and paints `DD_Fascia` blue. `expansion_tests disk/`.
 
 systemid `amiga` (unchanged; PUAE, `puae`/`puae2021`; **`puae` is RetroXR's build**,
 `CoreSources` RetroXR/libretro-uae at `retroxr-puae-libretro-v1`, its `AGENTS.md` the notes;
-`puae2021` stays the buildbot's). Two primitives, each a
+`puae2021` stays the buildbot's). Three primitives, each a
 `RetroSystemModel` built in code from RetroXR-models' measured anchors (commit 99a527715):
 `amiga500_wedge` (`RetroSystemModelAmiga500`, the default) and `amiga1000_desktop`
-(`RetroSystemModelAmiga1000`). Both rows `yields`; the ids are persisted. The Amiga was a
+(`RetroSystemModelAmiga1000`), and since 2026-12-27 `amiga1200_wedge`
+(`RetroSystemModelAmiga1200`, "The Amiga 1200" below). All rows `yields`; the ids are persisted. The Amiga was a
 `_SHARED_TOWER_PLATFORMS` tower machine before: `RETIRED_ON` keeps `pc_tower` loadable for
 it. A mod row may say which stand-in it `replaces` (`SystemModelRegistry`): `xenu.amiga500`
 naming `amiga500_wedge` leaves the A1000 offered; a mod row with no `replaces` hides every
@@ -1061,6 +1062,22 @@ shared with its details) in `_rear_frame` / `_right_frame`, the socket's mouth o
   LOCK's lamp from the core's word.
   Its body and pointer boxes are a strip per key row, just under the caps (`_step_case`): one box
   to the back row's height hid every front key from the desktop pointer.
+
+- `amiga_vga_adapter` (MOUNT_ABOVE, socket `amiga_rgb`, 2026-12-27): Commodore's 390682-01, the
+  DB-23 to HD-15 adapter. Its VGA OUT is a `dock_av` socket that ADDS an output, as the A520's
+  composite does; the row's `vga_plug` scene (`vga_dock_port.tscn`, `DockVgaPort`) makes it a VGA
+  socket. **`foot_at`** (new row field, `ExpansionCatalog.foot_at_of`): where the unit's own seat
+  point is, for a unit whose connector is not at the middle of its foot.
+
+**The Amiga 1200** (`amiga1200_wedge`, 2026-12-27; RetroXR-models `commodore/amiga1200/console`).
+Every key presses, the drive is DF0:, and its supply is `amiga1200_power_supply` (391029, the A500's
+square DIN). It is `A1200OG` to PUAE (`ForcedCoreOptions.puae_machine`, id `a1200`), and it boots
+Kickstart 3.1, not 1.3: BiosBoot has a row of its own, `puae/amiga:a1200` (`kick40068.A1200`),
+chosen by `BiosBoot.machine_row_id` from `RetroSystem._bios_id`. The trapdoor and the PCMCIA slot
+are drawn; nothing plugs into either yet. MEASURED 2026-12-27 on the real core
+(`amiga_core_probe --model=a1200`): `nodisk` (3.1's purple insert-disk screen, its field 0.92 of the
+picture) and `keyboard` (CTRL + both Amiga keys reset it). A disk game on it is OWED, and so are
+the headset and the Quest.
 
 The A500 draws its supply (`amiga500_power_supply`, 312503-01, square DIN with round pins)
 and the A1000 a C14 (power.md). `amiga_tests` holds all of it; `expansion_tests lead/ body/`,

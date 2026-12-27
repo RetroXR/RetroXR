@@ -600,6 +600,9 @@ func _build_connector() -> void:
 		# A shell molds its own connector: the plate is for the primitive box,
 		# and under a Jumper Pak's shell it hung below it as a block.
 		_foot = ExpansionPort.build_foot(self, -s.y * 0.5, span, _shell == null)
+		var foot_at: Variant = ExpansionCatalog.foot_at_of(_shell_id())
+		if foot_at is Vector3:
+			_foot.position = foot_at
 		_grab_points.push_back(_foot)
 
 

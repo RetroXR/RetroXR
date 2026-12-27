@@ -2228,19 +2228,19 @@ func power_on() -> void:
 	# which rom_path.is_empty() is false for a machine that is still, as far as
 	# the player is concerned, empty. See `still_empty` past that point.
 	var slot_empty := rom_path.is_empty() \
-		and BiosBoot.can_boot_empty(resolved_core, systemid)
+		and BiosBoot.can_boot_empty(resolved_core, _bios_id(resolved_core))
 
 	# Only when the slot is empty: empty_media_for CREATES the blank image, and
 	# a machine with a game in it must not leave one behind.
 	var blank := ""
 	if slot_empty:
-		blank = BiosBoot.empty_media_for(resolved_core, systemid)
+		blank = BiosBoot.empty_media_for(resolved_core, _bios_id(resolved_core))
 	elif rom_path.is_empty():
-		var shell := BiosBoot.save_media_file(resolved_core, systemid)
+		var shell := BiosBoot.save_media_file(resolved_core, _bios_id(resolved_core))
 		if not shell.is_empty():
 			print("[RetroSystem] nothing inserted and no system firmware installed (%s)" % shell)
 
-	var missing := BiosBoot.missing_required(resolved_core, systemid)
+	var missing := BiosBoot.missing_required(resolved_core, _bios_id(resolved_core))
 	# And what the game needs that the core's .info calls optional: a Sega CD disc
 	# cannot start without a Sega CD BIOS, though the same core runs cartridges.
 	missing.append_array(BiosBoot.missing_for_media(resolved_core, _media_systemid()))
@@ -2249,7 +2249,7 @@ func power_on() -> void:
 	missing.append_array(_expansion_launch.missing_firmware(stack_spec))
 	var verdict := power_on_verdict(resolved_core, systemid, rom_path,
 		missing, blank,
-		slot_empty and BiosBoot.boots_with_no_content(resolved_core, systemid),
+		slot_empty and BiosBoot.boots_with_no_content(resolved_core, _bios_id(resolved_core)),
 		resolved_core.is_empty()
 			or not CoreDownloadManager.installed_core_lib(resolved_core).is_empty(),
 		_disc_tray.open_over_disc())
@@ -2295,7 +2295,7 @@ func power_on() -> void:
 	# now has a non-empty rom_path while still being a console with nothing in
 	# its tray. Both readers below want this one, not the one above.
 	var still_empty := rom_path.is_empty() \
-		and BiosBoot.can_boot_empty(resolved_core, systemid)
+		and BiosBoot.can_boot_empty(resolved_core, _bios_id(resolved_core))
 
 	print("[RetroSystem] Powering on: core=%s dir=%s rom=%s" % [resolved_core, resolved_dir, rom_path])
 
@@ -2315,7 +2315,7 @@ func power_on() -> void:
 	# and doing that behind a pin would silently disarm the override.
 	if AppPrefs.bios_boot_override:
 		CoreOptionsStore.seed_values(resolved_dir, resolved_core,
-			BiosBoot.pinned_options(resolved_core, systemid, still_empty))
+			BiosBoot.pinned_options(resolved_core, _bios_id(resolved_core), still_empty))
 	# Before the forced options: the cartridge size they pin is read off an image
 	# that staging may only now have created.
 	for storage: ConsoleStorage in _storages:
@@ -2323,7 +2323,7 @@ func power_on() -> void:
 	_apply_forced_core_options(resolved_dir, resolved_core)
 	# Leftovers from an earlier run that would crash the boot just pinned (a DS
 	# core's built-in-firmware Wi-Fi profile, merged into the real firmware).
-	BiosBoot.retire_stale_files(resolved_core, systemid)
+	BiosBoot.retire_stale_files(resolved_core, _bios_id(resolved_core))
 	_ports.persist_pak_options(resolved_dir, resolved_core)
 	for storage: ConsoleStorage in _storages:
 		storage.stage_late(resolved_dir, resolved_core)
@@ -2343,7 +2343,7 @@ func power_on() -> void:
 	# machines measured to want it, and off again straight after so the next
 	# machine to start is not handed a setting it never asked for.
 	var no_content := still_empty \
-		and BiosBoot.boots_with_no_content(resolved_core, systemid)
+		and BiosBoot.boots_with_no_content(resolved_core, _bios_id(resolved_core))
 	if no_content:
 		ClassDB.class_call_static("Libretro", "SetNoContentPassesNull", true)
 	_ports.bind_all_pak_storage()
@@ -2963,12 +2963,12 @@ func net_boot_spec(core: String) -> Dictionary:
 	# A PSP's XMB runs off that player's own NAND, settings and memory stick, which
 	# are never sent.
 	if (rom_path.is_empty() or BiosBoot.is_empty_media(rom_path)) \
-			and not BiosBoot.save_media_file(core, systemid).is_empty():
+			and not BiosBoot.save_media_file(core, _bios_id(core)).is_empty():
 		print("[RetroSystem] netplay: %s boots its own shell with nothing in it, which a session cannot share" % systemid)
 		return {}
-	var empty_extension := BiosBoot.empty_media_extension(core, systemid)
+	var empty_extension := BiosBoot.empty_media_extension(core, _bios_id(core))
 	var generated_empty := BiosBoot.empty_media_file(empty_extension,
-		BiosBoot.empty_media_track(core, systemid))
+		BiosBoot.empty_media_track(core, _bios_id(core)))
 	var has_real_media := not rom_path.is_empty() and rom_path != generated_empty
 	if has_real_media:
 		var md5 := net_rom_md5()
@@ -2986,22 +2986,22 @@ func net_boot_spec(core: String) -> Dictionary:
 			game_boot["rom_size"] = int(sums.get("size", 0))
 		game_boot["rom_label"] = rom_path.get_file().get_basename()
 		game_boot["systemid"] = systemid
-		var splash := BiosBoot.splash_options(core, systemid)
-		splash.merge(BiosBoot.session_options(core, systemid), true)
+		var splash := BiosBoot.splash_options(core, _bios_id(core))
+		splash.merge(BiosBoot.session_options(core, _bios_id(core)), true)
 		if not splash.is_empty():
 			game_boot["boot_options"] = splash
 		_stamp_arcade_boot(game_boot, core)
 		_stamp_builtin_units(game_boot)
 		FirmwareDigest.stamp(game_boot, core)
 		return game_boot
-	if not BiosBoot.can_boot_empty(core, systemid):
+	if not BiosBoot.can_boot_empty(core, _bios_id(core)):
 		return {}
 	var empty_boot := {
-		"boot_options": BiosBoot.empty_boot_options(core, systemid),
+		"boot_options": BiosBoot.empty_boot_options(core, _bios_id(core)),
 	}
 	FirmwareDigest.stamp(empty_boot, core)
 	_stamp_builtin_units(empty_boot)
-	if BiosBoot.boots_with_no_content(core, systemid):
+	if BiosBoot.boots_with_no_content(core, _bios_id(core)):
 		empty_boot["mode"] = "no_content"
 	else:
 		empty_boot["mode"] = "empty_media"
@@ -3035,19 +3035,19 @@ func net_prepare_boot(spec: Dictionary) -> bool:
 				return false
 			return _net_prepare_arcade(spec, core)
 		"no_content":
-			if not BiosBoot.can_boot_empty(core, systemid) \
-					or not BiosBoot.boots_with_no_content(core, systemid):
+			if not BiosBoot.can_boot_empty(core, _bios_id(core)) \
+					or not BiosBoot.boots_with_no_content(core, _bios_id(core)):
 				return false
 			rom_path = ""
 			_net_no_content_override = true
 			return true
 		"empty_media":
 			var extension := str(spec.get("extension", ""))
-			if not BiosBoot.can_boot_empty(core, systemid) \
-					or BiosBoot.boots_with_no_content(core, systemid) \
-					or extension != BiosBoot.empty_media_extension(core, systemid):
+			if not BiosBoot.can_boot_empty(core, _bios_id(core)) \
+					or BiosBoot.boots_with_no_content(core, _bios_id(core)) \
+					or extension != BiosBoot.empty_media_extension(core, _bios_id(core)):
 				return false
-			rom_path = BiosBoot.empty_media_for(core, systemid)
+			rom_path = BiosBoot.empty_media_for(core, _bios_id(core))
 			_net_no_content_override = false
 			return not rom_path.is_empty()
 	return false
@@ -3207,7 +3207,7 @@ func net_start_core(core: String, port_mask: int, start_frame: int, options: Dic
 		push_error("[RetroSystem] netplay start — no core for systemid '%s'" % systemid)
 		return null
 	var no_content := requested_no_content and rom_path.is_empty() \
-		and BiosBoot.boots_with_no_content(resolved_core, systemid)
+		and BiosBoot.boots_with_no_content(resolved_core, _bios_id(resolved_core))
 	if rom_path.is_empty() and not no_content:
 		push_error("[RetroSystem] netplay start — boot media was not prepared")
 		return null
@@ -3593,6 +3593,12 @@ func c1351_port() -> int:
 		if _ports.controllers[i] is C1351Mouse:
 			return i
 	return PhysicalMouse.socket_on(self)
+
+
+## The BiosBoot row of this machine: its platform's, or its model's own where one platform's
+## models start from different ROMs (the Amiga 1200's Kickstart 3.1 beside the A500's 1.3).
+func _bios_id(core: String) -> String:
+	return BiosBoot.machine_row_id(core, systemid, amiga_machine())
 
 
 ## Which Amiga this machine is to its core ("a500", "a1000"), from its model

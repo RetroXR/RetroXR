@@ -36,6 +36,7 @@ extends RefCounted
 ## The socket scene for each connector a dock's socket can be.
 const SCENES := {
 	"composite_plug": "res://Scenes/Objects/cables/dock_av_port.tscn",
+	"vga_plug": "res://Scenes/Objects/cables/vga_dock_port.tscn",
 	"pce_av_plug": "res://Scenes/Objects/cables/pce_av_dock_port.tscn",
 }
 ## A phono jack's `channel`.
@@ -170,8 +171,11 @@ static func _place(unit: RetroExpansion, port: RcaPort, jack_name: String, spec:
 	else:
 		var up := Vector3.UP if absf(out.y) < 0.9 else Vector3.BACK
 		var x := up.cross(out).normalized()
-		port.transform = Transform3D(Basis(x, out.cross(x), out), mouth + out * _PHONO_PROUD)
+		port.transform = Transform3D(Basis(x, out.cross(x), out), mouth + out * (_PHONO_PROUD if port.connector == Connectors.PHONO else 0.0))
 		port.show_jack = not drawn
+		var vga := port.get_node_or_null("VgaJack") as Node3D
+		if vga != null:
+			vga.visible = not drawn
 	return "at %s, facing %s" % [from, str(out)]
 
 

@@ -3957,7 +3957,7 @@ func _group_lead() -> void:
 		"lead/the 1541 and the Datasette hold their media whatever boots; a Sega CD does not")
 	# The Amiga: the 1010 drive on DISK DRIVE (both machines) and the A1000's keyboard on KYBD;
 	# the A501 and A520 go into sockets of the A500's own (amiga_tests seats them).
-	_ok(Array(ExpansionCatalog.ids_for_host("amiga")) == ["amiga_1010", "amiga_a501", "amiga_a520", "amiga1000_keyboard"]
+	_ok(Array(ExpansionCatalog.ids_for_host("amiga")) == ["amiga_1010", "amiga_a501", "amiga_a520", "amiga_vga_adapter", "amiga1000_keyboard"]
 			and Array(ExpansionCatalog.lead_connectors_for_host("amiga")) == ["amiga_disk_plug", "amiga1000_keyboard_plug"]
 			and Array(ExpansionCatalog.unit_sockets_for_host("amiga")) == ["amiga_trapdoor", "amiga_rgb"],
 		"lead/the Amiga has the 1010 and the A1000 keyboard on cords, the A501 and A520 in its own sockets",
@@ -4323,6 +4323,7 @@ func _group_body() -> void:
 			"PassThroughAnchor", "CordExit"],
 		"amiga_a501": ["Body", "ConnectorAnchor"],
 		"amiga_a520": ["Body", "Jacks", "SwitchPivot/Switch", "RGBAnchor", "AudioInAnchor", "VideoOutAnchor", "RFOutAnchor"],
+		"amiga_vga_adapter": ["Adapter", "VgaAnchor"],
 	}
 	# The A501 is a tray, a lid and a receptacle: a plain box is all of it.
 	var fewest := {"amiga_a501": 100}

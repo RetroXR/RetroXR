@@ -129,6 +129,7 @@ const _ROWS := {
 	# Amiga's pinout: amiga500_power_plug, so neither supply fits the other machine); the
 	# Amiga 1000's supply is inside, its mains on a C14 inlet at the back.
 	"amiga500_wedge":    {"inlet": "dc", "plug": "amiga500_power_plug", "brick": "amiga500_power_supply"},
+	"amiga1200_wedge":   {"inlet": "dc", "plug": "amiga500_power_plug", "brick": "amiga1200_power_supply"},
 	"amiga1000_desktop": {"inlet": "c14"},
 	# An arcade cabinet: a C14 inlet on its back, the kettle lead apart (SystemPower).
 	"arcade":     {"inlet": "c14"},
