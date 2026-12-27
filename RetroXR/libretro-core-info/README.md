@@ -6,7 +6,7 @@ display name, the systemid it serves, its supported extensions and its licence.
 
   Source repo : https://github.com/libretro/libretro-super
   Path        : `dist/info/`
-  Last merged : `b90a4ee4f89aa7e227a4aa14aae533936b955b5a` (2026-11-05) — the
+  Last merged : `489c2f632f0c9bccb97aa422c05e66197471395b` (2026-12-26) — the
                 `--base` of the next merge; update it after every one.
   Licence     : MIT — `COPYING`, copied from the same repo.
 
@@ -77,3 +77,14 @@ RetroXR's own v3.6.1-based build), 40 new cores, `higan_sfc_balanced` became
 `nside_sfc_balanced` (the buildbot ships only the new name), `radio` came back
 (SystemFilter hides `internet_radio`). `parallel_xbox360` was left out of the merge and
 added with the Xbox 360 work.
+
+The 2026-12-26 merge (`b90a4ee4` -> `489c2f63`): 3 conflicts (atari800, fbneo and PUAE
+keep RetroXR's lines and take upstream's versions, licenses and FBNeo's `m3u`), 32 new
+cores, `parallel_gamecubewii` became `parallel_gx1`, `playstation4` reads as `ps4`.
+None of the new systems is hidden. Of them the Loopy, V.Flash, Game.com, PlayStation 4
+and Pippin got a descriptor and BAXY's icon; the rest have neither (BAXY draws none), and
+none of the rest had a buildbot build that day. The PS1 BIOS is optional now, as upstream
+says (not tested here). `dosbox` is DOSBox-X in the buildbot's download since its own
+switch, and stays under `dos` alone. Ported into overlays: Gearboy's Super Game Boy
+BIOSes, Boytacean's Game Boy Advance. Not ported, since those overlays describe
+RetroXR's own builds: fbneo, xemu, vita3k.

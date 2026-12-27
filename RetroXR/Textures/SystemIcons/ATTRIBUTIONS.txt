@@ -115,8 +115,12 @@ local file                          upstream file
 3do.svg                             The 3DO Company - 3DO.svg
 fmtowns-content.svg                 Fujitsu - FM Towns-content.svg
 fmtowns.svg                         Fujitsu - FM Towns.svg
+gamecom-content.svg                 Tiger - Game.com-content.svg
+gamecom.svg                         Tiger - Game.com.svg
 hyperscan-content.svg               Mattel - HyperScan-content.svg
 hyperscan.svg                       Mattel - HyperScan.svg
+loopy-content.svg                   Casio - Loopy-content.svg
+loopy.svg                           Casio - Loopy.svg
 n3ds-content.svg                    Nintendo - Nintendo 3DS-content.svg
 n3ds.svg                            Nintendo - Nintendo 3DS.svg
 _default.svg                        default.svg
@@ -170,17 +174,23 @@ commodore_c64dtv-content.svg        Commodore - 64-content.svg
 commodore_c64dtv.svg                Commodore - 64.svg
 commodore_pet-content.svg           Commodore - PET-content.svg
 commodore_pet.svg                   Commodore - PET.svg
+pippin-content.svg                  Apple-Bandai - Pippin-content.svg
+pippin.svg                          Apple-Bandai - Pippin.svg
 playdia-content.svg                 Bandai - Playdia-content.svg
 playdia.svg                         Bandai - Playdia.svg
 plus4-content.svg                   Commodore - Plus-4-content.svg
 plus4.svg                           Commodore - Plus-4.svg
 pocketstation.svg                   Sony - PlayStation (PocketStation).svg
+ps4-content.svg                     Sony - PlayStation 4-content.svg
+ps4.svg                             Sony - PlayStation 4.svg
 psvita-content.svg                  Sony - PlayStation Vita-content.svg
 psvita.svg                          Sony - PlayStation Vita.svg
 supracan-content.svg                Funtech - Super Acan-content.svg
 supracan.svg                        Funtech - Super Acan.svg
 symbian-content.svg                 Mobile - Symbian-content.svg
 symbian.svg                         Mobile - Symbian.svg
+vflash-content.svg                  VTech - V.Flash-content.svg
+vflash.svg                          VTech - V.Flash.svg
 vic20-content.svg                   Commodore - VIC-20-content.svg
 vic20.svg                           Commodore - VIC-20.svg
 amstradcpc-content.svg              Amstrad - CPC-content.svg

@@ -68,6 +68,7 @@ const LEGACY: Dictionary = {
 	"playstation": "psx",
 	"playstation2": "ps2",
 	"playstation3": "ps3",
+	"playstation4": "ps4",
 	"playstation_portable": "psp",
 	"playstation_vita": "psvita",
 	"pokemon_mini": "pokemini",

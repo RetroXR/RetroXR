@@ -32,6 +32,7 @@ const SYSTEMS := {
 	"wii": {"*": ["keep", "single", "white"]},
 	"wiiu": {"*": ["keep", "wiiu", ""]},
 	"ps3": {"*": ["keep", "bluray_game", "clear"]},
+	"ps4": {"*": ["keep", "bluray_game", ""]},
 	"psp": {"*": ["keep", "umd", ""]},
 }
 ## Disc systems with no row above: a plain jewel case (PC Engine CD, Neo Geo CD, PC-FX, CD32, CDTV, Jaguar CD, the

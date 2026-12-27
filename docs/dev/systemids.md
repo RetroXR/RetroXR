@@ -31,8 +31,8 @@ last merged). **Refresh it with `Tools/merge_core_info.py`, never `cp`**: a copy
 tiles. The tool renames both upstream sides before it merges, and lists every systemid new
 to RetroXR: give one whose ES-DE folder differs a `LEGACY` entry (ES-DE's
 `es_systems.xml` is the reference: `playstation_vita` -> `psvita`, `fm_towns` -> `fmtowns`,
-`super_acan` -> `supracan` came in on 2026-11-05; `lindbergh`, `model1`, `hikaru` and
-`pocketstation` have no ES-DE folder and keep their names).
+`super_acan` -> `supracan` came in on 2026-11-05; `playstation4` -> `ps4` on 2026-12-26; `lindbergh`, `model1`, `hikaru` and
+`pocketstation` have no ES-DE folder and keep their names, as do `loopy`, `vflash` and `pippin`).
 
 A new platform needs a `SystemInfo` descriptor too (`RetroXR/SystemInfo/<id>.tres`; RomM
 maps a platform only to a systemid that has one), its media in `MediaDimensions`

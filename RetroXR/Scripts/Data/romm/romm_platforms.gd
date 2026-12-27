@@ -70,6 +70,8 @@ const SLUG_MAP := {
 	"playstation-2": "ps2",
 	"ps3": "ps3",
 	"playstation-3": "ps3",
+	"ps4": "ps4",
+	"playstation-4": "ps4",
 	"psp": "psp",
 	"psvita": "psvita",
 	"playstation-vita": "psvita",
@@ -196,6 +198,13 @@ const SLUG_MAP := {
 	"vectrex": "vectrex",
 	"arcadia": "arcadia",
 	"uzebox": "uzebox",
+	"casio-loopy": "loopy",
+	"loopy": "loopy",
+	"vflash": "vflash",
+	"game-dot-com": "gamecom",
+	"gamecom": "gamecom",
+	"apple-pippin": "pippin",
+	"pippin": "pippin",
 
 	# Arcade: one system for every MAME and FinalBurn Neo romset, whatever the
 	# server calls the folder (ES-DE gives all of these <platform>arcade</platform>).

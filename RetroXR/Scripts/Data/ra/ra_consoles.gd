@@ -120,12 +120,14 @@ const CONSOLE_MAP := {
 ##   psvita — RA has no console for it, and vita3k publishes no memory map
 ##          (memory_descriptors false)
 ##   symbian — RA has no N-Gage console, and eka2l1 publishes no memory map
+##   ps4, loopy, vflash, gamecom, pippin — no RC_CONSOLE_* for any of them
 ##   ps3, xbox360 — RA has no console for either, and neither core publishes
 ##          a memory map (rpcs3 and xenia_edge both say memory_descriptors false)
 const UNSUPPORTED := [
 	"amigacd32", "cdtv", "atari800", "commodore_c128", "spectravideo",
 	"n64dd", "satellaview", "sufami", "chip_8", "pico8", "scummvm", "xbox", "win", "win3x", "win9x",
 	"ps3", "xbox360", "psvita", "symbian",
+	"ps4", "loopy", "vflash", "gamecom", "pippin",
 ]
 
 

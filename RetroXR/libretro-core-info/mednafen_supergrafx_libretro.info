@@ -11,7 +11,7 @@ systemname = "PC Engine"
 systemid = "tg16"
 secondary_systemids = "tg-cd:cue,ccd,chd|supergrafx:sgx"
 database = "NEC - PC Engine SuperGrafx|NEC - PC Engine - TurboGrafx 16|NEC - PC Engine CD - TurboGrafx-CD"
-license = "GPLv2"
+license = "GPL-2.0-or-later"
 permissions = ""
 display_version = "v1.23.0"
 

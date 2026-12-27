@@ -91,6 +91,9 @@ const SYSTEM_MAP := {
 	"psx": 57,
 	"ps2": 58,
 	"ps3": 59,
+	"ps4": 60,
+	"loopy": 98,
+	"gamecom": 121,
 	"psp": 61,
 	"psvita": 62,
 	# "N-Gage": ScreenScraper has no Symbian of its own (ES-DE maps both folders to it).

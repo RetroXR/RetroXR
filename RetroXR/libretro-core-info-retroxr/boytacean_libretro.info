@@ -1,29 +1,36 @@
-# Nintendo - Game Boy / Color (Boytacean), upstream build.
+# Nintendo - Game Boy / Color / Advance (Boytacean), upstream build.
 #
 # Overrides the vendored libretro-core-info entry of the same name, which is
 # otherwise copied unchanged: res://libretro-core-info is vendored wholesale
 # from libretro's repository and refreshed wholesale too, so an edit there
 # would be lost the next time, silently.
 #
-# The only change is `gbc` in secondary_systemids: this core runs Game Boy
-# Color ROMs, and that declaration is what lists it on the Game Boy Color
-# tile and lets it be that platform's default.
+# The changes are `gbc` and `gba` in secondary_systemids, which list this core on
+# the Game Boy Color and Game Boy Advance tiles, and the systemname, which
+# stays the Game Boy's own.
 
 # Software Information
-display_name = "Nintendo - Game Boy / Color (Boytacean)"
+display_name = "Nintendo - Game Boy / Color / Advance (Boytacean)"
 authors = "João Magalhães"
-supported_extensions = "gb|gbc"
+supported_extensions = "gb|gbc|gba"
 corename = "Boytacean"
 categories = "Emulator"
-license = "Apache-2."
+license = "Apache-2.0"
 permissions = ""
-display_version = "0.10.13"
+display_version = "0.15.0"
 
 # Hardware Information
 manufacturer = "Nintendo"
 systemname = "Game Boy/Game Boy Color"
 systemid = "gb"
-secondary_systemids = "gbc:gbc"
+secondary_systemids = "gbc:gbc|gba:gba"
+
+# Firmware / BIOS
+firmware_count = 1
+firmware0_desc = "gba_bios.bin (Game Boy Advance BIOS)"
+firmware0_path = "gba_bios.bin"
+firmware0_opt = "true"
+notes = "(!) gba_bios.bin (md5): a860e8c0b6d573d191e4ec7db1b1e4f6"
 
 # Libretro Features
 supports_no_game = "false"
@@ -36,5 +43,5 @@ libretro_saves = "true"
 core_options = "true"
 
 # General Description
-database = "Nintendo - Game Boy|Nintendo - Game Boy Color"
+database = "Nintendo - Game Boy|Nintendo - Game Boy Color|Nintendo - Game Boy Advance"
 description = "A Game Boy emulator that is written in Rust."

@@ -46,7 +46,7 @@ const _MAKERS := {
 	"sega32x": "sega", "saturn": "sega", "dreamcast": "sega", "gamegear": "sega",
 	"sega_pico": "sega", "vmu": "sega",
 	# Sony
-	"psx": "sony", "ps2": "sony", "ps3": "sony", "psp": "sony", "psvita": "sony",
+	"psx": "sony", "ps2": "sony", "ps3": "sony", "ps4": "sony", "psp": "sony", "psvita": "sony",
 	"pocketstation": "sony",
 	# Microsoft
 	"xbox": "microsoft", "xbox360": "microsoft",
@@ -77,7 +77,7 @@ const _MAKERS := {
 	"ep128": "computers", "galaksija": "computers", "macintosh": "computers",
 	"moto": "computers", "p2000t": "computers", "pcxt": "computers",
 	"samcoupe": "computers", "palm": "computers", "eternal": "computers",
-	"rvvm": "computers",
+	"rvvm": "computers", "ibm_pc": "computers", "pc386": "computers",
 	# A core that is one game, or one engine's games, or a fantasy console.
 	"chip_8": "engines", "pico8": "engines", "tic80": "engines", "scummvm": "engines",
 	"openbor": "engines", "2048": "engines", "anarch": "engines", "bgdi": "engines",
@@ -90,12 +90,16 @@ const _MAKERS := {
 	"superbroswar": "engines", "syobonaction": "engines", "wolfenstein": "engines",
 	"xrick": "engines", "zmachine": "engines", "uw8": "engines", "uxn": "engines",
 	"wasm4": "engines", "vircon32": "engines", "vaporspec": "engines",
-	"native32": "engines", "j2me": "engines",
+	"native32": "engines", "j2me": "engines", "makecode_arcade": "engines",
+	# The phone and dictionary app runtimes, J2ME's neighbors.
+	"jra": "engines", "lavax": "engines", "mrp": "engines", "snowfish": "engines",
+	"vxp": "engines", "zmaee": "engines",
 	# Everything else: other makers' consoles, toys to life, engines.
 	"3do": OTHER, "cdi": OTHER, "colecovision": OTHER, "intellivision": OTHER,
 	"odyssey2": OTHER, "vectrex": OTHER, "channelf": OTHER, "arcadia": OTHER,
 	"wonderswan": OTHER, "wonderswancolor": OTHER, "supervision": OTHER,
 	"megaduck": OTHER, "supracan": OTHER, "playdia": OTHER, "hyperscan": OTHER,
+	"loopy": OTHER, "vflash": OTHER, "gamecom": OTHER, "pippin": OTHER,
 	"gametank": OTHER, "uzebox": OTHER, "coolbar": OTHER, "wenquxing": OTHER,
 	"omicron": OTHER, "anygm": OTHER, "disneyinfinity": OTHER,
 	"legodimensions": OTHER, "skylanders": OTHER,
@@ -104,7 +108,7 @@ const _MAKERS := {
 	"tamagotchi": OTHER, "bbk": OTHER, "gam4980": OTHER, "taylor": OTHER, "mess": OTHER,
 	# Players and tools, which are not machines at all.
 	"game_music": OTHER, "music": OTHER, "movie": OTHER, "internet_radio": OTHER,
-	"redbook": OTHER, "video_processor": OTHER, "adv_test_core": OTHER,
+	"redbook": OTHER, "video_processor": OTHER, "video_capture": OTHER, "adv_test_core": OTHER,
 }
 
 ## systemid -> maker id, for platforms a mod registered. systemid -> mod in _owners.

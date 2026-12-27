@@ -228,6 +228,7 @@ const DISC_DIAMETERS: Dictionary = {
 	"pcfx":                 0.12,
 	"xbox":                  0.12,
 	"ps3":                   0.12,   # BD-ROM
+	"ps4":                   0.12,   # BD-ROM
 	"xbox360":               0.12,   # DVD-9
 	"gc":              0.08,   # mini-DVD
 	"psp":  0.064,  # UMD (bare disc, no caddy)
@@ -246,6 +247,8 @@ const DISC_DIAMETERS: Dictionary = {
 	"win9x":                 0.12,
 	"playdia":               0.12,   # top-loading, a lid over the CD
 	"hyperscan":             0.12,   # UDF CD-ROM under the player's lid
+	"vflash":                0.12,   # a CD-ROM (sold in a caddy, which is not drawn)
+	"pippin":                0.12,   # CD-ROM
 }
 
 ## Default disc diameter (standard CD/DVD) for a disc systemid without an entry.
@@ -300,6 +303,7 @@ const DISC_FINISHES: Dictionary = {
 	# Every Xbox game is a DVD; disc_finish() turns the big ones gold by image size.
 	"xbox":         FINISH_DVD,
 	"ps3":          FINISH_BD,
+	"ps4":          FINISH_BD,
 	# Every Xbox 360 game shipped on a DVD-9, which disc_finish() turns gold by size.
 	"xbox360":      FINISH_DVD,
 	# playstation2 is resolved per-title in disc_finish(): CD-ROM or DVD.
@@ -341,6 +345,8 @@ const SLOT_LOAD_SYSTEMS: Dictionary = {
 	# Every PS3 but the last (the CECH-4000 "super slim" has a top lid) draws its
 	# Blu-ray in through a front slot and spits it out on EJECT.
 	"ps3": true,
+	# The PS4 draws its Blu-ray in through a front slot too, on every model.
+	"ps4": true,
 }
 
 ## Lid/tray systems whose tray SLIDES OUT THE FRONT instead of hinging open — the
@@ -359,6 +365,8 @@ const FRONT_TRAY_SYSTEMS: Dictionary = {
 	"xbox": true,
 	# A motorised tray out of the front, on every model.
 	"xbox360": true,
+	# The Pippin's CD-ROM drive is a computer's: a motorised tray.
+	"pippin": true,
 }
 
 
