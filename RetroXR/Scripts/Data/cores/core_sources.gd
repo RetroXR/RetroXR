@@ -589,7 +589,7 @@ const SOURCES := {
 	},
 	"snes9x": {
 		"repo":  "RetroXR/snes9x",
-		"known_tag": "retroxr-snes9x-libretro-v5",
+		"known_tag": "retroxr-snes9x-libretro-v6",
 		"label": "Snes9x (retroXR build)",
 		"assets": {
 			"Windows": "snes9x_libretro.dll.zip",
