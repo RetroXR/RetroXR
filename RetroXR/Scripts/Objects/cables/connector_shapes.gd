@@ -1382,13 +1382,94 @@ static func pc98_mouse_plug() -> Dictionary:
 	return _plugs["pc98_mouse"]
 
 
+## The FM TOWNS monitor's lead at the computer (fujitsu/fmtowns/rgb-plug): a male DA-15 in a charcoal
+## hood, its frame 41.8 x 15, the body drawing in from 30.3 to 17, two thumbscrews.
+static func _fmtowns_rgb_plug(s: Sink) -> Dictionary:
+	var out := dsub_plug(s, "A", true, {"pin_role": "gold", "hood": "straight", "hood_size": [30.3, 17.0, 13.0, 28.0, 2.4],
+		"ribs": [0, 0.0, 0.0, 0.0], "relief": [[6.0, 4.8, 13.5]], "exit_in": 0.6})
+	slab(s, "body", rrect(41.8, 15.0, 2.5, 3), -3.6, -0.45, false)
+	for sx: float in [-1.0, 1.0]:
+		var at := Vector2(sx * 16.66, 0.0)
+		post(s, "body", at, 3.9, -5.4, -22.1, 16)
+		face(s, "body", circle(3.9, 16, at), -5.4)
+	_rings(s, "groove", 5.8, 5.1, -31.0, -40.5, 4, 1.0, 0.05)
+	out["size"] = Vector3(41.8, 15.0, 42.0) * MM
+	out["tris"] = s.tris
+	var dark := Color8(46, 46, 48)
+	out["paint"] = {"body": dark, "groove": dark.darkened(0.45), "metal": Color8(200, 200, 204), "gold": Color8(214, 178, 98)}
+	return out
+
+
+## The FM TOWNS keyboard's plug (fujitsu/fmtowns/keyboard-plug): a round Hirose of eight ways, its head a
+## short dome 17 long, the cord leaving square to it. Drawn leaving to +X: the way the real one lies on
+## the computer's front, along it to the left.
+static func _fmtowns_keyboard_plug(s: Sink) -> Dictionary:
+	walls(s, "metal", circle(5.3, 20), 0.0, 4.6)
+	band(s, "metal", circle(5.3, 20), circle(4.7, 20), 4.6)
+	walls(s, "metal", circle(4.7, 20), 4.6, 6.4)
+	band(s, "metal", circle(4.7, 20), circle(4.1, 20), 6.4)
+	walls(s, "core", circle(4.1, 20), 2.2, 6.4, true)
+	face(s, "core", circle(4.1, 20), 2.2)
+	for i in 8:
+		post(s, "pin", Vector2.ZERO if i == 7 else Vector2.from_angle(PI * 0.5 + TAU * float(i) / 7.0) * 2.7, 0.4, 2.2, 5.0, 6)
+	face(s, "body", circle(5.5, 20), 0.0)
+	var head := [Vector2(0.0, 5.5), Vector2(-10.6, 6.15), Vector2(-12.1, 6.7), Vector2(-13.8, 7.6), Vector2(-14.5, 7.35),
+		Vector2(-15.7, 6.4), Vector2(-16.6, 4.4), Vector2(-17.0, 2.0)]
+	for i in head.size() - 1:
+		post(s, "body", Vector2.ZERO, head[i].y, head[i].x, head[i + 1].x, 20, head[i + 1].y, i == head.size() - 2)
+	var out_way := Basis(Vector3(0, 0, 1), Vector3.UP, Vector3(-1, 0, 0))
+	var side := Sink.new(s.sts, s.xf * Transform3D(out_way, Vector3(0.0, 0.0, -12.2) * MM), s.colors)
+	post(side, "body", Vector2.ZERO, 4.95, -2.0, -14.2, 18)
+	post(side, "body", Vector2.ZERO, 3.75, -14.2, -26.3, 14, 3.55)
+	_rings(side, "groove", 3.72, 3.6, -15.2, -25.4, 6, 0.8, 0.05)
+	s.tris += side.tris
+	var dark := Color8(38, 39, 41)
+	return {"exit": Transform3D(out_way, Vector3(26.0, 0.0, -12.2) * MM), "size": Vector3(15.2, 15.2, 17.6) * MM, "tris": s.tris,
+		"paint": {"body": dark, "groove": dark.darkened(0.45), "metal": Color8(178, 172, 156), "core": Color8(48, 30, 26), "pin": Color8(196, 180, 140)}}
+
+
+## The FM TOWNS pad's and mouse's plug (fujitsu/fmtowns/pad-plug): a DE-9 with holes (the computer has the
+## pins), a black block standing out of its shell, in a dark molding that widens at the cord's end.
+static func fmtowns_pad_plug() -> Dictionary:
+	if _plugs.has("fmtowns_pad"):
+		return _plugs["fmtowns_pad"]
+	var dark := Color8(50, 51, 51)
+	var paint := {"body": dark, "groove": dark.darkened(0.5), "rubber": Color8(38, 39, 40), "metal": Color8(186, 184, 178),
+		"core": Color8(24, 24, 25), "pin": Color8(150, 140, 118)}
+	var out := mesh_of(func(s: Sink) -> Dictionary:
+		var shell: Array = DSUB["E"]["female"]
+		walls(s, "metal", d_outline(shell[0], shell[1], shell[2]), 0.0, 4.4)
+		var inner := d_offset(shell, -DSUB_SHEET)
+		band(s, "metal", d_outline(shell[0], shell[1], shell[2]), d_outline(inner[0], inner[1], inner[2]), 4.4)
+		slab(s, "core", d_outline(inner[0], inner[1], inner[2]), 4.3, 5.5)
+		for c: Vector2 in dsub_contacts("E"):
+			dot(s, "cavity", c, 0.6, 5.54, 6)
+		var body := rrect(19.0, 9.85, 3.4, 3, Vector2(0.0, 0.275))
+		var barrel := rrect(20.7, 16.1, 6.0, 3, Vector2(0.0, -0.05))
+		slab(s, "body", body, -25.3, 0.0)
+		_loft(s, "body", barrel, -31.0, body, -25.3)
+		slab(s, "body", barrel, -44.0, -31.0, false)
+		slab(s, "body", rrect(6.0, 1.2, 0.3, 1, Vector2(0.0, 5.2)), -25.2, -11.0, false)
+		for i in 14:
+			var z := -12.3 - 0.97 * float(i)
+			box(s, "groove", Vector3(-2.8, 5.7, z - 0.2), Vector3(2.8, 5.84, z + 0.2), ["-y"])
+		for z: float in [-39.56, -40.78, -42.0]:
+			walls(s, "groove", rrect(20.8, 16.2, 6.0, 3, Vector2(0.0, -0.05)), z - 0.15, z + 0.15)
+		post(s, "rubber", Vector2.ZERO, 3.75, -44.0, -45.2, 14)
+		post(s, "rubber", Vector2.ZERO, 3.55, -45.2, -59.5, 14, 3.2)
+		return {"exit": Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, -59.0) * MM)}, paint)
+	_plugs["fmtowns_pad"] = {"mesh": out["mesh"], "exit": out["exit"], "tris": out["tris"]}
+	print("[Connectors] built the FM TOWNS pad's DE-9 plug: %d triangles" % int(out["tris"]))
+	return _plugs["fmtowns_pad"]
+
+
 # ── plugs (the presets) ─────────────────────────────────────────────────────────
 
 ## Whether plug_mesh builds `connector`'s plug.
 static func has_plug(connector: String) -> bool:
 	return connector in ["amiga_disk_plug", "cbm_serial", "cbm_cassette", "amiga1000_keyboard_plug",
 		"atari_sio", "atari_st_floppy", "atari_st_monitor_plug", "msx_tape", "msx_av_plug",
-		"amstrad_monitor_plug", "amstrad_monitor_5v", "amstrad_ddi1_ribbon", "pc98_rgb_plug", "pc98_keyboard_plug",
+		"amstrad_monitor_plug", "amstrad_monitor_5v", "amstrad_ddi1_ribbon", "pc98_rgb_plug", "pc98_keyboard_plug", "fmtowns_rgb_plug", "fmtowns_keyboard_plug",
 		"x68000_rgb_plug", "x68000_keyboard_plug", "x68000_mouse_plug"]
 
 
@@ -1429,6 +1510,10 @@ static func plug_mesh(connector: String) -> Dictionary:
 				return _pc98_rgb_plug(s)
 			"pc98_keyboard_plug":
 				return _pc98_keyboard_plug(s)
+			"fmtowns_rgb_plug":
+				return _fmtowns_rgb_plug(s)
+			"fmtowns_keyboard_plug":
+				return _fmtowns_keyboard_plug(s)
 			"x68000_rgb_plug":
 				return _x68000_rgb_plug(s)
 			"x68000_keyboard_plug":

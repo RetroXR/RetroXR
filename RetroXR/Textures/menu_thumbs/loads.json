@@ -3503,6 +3503,9 @@
 		"res://Scenes/Objects/expansion.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
 	],
+	"token:expansion:fmtowns_keyboard": [
+		"res://Scenes/Objects/expansion.tscn"
+	],
 	"token:expansion:game_boy_player": [
 		"res://Scenes/Objects/expansion.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
@@ -3775,6 +3778,36 @@
 		"res://imported-assets/furniture/seating/floor_rocker_mobile_lod2.glb",
 		"res://imported-assets/furniture/seating/floor_rocker_mobile_lod2_vinyl_black_256.jpg",
 		"res://imported-assets/furniture/seating/floor_rocker_mobile_lod2_vinyl_red_256.jpg"
+	],
+	"token:fmtowns_mouse": [
+		"res://Scenes/Objects/peripherals/fmtowns_mouse.tscn",
+		"res://Scenes/Objects/hand_poses/hand_rounded_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_rounded_left.tscn"
+	],
+	"token:fmtowns_pad": [
+		"res://Scenes/Objects/controllers/fujitsu/fmtowns_pad.tscn",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
+	"token:fmtowns_rgb_cable": [
+		"res://Scenes/Objects/cables/fmtowns_rgb_cable.tscn",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://Shaders/cable.gdshader"
+	],
+	"token:fmtowns_vga_cable": [
+		"res://Scenes/Objects/cables/fmtowns_vga_cable.tscn",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://Textures/menu_copies/parts/m_f614e11fc05300f832b1.res",
+		"res://imported-assets/connectors/vga_plug/vga_plug.glb",
+		"res://Shaders/cable.gdshader"
 	],
 	"token:frame_small": [
 		"res://Scenes/Objects/decor/frame_small.tscn",
@@ -5433,6 +5466,23 @@
 		"res://Scenes/Objects/cables/rca_port.tscn",
 		"res://Scenes/Objects/cables/rca_jack.tscn",
 		"res://Scenes/Objects/cables/rca_jack.res"
+	],
+	"token:model:fmtowns:fmtowns20f_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cables/rca_port.tscn",
+		"res://Scenes/Objects/cables/rca_jack.tscn",
+		"res://Scenes/Objects/cables/rca_jack.res",
+		"res://Scenes/Objects/cables/fmtowns_rgb_port.tscn",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res",
+		"res://Scenes/Objects/cables/unit_lead_port.tscn"
 	],
 	"token:model:gameandwatch:game_and_watch_cj71": [
 		"res://Scenes/Objects/system.tscn",
@@ -10720,6 +10770,22 @@
 		"res://Scenes/Objects/cables/iec_c14_port.tscn",
 		"res://Scenes/Objects/cables/iec_c14_inlet.res",
 		"res://Scenes/Objects/cables/power_port.tscn"
+	],
+	"token:tv:fmtowns_monitor": [
+		"res://Scenes/Objects/tv.tscn",
+		"res://Shaders/tv_plastic.gdshader",
+		"res://Scenes/Objects/tv_models/tv_tube_collar.res",
+		"res://Scenes/Objects/tv_models/tv_screen_curved.res",
+		"res://Shaders/crt_effect.gdshader",
+		"res://Scenes/Objects/cables/rca_port.tscn",
+		"res://Scenes/Objects/cables/rca_jack.tscn",
+		"res://Scenes/Objects/cables/rca_jack.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/tv_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/tv_models/fmtowns_monitor.tscn",
+		"res://Scenes/Objects/cables/fmtowns_rgb_in.tscn"
 	],
 	"token:tv:nec_kd854n": [
 		"res://Scenes/Objects/tv.tscn",

@@ -1,0 +1,13 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/tv/fmtowns_monitor_shell.gd" id="1_shell"]
+
+; Fujitsu's gray 14-inch Trinitron for the FM TOWNS (RetroXR-models fujitsu/fmtowns/monitor), the
+; primitive stand-in (FmTownsMonitorShell builds it, in the GLB's frame and names). A mod gives it its
+; model by a scene of this script with model_levels set (ModApi.override_tv_shell "fmtowns_monitor").
+[node name="FmTownsMonitor" type="Node3D"]
+script = ExtResource("1_shell")
+body_size = Vector3(0.3452, 0.33, 0.434)
+show_button_row = false
+has_aerial = false
+print_legends = false

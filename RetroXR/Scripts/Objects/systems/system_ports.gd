@@ -542,6 +542,7 @@ func announce_cabinet_port(i: int) -> void:
 	var model := _host.get_model()
 	if model != null and names.is_empty() and dev == RetroSystem.RETRO_DEVICE_JOYPAD:
 		names = model.port_device_names(i)
+	lib_port = device_port_for(dev, i, lib_port)
 	set_device(lib_port, core_device_id(announce, lib_port, names, strict_names_of(ctrl)))
 
 
@@ -719,6 +720,17 @@ func libretro_port_for(device_type: int, physical_port: int) -> int:
 		if model != null and model.game_port_index() == physical_port:
 			return 0
 	return physical_port
+
+
+## The libretro port the core is TOLD a peripheral in cabinet `socket` is on: the one it drives
+## (`lib_port`), but for a mouse on a machine whose core hears of it on another
+## (RetroSystemModel.mouse_device_port).
+func device_port_for(device_type: int, socket: int, lib_port: int) -> int:
+	if device_type != RetroSystem.RETRO_DEVICE_MOUSE or socket < 0 or not is_computer():
+		return lib_port
+	var model := _host.get_model()
+	var told := model.mouse_device_port(socket) if model != null else -1
+	return told if told >= 0 else lib_port
 
 
 ## Whether a plugged peripheral occupies a numbered libretro port device. A
@@ -1354,9 +1366,10 @@ func bind(lib_port: int, plug: Node3D, cabinet_index: int, announce_device := tr
 			announce = wii.cabinet_device_id(device_type)
 	elif _host.get_wii_link() != null:
 		announce = _host.get_wii_link().wireless_device_id(controller_of(plug), device_type)
-	announce = core_device_id(announce, lib_port, device_names_of(plug), strict_names_of(plug))
-	print("[RetroSystem] port %d bound: device_type=%d -> libretro port %d (announced %d)" %
-		[cabinet_index, device_type, lib_port, announce])
+	var told_port := device_port_for(device_type, cabinet_index, lib_port)
+	announce = core_device_id(announce, told_port, device_names_of(plug), strict_names_of(plug))
+	print("[RetroSystem] port %d bound: device_type=%d -> libretro port %d (announced %d%s)" %
+		[cabinet_index, device_type, lib_port, announce, "" if told_port == lib_port else " on port %d" % told_port])
 	# A device in the USB socket of this number is what the core is told about:
 	# it keeps the pad on the port besides (see announce_port).
 	# A port an adapter decides is the adapter's to announce (port_owners).
@@ -1364,7 +1377,7 @@ func bind(lib_port: int, plug: Node3D, cabinet_index: int, announce_device := tr
 		if port_owner(lib_port) != null:
 			announce_cabinet_port(lib_port)
 		else:
-			set_device(lib_port, announce)
+			set_device(told_port, announce)
 	# The bound node is a ControllerPlug (cable end). Unwrap to the actual
 	# RetroController so rumble can be routed to its set_rumble() method.
 	var ctrl := controller_of(plug)
@@ -1405,7 +1418,7 @@ func unbind(lib_port: int, plug: Node3D, cabinet_index: int, announce_device := 
 		if usb_plug_at(lib_port) != null or port_owner(lib_port) != null:
 			announce_port(lib_port)
 		else:
-			set_device(lib_port, RetroSystem.RETRO_DEVICE_NONE)
+			set_device(device_port_for(device_type, cabinet_index, lib_port), RetroSystem.RETRO_DEVICE_NONE)
 	_tell_unplugged(plug)
 	_host.refresh_atari_ports.call_deferred()
 	if not by_lead(plug):

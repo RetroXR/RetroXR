@@ -513,6 +513,15 @@ const _ROWS := {
 		"no_content": true,
 		"why": "Starts with nothing in the drive and waits for a disk",
 	},
+	# The FM TOWNS' ROMs are its owner's: four files, the 20F's own (FMT_F20.ROM) optional. READ in
+	# Geartowns' source (it declares SET_SUPPORT_NO_GAME), NOT measured: no build of it was at hand.
+	"geartowns/fmtowns": {
+		"boot_rom": ["geartowns/FMT_SYS.ROM"],
+		"also_needs": ["geartowns/FMT_DOS.ROM", "geartowns/FMT_FNT.ROM", "geartowns/FMT_DIC.ROM"],
+		"empty_media": "",
+		"no_content": true,
+		"why": "Starts with nothing in its drives and waits for a CD or a disk",
+	},
 }
 
 

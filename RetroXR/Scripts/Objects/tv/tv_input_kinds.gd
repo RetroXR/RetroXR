@@ -196,6 +196,12 @@ const KINDS := {
 		"jacks": [{"name": "X68000In", "scene": "res://Scenes/Objects/cables/x68000_monitor_in.tscn",
 			"channel": RcaPort.Channel.VIDEO}],
 		"panel": [0], "legend": ""},
+	# The FM TOWNS' monitor (2026-12-27): its lead's DA-15, picture only (FmTownsRgbIn).
+	"fmtowns_rgb": {"code": 18, "legacy": [22], "osd": "MONITOR", "title": "FM TOWNS", "numbered": false,
+		"signal": TvSignal.Kind.RGB,
+		"jacks": [{"name": "FmTownsRgbIn", "scene": "res://Scenes/Objects/cables/fmtowns_rgb_in.tscn",
+			"channel": RcaPort.Channel.VIDEO}],
+		"panel": [0], "legend": ""},
 }
 
 ## How far the D-Terminal, Belling-Lee and twin-lead sockets' mouths stand off the panel,

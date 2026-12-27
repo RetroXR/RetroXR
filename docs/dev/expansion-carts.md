@@ -1317,3 +1317,21 @@ option off.
   **With no disk, px68k stops at "an error occurred, please reset" on the first machine's ROM** (`iplrom.dat`
   1.0; the core alone does it too); on the later ones it asks for a disk. A disk and RESET start it either way.
   A commercial game, a headset, a Quest and netplay are OWED.
+
+## The Fujitsu FM TOWNS model 20F (2026-12-27)
+
+- `fmtowns20f_primitive` (`RetroSystemModelFmTowns20F`) is the FM TOWNS' only shipped model (`yields`; the PC
+  tower is retired for it). Sizes and sockets are the models repo's `fujitsu/fmtowns`. Geartowns is its core.
+- **Two media, one at a time.** The machine's slot is the CD spindle behind the door: OPEN drops the door 40
+  degrees, a CD stands upright on it, and the door is shut by hand. Drive 0 is a 3.5-inch zone of the model's
+  own (`floppy_zone`). A game is a CD or a disk by its file (`MediaForm`), and a disk is sized as one though the
+  system's usual medium is a CD (`Cartridge._has_box_size`). A CD and a disk together are not started.
+- **Disks are changed while it runs** through the core's disk control. Drive 0's button stands out 5 mm behind
+  a disk and lets it out. **Drive 1 is drawn only**, and the drive lamps do not light: the core reports no access.
+- **The keyboard is a unit on a lead** (`fmtowns_keyboard`, `UnitKeyboard`): 117 keys. Thirteen have no code in
+  the core (`DUMB_KEYS` in the suite): they move and send nothing. The core's layout option is held at `jis`.
+- **PAD & MOUSE 1 and 2** (`fmtowns_controller`) take `FmTownsPad` and `FmTownsMouse`, behind covers that come
+  off. The core reads one mouse, always from the port it is told of; a middle click does not reach it.
+- **Drawn and not wired**: MIC, EXT-FDD, PRINTER, RS-232C, SCSI, the card flap, the AC outlet, AUDIO IN.
+- Tests: `fmtowns_tests`; pictures by `DevTools/models/fmtowns_model_probe`. **Everything about the core is read
+  from its source, not run.** The core itself, a CD, a disk, a headset, a Quest and netplay are OWED.

@@ -178,6 +178,10 @@ this has been run**: no np2kai core was on the machine it was written on.
 px68k has neither inside. With them and no disk it starts to its own request for one (an error message on the 1.0 ROM). The
 files' check and the start were run on the real core, 2026-12-27.
 
+**The FM TOWNS needs its ROMs, as Geartowns' source reads**: `FMT_SYS.ROM`, `FMT_DOS.ROM`, `FMT_FNT.ROM` and
+`FMT_DIC.ROM` in `system/geartowns`, and `FMT_F20.ROM` if there is one. With them it starts with nothing in it
+(row `geartowns/fmtowns`). **None of this has been run**: the core was read, not run.
+
 ### The MSX: blueMSX's machine profiles (2026-12-25)
 
 blueMSX's `bluemsx_msxtype` is the name of a folder in the `Machines/` of its system folder, taken

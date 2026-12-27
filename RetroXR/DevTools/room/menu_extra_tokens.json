@@ -1,1 +1,2 @@
-["atari_switch_box", "neogeo_av_cable"]
+["atari_switch_box", "neogeo_av_cable",
+"model:fmtowns:fmtowns20f_primitive", "expansion:fmtowns_keyboard", "fmtowns_mouse", "fmtowns_pad", "fmtowns_rgb_cable", "fmtowns_vga_cable"]

@@ -309,7 +309,7 @@ func build_svideo() -> void:
 
 ## The Amiga's RGB socket as a lead socket (AmigaRgbPort, "AmigaRgbOut"), or null. Built
 ## by build_rgb_out on a model whose rgb_out_jack() says where.
-var rgb_out: AmigaRgbPort = null
+var rgb_out: RcaPort = null
 
 
 ## The analog RGB OUT on a model that has one (the Amiga 500's and 1000's DB-23,
@@ -324,12 +324,13 @@ func build_rgb_out() -> void:
 	var seat: Dictionary = model.rgb_out_jack()
 	if seat.is_empty():
 		return
-	var scene: PackedScene = ModelWarmer.take("res://Scenes/Objects/cables/amiga_rgb_port.tscn")
+	var path := str(seat.get("scene", "res://Scenes/Objects/cables/amiga_rgb_port.tscn"))
+	var scene: PackedScene = ModelWarmer.take(path)
 	if scene == null:
-		push_warning("[RetroSystem] amiga_rgb_port.tscn did not load; no RGB OUT built")
+		push_warning("[RetroSystem] %s did not load; no RGB OUT built" % path)
 		return
-	var port := scene.instantiate() as AmigaRgbPort
-	port.name = "AmigaRgbOut"
+	var port := scene.instantiate() as RcaPort
+	port.name = str(seat.get("name", "AmigaRgbOut"))
 	port.direction = RcaPort.Direction.OUT
 	_host.add_child(port)
 	var xf := model.global_transform

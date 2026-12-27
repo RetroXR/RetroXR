@@ -108,6 +108,11 @@ const EXTENSIONS := {
 		"prg": KIND_FLOPPY_525, "p00": KIND_FLOPPY_525,
 		"d81": KIND_FLOPPY,
 	},
+	# The FM TOWNS: its games are CDs; these are its 3.5-inch disks (Geartowns' formats).
+	"fmtowns": {
+		"d77": KIND_FLOPPY, "d88": KIND_FLOPPY, "hdm": KIND_FLOPPY, "xdf": KIND_FLOPPY,
+		"mfm": KIND_FLOPPY, "img": KIND_FLOPPY,
+	},
 	# The Apple II (AppleWin's formats): the Disk II's 5.25-inch disks. A hard disk image
 	# (.hdv, .2mg) has no drive here and stays unlisted.
 	"apple2": {

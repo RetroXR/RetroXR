@@ -390,6 +390,10 @@ const RECOMMENDED := {
 		"core": "px68k",
 		"why":  "The only X68000 core here",
 	},
+	"fmtowns": {
+		"core": "geartowns",
+		"why":  "Swaps CDs and disks while it runs, and knows the TOWNS' own keyboard and pads",
+	},
 	"amstradcpc": {
 		"core": "cap32",
 		"why":  "More complete and better maintained than CrocoDS",

@@ -97,6 +97,8 @@ const _ROWS := {
 	"sony_hb75p_primitive": {"inlet": "cord"},
 	# The Sharp X68000's likewise, the cord out of its back.
 	"sharp_x68000_primitive": {"inlet": "cord"},
+	# And the FM TOWNS 20F's.
+	"fmtowns20f_primitive": {"inlet": "cord"},
 	# The Amstrad CPC 464: 5 V out of its monitor (AmstradMonitorOutlet), up the monitor's lead.
 	"amstrad_cpc464_primitive": {"inlet": "dc", "plug": "barrel_5_5x2_1",
 		"remedy": "Its 5 V comes from the monitor, by the monitor's lead, while the monitor is on."},

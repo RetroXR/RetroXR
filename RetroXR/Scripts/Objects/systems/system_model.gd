@@ -403,6 +403,13 @@ func mouse_libretro_port(_socket: int) -> int:
 	return -1
 
 
+## The libretro port a mouse in controller `socket` (from 0) is ANNOUNCED on, or -1 for the one it is
+## read on. The FM TOWNS': Geartowns is told the mouse on the port its socket is, and reads its moves
+## from libretro port 0 whichever that is.
+func mouse_device_port(_socket: int) -> int:
+	return -1
+
+
 ## How many USB-A sockets this hardware has, or -1 for its platform's
 ## (Connectors.USB_PORTS).
 func get_usb_port_count() -> int:
@@ -906,7 +913,8 @@ func svideo_out_jack() -> Dictionary:
 ## The svideo_out_jack() form, plus `unit_socket`: the unit socket on the same connector
 ## (one or the other; SystemAvPorts.share_socket). SystemAvPorts.build_rgb_out builds an
 ## AmigaRgbPort OUT named "AmigaRgbOut" there, on hardware that wears A/V sockets; no
-## jack is drawn (the shell draws its own). The Amiga 500's and 1000's DB-23.
+## jack is drawn (the shell draws its own). The Amiga 500's and 1000's DB-23. A seat can name another
+## socket's `scene` and what it is called (`name`): the FM TOWNS' DA-15.
 func rgb_out_jack() -> Dictionary:
 	return {}
 

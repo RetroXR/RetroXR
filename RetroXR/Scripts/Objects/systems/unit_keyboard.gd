@@ -41,6 +41,8 @@ static func _layout(kind: String) -> Array:
 			return [Amiga1000KeyboardBody.KEYS, Amiga1000KeyboardBody.TRAVEL, float(AmigaKeycaps.RETURN_UPPER_U["a1000"])]
 		"pc98":
 			return [Pc98KeyboardBody.KEYS, Pc98KeyboardBody.TRAVEL, Pc98KeyboardBody.RETURN_UPPER_U]
+		"fmtowns":
+			return [FmTownsKeyboardBody.KEYS, FmTownsKeyboardBody.TRAVEL, FmTownsKeyboardBody.RETURN_UPPER_U]
 		"x68000":
 			return [_x68000_rows(), X68000KeyboardBody.TRAVEL, 0.0]
 	return []
@@ -50,7 +52,9 @@ static func _layout(kind: String) -> Array:
 const LOCKING := {"pc98": [AmigaKeycaps.CAPS_LOCK]}
 ## `keyboard` value -> the way every cap is pressed, in the unit's frame. The PC-9801 keyboard's model
 ## leaves its pivots level over a sloping deck, so -Y would send its caps down askew.
-const PRESS_WAYS := {"pc98": Pc98KeyboardBody.PRESS_DIR}
+const PRESS_WAYS := {"pc98": Pc98KeyboardBody.PRESS_DIR, "fmtowns": FmTownsKeyboardBody.PRESS_DIR}
+## `keyboard` value -> its legends' color on a built body, where the caps are dark.
+const LEGENDS := {"fmtowns": FmTownsKeyboardBody.LEGEND}
 ## A lamp on the case, lit by the locked CAPS (the PC-9800's is red).
 const PANEL_LAMP := "CapsLamp"
 const PANEL_LAMP_ON := Color(1.0, 0.12, 0.06)
@@ -189,7 +193,7 @@ func _wire(table: Array) -> void:
 			var upper := _return_upper if code == 13 else 0.0
 			var legend := str(row[1])
 			if not legend.is_empty():
-				var label := AmigaKeycaps.legend(legend, minf(units, upper) if upper > 0.0 else units, depth, AmigaKeycaps.LEGEND_DARK)
+				var label := AmigaKeycaps.legend(legend, minf(units, upper) if upper > 0.0 else units, depth, LEGENDS.get(keyboard, AmigaKeycaps.LEGEND_DARK))
 				if upper > 0.0:
 					label.position += AmigaKeycaps.return_legend_at(units, depth, upper)
 				cap.add_child(label)

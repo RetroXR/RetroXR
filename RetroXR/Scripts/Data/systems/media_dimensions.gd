@@ -185,7 +185,7 @@ const FLOPPY_525_SYSTEMS: Dictionary = {
 ## onto a connector.
 ##
 ## This is every platform the PC tower is hardware for (SystemModelRegistry's
-## _SHARED_TOWER_PLATFORMS) except scummvm, win, win9x and fmtowns, whose games shipped on CD and
+## _SHARED_TOWER_PLATFORMS) except scummvm, win and win9x, whose games shipped on CD and
 ## which appear in DISC_DIAMETERS above, plus the C64, the VIC-20, the C128, the Atari 800XL,
 ## the 520ST, the MSX and the PC-9801, whose disks go in drives of their own. Listed rather than derived for the reason the registry
 ## lists them too: this is a const table and SystemInfo is a loaded resource, so a
@@ -214,7 +214,7 @@ const FLOPPY_SYSTEMS: Dictionary = {
 	"amstradcpc": true,
 	"dos": true,
 	# Windows 3.x came on floppies; Windows 95/98/ME and Windows itself came on a CD
-	# (DISC_DIAMETERS below), the way scummvm and fmtowns do.
+	# (DISC_DIAMETERS below), the way scummvm does.
 	"win3x": true,
 	"msx": true,
 	"pc88": true,
@@ -257,8 +257,8 @@ const DISC_DIAMETERS: Dictionary = {
 	# out a disc and RetroSystem take the tray path; the PC tower model then slides
 	# that tray instead of hinging a lid.
 	"scummvm":               0.12,
-	# The FM Towns is a computer that booted its games off CD-ROM (a vertical tray in
-	# the front of the first grey models), so it is the tower with a disc, as ScummVM is.
+	# The FM Towns is a computer that booted its games off CD-ROM, upright behind a door in
+	# its front; its 3.5-inch disks go in a drive of their own (MediaForm.EXTENSIONS).
 	"fmtowns":               0.12,
 	# Windows (the generic slug RomM files installers and apps under) and Windows 9x
 	# (95/98/ME) came on a CD-ROM: the same tower, a disc in its tray. Windows 3.x is

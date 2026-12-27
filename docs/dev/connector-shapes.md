@@ -157,6 +157,10 @@ The Sharp X68000's (2026-12-27): `x68000_rgb_plug`, the 15-pin DA-15 of the moni
 and the keyboard's 7-pin and the mouse's 5-pin mini-DIN. The mouse's socket is an accessory connector
 (`Connectors.ACCESSORY_PORTS`) marked `silent`: the core is told of no device for it.
 
+The FM TOWNS' (2026-12-27): `fmtowns_rgb_plug` (the male DA-15 of ANALOG RGB, seated on end),
+`fmtowns_keyboard_plug` (a round plug on a right-angle hood, its cord off to the left along the front) and
+`fmtowns_controller` (the DE-9 female the pad and the mouse share).
+
 ## Quest budget
 
 These connectors are seen up close, but a room holds dozens. Measured counts:

@@ -1406,3 +1406,13 @@ card. Each has one input, `atari_st` (Source `ATARI_ST` 18, OSD MONITOR), declar
   loudspeaker's**, or whatever is in PHONES. `x68000_scart_cable` takes the picture to a SCART set.
 - **Drawn and not wired**: DIGITAL RGB, TV CONTROL, VIDEO CUT, the antenna posts and the tuner. The gray
   bar (analog/digital) changes its lamp only.
+
+### The FM TOWNS' gray 14-inch monitor (2026-12-27)
+
+- `tv:fmtowns_monitor`, `FmTownsMonitorShell`: one input, source 22 `FMTOWNS_RGB` (kind `fmtowns_rgb`, socket
+  `FmTownsRgbIn`, a female DA-15). It has no loudspeaker input: the 20F speaks for itself, and its AUDIO OUT
+  phonos take the sound elsewhere.
+- `fmtowns_rgb_cable` is the DA-15 at both ends. `fmtowns_vga_cable` is a DA-15 to a DE-15, for any set with a
+  VGA jack.
+- The real monitor's picture lead is captive. Here it is loose, so the cabinet draws a socket where it leaves.
+- Not known: the model number, and everything behind the front 215 mm.

@@ -434,6 +434,14 @@ const _PERIPHERALS: Dictionary = {
 		{"kind": "peripheral", "label": "PC-KD854n Monitor", "spawn": "tv:nec_kd854n"},
 		{"kind": "peripheral", "label": "PC-98 Monitor Cable (analog RGB)", "spawn": "pc98_rgb_cable"},
 	],
+	# The FM TOWNS' pad and mouse (FmTownsPad, FmTownsMouse), its monitor (FmTownsMonitorShell) and that
+	# monitor's lead; the VGA lead is Connectors.GAME_LEADS', and the keyboard comes by its host.
+	"fmtowns": [
+		{"kind": "peripheral", "label": "FMT-PD102 Control Pad", "spawn": "fmtowns_pad"},
+		{"kind": "peripheral", "label": "FMT-MO103 Mouse", "spawn": "fmtowns_mouse"},
+		{"kind": "peripheral", "label": "FM TOWNS 14-inch Monitor", "spawn": "tv:fmtowns_monitor"},
+		{"kind": "peripheral", "label": "FM TOWNS Monitor Cable (analog RGB)", "spawn": "fmtowns_rgb_cable"},
+	],
 	# The CD-i's controllers (CdiPad, CdiRemote) and its mice, trackball and roller (CdiMouse, CdiBall).
 	"cdi": [
 		{"kind": "peripheral", "label": "Touchpad", "spawn": "cdi_touchpad"},
@@ -628,9 +636,9 @@ const _COMPUTER_INPUT: Array = [
 ]
 
 ## Computers whose case IS the keyboard (the C64's and the VIC-20's wedges, the C128), or that have
-## one of their own on a lead (the PC-9801), and that take no PC mouse: _COMPUTER_INPUT is not on their cards.
+## one of their own on a lead (the PC-9801, the FM TOWNS), and that take no PC mouse: _COMPUTER_INPUT is not on their cards.
 const _OWN_KEYBOARD: Array[String] = ["c64", "vic20", "commodore_c128", "amiga", "apple2",
-	"zx81", "zxspectrum", "atari800", "atarist", "msx", "amstradcpc", "pc98", "x68000"]
+	"zx81", "zxspectrum", "atari800", "atarist", "msx", "amstradcpc", "pc98", "x68000", "fmtowns"]
 
 ## How a computer's picture reaches its monitor. Listed for computers only: the
 ## sockets it fits are the PC tower's and the CRT monitor's, and a console has
@@ -803,7 +811,7 @@ const _TRS_KIT: Array = [
 ## SP has none, but the platform is the GBA's and its first model does.
 const _HEADPHONE_JACK_PLATFORMS: Array = [
 	"gb", "gbc", "gba", "gamegear", "atarilynx", "psp", "psvita", "nds", "n3ds", "virtualboy",
-	"ngp", "ngpc", "supervision", "megaduck", "cdi", "coolbar",
+	"ngp", "ngpc", "supervision", "megaduck", "cdi", "coolbar", "fmtowns",
 ]
 
 ## The Game Boy Advance SP has no jack: its sound leaves by EXT.2, through
@@ -1300,7 +1308,7 @@ static func _items_for(systemid: String) -> Array:
 ## The game's own pads, by spawn token: a card that lists one of these has a pad.
 const _PAD_SPAWNS: Array[String] = ["vb_controller", "nes_controller", "ps1_controller", "ps1_dualshock",
 	"n64_controller", "atari_2600_cx40", "atari_2600_cx30", "wiimote", "wiiu_gamepad", "wiiu_pro_controller",
-	"hyperscan_controller", "supracan_controller", "gametank_controller",
+	"fmtowns_pad", "hyperscan_controller", "supracan_controller", "gametank_controller",
 	"cdi_touchpad", "cdi_paddle", "cdi_gamepad", "cdi_commander", "cdi_thumbstick"]
 
 ## Platforms played with controls built into the console itself: the Pico's Magic Pen,

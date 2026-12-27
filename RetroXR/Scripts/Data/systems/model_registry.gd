@@ -50,14 +50,14 @@ const _SCENES := "res://Scenes/Objects/system_models/"
 ## procedural box was, just a far better one: it has the sockets their keyboard,
 ## mouse, monitor and speakers actually plug into.
 ##
-## Not the C64, the VIC-20, the C128, the Apple II, the Amiga, the two Sinclairs, the two Ataris, the MSX, the Amstrad CPC, the PC-9801 and the Sharp X68000: each has its own body (c64_wedge,
+## Not the C64, the VIC-20, the C128, the Apple II, the Amiga, the two Sinclairs, the two Ataris, the MSX, the Amstrad CPC, the PC-9801, the Sharp X68000 and the FM TOWNS: each has its own body (c64_wedge,
 ## vic20_wedge, c128_flat, apple2e_primitive, amiga500_wedge, amiga1000_desktop,
 ## zx81_primitive, zxspectrum_primitive, atari800xl_primitive, atari520st_primitive,
 ## sony_hb75p_primitive, amstrad_cpc464_primitive,
-## pc9801rx2_desktop and sharp_x68000_primitive), and the tower is not offered for them. A room saved with a tower for one becomes its own (RETIRED_ON).
+## pc9801rx2_desktop, sharp_x68000_primitive and fmtowns20f_primitive), and the tower is not offered for them. A room saved with a tower for one becomes its own (RETIRED_ON).
 const _SHARED_TOWER_PLATFORMS: Array[String] = [
 	"pc88", "x1", "spectravideo",
-	"fmtowns", "amstrad_pcw", "commander_x16", "rp6502",
+	"amstrad_pcw", "commander_x16", "rp6502",
 ]
 
 
@@ -188,6 +188,11 @@ const _ROWS: Dictionary = {
 	# the back. Its keyboard is a unit of its own (pc98_keyboard). The PC-98's only body.
 	"pc9801rx2_desktop":    {"platform": "pc98", "label": "NEC PC-9801RX2", "yields": true,
 		"scene": _SCENES + "pc9801rx2_desktop.tscn", "sockets": ["pc98_rgb_plug"]},
+	# Fujitsu's FM TOWNS 20F (RetroSystemModelFmTowns20F) at the sizes of RetroXR-models'
+	# fujitsu/fmtowns/console: a CD upright behind the front's door, a 3.5-inch drive, two pad ports.
+	# Its keyboard is a unit of its own (fmtowns_keyboard). The FM TOWNS' only body.
+	"fmtowns20f_primitive": {"platform": "fmtowns", "label": "Fujitsu FM TOWNS 20F", "yields": true,
+		"script": "res://Scripts/Objects/system_models/fmtowns20f_model.gd", "sockets": ["fmtowns_rgb_plug"]},
 	# Mattel's HyperScan (RetroSystemModelHyperscan): a disc console whose right half is a card plate
 	# that folds over it. No sockets: its composite lead is wired on.
 	"hyperscan_primitive":  {"platform": "hyperscan", "label": "Mattel HyperScan", "yields": true,
@@ -725,9 +730,10 @@ const RETIRED_ON := {
 	# 2026-12-24: nor for the Atari 8-bits and the ST.
 	# 2026-12-25: nor for the MSX (sony_hb75p_primitive).
 	# 2026-12-26: nor for the Amstrad CPC (amstrad_cpc464_primitive).
-	# 2026-12-27: nor for the PC-98 (pc9801rx2_desktop) and the Sharp X68000 (sharp_x68000_primitive).
+	# 2026-12-27: nor for the PC-98 (pc9801rx2_desktop) and the Sharp X68000 (sharp_x68000_primitive),
+	# nor for the FM TOWNS (fmtowns20f_primitive).
 	"pc_tower": ["c64", "vic20", "commodore_c128", "amiga", "apple2", "zx81", "zxspectrum",
-		"atari800", "atarist", "msx", "amstradcpc", "pc98", "x68000"] + SystemIds.PC_MEDIA,
+		"atari800", "atarist", "msx", "amstradcpc", "pc98", "x68000", "fmtowns"] + SystemIds.PC_MEDIA,
 }
 
 

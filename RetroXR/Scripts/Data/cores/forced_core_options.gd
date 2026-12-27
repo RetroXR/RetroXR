@@ -947,6 +947,14 @@ static func np2kai_machine(core: String, systemid: String) -> Dictionary:
 	return {"np2kai_drive": "FDD1", "np2kai_inputmouse": "ON", "np2kai_keyboard": "Ja"}
 
 
+## Geartowns' FM TOWNS: the keyboard is the machine's Japanese one (FmTownsKeyboardBody.core_code goes by that
+## layout), and no pad opens the core's own drawn keyboard.
+static func geartowns_machine(core: String, systemid: String) -> Dictionary:
+	if core != "geartowns" or systemid != "fmtowns":
+		return {}
+	return {"geartowns_keyboard_layout": "jis", "geartowns_virtual_keyboard": "off"}
+
+
 ## blueMSX's machine, for an MSX and for the others it runs. Its options are one file for the core,
 ## so what an MSX pins would reach a ColecoVision: every system on it is told its own.
 ##   msx      `planned` is MsxMachine.plan's answer. Never "Auto", and nothing at all when it

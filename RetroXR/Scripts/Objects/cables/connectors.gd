@@ -73,6 +73,9 @@ const LABELS := {
 	# pinout) and its keyboard's.
 	"pc98_rgb_plug": "a PC-9801 analog RGB plug (DA-15)",
 	"pc98_keyboard_plug": "a PC-9800 series keyboard plug (8-pin mini-DIN)",
+	# The FM TOWNS': its ANALOG RGB, one more DA-15 of a pinout of its own, and its keyboard's.
+	"fmtowns_rgb_plug": "an FM TOWNS analog RGB plug (DA-15)",
+	"fmtowns_keyboard_plug": "an FM TOWNS keyboard plug (8-way round)",
 	# The Sharp X68000's own: its picture's DA-15 (31, 24 and 15 kHz RGB), and the two mini-DINs of its
 	# keyboard (7-pin) and its mouse (5-pin).
 	"x68000_rgb_plug": "a Sharp X68000 analog RGB plug (DA-15)",
@@ -420,6 +423,8 @@ const GAME_LEADS := {
 	# The PC-9801 has neither composite nor SCART: a set takes its picture by VGA (its sound is its
 	# own speaker's), its own monitor by the lead on its card.
 	"pc98_rgb_plug": {"spawn": "pc98_vga_cable", "label": "Analog RGB to VGA Cable"},
+	# Nor has the FM TOWNS.
+	"fmtowns_rgb_plug": {"spawn": "fmtowns_vga_cable", "label": "Analog RGB to VGA Cable"},
 	# A console's DIGITAL OUT (OPTICAL) to the amplifier's OPTICAL IN. Not ROOM: only
 	# the amplifier has the socket, so a console naming it is offered the lead.
 	"toslink_plug": {"spawn": "toslink_cable", "label": "Optical Audio Cable"},

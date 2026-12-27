@@ -458,6 +458,7 @@ const _UNITS: Array = [
 	preload("res://Scripts/Data/systems/expansions/philips_dvc.gd"),
 	preload("res://Scripts/Data/systems/expansions/pc98_keyboard.gd"),
 	preload("res://Scripts/Data/systems/expansions/x68000_keyboard.gd"),
+	preload("res://Scripts/Data/systems/expansions/fmtowns_keyboard.gd"),
 ]
 
 ## The canonical order of the units, and it is LOAD-BEARING: sorted_ids() hands
@@ -488,6 +489,7 @@ const _ORDER: Array = [
 	"philips_dvc",
 	"pc98_keyboard",
 	"x68000_keyboard",
+	"fmtowns_keyboard",
 ]
 
 

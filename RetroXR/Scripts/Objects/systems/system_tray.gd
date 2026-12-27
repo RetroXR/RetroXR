@@ -425,6 +425,12 @@ func on_core_stopped() -> void:
 	pc98_drive_empty = false
 
 
+## True while the slot the machine reads is the lidded drive's, whose lid tells the core. A floppy drive
+## beside it (secondary_media_zone, the FM TOWNS') has no lid, and tells it as any lidless drive does.
+func _tray_has_medium() -> bool:
+	return media_tray != null and (_host.drive_slots_model() or owns_slot(_host._cartridge_slot))
+
+
 ## A disc went into a powered drive that has no lid, while the core holds its
 ## tray open: swap it in live (multi-disc games — FF7 "insert disc 2").
 ##
@@ -438,7 +444,7 @@ func hot_swap_in() -> void:
 	if _host.expansion_launch().is_cpc():
 		_host.expansion_launch().sync_cpc()
 		return
-	if media_tray != null or not _host.is_powered_on or not supports_disk_control() \
+	if _tray_has_medium() or not _host.is_powered_on or not supports_disk_control() \
 			or not disc_ejected or _host.rom_path.is_empty() \
 			or NetworkManager.is_event_applying():
 		return
@@ -493,7 +499,7 @@ func media_left_running() -> void:
 		_host.rom_path = ""
 		_host.expansion_launch().sync_cpc()
 		return
-	if media_tray == null and supports_disk_control() \
+	if not _tray_has_medium() and supports_disk_control() \
 			and not NetworkManager.is_event_applying():
 		request_disk_op(RetroSystem.DISK_OP_EJECT, "")
 
@@ -793,6 +799,9 @@ func sync_core() -> void:
 	if _host.drive_slots_model():
 		print("[RetroSystem] Lid %s: the PC's CD drive follows" % ["open" if open else "shut"])
 		_host.pc_drive_changed(PcDrives.CD)
+		return
+	# The core's one drive has the other drive's medium in it (a floppy): an empty lid says nothing about it.
+	if content_in_other_drive():
 		return
 	var disc := seated_disc_path()
 	# A BIOS does not boot a disc swapped in under it (measured on pcsx_rearmed and

@@ -721,7 +721,8 @@ static func fit_title(lbl: Label3D, box: Vector2) -> void:
 ## Does this cartridge take its box from MediaDimensions.CART_SIZES? A disc of the arcade system
 ## does not, though its systemid has a row there: the row is the BOARD's.
 func _has_box_size() -> bool:
-	if MediaDimensions.has_cart_size(systemid) or kind() == MediaForm.KIND_TAPE:
+	# A floppy too, on a system whose games are CDs (the FM TOWNS): MediaForm sizes it by its kind.
+	if MediaDimensions.has_cart_size(systemid) or kind() in [MediaForm.KIND_TAPE, MediaForm.KIND_FLOPPY, MediaForm.KIND_FLOPPY_525]:
 		return true
 	# A cassette system's cartridge (a Spectrum's .rom) has its size in MediaForm's rows. Only
 	# those: size_of_kind answers for any system, and a cartridge of none keeps its scene's box.

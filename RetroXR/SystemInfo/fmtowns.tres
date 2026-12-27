@@ -6,7 +6,7 @@
 script = ExtResource("1")
 systemid = "fmtowns"
 display_name = "Fujitsu FM Towns"
-native_ports = 3
+native_ports = 2
 media_type = 1
 supports_multitap = false
 multitap_ports = 0

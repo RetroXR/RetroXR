@@ -95,10 +95,10 @@ static func is_display_shader(shader: Shader) -> bool:
 ## RGB_DE9 (15) and RGB_DIN (16), Commodore's analog RGB monitor inputs (the Amiga 1080's
 ## and the 1084S's), were appended 2026-12-15; ATARI_ST (18), the ST monitors', 2026-12-24;
 ## AMSTRAD_CPC (19), the CPC's, 2026-12-26; PC98_RGB (20), the PC-9801's, 2026-12-27;
-## X68000 (21), Sharp's, 2026-12-27.
+## X68000 (21), Sharp's, 2026-12-27; FMTOWNS_RGB (22), Fujitsu's, 2026-12-27.
 enum Source { COMPOSITE_1, COMPOSITE_2, COMPOSITE_3, COMPOSITE_4, TV, RF, VGA, HDMI,
 	SVIDEO, COMPONENT, SCART, DVI, DISPLAYPORT, DTERMINAL, JP21, RGB_DE9, RGB_DIN, LUMA_CHROMA,
-	ATARI_ST, AMSTRAD_CPC, PC98_RGB, X68000 }
+	ATARI_ST, AMSTRAD_CPC, PC98_RGB, X68000, FMTOWNS_RGB }
 
 ## The most composite inputs a set has, phono groups and built-in decks together: the
 ## ids Composite 1-4 own (TvDecks files a deck on the next one past the phono groups).
@@ -109,7 +109,7 @@ const COMPOSITE_INPUTS := 4
 ## readers that walk the legacy ids.
 const SOURCE_NAMES := ["COMPOSITE 1", "COMPOSITE 2", "COMPOSITE 3", "COMPOSITE 4",
 	"TV", "RF", "VGA", "HDMI", "S-VIDEO", "COMPONENT", "SCART", "DVI", "DISPLAYPORT", "D-TERMINAL", "RGB21",
-	"RGB", "RGB", "LUMA/CHROMA", "MONITOR", "MONITOR", "MONITOR", "RGB"]
+	"RGB", "RGB", "LUMA/CHROMA", "MONITOR", "MONITOR", "MONITOR", "RGB", "MONITOR"]
 
 ## The channels an RF modulator can put a console on, and what the set has to be
 ## tuned to for it to appear: 3 and 4 are the slide on the back of an NES, 1 and 2
@@ -160,6 +160,8 @@ const _SHELL_SCENES := {
 	"nec_kd854n": "res://Scenes/Objects/tv_models/nec_kd854n.tscn",
 	# Sharp's for the X68000 (2026-12-27), the same way.
 	"sharp_cz600de": "res://Scenes/Objects/tv_models/sharp_cz600de.tscn",
+	# Fujitsu's for the FM TOWNS (2026-12-27), the same way.
+	"fmtowns_monitor": "res://Scenes/Objects/tv_models/fmtowns_monitor.tscn",
 }
 
 ## The shipped cabinets' labels, for the spawn menu and a set's own menu.
@@ -168,7 +170,8 @@ const SHELL_LABELS := {"cbm_1080": "Amiga 1080 Monitor", "cbm_1084s": "Commodore
 	"sony_kx14cp1": "Sony KX-14CP1 Monitor",
 	"amstrad_gt65": "Amstrad GT65 Monitor", "amstrad_ctm644": "Amstrad CTM644 Monitor",
 	"nec_kd854n": "NEC PC-KD854n Monitor",
-	"sharp_cz600de": "Sharp CZ-600DE Monitor"}
+	"sharp_cz600de": "Sharp CZ-600DE Monitor",
+	"fmtowns_monitor": "FM TOWNS 14-inch Monitor"}
 
 ## One-time aliases for scene records written while the removed imported shells
 ## existed. The old television becomes the stock set; the old VGA monitor becomes

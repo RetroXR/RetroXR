@@ -346,6 +346,8 @@ const AMSTRAD_MONITOR_CABLE_SCENE := "res://Scenes/Objects/cables/amstrad_monito
 const AMSTRAD_SCART_CABLE_SCENE := "res://Scenes/Objects/cables/amstrad_scart_cable.tscn"
 const PC98_RGB_CABLE_SCENE   := "res://Scenes/Objects/cables/pc98_rgb_cable.tscn"
 const PC98_VGA_CABLE_SCENE   := "res://Scenes/Objects/cables/pc98_vga_cable.tscn"
+const FMTOWNS_RGB_CABLE_SCENE := "res://Scenes/Objects/cables/fmtowns_rgb_cable.tscn"
+const FMTOWNS_VGA_CABLE_SCENE := "res://Scenes/Objects/cables/fmtowns_vga_cable.tscn"
 const X68000_MONITOR_CABLE_SCENE := "res://Scenes/Objects/cables/x68000_monitor_cable.tscn"
 const X68000_SCART_CABLE_SCENE := "res://Scenes/Objects/cables/x68000_scart_cable.tscn"
 const MSX_AV_CABLE_SCENE     := "res://Scenes/Objects/cables/msx_av_cable.tscn"
@@ -565,6 +567,7 @@ const AMIGA1000_MOUSE_SCENE  := "res://Scenes/Objects/peripherals/amiga1000_mous
 const ATARI_ST_MOUSE_SCENE   := "res://Scenes/Objects/peripherals/atari_st_mouse.tscn"
 const MSX_MOUSE_SCENE        := "res://Scenes/Objects/peripherals/msx_mouse.tscn"
 const PC98_MOUSE_SCENE       := "res://Scenes/Objects/peripherals/pc98_mouse.tscn"
+const FMTOWNS_MOUSE_SCENE    := "res://Scenes/Objects/peripherals/fmtowns_mouse.tscn"
 ## The CD-i's mice, trackball and roller, by save type.
 const CDI_MOUSE_SCENES := {
 	"cdi_mouse": "res://Scenes/Objects/peripherals/cdi_mouse.tscn",
@@ -680,6 +683,9 @@ const LEAD_SCENES := {
 	# The PC-9801's ANALOG RGB to its monitor, and to a set's VGA socket.
 	"pc98_rgb_cable": PC98_RGB_CABLE_SCENE,
 	"pc98_vga_cable": PC98_VGA_CABLE_SCENE,
+	# The FM TOWNS', the same two.
+	"fmtowns_rgb_cable": FMTOWNS_RGB_CABLE_SCENE,
+	"fmtowns_vga_cable": FMTOWNS_VGA_CABLE_SCENE,
 	# The X68000's, the same two.
 	"x68000_monitor_cable": X68000_MONITOR_CABLE_SCENE,
 	"x68000_scart_cable": X68000_SCART_CABLE_SCENE,
@@ -2498,7 +2504,7 @@ const _KIND_SCENES := {
 	"ps2_multitap": [PS2_MULTITAP_SCENE], "nes_satellite_receiver": [NES_SATELLITE_RX_SCENE],
 	"retro_mouse": [RETRO_MOUSE_SCENE], "snes_mouse": [SNES_MOUSE_SCENE], "n64_mouse": [N64_MOUSE_SCENE], "c1351_mouse": [C1351_MOUSE_SCENE],
 	"amiga500_mouse": [AMIGA500_MOUSE_SCENE], "amiga1000_mouse": [AMIGA1000_MOUSE_SCENE],
-	"atari_st_mouse": [ATARI_ST_MOUSE_SCENE], "sony_mos1": [MSX_MOUSE_SCENE], "pc98_mouse": [PC98_MOUSE_SCENE],
+	"atari_st_mouse": [ATARI_ST_MOUSE_SCENE], "sony_mos1": [MSX_MOUSE_SCENE], "pc98_mouse": [PC98_MOUSE_SCENE], "fmtowns_mouse": [FMTOWNS_MOUSE_SCENE],
 	"cdi_mouse": ["res://Scenes/Objects/peripherals/cdi_mouse.tscn"], "cdi_sony_mouse": ["res://Scenes/Objects/peripherals/cdi_sony_mouse.tscn"], "cdi_trackball": ["res://Scenes/Objects/peripherals/cdi_trackball.tscn"], "cdi_roller": ["res://Scenes/Objects/peripherals/cdi_roller.tscn"],
 	"x68000_mouse": [X68000_MOUSE_SCENE],
 	"pad_receiver": [PAD_RECEIVER_SCENE], "keyboard_receiver": [KEYBOARD_RECEIVER_SCENE],
@@ -4669,6 +4675,9 @@ func _serialize_peripheral(node: Node, id: int, n3d: Node3D, node_to_id: Diction
 	elif node is Pc98Mouse:
 		# Before the 1351's arm too.
 		obj_type = "pc98_mouse"
+	elif node is FmTownsMouse:
+		# And this one.
+		obj_type = "fmtowns_mouse"
 	elif node is CdiMouse:
 		# Before the 1351's arm too. CdiBall is one.
 		obj_type = "cdi_" + (node as CdiMouse).kind
@@ -5223,6 +5232,7 @@ const CONTROLLER_SCENES := [
 	"res://Scenes/Objects/controllers/sony/sony_js55.tscn",
 	"res://Scenes/Objects/controllers/amstrad/amsoft_jy2.tscn",
 	"res://Scenes/Objects/controllers/mattel/hyperscan_controller.tscn",
+	"res://Scenes/Objects/controllers/fujitsu/fmtowns_pad.tscn",
 	"res://Scenes/Objects/controllers/emerson/arcadia2001_controller_left.tscn",
 	"res://Scenes/Objects/controllers/emerson/arcadia2001_controller_right.tscn",
 	"res://Scenes/Objects/controllers/gce/vectrex_control_panel.tscn",
@@ -5477,6 +5487,7 @@ const _LOAD_KINDS := {
 	"atari_st_mouse": &"_load_atari_st_mouse",
 	"sony_mos1": &"_load_msx_mouse",
 	"pc98_mouse": &"_load_pc98_mouse",
+	"fmtowns_mouse": &"_load_fmtowns_mouse",
 	"cdi_mouse": &"_load_cdi_mouse",
 	"cdi_sony_mouse": &"_load_cdi_mouse",
 	"cdi_trackball": &"_load_cdi_mouse",
@@ -5781,6 +5792,13 @@ func _load_x68000_mouse(data: Dictionary) -> Node3D:
 
 func _load_pc98_mouse(data: Dictionary) -> Node3D:
 	var mouse := load_scene(PC98_MOUSE_SCENE).instantiate() as Pc98Mouse
+	mouse.sensitivity = data.get("sensitivity", 2400.0)
+	mouse.stick_distance = data.get("stick_distance", 0.035)
+	return mouse
+
+
+func _load_fmtowns_mouse(data: Dictionary) -> Node3D:
+	var mouse := load_scene(FMTOWNS_MOUSE_SCENE).instantiate() as FmTownsMouse
 	mouse.sensitivity = data.get("sensitivity", 2400.0)
 	mouse.stick_distance = data.get("stick_distance", 0.035)
 	return mouse
