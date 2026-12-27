@@ -758,6 +758,15 @@ func _on_firmware_started(key: String, label: String, total: int) -> void:
 		"progress": 0.0}))
 
 
+## The job's button, or null once its row is freed.
+## Check before casting: `as` on a freed object crashes a release build.
+func _bios_job_button(key: String) -> Button:
+	var btn: Variant = _bios_job_buttons.get(key)
+	if not is_instance_valid(btn):
+		return null
+	return btn as Button
+
+
 ## Progress lands every 256 KB, two or three times a frame on a LAN; only a new
 ## whole percent changes what the button and the record show.
 func _on_firmware_progress(key: String, received: int, total: int) -> void:
@@ -766,8 +775,8 @@ func _on_firmware_progress(key: String, received: int, total: int) -> void:
 	if int(_firmware_pct.get(key, -1)) == pct:
 		return
 	_firmware_pct[key] = pct
-	var btn := _bios_job_buttons.get(key) as Button
-	if is_instance_valid(btn):
+	var btn := _bios_job_button(key)
+	if btn != null:
 		btn.text = "%d%%" % int(frac * 100.0)
 	Activity.update(key, frac, "Downloading · %s of %s" % [String.humanize_size(received), String.humanize_size(total)]
 		if total > 0 else "Downloading", "%d%%" % pct)
@@ -775,8 +784,8 @@ func _on_firmware_progress(key: String, received: int, total: int) -> void:
 
 func _on_firmware_unpacking(key: String, done: int, total: int) -> void:
 	var frac := 0.0 if total <= 0 else clampf(float(done) / float(total), 0.0, 1.0)
-	var btn := _bios_job_buttons.get(key) as Button
-	if is_instance_valid(btn):
+	var btn := _bios_job_button(key)
+	if btn != null:
 		btn.text = "%d%%" % int(frac * 100.0)
 	Activity.update(key, frac, "Unpacking", "%d / %d files" % [done, total])
 
@@ -1194,6 +1203,8 @@ func _build_bios_download_row(key: String, title: String, desc: String, installe
 	btn.add_theme_font_size_override("font_size", 22)
 	btn.custom_minimum_size = Vector2(120, 52)
 	if running:
+		# A row rebuilt mid-download takes over the percentage.
+		_bios_job_buttons[key] = btn
 		btn.text = String.chr(MenuIcons.BUSY)
 		btn.add_theme_color_override("font_color", MenuIcons.TINT_BUSY)
 		btn.tooltip_text = "Downloading — press to cancel"

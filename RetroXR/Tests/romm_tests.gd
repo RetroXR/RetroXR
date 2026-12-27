@@ -56,6 +56,7 @@ func _ready() -> void:
 	_test_firmware_md5s()
 	_test_bios_download_all()
 	_test_stale_download_button()
+	_test_stale_bios_button()
 	_test_stats_unchanged()
 	_test_password_not_persisted()
 	_test_scopes()
@@ -632,6 +633,30 @@ func _test_stale_download_button() -> void:
 	gone.free()
 	view._refresh_download_button("fakecore")
 	_ok(not view._download_widgets.has("fakecore"), "dl_button/a freed row's button is dropped, not assigned")
+	view.queue_free()
+
+
+## Progress for a system file whose row was freed mid-download must not touch the freed button.
+func _test_stale_bios_button() -> void:
+	var view := SpawnMenuCoresView.new()
+	add_child(view)
+	var key := "bios:pack:fakecore:fakepack"
+	var gone := Button.new()
+	view._bios_job_buttons[key] = gone
+	gone.free()
+	view._on_firmware_started(key, "Fake", 100)
+	view._on_firmware_progress(key, 50, 100)
+	_eq(str(Activity.job(key).get("figure", "")), "50%", "bios_button/progress still reaches the Activity page once its row is freed")
+	view._on_firmware_unpacking(key, 1, 4)
+	_eq(str(Activity.job(key).get("figure", "")), "1 / 4 files", "bios_button/and so does unpacking")
+
+	# A rebuilt row shows the percentage.
+	var row: Control = view._build_bios_download_row(key, "Fake", "", false, "", func(_k: String) -> void: pass,
+		func(_k: String) -> bool: return true, func(_k: String) -> void: pass)
+	view._on_firmware_progress(key, 75, 100)
+	_eq(_first_button(row).text, "75%", "bios_button/a row rebuilt mid-download shows the percentage")
+	view._on_firmware_cancelled(key)
+	row.free()
 	view.queue_free()
 
 
