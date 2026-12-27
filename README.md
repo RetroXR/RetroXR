@@ -1,7 +1,7 @@
 # RetroXR
 
 **[retroxr.app](https://retroxr.app)** — install, how to play, and the devlog.
-**[Discord](https://discord.gg/pgUkRhafca)** · **[SideQuest](https://sidequestvr.com/app/61366/retroxr)**
+**[Discord](https://discord.gg/pgUkRhafca)** · **[SideQuest](https://sidequestvr.com/app/61366/retroxr)** · **[Patreon](https://www.patreon.com/cw/RetroXR)** · **[Ko-fi](https://ko-fi.com/ryanmcclelland)**
 
 A VR retro-gaming room in Godot 4.8: the hardware is physical. Spawn a console, a TV and a
 cartridge, plug in the AV cable, the controller and the game, and play. No emulator windows.
