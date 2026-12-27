@@ -28,7 +28,7 @@ extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below -- it is checked before
 ## it has recorded itself.
-const EXPECTED_CASES := 110
+const EXPECTED_CASES := 116
 
 
 var _dir := ""
@@ -51,6 +51,7 @@ func _ready() -> void:
 	_group_recommended()
 	_group_firmware_known()
 	await _group_unzip()
+	await _group_versions()
 
 	# A case that never RAN is not a case that passed. GDScript has no
 	# try/catch, so one bad index aborts the function it is in and every case
@@ -650,3 +651,68 @@ func _group_firmware_known() -> void:
 	f.close()
 	_eq(fs._md5_of("probe", "firmware_known.bin", dest), FileAccess.get_md5(dest).to_lower(),
 		"firmware/one that has changed since is hashed")
+
+
+# ── versions/ — asking GitHub for each core's newest release ─────────────────
+
+class LocalVersions extends CoreDownloadManager:
+	var port := 0
+	func _version_url(core_name: String) -> String:
+		return "http://127.0.0.1:%d/%s" % [port, core_name]
+
+
+## Answers every request with `status` once it has seen it for a few frames, so
+## questions asked together are open together. Returns what was seen.
+func _serve_versions(status: String, listening := true) -> Dictionary:
+	var server := TCPServer.new()
+	server.listen(0, "127.0.0.1")
+	var dm := LocalVersions.new()
+	dm.port = server.get_local_port()
+	if not listening:
+		server.stop()
+	add_child(dm)
+	var seen := {"asked": 0, "most_open": 0, "done": 0, "names": CoreSources.active_core_names().size()}
+	var first: String = CoreSources.active_core_names()[0]
+	dm.available_cores = [{"core_name": first, "remote_date": "old"}] as Array[Dictionary]
+	dm._probe_own_versions(func() -> void: seen["done"] += 1)
+	var open: Array[Dictionary] = []
+	var until := Time.get_ticks_msec() + 15000
+	while int(seen["done"]) == 0 and Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+		while listening and server.is_connection_available():
+			open.append({"peer": server.take_connection(), "at": Time.get_ticks_msec()})
+			seen["asked"] += 1
+		seen["most_open"] = maxi(int(seen["most_open"]), open.size())
+		for i: int in range(open.size() - 1, -1, -1):
+			var peer: StreamPeerTCP = open[i]["peer"]
+			peer.poll()
+			if Time.get_ticks_msec() - int(open[i]["at"]) > 30 and peer.get_available_bytes() > 0:
+				peer.get_data(peer.get_available_bytes())
+				var body := '{"tag_name":"new"}'
+				peer.put_data(("HTTP/1.1 %s\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s"
+					% [status, body.length(), body]).to_utf8_buffer())
+				open.remove_at(i)
+	seen["date"] = dm.available_cores[0]["remote_date"]
+	# Long enough for a second call of `done` to show.
+	await get_tree().create_timer(0.2).timeout
+	server.stop()
+	dm.queue_free()
+	return seen
+
+
+func _group_versions() -> void:
+	var at_once := CoreDownloadManager.VERSION_PROBES_AT_ONCE
+	var good: Dictionary = await _serve_versions("200 OK")
+	_eq([good["asked"], good["done"]], [good["names"], 1], "versions/every core is asked and the listing completes once")
+	_eq(good["most_open"], at_once, "versions/only a few are asked at a time")
+	_eq(good["date"], "new", "versions/the release named is what the row reads")
+
+	var limited: Dictionary = await _serve_versions("403 rate limit exceeded")
+	_ok(int(limited["asked"]) < at_once * 2 and int(limited["done"]) == 1,
+		"versions/a rate limit stops the asking, and the listing completes", str(limited))
+	_eq(limited["date"], "old", "versions/and the version shipped with stays")
+
+	var t := Time.get_ticks_msec()
+	var dead: Dictionary = await _serve_versions("", false)
+	_ok(int(dead["done"]) == 1 and Time.get_ticks_msec() - t < 12000,
+		"versions/with nobody answering the listing still completes", str(dead))

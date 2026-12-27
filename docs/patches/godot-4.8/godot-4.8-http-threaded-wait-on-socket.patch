@@ -1,0 +1,44 @@
+From 1e1eab5969871899ac80de48eab8bdf6ea9e177f Mon Sep 17 00:00:00 2001
+From: Fabio Alessandrelli <fabio.alessandrelli@gmail.com>
+Date: Sat, 11 Jul 2026 12:48:06 +0200
+Subject: [PATCH] Wait blocking HTTPClient reads, use shutdown to terminate
+
+---
+ core/io/http_client_tcp.cpp | 6 ++++++
+ scene/main/http_request.cpp | 3 +++
+ 2 files changed, 9 insertions(+)
+
+diff --git a/core/io/http_client_tcp.cpp b/core/io/http_client_tcp.cpp
+index 53a5c329be..cf2fb2c57e 100644
+--- a/core/io/http_client_tcp.cpp
++++ b/core/io/http_client_tcp.cpp
+@@ -747,6 +747,12 @@ Error HTTPClientTCP::_get_http_data(uint8_t *p_buffer, int p_bytes, int &r_recei
+ 		int left = p_bytes;
+ 		r_received = 0;
+ 		while (left > 0) {
++			// Don't wait if there are already pending bytes.
++			// This might happen due to TLS buffers waiting for an EOF or having
++			// processed only partial information.
++			if (connection->get_available_bytes() == 0 && tcp_connection->get_available_bytes() == 0) {
++				err = tcp_connection->wait(NetSocket::POLL_TYPE_IN, -1);
++			}
+ 			err = connection->get_partial_data(p_buffer + r_received, left, read);
+ 			if (err == OK) {
+ 				r_received += read;
+diff --git a/scene/main/http_request.cpp b/scene/main/http_request.cpp
+index a958b3de76..f08bbadb4d 100644
+--- a/scene/main/http_request.cpp
++++ b/scene/main/http_request.cpp
+@@ -197,6 +197,9 @@ void HTTPRequest::cancel_request() {
+ 		set_process_internal(false);
+ 	} else {
+ 		thread_request_quit.set();
++		if (client.is_valid()) {
++			client->shutdown();
++		}
+ 		if (thread.is_started()) {
+ 			thread.wait_to_finish();
+ 		}
+-- 
+2.55.0.windows.3
+

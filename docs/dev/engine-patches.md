@@ -5,8 +5,8 @@ Moved verbatim out of `CLAUDE.md` on 2026-09-18; `CLAUDE.md` keeps the summary a
 ### Godot 4.8 (2026-12-04): the engine every build ships now
 
 The project moved to 4.8 on 2026-12-04. The engine is upstream 4.8-stable (`6b1d9928da`, merged 2026-12-11; RC 3,
-`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 48 commits in `docs/patches/godot-4.8/series`, on
-branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`2dea5a51f5`, the 48th patch on the 4.8-stable merge `a76bd8e473`; `1ff9cf4aac` and its revert `8f40a583c7` before it come to nothing). Everything
+`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 51 commits in `docs/patches/godot-4.8/series`, on
+branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`f6ac9df7fa`, the 51st patch on the 4.8-stable merge `a76bd8e473`; `1ff9cf4aac` and its revert `8f40a583c7` before it come to nothing). Everything
 below about the 4.7.2 patches still describes what each one does; how the 4.8 set differs:
 
 - **Carried over unchanged** (12): the discardable scene buffers and their subsampled twins, every clear
@@ -179,6 +179,27 @@ could do it, and told a script nothing. `OpenXRInterface` now has `foveation_eye
 device and every image are still made for it once, from what the headset SUPPORTS, so the switch only changes the
 profile and the offsets. On a headset without eye tracking nothing differs. What RetroXR does with it:
 performance.md, "Foveation that follows the eyes".
+
+### Threaded web requests spun while they waited (2026-12-26)
+
+Game audio crackled as the app read the core list. A threaded `HTTPRequest` puts its `HTTPClient` in blocking mode, and
+`HTTPClientTCP::_get_http_data` then called `get_partial_data` over and over until the server answered: a whole core for
+each request in flight. RetroXR asked GitHub about 27 cores at once. Stock Godot has it (issue #33479, since 2019), and
+cancelling or freeing such a request while the server is silent froze the main thread for good.
+
+- `net-socket-http-shutdown`, `http-threaded-wait-on-socket`: upstream PR #121228 (Fabio Alessandrelli), unchanged, open
+  when taken. The read waits on the socket and a cancel shuts the connection down to end the wait. Drop both when merged.
+- `winsock-shutdown-wakes-wait`: ours, and the PR does not work on Windows without it. `select()` there does NOT return
+  for a shutdown made on this side (12 of 12 combinations; Linux's `poll()` does), so a cancel froze on the third try. An
+  unlimited wait on a TCP socket now waits for the network and for an event `shutdown()` sets. No timer: one would hide
+  a missed wake-up.
+
+Measured on the PC with `DevTools/net/http_wait_probe` (its server is `http_wait_server.py` beside it) and
+`core_list_probe` (the real list), before -> after: busiest moment of the fetch 18-19 cores -> 1 (with the app asking 4 at
+a time, `CoreDownloadManager.VERSION_PROBES_AT_ONCE`); a SNES game beside 27 waiting requests on 6 cores 41-44 fps with
+its sound queue drained and 28 underruns in one round of 4 -> 60 fps and none; 2,880 cancels at random moments, no freeze.
+27 at once still cost 18-31 ms frames after the engine fix (certificates), which is why the app asks 4 at a time. Not run
+on a Quest.
 
 ### Three fixes from reading these patches again (2026-12-25)
 

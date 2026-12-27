@@ -161,6 +161,9 @@ const RETRY_DELAY_SEC := 1.5
 ## is a legitimate request that would be cancelled part-way through.
 const LISTING_TIMEOUT := 20.0
 const VERSION_PROBE_TIMEOUT := 10.0
+## How many version questions are in flight at once. Each is a secure connection of its
+## own, and opening one for every core together takes the processor from a running game.
+const VERSION_PROBES_AT_ONCE := 4
 
 
 static func job_key(core_name: String) -> String:
@@ -322,6 +325,8 @@ static func _list_own_core(entries: Array[Dictionary], core_name: String, versio
 ##
 ## Every failure path still calls `done`. A player with no network, or a rate
 ## limit hit, gets the version this app shipped knowing about and a working tab.
+## VERSION_PROBE_TIMEOUT is for all the questions together: with no answer at all the
+## wait is one timeout and not one for every few cores.
 func _probe_own_versions(done: Callable) -> void:
 	var names := CoreSources.active_core_names()
 	if names.is_empty():
@@ -329,49 +334,75 @@ func _probe_own_versions(done: Callable) -> void:
 		return
 	# A Dictionary, not an int: GDScript lambdas capture locals by value, so a
 	# plain counter would be decremented on copies and never reach zero.
-	var state := {"pending": names.size()}
-	for core_name: String in names:
-		var http := HTTPRequest.new()
-		http.use_threads = true
-		http.timeout = VERSION_PROBE_TIMEOUT
-		add_child(http)
-		var settle := func() -> void:
-			http.queue_free()
-			state["pending"] = int(state["pending"]) - 1
-			if int(state["pending"]) == 0:
-				done.call()
-		http.request_completed.connect(
-			func(result: int, code: int, _headers: PackedStringArray, rbody: PackedByteArray) -> void:
-				if result == HTTPRequest.RESULT_SUCCESS and code == 200:
-					var parsed: Variant = JSON.parse_string(rbody.get_string_from_utf8())
-					if parsed is Dictionary:
-						var tag := str((parsed as Dictionary).get("tag_name", ""))
-						if not tag.is_empty():
-							# First, for a core that had no row: the release this
-							# app was built before is what lists it.
-							_list_own_core(available_cores, core_name, tag)
-							for entry: Dictionary in available_cores:
-								if entry.get("core_name", "") == core_name:
-									entry["remote_date"] = tag
-							print("[CoreDownloadManager] %s: newest release is %s" % [core_name, tag])
-				elif code == 404 and not CoreSources.is_released(core_name):
-					# The expected answer, not a failure: GitHub has no release of a
-					# core we know none of. It stays unlisted.
-					print("[CoreDownloadManager] %s: no release yet — built from %s"
-						% [core_name, CoreSources.source_url(core_name)])
-				else:
-					push_warning("[CoreDownloadManager] version probe for '%s' failed (result %d, HTTP %d) — using %s"
-						% [core_name, result, code, CoreSources.version_of(core_name)])
-				settle.call())
-		# GitHub rejects API requests with no User-Agent.
-		var err := http.request(CoreSources.api_url(core_name), PackedStringArray([
-			"User-Agent: retroXR",
-			"Accept: application/vnd.github+json",
-		]))
-		if err != OK:
-			push_warning("[CoreDownloadManager] could not start version probe for '%s' (err %d)"
-				% [core_name, err])
-			settle.call()
+	var state := {"queue": names, "in_flight": 0,
+		"deadline": Time.get_ticks_msec() + int(VERSION_PROBE_TIMEOUT * 1000.0)}
+	for i: int in mini(VERSION_PROBES_AT_ONCE, names.size()):
+		_probe_next_version(state, done)
+
+
+## Where a core's newest release is asked for; a suite points it at a server of its own.
+func _version_url(core_name: String) -> String:
+	return CoreSources.api_url(core_name)
+
+
+## Ask about the next core in `state["queue"]`; each answer asks the one after it.
+func _probe_next_version(state: Dictionary, done: Callable) -> void:
+	var queue: Array = state["queue"]
+	var seconds_left := (int(state["deadline"]) - Time.get_ticks_msec()) / 1000.0
+	if seconds_left < 0.1 and not queue.is_empty():
+		push_warning("[CoreDownloadManager] GitHub took over %d s: %d cores not asked"
+			% [int(VERSION_PROBE_TIMEOUT), queue.size()])
+		queue.clear()
+	if queue.is_empty():
+		if int(state["in_flight"]) == 0:
+			done.call()
+		return
+	var core_name: String = queue.pop_front()
+	state["in_flight"] += 1
+	var http := HTTPRequest.new()
+	http.use_threads = true
+	http.timeout = seconds_left
+	add_child(http)
+	var settle := func() -> void:
+		http.queue_free()
+		state["in_flight"] -= 1
+		_probe_next_version(state, done)
+	http.request_completed.connect(
+		func(result: int, code: int, _headers: PackedStringArray, rbody: PackedByteArray) -> void:
+			if result == HTTPRequest.RESULT_SUCCESS and code == 200:
+				var parsed: Variant = JSON.parse_string(rbody.get_string_from_utf8())
+				if parsed is Dictionary:
+					var tag := str((parsed as Dictionary).get("tag_name", ""))
+					if not tag.is_empty():
+						# First, for a core that had no row: the release this
+						# app was built before is what lists it.
+						_list_own_core(available_cores, core_name, tag)
+						for entry: Dictionary in available_cores:
+							if entry.get("core_name", "") == core_name:
+								entry["remote_date"] = tag
+						print("[CoreDownloadManager] %s: newest release is %s" % [core_name, tag])
+			elif code == 404 and not CoreSources.is_released(core_name):
+				# The expected answer, not a failure: GitHub has no release of a
+				# core we know none of. It stays unlisted.
+				print("[CoreDownloadManager] %s: no release yet — built from %s"
+					% [core_name, CoreSources.source_url(core_name)])
+			else:
+				push_warning("[CoreDownloadManager] version probe for '%s' failed (result %d, HTTP %d) — using %s"
+					% [core_name, result, code, CoreSources.version_of(core_name)])
+			if (code == 403 or code == 429) and not queue.is_empty():
+				push_warning("[CoreDownloadManager] GitHub's rate limit is hit (HTTP %d): %d cores not asked"
+					% [code, queue.size()])
+				queue.clear()
+			settle.call())
+	# GitHub rejects API requests with no User-Agent.
+	var err := http.request(_version_url(core_name), PackedStringArray([
+		"User-Agent: retroXR",
+		"Accept: application/vnd.github+json",
+	]))
+	if err != OK:
+		push_warning("[CoreDownloadManager] could not start version probe for '%s' (err %d)"
+			% [core_name, err])
+		settle.call()
 
 
 ## Parse the h5ai fallback table embedded in the raw HTML.

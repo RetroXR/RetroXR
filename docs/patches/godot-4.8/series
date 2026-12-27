@@ -46,3 +46,6 @@ godot-4.8-eye-tracked-foveation-switch.patch
 godot-4.8-mesh-prepare-materials-queue.patch
 godot-4.8-quit-serve-rendering-server.patch
 godot-4.8-eye-tracked-foveation-stale-answer.patch
+godot-4.8-net-socket-http-shutdown.patch
+godot-4.8-http-threaded-wait-on-socket.patch
+godot-4.8-winsock-shutdown-wakes-wait.patch

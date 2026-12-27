@@ -1,0 +1,148 @@
+From f6ac9df7fa05377ff2cbddb79d56f119ee556079 Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Sat, 26 Dec 2026 22:25:08 -0500
+Subject: [PATCH] Windows: a shutdown wakes a thread waiting on the socket
+
+NetSocket::shutdown() is meant to end another thread's wait on the socket, and
+on Linux it does. On Windows select() does not return for a shutdown made on
+this side: the thread slept until the server spoke or hung up, and cancelling a
+threaded HTTPRequest froze the main thread waiting for it.
+
+An unlimited wait on a TCP socket now waits for the network and for an event
+that shutdown() sets and the next open() clears, so one that comes before the
+wait is not missed.
+
+2,880 threaded requests cancelled, freed or timed out at random moments, against
+servers that go silent: no freeze. Without this it froze on the third.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ drivers/windows/net_socket_winsock.cpp | 55 ++++++++++++++++++++++++--
+ drivers/windows/net_socket_winsock.h   |  3 ++
+ 2 files changed, 55 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/windows/net_socket_winsock.cpp b/drivers/windows/net_socket_winsock.cpp
+index 2519b9c9c1..8809c3f194 100644
+--- a/drivers/windows/net_socket_winsock.cpp
++++ b/drivers/windows/net_socket_winsock.cpp
+@@ -116,10 +116,14 @@ void NetSocketWinSock::cleanup() {
+ }
+ 
+ NetSocketWinSock::NetSocketWinSock() {
++	_shutdown_event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+ }
+ 
+ NetSocketWinSock::~NetSocketWinSock() {
+ 	close();
++	if (_shutdown_event) {
++		CloseHandle(_shutdown_event);
++	}
+ }
+ 
+ NetSocketWinSock::NetError NetSocketWinSock::_get_socket_error() const {
+@@ -250,6 +254,7 @@ Error NetSocketWinSock::open(Family p_family, Type p_sock_type, IP::Type &ip_typ
+ 	}
+ 
+ 	_is_stream = p_sock_type == TYPE_TCP;
++	ResetEvent(_shutdown_event);
+ 
+ 	if (!_is_stream) {
+ 		// Disable windows feature/bug reporting WSAECONNRESET/WSAENETRESET when
+@@ -273,16 +278,17 @@ void NetSocketWinSock::shutdown(ShutdownType p_flag) {
+ 	switch (p_flag) {
+ 		case ShutdownType::SHUTDOWN_TYPE_READ:
+ 			::shutdown(_sock, SD_RECEIVE);
+-			return;
++			break;
+ 		case ShutdownType::SHUTDOWN_TYPE_WRITE:
+ 			::shutdown(_sock, SD_SEND);
+-			return;
++			break;
+ 		case ShutdownType::SHUTDOWN_TYPE_READ_WRITE:
+ 			::shutdown(_sock, SD_BOTH);
+-			return;
++			break;
+ 		default:
+ 			ERR_FAIL_MSG("Invalid shutdown flag");
+ 	}
++	SetEvent(_shutdown_event);
+ }
+ 
+ void NetSocketWinSock::close() {
+@@ -355,9 +361,52 @@ Error NetSocketWinSock::connect_to_host(Address p_addr) {
+ 	return OK;
+ }
+ 
++// Waits without a limit, as select() would, but returns when shutdown() is called from another thread too.
++Error NetSocketWinSock::_wait_or_shutdown(PollType p_type) const {
++	WSAEVENT net_event = WSACreateEvent();
++	ERR_FAIL_COND_V(net_event == WSA_INVALID_EVENT, FAILED);
++
++	long mask = FD_CLOSE;
++	if (p_type != POLL_TYPE_OUT) {
++		mask |= FD_READ | FD_ACCEPT;
++	}
++	if (p_type != POLL_TYPE_IN) {
++		mask |= FD_WRITE | FD_CONNECT;
++	}
++
++	Error err = ERR_BUSY;
++	while (err == ERR_BUSY) {
++		// Registered before the socket is checked, so what arrives in between still sets the event.
++		if (WSAEventSelect(_sock, net_event, mask) == SOCKET_ERROR) {
++			err = FAILED;
++			break;
++		}
++		err = poll(p_type, 0);
++		if (err != ERR_BUSY) {
++			break;
++		}
++		HANDLE events[] = { net_event, _shutdown_event };
++		DWORD ret = WaitForMultipleObjects(2, events, FALSE, INFINITE);
++		if (ret == WAIT_OBJECT_0 + 1) {
++			err = OK; // As poll() does on Unix: the next recv or send reports it.
++		} else if (ret != WAIT_OBJECT_0) {
++			err = FAILED;
++		}
++		WSAResetEvent(net_event);
++	}
++
++	WSAEventSelect(_sock, nullptr, 0);
++	WSACloseEvent(net_event);
++	return err;
++}
++
+ Error NetSocketWinSock::poll(PollType p_type, int p_timeout) const {
+ 	ERR_FAIL_COND_V(!is_open(), ERR_UNCONFIGURED);
+ 
++	if (_is_stream && p_timeout < 0 && _shutdown_event) {
++		return _wait_or_shutdown(p_type);
++	}
++
+ 	bool ready = false;
+ 	fd_set rd, wr, ex;
+ 	fd_set *rdp = nullptr;
+diff --git a/drivers/windows/net_socket_winsock.h b/drivers/windows/net_socket_winsock.h
+index 5a6e10548e..e954c3eae3 100644
+--- a/drivers/windows/net_socket_winsock.h
++++ b/drivers/windows/net_socket_winsock.h
+@@ -44,6 +44,8 @@ private:
+ 	SOCKET _sock = INVALID_SOCKET;
+ 	IP::Type _ip_type = IP::TYPE_NONE;
+ 	bool _is_stream = false;
++	// Set by shutdown() until the next open(). select() does not return when the socket is shut down locally.
++	HANDLE _shutdown_event = nullptr;
+ 
+ 	enum NetError {
+ 		ERR_NET_WOULD_BLOCK,
+@@ -56,6 +58,7 @@ private:
+ 	};
+ 
+ 	NetError _get_socket_error() const;
++	Error _wait_or_shutdown(PollType p_type) const;
+ 	void _set_socket(SOCKET p_sock, IP::Type p_ip_type, bool p_is_stream);
+ 	_FORCE_INLINE_ Error _change_multicast_group(IPAddress p_ip, String p_if_name, bool p_add);
+ 
+-- 
+2.55.0.windows.3
+
