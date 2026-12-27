@@ -28,6 +28,7 @@ on:
 
 jobs:
   check:
+    if: ${{ !github.event.release.prerelease }}  # the listing stays on the last final release
     runs-on: ubuntu-latest
     env:
       APP_ID: '61366'

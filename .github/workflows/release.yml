@@ -1519,13 +1519,17 @@ jobs:
           # creation only. A rerun refreshes the assets and leaves the notes -
           # by then they are usually the real ones.
           if ! gh release view "$TAG" > /dev/null 2>&1; then
-            gh release create "$TAG" --title "RetroXR $TAG" --notes-file notes.md dist/*
+            # A version with a "-" (0.20.0-beta.1) is a pre-release: never "Latest",
+            # which is what the app's own update check reads.
+            pre=()
+            case "$VER" in *-*) pre=(--prerelease) ;; esac
+            gh release create "$TAG" --title "RetroXR $TAG" --notes-file notes.md "${pre[@]}" dist/*
             echo "::notice::release $TAG created - fill in the notes template"
           else
             gh release upload "$TAG" dist/* --clobber
             echo "existing release $TAG refreshed, notes left alone"
           fi
-          gh release view "$TAG" --json isDraft,assets --jq '"draft: \(.isDraft)", (.assets[] | "\(.name): \(.size) bytes")'
+          gh release view "$TAG" --json isDraft,isPrerelease,assets --jq '"draft: \(.isDraft), pre-release: \(.isPrerelease)", (.assets[] | "\(.name): \(.size) bytes")'
 
       # SideQuest hears of a release from the repository itself: its release
       # webhook (App Studio > Distribution > GitHub releases > Copy webhook URL)
@@ -1540,6 +1544,7 @@ jobs:
       # the manual steps. This never fails the job. The release is already
       # published by this point, and the portal visit is a human action.
       - name: Report what SideQuest is serving
+        if: ${{ !contains(needs.preflight.outputs.version_name, '-') }}  # the listing stays on the last final release
         env:
           TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', needs.preflight.outputs.version_name) }}
           APP_ID: '61366'
