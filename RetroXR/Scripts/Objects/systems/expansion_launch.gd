@@ -281,6 +281,9 @@ func apply_expansion_launch() -> Dictionary:
 	if is_msx():
 		_apply_msx()
 		return spec
+	if is_cpc():
+		_apply_cpc()
+		return spec
 
 	if roms.is_empty():
 		# Nothing to boot from the stack: either it has been unbolted, or every
@@ -324,6 +327,143 @@ func apply_expansion_launch() -> Dictionary:
 		var key: String = fm.keys()[0]
 		print("[Expansion] FM Sound Unit: %s %s for this power-on (read at load)" % [key, fm[key]])
 	return spec
+
+
+# ── the Amstrad CPC (CpcMachine) ─────────────────────────────────────────────
+
+## The plan the machine runs on; whether the core is already what it is to stay; what is in its drive
+## and its recorder as far as the core knows; and every image its list has been given.
+var _cpc_running: Dictionary = {}
+var cpc_settled := false
+var _cpc_in := {CpcMachine.DRIVE: "", CpcMachine.RECORDER: ""}
+var _cpc_images: Dictionary = {}
+var _cpc_start := 0
+## A cassette left alone at the start, for the disc: not taken for one put in since.
+var _cpc_passed_over := ""
+
+
+## Whether this is an Amstrad CPC on cap32 (`core` when the caller has it).
+func is_cpc(core := "") -> bool:
+	return _host.systemid == CpcMachine.SYSTEM \
+		and (core if not core.is_empty() else _host.resolve_core_name()) == CpcMachine.CORE
+
+
+## What is in the machine, for CpcMachine.plan. A disc in the machine's own slot (one put in
+## rom_path with no object, or an old save's) stands in for the drive too.
+func cpc_facts() -> Dictionary:
+	var facts := {"blank": CpcMachine.blank_path()}
+	var own := _msx_own_path()
+	if not own.is_empty():
+		match own.get_extension().to_lower():
+			"cdt":
+				facts["tape"] = own
+			"dsk", "m3u":
+				facts["interface"] = true
+				facts["disc"] = own
+			_:
+				facts["other"] = own
+	for unit in _host.get_expansions():
+		if unit.expansion_id == "amstrad_ddi1_interface":
+			facts["interface"] = true
+		elif ExpansionCatalog.media_kinds_of(unit.expansion_id).has(MediaForm.KIND_FLOPPY_3):
+			var medium := unit.drive_media_path()
+			facts["drive_dark"] = medium.is_empty() and not unit.get_loaded_media_path().is_empty()
+			# A snapshot comes on a disc.
+			var kept := medium.get_extension().to_lower() in ["dsk", "m3u", ""]
+			facts["disc" if kept else "other"] = medium
+	return facts
+
+
+func cpc_plan() -> Dictionary:
+	if _host.is_powered_on and not _cpc_running.is_empty():
+		return _cpc_running
+	return CpcMachine.plan(cpc_facts())
+
+
+func _apply_cpc() -> void:
+	if not _unpack_media(CpcMachine.CORE, CpcMachine.SYSTEM):
+		return
+	var own := _msx_own_path()
+	_cpc_running = CpcMachine.plan(cpc_facts())
+	cpc_settled = false
+	_cpc_start += 1
+	_cpc_images.clear()
+	_cpc_passed_over = str(cpc_facts().get("tape", "")) if str(_cpc_running["tape"]).is_empty() else ""
+	_cpc_in = {CpcMachine.DRIVE: "", CpcMachine.RECORDER: ""}
+	var content := str(_cpc_running["content"])
+	if content == CpcMachine.blank_path() and CpcMachine.write_blank().is_empty():
+		launch_refusal = {"title": "The disc drive cannot be set up",
+			"description": "A file could not be written in the temp folder.",
+			"log": "no blank disc at %s" % content}
+		return
+	launch_notices.assign(_cpc_running["notices"])
+	_host.rom_path = content
+	_stack_set_rom_path = content != own
+	print("[CPC] %s: a %s%s with %s" % [_host.name, _cpc_running["model"],
+		" and its disc interface" if _cpc_running["drive"] else "",
+		content.get_file() if not str(_cpc_running["disc"]).is_empty() else "nothing in the drive"])
+
+
+## The rest of the start, once the core is up: turned into the machine it is to be, and its media in.
+func settle_cpc() -> void:
+	if not is_cpc() or not _host.is_powered_on:
+		return
+	var start := _cpc_start
+	var lib := _host.get_libretro_node()
+	while not _host.disc_tray().has_disk_control or int(lib.call("GetFrameCount")) < 2:
+		await get_tree().process_frame
+		if start != _cpc_start or not _host.is_powered_on or not is_instance_valid(lib):
+			return
+	cpc_settled = true
+	if _cpc_running["model"] != _cpc_running["start_model"]:
+		_host.set_core_option("cap32_model", str(_cpc_running["model"]))
+	if _cpc_running["drive"]:
+		# Named to the core as the drive's, so that it can be taken out as the drive's.
+		_cpc_insert(CpcMachine.DRIVE, CpcMachine.image_of(str(_cpc_running["content"])))
+	sync_cpc()
+
+
+## The core's drive and recorder made what the room's are: called when a medium went in or came out.
+func sync_cpc() -> void:
+	if not cpc_settled or not _host.is_powered_on or not str(cpc_facts().get("other", "")).is_empty():
+		return
+	var facts := cpc_facts()
+	var want := {CpcMachine.DRIVE: CpcMachine.image_of(str(facts.get("disc", ""))),
+		CpcMachine.RECORDER: str(facts.get("tape", ""))}
+	if want[CpcMachine.RECORDER] == _cpc_passed_over:
+		want[CpcMachine.RECORDER] = ""
+	else:
+		_cpc_passed_over = ""
+	if not _cpc_running["drive"]:
+		if not str(want[CpcMachine.DRIVE]).is_empty():
+			print("[CPC] %s: a disc in while running, and this run has no disc interface" % _host.name)
+			_host.machine_toast().show_notice(_host.display_name_for_toast(), "A disc is in the drive",
+				"Switch the computer off and on again for it to be read.", AchievementToast.ACCENT_WAITING)
+		want[CpcMachine.DRIVE] = ""
+	for unit: String in want:
+		var path := str(want[unit])
+		if path != _cpc_in[unit]:
+			_cpc_insert(unit, path)
+
+
+func _cpc_insert(unit: String, path: String) -> void:
+	if not RetroSystem.can_attach_unit_images():
+		return
+	if not path.is_empty() and not _cpc_images.has(path) and _cpc_images.size() >= CpcMachine.MAX_IMAGES:
+		print("[CPC] %s: %s not put in: the core has been given %d images" % [_host.name, path.get_file(), _cpc_images.size()])
+		_host.machine_toast().show_notice(_host.display_name_for_toast(), "That is a lot of discs and tapes",
+			"Switch the computer off and on again for %s to be read." % path.get_file(), AchievementToast.ACCENT_WAITING)
+		return
+	_cpc_in[unit] = path
+	# With the drive just emptied the core's list stands open, and to open it on the tape it would first
+	# shut it there: the tape goes in once more, and is typed for. It stays in instead, unseen.
+	if path.is_empty() and unit == CpcMachine.RECORDER and _host.disc_tray().disc_ejected:
+		return
+	if not path.is_empty():
+		_cpc_images[path] = true
+	print("[CPC] %s: %s, %s" % [_host.name, "drive" if unit == CpcMachine.DRIVE else "recorder",
+		path.get_file() if not path.is_empty() else "empty"])
+	_host.disc_tray().attach_cpc_image(unit, path)
 
 
 # ── the MSX (MsxMachine) ──────────────────────────────────────────────────────
@@ -384,7 +524,7 @@ func msx_plan() -> Dictionary:
 
 ## Point the host at the plan's content, its profile written; or say why it may not start.
 func _apply_msx() -> void:
-	if not _unpack_msx_media():
+	if not _unpack_media(MsxMachine.CORE, MsxMachine.SYSTEM):
 		return
 	var own := _msx_own_path()
 	_take_msx_plan(MsxMachine.plan(msx_facts()))
@@ -432,7 +572,7 @@ func prepare_msx_session(core: String) -> bool:
 
 ## Every medium that is still a .zip unpacked, and its object pointed at what came out: the core
 ## reads no archive, and RetroSystem._resolve_content sees only the one file it is handed.
-func _unpack_msx_media() -> bool:
+func _unpack_media(core: String, systemid: String) -> bool:
 	var media: Array[Node3D] = [_host.get_snapped_cartridge(), _host.get_slot2_cartridge()]
 	for unit in _host.get_expansions():
 		media.append(unit.get_media())
@@ -442,7 +582,7 @@ func _unpack_msx_media() -> bool:
 		var path := str(medium.get("rom_path"))
 		if path.get_extension().to_lower() != "zip":
 			continue
-		var got := RomCompat.resolve(path, MsxMachine.CORE, MsxMachine.SYSTEM)
+		var got := RomCompat.resolve(path, core, systemid)
 		if int(got["verdict"]) == RomCompat.Verdict.UNSUPPORTED:
 			launch_refusal = {"title": "Cannot run this game", "description": str(got["message"]),
 				"log": str(got["message"])}

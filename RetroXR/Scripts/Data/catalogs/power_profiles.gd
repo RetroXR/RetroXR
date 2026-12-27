@@ -24,6 +24,8 @@
 ##             "3.5x1.35") or a keyed plug's connector, what a console model's params.py
 ##             says its jack takes. Wins over `plug` (Connectors.of_takes; plug_of).
 ##   brick     the PowerBrickCatalog row of the machine's own AC adapter.
+##   remedy    what the "No power" card adds for a machine whose supply is neither an adapter
+##             nor a cord (the CPC 464's 5 V comes out of its monitor).
 ##   internal  a rechargeable pack built in; its DC jack only charges it.
 ##   charges_only  its jack charges the battery in its bay and does not run it: no supply
 ##             of its own (the N-Gages).
@@ -86,6 +88,9 @@ const _ROWS := {
 	"atari520st_primitive": {"inlet": "dc", "plug": "atari520st_power_plug", "brick": "atari520st_power_supply"},
 	# Sony's HB-75P: its supply is inside, on a mains cord that does not come off.
 	"sony_hb75p_primitive": {"inlet": "cord"},
+	# The Amstrad CPC 464: 5 V out of its monitor (AmstradMonitorOutlet), up the monitor's lead.
+	"amstrad_cpc464_primitive": {"inlet": "dc", "plug": "barrel_5_5x2_1",
+		"remedy": "Its 5 V comes from the monitor, by the monitor's lead, while the monitor is on."},
 	# The flat C128: its own brick's square 5-pin DIN in the right side's port band.
 	"c128_flat":  {"inlet": "dc", "plug": "c128_power_plug", "brick": "c128_power_supply"},
 	# The Amiga 500's external 312503 and its square 5-pin plug (the C128's connector, the
@@ -188,6 +193,8 @@ const _ROWS := {
 	# The HBD-50's supply is inside it, on a mains cord of its own that does not come off. The
 	# SDC-500's DC IN 6V has no row: the recorder also runs on batteries.
 	"sony_hbd50":               {"inlet": "cord"},
+	# The DDI-1 drive's too, beside a computer that takes its 5 V from the monitor.
+	"amstrad_ddi1":             {"inlet": "cord"},
 	# The Amiga 1010 runs off the computer's DISK DRIVE port (its +5 and +12 V are on the
 	# DB-23): no row, always powered, as on the hardware.
 	# The Sega CD's own (Model 1 and 2): the MK-1602's 5.5 x 2.1, beside the Genesis's.

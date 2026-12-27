@@ -138,6 +138,7 @@ func _ready() -> void:
 	if chained():
 		add_to_group(CHAIN_GROUP)
 	rope.rope_color = ExpansionCatalog.field_of(unit.expansion_id, "lead_color")
+	rope.ribbon_count = int(ExpansionCatalog.field_of(unit.expansion_id, "lead_ribbon"))
 	for p: UnitLeadPlug in ends():
 		p.cable = self
 		p.add_collision_exception_with(unit)

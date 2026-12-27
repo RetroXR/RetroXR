@@ -342,6 +342,8 @@ const AMIGA_1084_CABLE_SCENE := "res://Scenes/Objects/cables/amiga_1084_cable.ts
 const AMIGA_1080_CABLE_SCENE := "res://Scenes/Objects/cables/amiga_1080_cable.tscn"
 const ATARI_ST_MONITOR_CABLE_SCENE := "res://Scenes/Objects/cables/atari_st_monitor_cable.tscn"
 const ATARI_ST_SCART_CABLE_SCENE := "res://Scenes/Objects/cables/atari_st_scart_cable.tscn"
+const AMSTRAD_MONITOR_CABLE_SCENE := "res://Scenes/Objects/cables/amstrad_monitor_cable.tscn"
+const AMSTRAD_SCART_CABLE_SCENE := "res://Scenes/Objects/cables/amstrad_scart_cable.tscn"
 const MSX_AV_CABLE_SCENE     := "res://Scenes/Objects/cables/msx_av_cable.tscn"
 const SCART_CABLE_SCENE      := "res://Scenes/Objects/cables/scart_cable.tscn"
 const HDMI_CABLE_SCENE       := "res://Scenes/Objects/cables/hdmi_cable.tscn"
@@ -655,6 +657,9 @@ const LEAD_SCENES := {
 	# The Atari ST's Monitor socket to the SM124 or the SC1224, and to a set's SCART socket.
 	"atari_st_monitor_cable": ATARI_ST_MONITOR_CABLE_SCENE,
 	"atari_st_scart_cable": ATARI_ST_SCART_CABLE_SCENE,
+	# The Amstrad CPC's to its monitor (the picture and the 5 V it runs on), and to a set's SCART.
+	"amstrad_monitor_cable": AMSTRAD_MONITOR_CABLE_SCENE,
+	"amstrad_scart_cable": AMSTRAD_SCART_CABLE_SCENE,
 	# The MSX's VIDEO AUDIO to a set's phonos, and SCART to SCART (its RGB).
 	"msx_av_cable": MSX_AV_CABLE_SCENE,
 	"scart_cable": SCART_CABLE_SCENE,
@@ -3201,6 +3206,8 @@ func _restore_peripheral(root: Node, id: int, obj: Node, spawned: Dictionary, re
 		if obj is Atari2600CX30:
 			var partner: Variant = rec.get("partner", {})
 			(obj as Atari2600CX30).restore_partner(partner if partner is Dictionary else {})
+		if obj is AmsoftJy2:
+			(obj as AmsoftJy2).restore_second_joystick(_resolve_ref(root, spawned, rec.get("second_joystick")))
 		if obj is VbController:
 			(obj as VbController).restore_power_unit(
 				_resolve_ref(root, spawned, rec.get("power_unit")) as VbPowerUnit,
@@ -4621,7 +4628,7 @@ func _serialize_peripheral(node: Node, id: int, n3d: Node3D, node_to_id: Diction
 	# one of the console's own sockets, so writing it here plugged the pad
 	# straight into the console on the next load.
 	if connected_sys != null and (_multitap_holding(node, node_to_id) != null
-			or _adapter_holding(node, node_to_id) != null):
+			or _adapter_holding(node, node_to_id) != null or _joystick_holding(node, node_to_id) != null):
 		connected_sys = null
 	# A pad wired by its lead (a DualShock 3) comes back with the lead's two ends; only
 	# a PAIRED one saves its port.
@@ -4698,7 +4705,19 @@ func _serialize_peripheral(node: Node, id: int, n3d: Node3D, node_to_id: Diction
 		# The CX30's partner is not an object of its own: it is saved here.
 		if node is Atari2600CX30:
 			entry["partner"] = (node as Atari2600CX30).partner_pose()
+		# The second player's stick, in a JY-2's own socket.
+		if node is AmsoftJy2 and (node as AmsoftJy2).second_joystick() != null:
+			entry["second_joystick"] = _ref(node_to_id, (node as AmsoftJy2).second_joystick())
 	return entry
+
+
+## The JY-2 whose socket holds `peripheral`, or null: that stick puts it back.
+func _joystick_holding(peripheral: Node, node_to_id: Dictionary) -> AmsoftJy2:
+	for node: Variant in node_to_id:
+		var stick := node as AmsoftJy2
+		if is_instance_valid(stick) and stick.second_joystick() == peripheral:
+			return stick
+	return null
 
 
 ## The multitap whose socket holds `peripheral`, or null.
@@ -5142,6 +5161,7 @@ const CONTROLLER_SCENES := [
 	"res://Scenes/Objects/controllers/atari/atari_2600_cx40.tscn",
 	"res://Scenes/Objects/controllers/atari/atari_2600_cx30.tscn",
 	"res://Scenes/Objects/controllers/sony/sony_js55.tscn",
+	"res://Scenes/Objects/controllers/amstrad/amsoft_jy2.tscn",
 	"res://Scenes/Objects/controllers/playstation/ps1_controller.tscn",
 	"res://Scenes/Objects/controllers/playstation/ps1_dualshock.tscn",
 	"res://Scenes/Objects/controllers/n64/n64_controller.tscn",

@@ -1730,6 +1730,7 @@ func _release_held_ports() -> void:
 ## re-resolve where the picture and the sound go (SystemAvPorts).
 func on_av_topology_changed(_reported: Array) -> void:
 	_av.on_topology_changed()
+	refresh_cpc_monitor()
 	# A cabinet's composite INPUT sockets (ArcadeAvInModule) answer to this machine: tell its model a cord moved.
 	if _model != null and _model.has_method("on_av_in_changed"):
 		_model.call("on_av_in_changed")
@@ -2512,6 +2513,7 @@ func _after_core_started() -> void:
 	_attach_unit_drives()
 	_settle_one_drive()
 	_attach_pc_drives()
+	_expansion_launch.settle_cpc()
 	# And re-make whatever link cable this machine is on.
 	#
 	# Stopping a core takes its endpoints out of LinkCoordinator, and that cuts
@@ -3561,6 +3563,9 @@ func all_forced_options(core: String) -> Dictionary:
 		var msx := systemid == MsxMachine.SYSTEM
 		out.merge(ForcedCoreOptions.bluemsx_machine(core, systemid, _expansion_launch.msx_plan() if msx else {},
 			"" if msx else str(CoreOptionsStore.load_values(_resolve_dir(), core).get("bluemsx_msxtype", ""))), true)
+	if _expansion_launch.is_cpc(core):
+		out.merge(ForcedCoreOptions.cap32_machine(core, systemid, _expansion_launch.cpc_plan(),
+			is_powered_on and _expansion_launch.cpc_settled, cpc_monitor_green()), true)
 	for storage: ConsoleStorage in _storages:
 		out.merge(storage.forced_options_for(core), true)
 	return out
@@ -3625,6 +3630,26 @@ func atari_st_monitor() -> String:
 		if tv != null and tv.shell() != null and tv.shell().is_monochrome():
 			return "mono"
 	return "rgb"
+
+
+## Whether an Amstrad CPC's MONITOR lead is in a green-screen monitor (the GT65).
+func cpc_monitor_green() -> bool:
+	for link: Dictionary in AvGraph.links_for(self):
+		if (link["out"] as RcaPort).get_device() != self:
+			continue
+		var tv := (link["in"] as RcaPort).get_device() as RetroTV
+		if tv != null and tv.shell() != null and tv.shell().is_green_screen():
+			return true
+	return false
+
+
+## Tell a RUNNING cap32 which monitor it is on now.
+func refresh_cpc_monitor() -> void:
+	if not is_powered_on or not _expansion_launch.is_cpc():
+		return
+	var tube := "green" if cpc_monitor_green() else "color"
+	if str(_options_values.get("cap32_scr_tube", "")) != tube:
+		set_core_option("cap32_scr_tube", tube)
 
 
 ## Whether an Atari ST's port 0 holds a joystick, not the mouse the machine reads there.
@@ -3985,6 +4010,9 @@ func _swap_unit_media_live(unit: RetroExpansion) -> void:
 		_swap_drive_unit_live(unit, unit.drive_media_path())
 		return
 	if unit == null or not is_powered_on or not bool(ExpansionCatalog.field_of(unit.expansion_id, "swap_live")):
+		return
+	if _expansion_launch.is_cpc():
+		_expansion_launch.sync_cpc()
 		return
 	var path := unit.drive_media_path()
 	# blueMSX takes a tape as its content and in no other way.

@@ -283,6 +283,8 @@
 ##               the drive's back (RetroExpansion.settle_cabled_unit). Absent, "".
 ##   lead_length the cord's length, metres. Absent, 1.0.
 ##   lead_color  the cord's jacket. Absent, black.
+##   lead_ribbon the cord is a flat ribbon, drawn as this many cords side by side (2..8), its
+##               width along its two ends' local X (the DDI-1's 34-way one). Absent, 1: round.
 ##   lead_anchor the shell's empty the cord leaves from, along its local -Z (out of
 ##               the case). Absent, "CableAnchor"; without the empty, the middle of
 ##               the box's back face.
@@ -448,6 +450,8 @@ const _UNITS: Array = [
 	preload("res://Scripts/Data/systems/expansions/sony_hbd50_interface.gd"),
 	preload("res://Scripts/Data/systems/expansions/sony_hbd50.gd"),
 	preload("res://Scripts/Data/systems/expansions/sony_sdc500.gd"),
+	preload("res://Scripts/Data/systems/expansions/amstrad_ddi1_interface.gd"),
+	preload("res://Scripts/Data/systems/expansions/amstrad_ddi1.gd"),
 ]
 
 ## The canonical order of the units, and it is LOAD-BEARING: sorted_ids() hands
@@ -472,6 +476,7 @@ const _ORDER: Array = [
 	"zx81_ram_pack", "zx81_recorder", "zx_interface2", "zxspectrum_recorder",
 	"atari_1050", "atari_1010", "atari_sf354",
 	"sony_hbd50_interface", "sony_hbd50", "sony_sdc500",
+	"amstrad_ddi1_interface", "amstrad_ddi1",
 ]
 
 
@@ -637,6 +642,7 @@ const FIELDS := {
 	"lead_connector": "",
 	"lead_length": 1.0,
 	"lead_color": Color(0.05, 0.05, 0.055),
+	"lead_ribbon": 1,
 	"lead_to": "",
 	"joined_by": "",
 	"lead_socket": "",
@@ -753,7 +759,7 @@ const _SHELL_FIELDS := {
 	# A unit on a lead (MOUNT_LEAD): which empty its cord leaves from, and the model its
 	# plug wears and where; the empties a seated medium goes to and the lever a disk
 	# closes, and the mesh its access LED lights (see the row docs).
-	"lead_anchor": TYPE_STRING, "lead_length": TYPE_FLOAT, "lead_color": TYPE_COLOR,
+	"lead_anchor": TYPE_STRING, "lead_length": TYPE_FLOAT, "lead_color": TYPE_COLOR, "lead_ribbon": TYPE_INT,
 	"lead_plug_model": TYPE_STRING, "lead_plug_transform": TYPE_TRANSFORM3D,
 	# The empties of the unit's own sockets for its cable's other end (`lead_sockets`).
 	"lead_sockets": TYPE_ARRAY, "lead_socket_roll_deg": TYPE_FLOAT,

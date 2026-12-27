@@ -1236,3 +1236,38 @@ option off.
   `DevTools/cores/msx_probe`, with `DevTools/cores/msx_test_media.py`'s own cartridges, disks and tape
   and C-BIOS. All its legs passed 2026-12-25. C-BIOS has no BASIC and no disk ROM, so a real HB-75P BIOS,
   Disk BASIC, a commercial game, a headset, a Quest and netplay are OWED (units are not synced to peers).
+
+## The Amstrad CPC 464 (2026-12-26)
+
+- `amstrad_cpc464_primitive` (`RetroSystemModelAmstradCpc464`, on the Atari wedge) is the CPC's only
+  shipped model (`yields`; the PC tower is retired for it). 74 keys; the cassette deck is the machine's
+  own slot, under a lid STOP/EJECT opens and a hand shuts; VOLUME is its loudspeaker's own, which a set
+  leaves alone (`RetroSystemModel.sets_own_volume`). Sizes and sockets are the models repo's `amstrad/cpc`.
+- **It has no supply.** Its 5 V comes up the monitor's lead while the monitor is plugged in and on
+  (av-suite.md). Switching the monitor off switches the computer off; POWER stays at ON, and the machine
+  comes back with the monitor.
+- **`CpcMachine` decides every power-on.** cap32's own "464DDI" is a 6128, and a plain 464 with a disc
+  has no AMSDOS. So a machine with the disc interface **starts as a 6128 with a disc in it and is made a
+  464 once the core is up** (`ExpansionLaunch.settle_cpc`), which keeps AMSDOS. With the drive empty the
+  disc is a blank one of ours, taken out at once: BASIC says "Drive A: disc missing".
+- **Discs and tapes are changed while it runs** by `AttachUnitImage`, each in its own slot of the core's
+  one list (`sync_cpc`). The list holds 20 and does not check: `CpcMachine.MAX_IMAGES` stops at 18.
+- **The core types for what goes in**: `|TAPE` and `RUN"` for every cassette, at any time; a disc's
+  program only at the start. With a disc and a cassette at the start **the disc goes first and a notice
+  says so**; the cassette taken out and put back is loaded. Tapes load at the real speed.
+- **The DDI-1 is two units**: `amstrad_ddi1_interface`, on the FLOPPY DISC edge (`cpc_floppy_edge`), and
+  `amstrad_ddi1`, the drive its ribbon ends in, on its own mains cord. `lead_ribbon` draws a cord flat.
+- **The 3-inch disc is a medium of its own** (`MediaForm.KIND_FLOPPY_3`, `CompactFloppyShell`): .dsk,
+  .m3u, an archive and a .sna snapshot. No 3.5-inch drive takes it. A .cpr is the Plus machines'
+  cartridge and has nowhere to go here. The .zip, .tap and .voc the core declares it does not open
+  (`RomCompat._UNREAD`): archives are unpacked first.
+- **One JOYSTICK port, two players**: the second joystick plugs into the JY-2's base (`AmsoftJy2`) and is
+  port 2. The core is told `joystick_port1`/`2`; on "auto" both pads are the first. Thumb is fire 1, the
+  one most games read; which of the real stick's two is which was not found.
+- Never sent: F9, F10, HOME, END, PAGE UP, PAGE DOWN, INSERT. They open menus of the core's own, and it
+  then takes no more keys or pads.
+- **Drawn and not wired**: PRINTER, the stereo jack, the drive's power switch and its lamp (the core
+  reports none); REC, REW, F.F and PAUSE only move.
+- Tests: `cpc_tests`; on the real core `DevTools/cores/cpc_probe`, one leg a run, with
+  `DevTools/cores/cpc_test_media.py`'s own discs and tapes. All seven legs passed 2026-12-26. A commercial
+  game, a headset, a Quest and netplay are OWED (cap32 is not in the netplay cores' list).

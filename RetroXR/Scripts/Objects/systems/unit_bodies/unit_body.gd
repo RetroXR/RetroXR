@@ -49,7 +49,7 @@ static func has_kind(kind: String) -> bool:
 	return kind in ["c1530", "c1530_vic20", "c1541", "c1541_vic20", "c1571", "c1581",
 		"amiga_1010", "amiga_a501", "amiga_a520", "amiga1000_keyboard", "disk_ii",
 		"zx81_ram_pack", "zx_interface2", "cassette_recorder", "atari_1050", "atari_1010", "atari_sf354",
-		"sony_hbd50_interface", "sony_hbd50", "sony_sdc500"]
+		"sony_hbd50_interface", "sony_hbd50", "sony_sdc500", "amstrad_ddi1_interface", "amstrad_ddi1"]
 
 
 static func _builder(kind: String) -> UnitBody:
@@ -94,6 +94,10 @@ static func _builder(kind: String) -> UnitBody:
 			return SonyHbd50Body.new()
 		"sony_sdc500":
 			return SonySdc500Body.new()
+		"amstrad_ddi1_interface":
+			return AmstradDdi1InterfaceBody.new()
+		"amstrad_ddi1":
+			return AmstradDdi1Body.new()
 	return null
 
 

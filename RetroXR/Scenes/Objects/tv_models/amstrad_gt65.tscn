@@ -1,0 +1,14 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/tv/amstrad_monitor_shell.gd" id="1_shell"]
+
+; The AmstradGT65 monitor (RetroXR-models amstrad/cpc/monitor-gt65), the primitive stand-in
+; (AmstradMonitorShell builds it, in the GLB's frame and names). A mod gives it its model by a
+; scene of this script with model_levels set (ModApi.override_tv_shell "amstrad_gt65").
+[node name="AmstradGT65" type="Node3D"]
+script = ExtResource("1_shell")
+kind = "gt65"
+body_size = Vector3(0.305, 0.324, 0.341891)
+show_button_row = false
+has_aerial = false
+print_legends = false

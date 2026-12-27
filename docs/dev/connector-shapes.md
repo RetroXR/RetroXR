@@ -147,6 +147,9 @@ The MSX's (2026-12-25): `sony_msx_plug("joystick")` and `("mouse")`, the JS-55's
 out of its side and the MOS-1's straight one; `plug_mesh("msx_av_plug")` (`240-6`); `_msx_tape_plug`, the
 recorder's. `BuiltPlug` (`Scripts/Objects/cables/built_plug.gd`) puts such a mesh on a cable scene's plug.
 
+The Amstrad CPC's (2026-12-26): the monitor lead's 6-pin DIN and 5.5 mm barrel, `amsoft_jy2_plug()` and
+`plug_mesh("amstrad_ddi1_ribbon")`, the drive end of the DDI-1's 34-way ribbon.
+
 ## Quest budget
 
 These connectors are seen up close, but a room holds dozens. Measured counts:

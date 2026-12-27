@@ -176,6 +176,13 @@ const KINDS := {
 		"jacks": [{"name": "AtariStIn", "scene": "res://Scenes/Objects/cables/atari_st_monitor_in.tscn",
 			"channel": RcaPort.Channel.VIDEO}],
 		"panel": [0], "legend": ""},
+	# The Amstrad CPC's monitors (2026-12-26): their lead's 6-pin DIN, picture only
+	# (AmstradMonitorIn). Declared by those two shells alone.
+	"amstrad_cpc": {"code": 15, "legacy": [19], "osd": "MONITOR", "title": "Amstrad CPC", "numbered": false,
+		"signal": TvSignal.Kind.RGB,
+		"jacks": [{"name": "AmstradIn", "scene": "res://Scenes/Objects/cables/amstrad_monitor_in.tscn",
+			"channel": RcaPort.Channel.VIDEO}],
+		"panel": [0], "legend": ""},
 }
 
 ## How far the D-Terminal, Belling-Lee and twin-lead sockets' mouths stand off the panel,

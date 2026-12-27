@@ -400,9 +400,10 @@ func _apply_cart_model() -> void:
 		if n != null:
 			n.visible = false
 	# The floppy dress is applied by the sizing pass, which runs first.
-	var shutter := get_node_or_null("Shutter")
-	if shutter != null:
-		shutter.queue_free()
+	for nm in ["Shutter", "CompactFloppyShell"]:
+		var worn := get_node_or_null(nm)
+		if worn != null:
+			worn.queue_free()
 
 
 ## Paint the body at `path` in the shell this cartridge asks for. True for the
@@ -877,10 +878,13 @@ func tape_shell() -> CompactCassette:
 ## shared sub_resources, so tinting one would repaint every cartridge in the room.
 func _apply_floppy_shell() -> void:
 	var k := kind()
-	if (k != MediaForm.KIND_FLOPPY and k != MediaForm.KIND_FLOPPY_525) or has_node("CartModel"):
+	if not k in [MediaForm.KIND_FLOPPY, MediaForm.KIND_FLOPPY_525, MediaForm.KIND_FLOPPY_3] or has_node("CartModel"):
 		return
 	if k == MediaForm.KIND_FLOPPY_525:
 		_apply_minifloppy_shell()
+		return
+	if k == MediaForm.KIND_FLOPPY_3:
+		_apply_compact_floppy_shell()
 		return
 	var s := _cart_size()
 
@@ -1033,6 +1037,34 @@ func _apply_minifloppy_shell() -> void:
 			lbl.position = Vector3(label_mesh.position.x, label_mesh.position.y,
 				label_mesh.position.z + 0.0005)
 			fit_title(lbl, Vector2(lm.size.x, lm.size.y) * 0.9)
+
+
+## Amstrad's 3-inch disc instead (MediaForm.KIND_FLOPPY_3): its rigid case in place of the box
+## (CompactFloppyShell), leading with +Y as the 3.5-inch disk does, its label at the rear edge.
+## Idempotent for the same reason as the dresses above.
+func _apply_compact_floppy_shell() -> void:
+	if get_node_or_null("CompactFloppyShell") == null:
+		add_child(CompactFloppyShell.build())
+		print_verbose("[Media] %s: a 3-inch disc" % rom_path.get_file())
+	var body := get_node_or_null("CartridgeMesh") as Node3D
+	if body != null:
+		body.visible = false
+	var label_mesh := get_node_or_null("LabelMesh") as MeshInstance3D
+	if label_mesh == null or not label_mesh.mesh is BoxMesh:
+		return          # the game's art is on it already
+	var lm := label_mesh.mesh.duplicate() as BoxMesh
+	lm.size = CompactFloppyShell.LABEL
+	label_mesh.mesh = lm
+	label_mesh.position = CompactFloppyShell.LABEL_AT
+	var lmat := StandardMaterial3D.new()
+	lmat.resource_local_to_scene = true
+	lmat.albedo_color = CompactFloppyShell.PAPER
+	lmat.roughness = 0.85
+	label_mesh.set_surface_override_material(0, lmat)
+	var lbl := get_node_or_null("GameLabel") as Label3D
+	if lbl != null:
+		lbl.position = label_mesh.position + Vector3(0.0, 0.0, 0.0005)
+		fit_title(lbl, Vector2(lm.size.x, lm.size.y) * 0.9)
 
 
 ## One round opening in the 5.25-inch jacket: a disc through it, `through` thick so
@@ -1393,11 +1425,13 @@ func _apply_label_art() -> void:
 ## The shape (width over height) a floppy's label takes a cover cut to, or 0 for anything that is not a floppy
 ## (a cartridge's label is a scan of the cartridge, and a cover on it would be wrong).
 func _label_from_cover_aspect() -> float:
+	var sizes := {MediaForm.KIND_FLOPPY: Vector2(0.070, 0.046), MediaForm.KIND_FLOPPY_525: Vector2(0.105, 0.031),
+		MediaForm.KIND_FLOPPY_3: Vector2(CompactFloppyShell.LABEL.x, CompactFloppyShell.LABEL.y)}
 	var k := kind()
-	if k != MediaForm.KIND_FLOPPY and k != MediaForm.KIND_FLOPPY_525:
+	if not sizes.has(k):
 		return 0.0
 	var mesh := get_node_or_null("LabelMesh") as MeshInstance3D
-	var size := Vector2(0.070, 0.046) if k == MediaForm.KIND_FLOPPY else Vector2(0.105, 0.031)
+	var size: Vector2 = sizes[k]
 	if mesh != null and mesh.mesh is BoxMesh:
 		size = Vector2((mesh.mesh as BoxMesh).size.x, (mesh.mesh as BoxMesh).size.y)
 	return size.x / size.y

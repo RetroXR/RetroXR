@@ -6,10 +6,15 @@
 class_name BuiltPlug
 extends RcaPlug
 
+## The drawing (a ConnectorShapes.plug_mesh key), where it is not the connector's own: a barrel
+## plug's connector is a standard many different moldings carry. "" draws the connector's.
+@export var shape := ""
+
 
 func _ready() -> void:
-	if not has_node("Shell") and ConnectorShapes.has_plug(connector):
-		var built := ConnectorShapes.plug_mesh(connector)
+	var drawn := shape if not shape.is_empty() else connector
+	if not has_node("Shell") and ConnectorShapes.has_plug(drawn):
+		var built := ConnectorShapes.plug_mesh(drawn)
 		var tip := MeshInstance3D.new()
 		tip.name = "PlugTip"
 		tip.mesh = built["mesh"]

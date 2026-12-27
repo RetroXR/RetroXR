@@ -231,6 +231,29 @@
 		"res://imported-assets/connectors/amiga_rgb_plug/amiga_rgb_din_plug_grain_normal.png",
 		"res://Shaders/cable.gdshader"
 	],
+	"token:amsoft_jy2": [
+		"res://Scenes/Objects/controllers/amstrad/amsoft_jy2.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
+	"token:amstrad_monitor_cable": [
+		"res://Scenes/Objects/cables/amstrad_monitor_cable.tscn",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://Shaders/cable.gdshader"
+	],
+	"token:amstrad_scart_cable": [
+		"res://Scenes/Objects/cables/amstrad_scart_cable.tscn",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://Textures/menu_copies/parts/m_2c4b487f33ee09875c09.res",
+		"res://imported-assets/connectors/scart_plug/scart_plug.glb",
+		"res://imported-assets/connectors/scart_plug/scart_plug_grain_normal.png",
+		"res://Shaders/cable.gdshader"
+	],
 	"token:antenna": [
 		"res://Scenes/Objects/appliances/antenna.tscn",
 		"res://Scenes/Objects/appliances/antenna_body.res",
@@ -3176,6 +3199,14 @@
 		"res://Shaders/connector.gdshader",
 		"res://Scenes/Objects/cables/rca_port.tscn"
 	],
+	"token:expansion:amstrad_ddi1": [
+		"res://Scenes/Objects/expansion.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/unit_lead_port.tscn"
+	],
+	"token:expansion:amstrad_ddi1_interface": [
+		"res://Scenes/Objects/expansion.tscn"
+	],
 	"token:expansion:apple2_disk2": [
 		"res://Scenes/Objects/expansion.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
@@ -4399,6 +4430,18 @@
 		"res://Scenes/Objects/cables/rca_port.tscn",
 		"res://Scenes/Objects/cables/rca_jack.tscn",
 		"res://Scenes/Objects/cables/rca_jack.res"
+	],
+	"token:model:amstradcpc:amstrad_cpc464_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/system_models/amstrad_cpc464_primitive.tscn",
+		"res://Scenes/Objects/cables/barrel_dc_port.tscn",
+		"res://Scenes/Objects/cables/amstrad_monitor_port.tscn"
 	],
 	"token:model:amstradcpc:pc_tower": [
 		"res://Scenes/Objects/system.tscn",
@@ -9890,6 +9933,40 @@
 		"res://Scenes/Objects/cables/displayport_port.tscn",
 		"res://imported-assets/connectors/displayport_port/displayport_socket.glb",
 		"res://imported-assets/connectors/displayport_port/displayport_socket_grain_normal.png"
+	],
+	"token:tv:amstrad_ctm644": [
+		"res://Scenes/Objects/tv.tscn",
+		"res://Shaders/tv_plastic.gdshader",
+		"res://Scenes/Objects/tv_models/tv_tube_collar.res",
+		"res://Scenes/Objects/tv_models/tv_screen_curved.res",
+		"res://Shaders/crt_effect.gdshader",
+		"res://Scenes/Objects/cables/rca_port.tscn",
+		"res://Scenes/Objects/cables/rca_jack.tscn",
+		"res://Scenes/Objects/cables/rca_jack.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/tv_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/tv_models/amstrad_ctm644.tscn",
+		"res://Scenes/Objects/cables/amstrad_monitor_in.tscn",
+		"res://Scenes/Objects/cables/barrel_dc_port.tscn"
+	],
+	"token:tv:amstrad_gt65": [
+		"res://Scenes/Objects/tv.tscn",
+		"res://Shaders/tv_plastic.gdshader",
+		"res://Scenes/Objects/tv_models/tv_tube_collar.res",
+		"res://Scenes/Objects/tv_models/tv_screen_curved.res",
+		"res://Shaders/crt_effect.gdshader",
+		"res://Scenes/Objects/cables/rca_port.tscn",
+		"res://Scenes/Objects/cables/rca_jack.tscn",
+		"res://Scenes/Objects/cables/rca_jack.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/tv_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/tv_models/amstrad_gt65.tscn",
+		"res://Scenes/Objects/cables/amstrad_monitor_in.tscn",
+		"res://Scenes/Objects/cables/barrel_dc_port.tscn"
 	],
 	"token:tv:atari_sc1224": [
 		"res://Scenes/Objects/tv.tscn",

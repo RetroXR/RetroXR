@@ -966,6 +966,19 @@ const _BLUEMSX_MACHINES := {
 }
 
 
+## cap32's CPC (CpcMachine.plan's answer, `running` once the core is up and is what it is to stay). A
+## GT65 on its MONITOR socket is `green`. Its two joystick sockets are ports 1 and 2: on "auto" the core
+## gives both to the first. Said both ways where another start would want the other, since a pinned
+## value stays in the core's saved options.
+static func cap32_machine(core: String, systemid: String, planned: Dictionary, running: bool, green: bool) -> Dictionary:
+	if core != CpcMachine.CORE or systemid != CpcMachine.SYSTEM:
+		return {}
+	return {"cap32_model": str(planned["model"] if running else planned["start_model"]),
+		"cap32_autorun": "enabled" if planned["autorun"] else "disabled",
+		"cap32_scr_tube": "green" if green else "color", "cap32_statusbar": "disabled",
+		"cap32_retrojoy0": "joystick_port1", "cap32_retrojoy1": "joystick_port2"}
+
+
 ## The Vita in the room has a touch screen on its face and a touchpad on its back,
 ## each its own surface: RetroSystem sends the front on port 0's pointer and the
 ## rear on port 1's (feed_touch_point), and RetroXR's vita3k reads them so under

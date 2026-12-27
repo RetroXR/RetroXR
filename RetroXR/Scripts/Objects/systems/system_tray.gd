@@ -431,6 +431,9 @@ func on_core_stopped() -> void:
 ## reaches the core when the lid shuts (sync_core) — a disc laid in an open tray
 ## has not been read by anything yet.
 func hot_swap_in() -> void:
+	if _host.expansion_launch().is_cpc():
+		_host.expansion_launch().sync_cpc()
+		return
 	if media_tray != null or not _host.is_powered_on or not supports_disk_control() \
 			or not disc_ejected or _host.rom_path.is_empty() \
 			or NetworkManager.is_event_applying():
@@ -476,6 +479,11 @@ func hot_swap_in() -> void:
 func media_left_running() -> void:
 	print("[RetroSystem] Media out: game keeps running (%s)" % _host.rom_path)
 	left_running = true
+	if _host.expansion_launch().is_cpc():
+		# The next start reads what is in the machine then, not this cassette.
+		_host.rom_path = ""
+		_host.expansion_launch().sync_cpc()
+		return
 	if media_tray == null and supports_disk_control() \
 			and not NetworkManager.is_event_applying():
 		request_disk_op(RetroSystem.DISK_OP_EJECT, "")
@@ -532,6 +540,12 @@ func request_disk_op(op: int, path: String) -> void:
 	# RequestDiskInfo issued at power-on drains AFTER an early lid press and
 	# reports the state from before it, quietly overwriting the truth.
 	_disk_call("RequestDiskInfo", [])
+
+
+## A medium into the CPC's drive or recorder, or ("") out of it (ExpansionLaunch.sync_cpc).
+func attach_cpc_image(unit: String, path: String) -> void:
+	disc_ejected = path.is_empty()
+	_disk_call("AttachUnitImage", [unit, path])
 
 
 ## True while the MSX's drive has nothing in it: the core is then told the path of no disk.

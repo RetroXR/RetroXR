@@ -242,6 +242,10 @@ func refresh_decoder() -> void:
 func carries_sound(system: Node3D) -> bool:
 	if not system.has_method("audio_route"):
 		return true
+	# A computer that plays through a loudspeaker of its own, with a VOLUME wheel on it (the CPC 464).
+	var model: Object = system.call("get_model") if system.has_method("get_model") else null
+	if model != null and model.has_method("sets_own_volume") and bool(model.call("sets_own_volume")):
+		return false
 	var sink: Variant = system.audio_route().get("tv")
 	return sink == null or sink == _tv
 

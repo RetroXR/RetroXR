@@ -27,7 +27,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 664
+const EXPECTED_CASES := 668
 
 var _only := ""
 var _dir := ""
@@ -2208,6 +2208,23 @@ func _group_cartshell() -> void:
 		"cartshell/kindless: a tape's is as without the shell")
 	key_after.free()
 	disk_api.withdraw()
+
+	# The 3-inch disc the game draws makes way for a mod's: left inside it, its case hid the label.
+	var cf2_api := _api("t.cs")
+	cf2_api.register_cart_shell("amstradcpc", {"bodies": [
+		{"id": "t.cs:usa", "model": usa, "size": usa_size}], "kinds": [MediaForm.KIND_FLOPPY_3]})
+	for modded: bool in [true, false]:
+		var cf2 := (load("res://Scenes/Objects/media/cartridge.tscn") as PackedScene).instantiate() as RetroCartridge
+		cf2.systemid = "amstradcpc"
+		cf2.rom_path = "/roms/amstradcpc/Game.dsk"
+		cf2.freeze = true
+		add_child(cf2)
+		await get_tree().process_frame
+		_ok(cf2.has_node("CartModel") == modded and cf2.has_node("CompactFloppyShell") != modded,
+			"cartshell/a 3-inch disc is %s alone" % ("the mod's" if modded else "the game's"))
+		cf2.free()
+		if modded:
+			cf2_api.withdraw()
 
 
 # ── cartadd/ ──────────────────────────────────────────────────────────────────

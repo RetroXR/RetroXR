@@ -1,5 +1,5 @@
 ## MediaForm — what PHYSICAL medium one game file is: a cartridge, a tape, a 5.25-inch
-## disk, a 3.5-inch disk or a disc.
+## disk, a 3.5-inch disk, a 3-inch disc (Amstrad's) or a disc.
 ##
 ## Most systems had one medium, and their answer is the system's (MediaDimensions:
 ## a disc system's games are discs, a floppy system's disks). A home computer had
@@ -21,9 +21,11 @@ const KIND_CART := "cart"
 const KIND_TAPE := "tape"
 const KIND_FLOPPY_525 := "floppy525"
 const KIND_FLOPPY := "floppy"
+## Amstrad's rigid 3-inch compact floppy disc.
+const KIND_FLOPPY_3 := "floppy3"
 const KIND_DISC := "disc"
 
-const KINDS: Array[String] = [KIND_CART, KIND_TAPE, KIND_FLOPPY_525, KIND_FLOPPY, KIND_DISC]
+const KINDS: Array[String] = [KIND_CART, KIND_TAPE, KIND_FLOPPY_525, KIND_FLOPPY, KIND_FLOPPY_3, KIND_DISC]
 
 ## The compact cassette's own bounds (generic/audio-cassette, side A +Z, head edge
 ## -Y): 100.4 x 63.8 x 12 mm. A tape piece is that size, whatever its system.
@@ -48,11 +50,13 @@ const CART_SIZES := {
 	"msx": Vector3(0.109, 0.0694, 0.0168),
 }
 
-## Systems whose medium is a cassette when the file says nothing: neither Sinclair ever had
-## a disk drive or a cartridge slot of its own.
+## Systems whose medium, when the file says nothing, no size table gives. A cassette for the
+## Sinclairs: neither ever had a disk drive or a cartridge slot of its own. The 3-inch disc for
+## the Amstrad CPC, whose drive took no other.
 const DEFAULT_KINDS := {
 	"zx81": KIND_TAPE,
 	"zxspectrum": KIND_TAPE,
+	"amstradcpc": KIND_FLOPPY_3,
 }
 
 ## Per-system extension -> kind. Only what differs from the system's default needs a
@@ -153,6 +157,15 @@ const EXTENSIONS := {
 		"dsk": KIND_FLOPPY, "m3u": KIND_FLOPPY,
 		"cas": KIND_TAPE,
 	},
+	# The Amstrad CPC (cap32's formats): 3-inch discs for the DDI-1 and lists of them, and an
+	# archive, which is mostly one; a snapshot (.sna), which a disc is the likeliest carrier of;
+	# cassettes; and the GX4000 and Plus machines' cartridge. The .tap and .voc the core also lists
+	# it does not open (RomCompat).
+	"amstradcpc": {
+		"dsk": KIND_FLOPPY_3, "m3u": KIND_FLOPPY_3, "zip": KIND_FLOPPY_3, "sna": KIND_FLOPPY_3,
+		"cdt": KIND_TAPE,
+		"cpr": KIND_CART,
+	},
 }
 
 ## systemid -> {ext: kind} a mod added (register_media "extensions"), laid over
@@ -248,6 +261,8 @@ static func size_of_kind(systemid: String, kind: String) -> Vector3:
 			return MediaDimensions.FLOPPY_525_SIZE
 		KIND_FLOPPY:
 			return MediaDimensions.FLOPPY_SIZE
+		KIND_FLOPPY_3:
+			return MediaDimensions.FLOPPY_3_SIZE
 	return Vector3.ZERO
 
 

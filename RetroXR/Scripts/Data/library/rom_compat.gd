@@ -41,13 +41,18 @@ const LAUNCH_PRIORITY := ["m3u", "cue", "gdi", "ccd", "mds"]
 ## Extensions this core declares, lowercase and without dots. Empty when no
 ## .info describes the core, which is not the same as "accepts nothing".
 static func extensions_for_core(core_name: String) -> Array[String]:
+	var unread: Array = _UNREAD.get(core_name, [])
 	var entry := CoreInfoDatabase.shared().get_by_core_name(core_name)
 	var exts: Array[String] = []
 	for e: String in str(entry.get("supported_extensions", "")).split("|"):
 		var s := e.strip_edges().to_lower()
-		if not s.is_empty() and s not in exts:
+		if not s.is_empty() and s not in exts and s not in unread:
 			exts.append(s)
 	return exts
+
+
+## What a core declares and does not open: cap32 (53ad3c3) starts on any of these as if with nothing.
+const _UNREAD := {"cap32": ["zip", "tap", "voc"]}
 
 
 ## Short human name for a core ("Handy", "Azahar"), for messages a player reads.

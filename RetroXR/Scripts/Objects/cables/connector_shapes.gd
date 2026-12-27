@@ -1281,7 +1281,8 @@ static func edge_plug(s: Sink, width: float, contacts: int, opts := {}) -> Dicti
 ## Whether plug_mesh builds `connector`'s plug.
 static func has_plug(connector: String) -> bool:
 	return connector in ["amiga_disk_plug", "cbm_serial", "cbm_cassette", "amiga1000_keyboard_plug",
-		"atari_sio", "atari_st_floppy", "atari_st_monitor_plug", "msx_tape", "msx_av_plug"]
+		"atari_sio", "atari_st_floppy", "atari_st_monitor_plug", "msx_tape", "msx_av_plug",
+		"amstrad_monitor_plug", "amstrad_monitor_5v", "amstrad_ddi1_ribbon"]
 
 
 ## A lead's plug in the game's plug frame (the mating stop at the origin, the connector on
@@ -1311,6 +1312,12 @@ static func plug_mesh(connector: String) -> Dictionary:
 				return _msx_tape_plug(s)
 			"msx_av_plug":
 				return _msx_tape_plug(s, "240-6")
+			"amstrad_monitor_plug":
+				return _amstrad_picture_plug(s)
+			"amstrad_monitor_5v":
+				return _amstrad_5v_plug(s)
+			"amstrad_ddi1_ribbon":
+				return _amstrad_ribbon_plug(s)
 			_:
 				return modular_plug(s)
 	var out := mesh_of(draw, MODULAR_PAINT if connector == "amiga1000_keyboard_plug" else {})
@@ -1425,6 +1432,64 @@ static func _msx_tape_plug(s: Sink, layout := "262") -> Dictionary:
 	return out
 
 
+## The DDI-1 ribbon's 34-way plug (amstrad/cpc/disk-plug): the black socket whose nose goes 8.8 into
+## the drive's header, its two rows of holes, an ear at each end, the bar over the ribbon, and the
+## ribbon folded over its back and away below it, 43.2 wide.
+static func _amstrad_ribbon_plug(s: Sink) -> Dictionary:
+	box(s, "body", Vector3(-23.93, -3.0, 0.0), Vector3(23.93, 3.0, 8.8), ["-z"])
+	box(s, "body", Vector3(-2.1, 3.0, 0.0), Vector3(2.1, 3.9, 8.4), ["-z", "-y"])
+	for i in 17:
+		for y: float in [-1.27, 1.27]:
+			var x := (float(i) - 8.0) * 2.54
+			s.quad("cavity", Vector3(x - 0.4, y - 0.4, 8.83), Vector3(x + 0.4, y - 0.4, 8.83), Vector3(x + 0.4, y + 0.4, 8.83),
+				Vector3(x - 0.4, y + 0.4, 8.83), Vector3.BACK)
+	box(s, "body", Vector3(-25.0, -3.4, -5.8), Vector3(25.0, 3.4, 0.0))
+	for x: float in [-31.0, 25.0]:
+		box(s, "body", Vector3(x, -3.0, -5.8), Vector3(x + 6.0, 3.0, -3.2))
+	# The ribbon: up the back in a roll, under the bar, away below.
+	box(s, "light", Vector3(-21.6, 0.2, -8.0), Vector3(21.6, 4.6, -5.0))
+	box(s, "light", Vector3(-21.6, -6.9, -8.7), Vector3(21.6, -4.0, -5.8))
+	box(s, "body", Vector3(-25.0, -4.0, -7.6), Vector3(25.0, 0.2, -5.8), ["+z"])
+	return {"exit": Transform3D(Basis.IDENTITY, Vector3(0.0, -6.4, -8.7) * MM), "size": Vector3(62.0, 11.9, 8.7) * MM, "tris": s.tris,
+		"paint": {"body": Color8(27, 27, 29), "light": Color8(132, 128, 132)}}
+
+
+## The Amstrad monitors' picture plug (amstrad/cpc/monitor-plug-din6): the nickel skirt 13.2 across
+## and 9.5 out, the round gray body 17.2 by 20.3 with fine rings over its back, the relief 22.4 in
+## ten rows of slots.
+static func _amstrad_picture_plug(s: Sink) -> Dictionary:
+	var out := din_plug(s, "240-6", {"body_size": [17.2, 20.3], "body_rings": [8, 10.0, 2.3],
+		"relief": [[4.95, 4.17, 22.4]], "relief_grooves": [0]})
+	_rings(s, "groove", 4.9, 4.17, -21.5, -42.0, 10, 1.15, 0.04)
+	out["tris"] = s.tris
+	out["paint"] = AMSTRAD_PLUG
+	return out
+
+
+## Their 5 V plug (monitor-plug-5v): the 5.5 barrel 11 out with its black tip ring, the gray body
+## widening from 9.0 to 10.6 over 22.9, the relief 20.2.
+static func _amstrad_5v_plug(s: Sink) -> Dictionary:
+	post(s, "metal", Vector2.ZERO, 2.75, 0.0, 9.75, 16, -1.0, false)
+	post(s, "core", Vector2.ZERO, 2.75, 9.75, 11.0, 16)
+	dot(s, "metal", Vector2.ZERO, 1.9, 11.02, 12)
+	dot(s, "cavity", Vector2.ZERO, 1.05, 11.04, 10)
+	face(s, "body", circle(4.1, 20), 0.0)
+	post(s, "body", Vector2.ZERO, 4.1, 0.0, -0.5, 20, 4.55, false)
+	post(s, "body", Vector2.ZERO, 4.55, -0.5, -16.5, 20, 5.1, false)
+	post(s, "body", Vector2.ZERO, 5.3, -16.5, -21.7, 20, -1.0, false)
+	band(s, "body", circle(5.3, 20), circle(5.0, 20), -16.5)
+	post(s, "body", Vector2.ZERO, 5.3, -21.7, -22.9, 20, 4.2)
+	_rings(s, "groove", 5.3, 5.3, -17.0, -21.6, 5, 0.35, 0.03)
+	var end := _relief(s, "body", -22.9, [[4.0, 3.59, 20.2]])
+	_rings(s, "groove", 4.0, 3.62, -23.9, -42.3, 10, 1.0, 0.04)
+	return {"exit": Transform3D(Basis.IDENTITY, Vector3(0, 0, end) * MM), "size": Vector3(10.6, 10.6, -end) * MM, "tris": s.tris,
+		"paint": AMSTRAD_PLUG}
+
+
+const AMSTRAD_PLUG := {"body": Color8(72, 74, 77), "groove": Color8(34, 35, 37), "metal": Color8(205, 203, 196),
+	"pin": Color8(214, 210, 200), "core": Color8(20, 20, 21)}
+
+
 ## The Datasette's 12-way edge plug (commodore/c64/datasette-plug): the light gray head 35 x 12
 ## and 42 long, the rim round its 31.5 x 8.4 mouth, the light contact insert over the board's
 ## dark slot with the six lower contacts glinting in it, the key, the ribbed grip on top and
@@ -1510,6 +1575,29 @@ static func sony_msx_plug(kind: String) -> Dictionary:
 	var built := {"mesh": out["mesh"], "exit": out["exit"], "tris": out["tris"]}
 	_plugs[key] = built
 	print("[Connectors] built Sony's MSX %s DE-9 plug: %d triangles" % [kind, int(out["tris"])])
+	return built
+
+
+## The JY-2 joystick's DE-9 (RetroXR-models amstrad/cpc/joystick-plug): one black molding, a hood
+## 20.5 x 14.6 x 21.3 with round shoulders behind, then the ribbed relief to 46.6.
+static func amsoft_jy2_plug() -> Dictionary:
+	if _plugs.has("amsoft_jy2"):
+		return _plugs["amsoft_jy2"]
+	var black := Color8(31, 31, 34)
+	var paint := {"light": black, "body": black, "groove": black.darkened(0.4), "cavity": Color(0.02, 0.02, 0.02)}
+	var draw := func(s: Sink) -> Dictionary:
+		var out := dsub_plug(s, "E", false, {"molded": true, "hood": "none"})
+		slab(s, "body", rrect(20.5, 14.6, 2.0, 3), -21.3, 0.0, false)
+		post(s, "body", Vector2.ZERO, 7.2, -21.3, -25.5, 20, 4.6)
+		_relief(s, "body", -25.5, [[4.4, 3.3, 21.1]])
+		for i in 4:
+			post(s, "body", Vector2.ZERO, 4.9 - 0.2 * float(i), -28.0 - 4.2 * float(i), -30.4 - 4.2 * float(i), 16)
+		out["exit"] = Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, -46.6) * MM)
+		return out
+	var out := mesh_of(draw, paint)
+	var built := {"mesh": out["mesh"], "exit": out["exit"], "tris": out["tris"]}
+	_plugs["amsoft_jy2"] = built
+	print("[Connectors] built the JY-2's DE-9 plug: %d triangles" % int(out["tris"]))
 	return built
 
 

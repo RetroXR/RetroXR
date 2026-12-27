@@ -66,6 +66,10 @@ const LABELS := {
 	"atari_sio": "an Atari serial bus (SIO) plug",
 	"atari_st_floppy": "an Atari ST disk drive plug (14-pin DIN)",
 	"atari_st_monitor_plug": "an Atari ST monitor plug (13-pin DIN)",
+	# The Amstrad CPC's MONITOR: its monitors' lead and the RGB SCART lead. The 5 V beside it is
+	# a barrel_5_5x2_1.
+	"amstrad_monitor_plug": "an Amstrad CPC monitor plug (6-pin DIN)",
+	"amstrad_ddi1_ribbon": "a DDI-1 disc drive ribbon plug (34-way)",
 	"amiga1000_keyboard_plug": "an Amiga 1000 keyboard plug (4P4C)",
 	# The MSX's own (the Sony HB-75P): its AUDIO/VIDEO and cassette DINs, and the HBD-50
 	# drive's 34-way plug on its interface cartridge's cord.
@@ -339,6 +343,8 @@ const CONTROLLER_PORTS := {
 	"atarist": "de9_controller",
 	# The MSX's two are its shape as well: a one-button Atari stick works as trigger A.
 	"msx": "de9_controller",
+	# The Amstrad CPC's one JOYSTICK, which a second stick reaches through the first (AmsoftJy2).
+	"amstradcpc": "de9_controller",
 }
 
 ## The connectors every room has a socket for, on the television, the wall and
@@ -381,6 +387,8 @@ const GAME_LEADS := {
 	"dc_av_plug": {"spawn": "dc_av_cable", "label": "Stereo AV Cable"},
 	# The 520ST has no television jack: a set takes it by SCART, its own monitors by their cable.
 	"atari_st_monitor_plug": {"spawn": "atari_st_scart_cable", "label": "RGB SCART Cable"},
+	# The CPC has none either: a set takes its picture by SCART (its sound is its own speaker's).
+	"amstrad_monitor_plug": {"spawn": "amstrad_scart_cable", "label": "RGB SCART Cable"},
 	"msx_av_plug": {"spawn": "msx_av_cable", "label": "A/V Cable"},
 	# A console's DIGITAL OUT (OPTICAL) to the amplifier's OPTICAL IN. Not ROOM: only
 	# the amplifier has the socket, so a console naming it is offered the lead.

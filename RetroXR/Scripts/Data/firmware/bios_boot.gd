@@ -470,6 +470,12 @@ const _ROWS := {
 		"no_content": true,
 		"why": "Starts to BASIC, or to C-BIOS's screen without a real BIOS",
 	},
+	"cap32/amstradcpc": {
+		"rom_in_core": true,
+		"empty_media": "",
+		"no_content": true,
+		"why": "Starts to BASIC: the core has the CPC's firmware inside",
+	},
 }
 
 

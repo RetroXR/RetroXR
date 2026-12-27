@@ -181,6 +181,12 @@ func is_monochrome() -> bool:
 	return false
 
 
+## True for a cabinet with a green tube (the Amstrad GT65). The set does not tint the picture: a
+## machine whose core draws a green screen asks it.
+func is_green_screen() -> bool:
+	return false
+
+
 func screen_seat() -> Variant:      return _seat("ScreenSeat")
 func port_seat() -> Variant:        return _seat("PortSeat")
 ## The DE-15, for a derived layout: present on the computer monitor (and the RETRO XR

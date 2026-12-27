@@ -222,6 +222,8 @@ func on_expansion_power(unit: RetroExpansion, live: bool) -> void:
 ## What the card says: the supply, and what to do about it.
 func _remedy(why: String) -> String:
 	var profile := PowerProfiles.for_machine(_host.model_id, _host.systemid)
+	if not str(profile.get("remedy", "")).is_empty():
+		return "%s. %s" % [why, profile["remedy"]]
 	if why.begins_with("Not plugged in") and not str(profile.get("brick", "")).is_empty():
 		return "%s. Its AC adapter is on its card in the spawn menu." % why
 	if why.begins_with("Not plugged in") and str(profile.get("inlet", "")) == CORD_INLET:

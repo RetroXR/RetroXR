@@ -139,6 +139,11 @@ const FLOPPY_SIZE := Vector3(0.090, 0.094, 0.0033)
 ## ScreenScraper's support-2D template draws it.
 const FLOPPY_525_SIZE := Vector3(0.1333, 0.1333, 0.0016)
 
+## Amstrad's 3-inch compact floppy disc (RetroXR-models amstrad/cpc/disc-cf2): a rigid case 80 mm
+## across, 100 deep, 5 thick. The label is toward -Y and the head window toward +Y, the edge that
+## goes into the drive first, as on the 3.5-inch disk.
+const FLOPPY_3_SIZE := Vector3(0.080, 0.100, 0.005)
+
 ## Floppy systems whose disk was the 5.25-inch one, out of FLOPPY_SYSTEMS below.
 ## Each is checked against ScreenScraper (2026-10-20), whose support-2D art draws a
 ## game's disk on a template of its kind: every disk title surveyed for these

@@ -1373,3 +1373,15 @@ card. Each has one input, `atari_st` (Source `ATARI_ST` 18, OSD MONITOR), declar
   the well in its right side. RGB/RVB and VIDEO pick the input and light their lamp; seven knobs, VOLUME
   and BRIGHTNESS the set's, the rest turn only; the mains cord is its own.
 - `CommodoreMonitorShell._side_knob` is a knob that turns about X; the SM124 and SC1224 use it too.
+
+### The Amstrad CPC's monitors, which power it (2026-12-26)
+
+- `tv:amstrad_gt65` (green) and `tv:amstrad_ctm644` (color), `AmstradMonitorShell`: one input, source 19
+  `AMSTRAD_CPC` (socket `AmstradIn`), and a 5 V outlet (`AmstradMonitorOutlet`, `DcOutlet/PowerOutlet`).
+- `amstrad_monitor_cable` carries both: a picture plug and a 5 V plug at each end. The outlet is live
+  while the set is on and plugged in; an outlet's owner may answer `mains_fault()`, which says why not. A
+  `PowerProfiles` row's `remedy` replaces the "No power" card's advice.
+- `amstrad_scart_cable` takes the picture to a set's SCART and **carries no 5 V**: the monitor is still
+  needed. With power simulation off, or no outlet in the room, the CPC runs regardless.
+- The green is the core's (`cap32_scr_tube`), set as the lead moves (`RetroSystem.refresh_cpc_monitor`).
+- Not known: which of the CTM644's two holes is which. Its socket is where the lead leaves the real one.

@@ -45,17 +45,16 @@ const _SCENES := "res://Scenes/Objects/system_models/"
 ## table and SystemInfo is a loaded resource; a new computer system therefore has to
 ## be added HERE as well as given its .tres, or it falls back to the procedural box.
 ##
-## Not all of these were towers — an Atari 800 and an Amstrad CPC are wedge keyboards
-## with the machine inside — so this is a stand-in for them in the same sense the
+## Not all of these were towers — an Amstrad PCW is a monitor with the machine inside —
+## so this is a stand-in for them in the same sense the
 ## procedural box was, just a far better one: it has the sockets their keyboard,
 ## mouse, monitor and speakers actually plug into.
 ##
-## Not the C64, the VIC-20, the C128, the Apple II, the Amiga, the two Sinclairs, the two Ataris and the MSX: each has its own body (c64_wedge,
+## Not the C64, the VIC-20, the C128, the Apple II, the Amiga, the two Sinclairs, the two Ataris, the MSX and the Amstrad CPC: each has its own body (c64_wedge,
 ## vic20_wedge, c128_flat, apple2e_primitive, amiga500_wedge, amiga1000_desktop,
-## zx81_primitive, zxspectrum_primitive, atari800xl_primitive, atari520st_primitive and
-## sony_hb75p_primitive), and the tower is not offered for them. A room saved with a tower for one becomes its own (RETIRED_ON).
+## zx81_primitive, zxspectrum_primitive, atari800xl_primitive, atari520st_primitive,
+## sony_hb75p_primitive and amstrad_cpc464_primitive), and the tower is not offered for them. A room saved with a tower for one becomes its own (RETIRED_ON).
 const _SHARED_TOWER_PLATFORMS: Array[String] = [
-	"amstradcpc",
 	"pc88", "pc98", "x1", "x68000", "spectravideo",
 	"fmtowns", "amstrad_pcw", "commander_x16", "rp6502",
 ]
@@ -178,6 +177,11 @@ const _ROWS: Dictionary = {
 	# joystick ports in its right side, and its back panel. The MSX's only body.
 	"sony_hb75p_primitive": {"platform": "msx", "label": "Sony Hit Bit HB-75P", "yields": true,
 		"scene": _SCENES + "sony_hb75p_primitive.tscn", "sockets": ["msx_av_plug", "scart_plug"]},
+	# The Amstrad CPC 464 (RetroSystemModelAmstradCpc464) at the sizes of RetroXR-models'
+	# amstrad/cpc/console: its 74 keys, the cassette deck under its lid, and the sockets of its
+	# back. Its 5 V comes from its monitor. The CPC's only body.
+	"amstrad_cpc464_primitive": {"platform": "amstradcpc", "label": "Amstrad CPC 464", "yields": true,
+		"scene": _SCENES + "amstrad_cpc464_primitive.tscn", "sockets": ["amstrad_monitor_plug"]},
 	# The Amiga 500 wedge (RetroSystemModelAmiga500) at the sizes of RetroXR-models'
 	# commodore/amiga500/console: its 94 keys, the internal drive in its right end with
 	# EJECT, the trapdoor bay the A501 goes in, the side expansion cover, and every socket
@@ -649,8 +653,9 @@ const RETIRED_ON := {
 	# 2026-12-23: nor for the ZX81 and the ZX Spectrum.
 	# 2026-12-24: nor for the Atari 8-bits and the ST.
 	# 2026-12-25: nor for the MSX (sony_hb75p_primitive).
+	# 2026-12-26: nor for the Amstrad CPC (amstrad_cpc464_primitive).
 	"pc_tower": ["c64", "vic20", "commodore_c128", "amiga", "apple2", "zx81", "zxspectrum",
-		"atari800", "atarist", "msx"] + SystemIds.PC_MEDIA,
+		"atari800", "atarist", "msx", "amstradcpc"] + SystemIds.PC_MEDIA,
 }
 
 

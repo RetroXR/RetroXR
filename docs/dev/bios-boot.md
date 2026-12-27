@@ -165,6 +165,10 @@ language, or EmuTOS (free), will do. Without the file the machine does not switc
 With it and no disk, the ST's own desktop. Both rows measured with the core's own ROMs and with
 `DevTools/cores/atari_test_media.py`'s `tos.img`, a test program: no real TOS was tried.
 
+**The Amstrad CPC needs no file**: cap32 has the 464's, the 6128's and AMSDOS's ROMs inside
+(`rom_in_core`) and starts to BASIC with nothing in it. How it is made a 464 with a disc interface is in
+expansion-carts.md.
+
 ### The MSX: blueMSX's machine profiles (2026-12-25)
 
 blueMSX's `bluemsx_msxtype` is the name of a folder in the `Machines/` of its system folder, taken

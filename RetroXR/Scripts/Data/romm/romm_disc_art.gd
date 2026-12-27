@@ -66,7 +66,7 @@ static func kind_of(systemid: String, file_name: String) -> String:
 	match MediaForm.kind_for(systemid, file_name):
 		MediaForm.KIND_DISC:
 			return KIND_DISC
-		MediaForm.KIND_FLOPPY, MediaForm.KIND_FLOPPY_525:
+		MediaForm.KIND_FLOPPY, MediaForm.KIND_FLOPPY_525, MediaForm.KIND_FLOPPY_3:
 			return KIND_FLOPPY
 	return ""
 

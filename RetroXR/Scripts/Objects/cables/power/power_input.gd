@@ -237,7 +237,10 @@ static func _own(supplied: bool, supply: String) -> Dictionary:
 static func describe_wall_plug(plug: Node3D) -> String:
 	if plug == null or not is_instance_valid(plug):
 		return "nothing"
-	var holder := PowerCord.socket_holding(plug)
+	var holder: Port = PowerCord.socket_holding(plug)
+	# A lead whose far end is a DC plug, in a DC socket (AmstradMonitorCable).
+	if holder == null and plug is RcaPlug:
+		holder = (plug as RcaPlug).seated_port()
 	if holder == null:
 		return "nothing"
 	if holder.get_parent() is WallOutlet:
@@ -250,6 +253,11 @@ static func describe_wall_plug(plug: Node3D) -> String:
 				else null
 			if MainsPower.socket_live(holder, {}):
 				return "a %s" % noun
+			# A fixture dead for a reason of its own, whatever its plug is in (a monitor's outlet
+			# with the monitor switched off).
+			var fault := str(at.call("mains_fault")) if at.has_method("mains_fault") else ""
+			if not fault.is_empty():
+				return "a %s that is %s" % [noun, fault]
 			var where := describe_wall_plug(up) if up != null else "nothing"
 			return "a %s that is %s" % [noun, "not plugged in" if where == "nothing"
 				else "in %s with no power" % where]

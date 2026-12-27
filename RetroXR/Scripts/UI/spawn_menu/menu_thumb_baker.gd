@@ -584,7 +584,7 @@ func _key_for(systemid: String, rom_path: String, as_case: bool) -> String:
 	# A floppy with no label scan wears the game's wheel (its logo) on its label (RetroCartridge._apply_label_art):
 	# one taken before the wheel was in is not this floppy. Floppies only, so no other game's key moves.
 	var medium := MediaForm.kind_for(systemid, rom_path)
-	if medium == MediaForm.KIND_FLOPPY or medium == MediaForm.KIND_FLOPPY_525:
+	if medium in [MediaForm.KIND_FLOPPY, MediaForm.KIND_FLOPPY_525, MediaForm.KIND_FLOPPY_3]:
 		var wheel := ScrapedArtCache.resolve(systemid, rom_path, "wheel")
 		parts.append("wheel:%s:%d" % [wheel.get_file(), FileAccess.get_modified_time(wheel) if not wheel.is_empty() else 0])
 	# A dump that is a unit (a Super Game Boy) is pictured in its market's shell

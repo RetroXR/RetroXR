@@ -6,7 +6,7 @@
 script = ExtResource("1")
 systemid = "amstradcpc"
 display_name = "Amstrad CPC"
-native_ports = 3
+native_ports = 2
 media_type = 0
 supports_multitap = false
 multitap_ports = 0

@@ -416,6 +416,17 @@ const _PERIPHERALS: Dictionary = {
 		{"kind": "peripheral", "label": "MOS-1 Mouse", "spawn": "sony_mos1"},
 		{"kind": "peripheral", "label": "KX-14CP1 Monitor", "spawn": "tv:sony_kx14cp1"},
 	],
+	# The CPC's monitors (AmstradMonitorShell), which are its power supply too, and their lead; the
+	# RGB SCART lead is Connectors.GAME_LEADS'.
+	# Amsoft's joystick (AmsoftJy2), which carries the second player's in its base; an Atari stick
+	# fits the same port. The DDI-1 and its interface come by their `fits`.
+	"amstradcpc": [
+		{"kind": "peripheral", "label": "JY-2 Joystick", "spawn": "amsoft_jy2"},
+		{"kind": "peripheral", "label": "CX40 Joystick", "spawn": "atari_2600_cx40"},
+		{"kind": "peripheral", "label": "GT65 Monitor (green)", "spawn": "tv:amstrad_gt65"},
+		{"kind": "peripheral", "label": "CTM644 Monitor (color)", "spawn": "tv:amstrad_ctm644"},
+		{"kind": "peripheral", "label": "CPC Monitor Lead (picture and 5 V)", "spawn": "amstrad_monitor_cable"},
+	],
 	"snes": [
 		{"kind": "peripheral", "label": "SNES Mouse", "spawn": "snes_mouse"},
 		# The N64's lead: Nintendo's SNS-008 shipped with the Super Nintendo first.
@@ -554,7 +565,7 @@ const _COMPUTER_INPUT: Array = [
 ## Computers whose case IS the keyboard (the C64's and the VIC-20's wedges, the C128) and that
 ## take no PC mouse: _COMPUTER_INPUT is not on their cards.
 const _OWN_KEYBOARD: Array[String] = ["c64", "vic20", "commodore_c128", "amiga", "apple2",
-	"zx81", "zxspectrum", "atari800", "atarist", "msx"]
+	"zx81", "zxspectrum", "atari800", "atarist", "msx", "amstradcpc"]
 
 ## How a computer's picture reaches its monitor. Listed for computers only: the
 ## sockets it fits are the PC tower's and the CRT monitor's, and a console has
