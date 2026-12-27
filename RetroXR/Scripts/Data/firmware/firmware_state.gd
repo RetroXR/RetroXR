@@ -11,8 +11,8 @@ extends RefCounted
 
 
 enum Status {
-	PRESENT,           ## There, and matching its published md5 if one exists.
-	MISMATCH,          ## There, but the md5 disagrees with the .info.
+	PRESENT,           ## There, and matching a published md5 if any exists.
+	MISMATCH,          ## There, but the md5 is none of the .info's.
 	MISSING_REQUIRED,  ## Absent, and the core needs it.
 	MISSING_OPTIONAL,  ## Absent, but the core runs without it.
 }
@@ -83,14 +83,14 @@ func _status_for(core_name: String, req: Dictionary, dest: String) -> Status:
 	if not FileAccess.file_exists(dest):
 		return Status.MISSING_OPTIONAL if optional else Status.MISSING_REQUIRED
 
-	var want := str(req.get("md5", ""))
+	var want: PackedStringArray = req.get("md5s", PackedStringArray())
 	if want.is_empty():
 		return Status.PRESENT
 
 	var got := _md5_of(core_name, str(req.get("path", "")), dest)
 	if got.is_empty():
 		return Status.PRESENT
-	return Status.PRESENT if got == want else Status.MISMATCH
+	return Status.PRESENT if want.has(got) else Status.MISMATCH
 
 
 func _md5_of(core_name: String, path: String, dest: String) -> String:

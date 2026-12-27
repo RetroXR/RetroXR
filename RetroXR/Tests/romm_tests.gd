@@ -53,6 +53,7 @@ func _ready() -> void:
 	_test_color_handhelds()
 	_test_arcade_boards()
 	_test_firmware_index()
+	_test_firmware_md5s()
 	_test_bios_download_all()
 	_test_stale_download_button()
 	_test_stats_unchanged()
@@ -509,6 +510,39 @@ func _test_firmware_index() -> void:
 	_eq(fw.find_for_system("psx").size(), 0, "fw/reindex clears other platforms")
 
 	fw.free()
+
+
+## A .info may list several good versions of one file, and any of them is the right file. Only the first was read once,
+## so a good syscard2.pce v2.1 showed as a wrong file.
+func _test_firmware_md5s() -> void:
+	var a := "a".repeat(32)
+	var b := "B".repeat(32)
+	var got := FirmwareRequirements.parse_notes_md5(
+		"(!) one.bin (md5): %s|(!) dir/My Rom.bin (md5): %s (v2.0), %s (v2.1)|(!) none.bin (md5): soon|a note" % [a, a, b])
+	_eq(Array(got.get("one.bin", [])), [a], "md5s/a single hash")
+	_eq(Array(got.get("dir/My Rom.bin", [])), [a, b.to_lower()], "md5s/every hash of a line, lowercased")
+	_eq(got.size(), 2, "md5s/a line with no hash names nothing")
+
+	var card: Dictionary = {}
+	for req: Dictionary in FirmwareRequirements.for_core("mednafen_saturn"):
+		if str(req["path"]) == "mpeg_card.bin":
+			card = req
+	_eq(Array(card.get("md5s", [])).size(), 8, "md5s/the Saturn's Video CD Card lists its eight versions")
+
+	var path := "user://firmware_md5s_test.bin"
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string("a card")
+	f.close()
+	var real := FileAccess.get_md5(path)
+	var S := FirmwareState.Status
+	var state := FirmwareState.new()
+	var req := {"path": "x.bin", "optional": true, "md5s": PackedStringArray([a, real])}
+	_eq(int(state._status_for("fakecore", req, path)), int(S.PRESENT), "md5s/the second version listed is the right file")
+	req["md5s"] = PackedStringArray([a])
+	_eq(int(state._status_for("fakecore", req, path)), int(S.MISMATCH), "md5s/a version not listed is a wrong file")
+	req["md5s"] = PackedStringArray()
+	_eq(int(state._status_for("fakecore", req, path)), int(S.PRESENT), "md5s/no hash listed, nothing to disagree with")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 
 ## The BIOS page's Download all, one per core section: what it would fetch (only plain files that are MISSING here and

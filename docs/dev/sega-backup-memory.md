@@ -225,8 +225,8 @@ same thing and with two pulled the card out whenever a cartridge came out.
 
 `ForcedCoreOptions.saturn_mpeg_card` pins the option both ways on Beetle. The card
 names `mpeg_card.bin` as firmware, so without the file its row reads "BIOS missing" and power-on refuses --
-RetroXR's `.info` overlay declares it (optional), with the md5 of the one dump
-tested, `b3841bb91201eee6c0db229b2c66d54c`, which is NOT a published hash; another
+RetroXR's `.info` overlay declares it (optional), with the md5s of the eight
+versions in the retrobios collection (only the PAL MK-80310, `b3841bb9...`, was tested); any other
 dump reads MISMATCH and still works. YabaSanshiro has no decoder, so the card's BOOT
 row runs Beetle, and so does each ROM cartridge's pair with it (a stack's recipe is
 keyed by every unit that names one, so `kof95|vcd_card` must be spelled out or the

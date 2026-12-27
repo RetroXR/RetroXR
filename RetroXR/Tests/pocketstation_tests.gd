@@ -315,7 +315,7 @@ func _test_core() -> void:
 	_eq(reqs.size(), 1, "core/pokket asks for one file")
 	var row: Dictionary = reqs[0] if not reqs.is_empty() else {}
 	_eq(str(row.get("path", "")), PocketStation.BIOS_FILE, "core/the file its unit looks for")
-	_eq(str(row.get("md5", "")), "", "core/with no md5, so a J110 that is not libretro's is not a wrong file")
+	_eq((row.get("md5s", ["key missing"]) as Array).size(), 0, "core/with no md5, so a J110 that is not libretro's is not a wrong file")
 	_ok(bool(row.get("optional", false)), "core/and optional, as libretro's entry has it")
 	# Pokket's only options are its IR link's, which a single unit never loads.
 	var defs := {"pokket_link_layout": 1, "pokket_link_audio": 2, "pokket_link_unit_b_id": 3, "pokket_other": 4}

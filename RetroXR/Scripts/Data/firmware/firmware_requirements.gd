@@ -21,7 +21,7 @@ const REQUIRED := "required"
 
 
 ## Every firmware entry one core declares.
-## Returns [{path, desc, optional: bool, md5: String, is_dir: bool}], in the
+## Returns [{path, desc, optional: bool, md5s: PackedStringArray, is_dir: bool}], in the
 ## order the .info lists them. Empty when the core declares none.
 static func for_core(core_name: String) -> Array[Dictionary]:
 	return from_info(CoreInfoDatabase.shared().get_by_core_name(core_name))
@@ -51,7 +51,8 @@ static func from_info(info: Dictionary) -> Array[Dictionary]:
 			# Anything not explicitly "true" is required. A handful of .info
 			# files omit _opt entirely, and those are all mandatory BIOSes.
 			"optional": str(info.get("firmware%d_opt" % i, "false")) == "true",
-			"md5": str(hashes.get(path, hashes.get(path.get_file(), ""))),
+			# Every version of the file the .info calls good; empty when it publishes none.
+			"md5s": hashes.get(path, hashes.get(path.get_file(), PackedStringArray())),
 			# pcsx2 declares "pcsx2/bios", a folder it only checks for existence.
 			"is_dir": path.get_extension().is_empty(),
 		})
@@ -80,12 +81,18 @@ static func native_library_path(path: String, os_name: String = OS.get_name()) -
 ## "ppge_atlas.zim" for the path "PPSSPP/ppge_atlas.zim"). Callers must try the
 ## path first, then its basename.
 ##
-## Returns { name: lowercase md5 }.
+## A file with several good versions lists them all in its one line, each hash
+## followed by whatever says which it is (geargrafx's syscard2.pce, the Saturn's
+## mpeg_card.bin):
+##   (!) <name> (md5): <32 hex> (v2.0), <32 hex> (v2.1)
+##
+## Returns { name: PackedStringArray of lowercase md5s }.
 static func parse_notes_md5(notes: String) -> Dictionary:
 	var out: Dictionary = {}
 	if notes.is_empty() or not notes.contains("(md5)"):
 		return out
 
+	var digest_re := RegEx.create_from_string("\\b[0-9a-fA-F]{32}\\b")
 	for chunk: String in notes.split("|"):
 		var marker := chunk.find("(md5)")
 		if marker < 0:
@@ -99,27 +106,15 @@ static func parse_notes_md5(notes: String) -> Dictionary:
 		if bullet >= 0:
 			name = name.substr(bullet + 3)
 		name = name.strip_edges()
+		if name.is_empty():
+			continue
 
-		var digest := chunk.substr(marker + 5).strip_edges()
-		# Skips the ":" and any spaces the .info happens to use.
-		while not digest.is_empty() and not _is_hex(digest[0]):
-			digest = digest.substr(1)
-		digest = digest.substr(0, 32).to_lower()
-
-		if not name.is_empty() and digest.length() == 32 and _is_hex_string(digest):
-			out[name] = digest
+		var digests: PackedStringArray = out.get(name, PackedStringArray())
+		for hit: RegExMatch in digest_re.search_all(chunk, marker + 5):
+			digests.append(hit.get_string().to_lower())
+		if not digests.is_empty():
+			out[name] = digests
 	return out
-
-
-static func _is_hex(c: String) -> bool:
-	return (c >= "0" and c <= "9") or (c >= "a" and c <= "f") or (c >= "A" and c <= "F")
-
-
-static func _is_hex_string(s: String) -> bool:
-	for i in range(s.length()):
-		if not _is_hex(s[i]):
-			return false
-	return true
 
 
 ## Absolute path a firmware entry must end up at for `core_name` to find it.

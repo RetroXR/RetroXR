@@ -157,7 +157,7 @@ func _registry() -> void:
 	for core: String in ["puae", "puae2021"]:
 		var caps := FirmwareRequirements.for_core(core).filter(func(f: Dictionary) -> bool:
 			return str(f.path).get_basename() == "capsimg")
-		_ok(caps.size() == 1 and caps[0].optional and str(caps[0].md5).is_empty()
+		_ok(caps.size() == 1 and caps[0].optional and caps[0].md5s.is_empty()
 				and str(caps[0].path) == FirmwareRequirements.native_library_path("capsimg.dll"),
 			"registry/%s lists capsimg, optional, under this platform's own name" % core, str(caps))
 	_eq([FirmwareRequirements.native_library_path("capsimg.dll", "Windows"),
