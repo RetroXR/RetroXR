@@ -129,6 +129,20 @@ const CARD_OUTPUTS := {"vga": ["Out_vga", "Out_rgb", "Out_ega", "Out_mono"], "li
 const CARD_GLYPH_AT := {"vga": Vector3(0.0, 0.0205, 0.0), "line_out": Vector3(0.0062, 0.0, 0.0)}
 
 
+## In a case's slot the edge of the opening cuts a jack's icon off, so it is printed on the sheet between this slot and the next: `side` 1
+## above it, -1 below (the highest slot, which has the board's sockets over it), 0 back on the bracket of a card taken out.
+const SLOT_GLYPH_AT := Vector3(0.0099, 0.0, -0.0017)
+
+
+static func set_slot_glyphs(root: Node3D, side: int) -> void:
+	var lbl := root.get_node_or_null("Glyph_line_out") as Label3D
+	var holder := root.get_node_or_null("Port_line_out") as Node3D
+	if lbl == null or holder == null:
+		return
+	var at: Vector3 = CARD_GLYPH_AT["line_out"] if side == 0 else Vector3(SLOT_GLYPH_AT.x * side, 0.0, SLOT_GLYPH_AT.z)
+	lbl.position = holder.position + at + Vector3(0, 0, -0.0006)
+
+
 static func _card_sockets(root: Node3D, r: Dictionary) -> void:
 	for o: Variant in r.get("outputs", []):
 		var id := str(o)

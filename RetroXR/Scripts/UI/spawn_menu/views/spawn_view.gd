@@ -787,7 +787,7 @@ func _populate_systems_tab() -> void:
 		return
 	var systems: Array = []
 	for systemid: String in _system_tab_ids():
-		var sysname: String = SystemIds.PC_NAME if systemid == "dos" else core_db.get_systemname_for_id(systemid)
+		var sysname := core_db.get_systemname_for_id(systemid)
 		var entry := {"systemid": systemid, "name": sysname}
 		var n := _card_items(systemid).size()
 		if n > 1:

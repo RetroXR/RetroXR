@@ -45,8 +45,8 @@ var through_missing := ""
 ## label when empty.
 var noun := ""
 ## The device's own MAIN POWER switch (the rocker on a PS2's or PS3's back), or null.
-## OFF, the device has no power whatever reaches it -- with power simulation off as
-## well: it is a switch the player threw. Duck-typed: is_on(). Whoever sets it calls
+## OFF, the device has no power whatever reaches it. With power simulation off it cuts
+## nothing, as a cord pulled out cuts nothing then. Duck-typed: is_on(). Whoever sets it calls
 ## MainsPower.changed when it moves (RetroSystemModel.build_main_power_rocker does).
 var main_switch: Object = null
 
@@ -129,7 +129,10 @@ func on_mains_changed() -> void:
 ## every bay); `live` adds the room's leniency.
 func evaluate() -> Dictionary:
 	if main_switch != null and is_instance_valid(main_switch) and not bool(main_switch.call("is_on")):
-		return _answer(false, false, "MAIN POWER is switched off (the switch on its back)")
+		var off := "MAIN POWER is switched off (the switch on its back)"
+		if not AppPrefs.power_simulation:
+			return _answer(true, false, "Power simulation off (Options) -- %s" % off)
+		return _answer(false, false, off)
 	var own := own_supply()
 	var supply := str(own["supply"])
 	if bool(own["supplied"]):

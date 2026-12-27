@@ -35,7 +35,7 @@ func _ready() -> void:
 	var pcs := view._systems_browser._systems.filter(func(row: Dictionary) -> bool:
 		return row.systemid in SystemIds.PC_MEDIA)
 	_eq(pcs.map(func(row: Dictionary) -> String: return row.systemid), ["dos", "scummvm"], "grid/one tile for DOS and Windows, and ScummVM's own")
-	_eq(pcs.front().name if not pcs.is_empty() else "", "PC (IBM Compatible)", "grid/PC hardware title")
+	_eq(pcs.front().name if not pcs.is_empty() else "", "DOS", "grid/the PC's tile is named DOS, as it was")
 	_ok(pcs.size() == 2 and str(pcs[1].name).contains("ScummVM"), "grid/and ScummVM's is named for it")
 	for sid: String in ["dos", "scummvm"]:
 		var rows := SpawnCatalog.items_for(sid)

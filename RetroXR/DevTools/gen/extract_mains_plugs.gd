@@ -18,6 +18,10 @@
 extends SceneTree
 
 const SRC := "res://imported-assets/connectors/mains_plug/"
+## The appliance end of a grounded lead (the C13, and the two-pin C17): RetroXR-models' generic/iec-c13-plug, in the same
+## frame, its origin where the inlet's mouth is when it is home and its front 12 mm inside. `-- --c13` bakes these alone.
+const C13_SRC := "res://imported-assets/connectors/iec_c13_plug/"
+const C13_PLUGS := {"iec_c13_plug_c13": "iec_c13_plug", "iec_c13_plug_c17": "iec_c17_plug"}
 const DST := "res://Scenes/Objects/cables/"
 
 ## glb (in SRC, without .glb) -> [the .res it writes, the model's origin in the plug's frame, mm]
@@ -45,16 +49,22 @@ const PLUGS := {
 
 func _init() -> void:
 	var failed := 0
+	for glb: String in C13_PLUGS:
+		if not _bake(glb, str(C13_PLUGS[glb]), Vector2.ZERO, C13_SRC):
+			failed += 1
+	if OS.get_cmdline_user_args().has("--c13"):
+		quit(1 if failed > 0 else 0)
+		return
 	for glb: String in PLUGS:
 		if not _bake(glb, str(PLUGS[glb][0]), PLUGS[glb][1]):
 			failed += 1
 	quit(1 if failed > 0 else 0)
 
 
-func _bake(glb: String, out: String, offset_mm: Vector2) -> bool:
-	var ps := load(SRC + glb + ".glb") as PackedScene
+func _bake(glb: String, out: String, offset_mm: Vector2, from := SRC) -> bool:
+	var ps := load(from + glb + ".glb") as PackedScene
 	if ps == null:
-		print("[extract] cannot load %s%s.glb" % [SRC, glb])
+		print("[extract] cannot load %s%s.glb" % [from, glb])
 		return false
 	var root: Node3D = ps.instantiate()
 	var mi := root.find_child("Plug", true, false) as MeshInstance3D

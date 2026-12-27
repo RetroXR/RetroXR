@@ -155,11 +155,15 @@ static func place_inlet(host: Node3D, port: Node3D, search: Node) -> void:
 
 
 ## How far a socket's drawn inlet stands out of its socket point along its +Z (its
-## "Inlet" mesh's front), so it can be set in flush; 0 for one with none.
+## "Inlet" mesh's front), so it can be set in flush; 0 for one with none. NEGATIVE for one whose
+## mouth is its socket point and which stands out of the face it is on (the C14 and C18, meta
+## "stands"): its socket goes that far out, or the face would cover the opening.
 static func inlet_proud(port: Node3D) -> float:
 	var inlet := port.get_node_or_null("Inlet") as MeshInstance3D
 	if inlet == null or inlet.mesh == null:
 		return 0.0
+	if inlet.mesh.has_meta(&"stands"):
+		return -float(inlet.mesh.get_meta(&"stands"))
 	# Half a millimetre short of flush: a face coplanar with the cabinet's z-fights it.
 	return maxf(0.0, (inlet.transform * inlet.get_aabb()).end.z - FACE_PROUD)
 

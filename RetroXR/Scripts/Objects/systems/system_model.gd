@@ -287,7 +287,8 @@ func build_power_rocker(power_btn: VRButton, cap: MeshInstance3D, out: Vector3,
 ## A MAIN POWER rocker (a PS2's or PS3's, on its back): the switch between the supply
 ## and the machine, not its POWER. OFF, the machine has no power at all, as unplugged
 ## (PowerInput.main_switch): the front button does nothing and a running machine goes
-## off. Where it was left IS saved (a lever, not in POWER_SWITCH_GROUP), and it starts
+## off -- while power simulation is on; with it off the rocker only moves. Where it was
+## left IS saved (a lever, not in POWER_SWITCH_GROUP), and it starts
 ## ON. Arguments as build_power_rocker's.
 func build_main_power_rocker(cap: MeshInstance3D, out: Vector3, on_half: Vector3,
 		throw_deg := 8.0, drawn_deg := 0.0) -> RockerSwitch:

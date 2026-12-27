@@ -15,7 +15,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 854
+const EXPECTED_CASES := 861
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const RockerChecks := preload("res://Tests/power_rocker_checks.gd")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
@@ -808,6 +808,22 @@ func _group_gap() -> void:
 			break
 	await _wait(2)
 	_ok(line_out.visible and line_out.enabled, "gap/a sound card brings the line out")
+	_check_slot_covers(m, board)
+	var sound_slot: XRToolsSnapZone = null
+	for z: XRToolsSnapZone in board.sockets():
+		if z.picked_up_object == snd:
+			sound_slot = z
+	var icon := snd.get_node("Look/Glyph_line_out") as Label3D
+	var on_sheet := (m.global_transform.affine_inverse() * icon.global_position).z
+	sound_slot.drop_object()
+	await _wait(3)
+	var on_card := icon.position.z
+	_ok(on_sheet < -0.2106 and on_sheet > -0.2150 and on_card > -0.0625, "slots/the speaker icon is on the sheet over the slot, and back on the card taken out", "%.4f, %.4f" % [on_sheet, on_card])
+	_check_slot_covers(m, board)
+	await _seat(sound_slot, snd)
+	await _wait(2)
+	var inlet := m.get_node("Back/PowerInlet") as Node3D
+	_ok(inlet.basis.y.y > 0.99 and inlet.basis.z.z < -0.99, "slots/the mains lead goes in with its chamfers up, as the inlet's are")
 	# The parts' own connectors are the ones drawn: the case draws none, and its plug zones stand on them.
 	await _wait(40)
 	var holders := m._connector_holders()
@@ -985,11 +1001,44 @@ func _group_preset() -> void:
 # ── save/ ─────────────────────────────────────────────────────────────────────
 
 ## The rocker on the power supply's plate (RetroSystemModel.build_main_power_rocker on the case's own cap).
+## A card takes its slot's cover off, and its bracket stands behind the floor of the pocket in the back: all of it that is past that is what
+## goes through the slot's window, or the folded end in the pocket, no further out than the back itself (RetroXR-models generic/pc-case, SLOTS).
+func _check_slot_covers(m: RetroSystemModelPCModular, board: PcPart) -> void:
+	var wrong: Array[String] = []
+	var out: Array[String] = []
+	var cards := 0
+	for slot in 5:
+		var zone := board.get_node_or_null("Slot%d" % slot) as XRToolsSnapZone
+		var card := zone.picked_up_object as PcPart if zone != null and is_instance_valid(zone.picked_up_object) else null
+		var covers: Array = m._slot_covers.get(slot, [])
+		if covers.is_empty() or covers.any(func(c: MeshInstance3D) -> bool: return c.visible != (card == null)):
+			wrong.append("slot %d: %d covers" % [slot, covers.size()])
+		if card == null:
+			continue
+		cards += 1
+		var bracket := card.get_node("Look/Bracket") as MeshInstance3D
+		var to_case := m.global_transform.affine_inverse() * bracket.global_transform
+		var mid := 101.8 + 20.3 * slot
+		for v: Vector3 in bracket.mesh.get_faces():
+			var p := to_case * v * 1000.0
+			var window := p.x > -27.0 and p.x < 82.4 and absf(p.y - mid) < 6.9
+			var folded := p.x > -38.0 and p.x < -28.0 and p.z > -221.5
+			if p.z < -210.55 and not window and not folded:
+				out.append("%s %s" % [card.part_id, p])
+	_ok(wrong.is_empty() and cards > 0, "slots/an empty slot has its cover on, a card's is off (%d cards)" % cards, str(wrong))
+	_ok(out.is_empty(), "slots/a card's bracket is sunk in the back, only its sockets come through (%d cards)" % cards, str(out.slice(0, 3)))
+
+
 func _group_supply() -> void:
 	var sys := await _pc("dos")
 	var m := _model(sys)
 	var sw := m.main_power_rocker()
 	var input := PowerInput.of(sys)
+	# The switch cuts the supply only while power simulation is on (power_tests main/).
+	var simulated := AppPrefs.power_simulation
+	AppPrefs.power_simulation = true
+	MainsPower.changed(get_tree())
+	await _wait(3)
 	_ok(sw != null and input != null and input.main_switch == sw, "supply/the power supply's switch is the PC's main switch")
 	if sw == null or input == null:
 		return
@@ -1044,6 +1093,11 @@ func _group_supply() -> void:
 	await _wait(5)
 	_eq(ran[0], false, "supply/switched off there, the start is dropped")
 	_ok(not sys.is_post_running() and not sys.is_powered_on, "supply/and the PC is off")
+	AppPrefs.power_simulation = false
+	MainsPower.changed(get_tree())
+	await _wait(3)
+	_ok(input.is_live() and not sw.is_on(), "supply/with power simulation off, the switch cuts nothing")
+	AppPrefs.power_simulation = simulated
 
 
 func _group_save() -> void:

@@ -1,6 +1,6 @@
 # PC (IBM Compatible)
 
-The Systems menu offers one modular tower for all entries in `SystemIds.PC_MEDIA`, under two tiles: "PC (IBM Compatible)" for DOS and
+The Systems menu offers one modular tower for all entries in `SystemIds.PC_MEDIA`, under two tiles: "DOS" (its name before the modular PC, back since 2026-12-26; the machine itself is "PC (IBM Compatible)") for DOS and
 Windows, and ScummVM's own (since 2026-12-26: folded into the PC's it read as removed), whose card is the PC's. Keep the library IDs
 `dos`, `win`, `win3x`, `win9x` and `scummvm` when searching for games, syncing with RomM or resolving
 save paths. The old folder aliases still belong to their original libraries. A saved closed PC gets
@@ -302,7 +302,7 @@ put up by `RetroSystemModelPCModular._build_shell`. The front is still the share
   still has its plain block (hidden) for a size. Each `Blank_<kind>` is shown while its bay is empty.
 - The tower scene's `FanGrille`, `FanHole`, `Screws` and `PowerInletVisual` are hidden: `Back` draws its own.
 - **The mains inlet and the monitor outlet come from RetroXR-models' `common/boardkit/iec.py`**, a faceted builder on the sizes of
-  `common/iec_inlet.py` (the game's own is `ConnectorShapes.iec_inlet`). The lead's plug stops against the inlet's collar, so `PowerInlet` moves to
+  `common/iec_inlet.py` (the game's own is `ConnectorShapes.iec_inlet`). A plug's origin is the inlet's mouth (power.md), so `PowerInlet` moves to
   `INLET_MOUTH_Z`: change the collar and that number together.
 - The outlet and the red 115/230 V selector are drawn only: neither does anything.
 - **The rocker beside the selector is the PC's main switch** (2026-12-26, `_build_supply_switch` over `RetroSystemModel.build_main_power_rocker`,
@@ -312,7 +312,13 @@ put up by `RetroSystemModelPCModular._build_shell`. The front is still the share
   no pocket is carved for the laser. Its size is an estimate. `pc_modular_tests supply/`. Headset feel OWED.
 - **A supply lost during the BIOS screen drops the start** (`SystemPower._on_power_changed` asks `is_post_running` too): it only looked at
   `is_powered_on`, so a PC unplugged while it typed started its core with no power.
-- A slot's cover lies 1.6 mm behind the back sheet, so a card's bracket covers it and nothing is switched.
+- **The board's sockets and the card slots are SUNK in a pocket of the back** (2026-12-26, `SLOTS` / `IO` / `SUNK` in build_case.py;
+  `PcCaseLayout.BOARD_AT` is the same 14 mm in). A card's bracket stands behind the pocket's floor and only its sockets come through the opening;
+  its top end folds OUTWARD, as every real card's does, onto a ledge with the screws in the pocket, and ends level with the back. Two versions
+  before it were wrong: brackets lying on the outside, and a field pressed OUT of the back with a strip over the folded ends. Move the board and
+  the case's models together: the ribbon and power leads to the board are in the case's frame.
+- **`SlotCover<n>` is a node a slot, hidden while a card is in it** (`_apply_slot_covers`); before, it stayed behind the card. A sound card's
+  icon moves onto the sheet over its slot meanwhile (`PcPartLook.set_slot_glyphs`): the opening's edge cut it. `pc_modular_tests slots/`.
 - The far level's back is a picture alone; what is modeled up close is painted under itself. Move a socket and move its painting too.
 - `pc_modular_probe`: a shut PC is 45,000-47,000 triangles (every pass counted) in 112-115 draws; it was about 35,000 in 130-133.
   `pc_modular_tests gap/ shut/`. Quest and headset OWED.

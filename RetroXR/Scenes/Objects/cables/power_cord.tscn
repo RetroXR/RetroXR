@@ -11,7 +11,7 @@
 size = Vector3(0.0206, 0.0236, 0.0425)
 
 [sub_resource type="BoxShape3D" id="Shape_c13"]
-size = Vector3(0.032, 0.025, 0.063)
+size = Vector3(0.027, 0.0203, 0.0475)
 
 [sub_resource type="BoxShape3D" id="Shape_pointer"]
 size = Vector3(0.0326, 0.0356, 0.0465)
@@ -62,7 +62,7 @@ freeze_mode = 1
 script = ExtResource("2_plug")
 connector = "iec_c13_plug"
 [node name="CollisionShape3D" type="CollisionShape3D" parent="AppliancePlug"]
-transform = Transform3D(1,0,0,0,1,0,0,0,1,0,0,-0.0307)
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0,0,-0.0238)
 shape = SubResource("Shape_c13")
 [node name="PlugTip" type="MeshInstance3D" parent="AppliancePlug"]
 mesh = ExtResource("4_c13")

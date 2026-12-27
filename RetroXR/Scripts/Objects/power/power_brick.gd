@@ -663,7 +663,9 @@ func _make_inlet(at: Vector3, box: AABB) -> void:
 	_body.add_child(inlet)
 	var out := _face_normal(at, box.get_center(), box.size)
 	inlet.transform = Transform3D(_facing(out), at)
-	if _model_scene != null:
+	if _model_scene == null:
+		inlet.position -= out * minf(0.0, ApplianceMains.inlet_proud(inlet))
+	else:
 		var own := inlet.get_node_or_null("Inlet") as Node3D
 		if own != null:
 			own.visible = false

@@ -1,4 +1,5 @@
-## Bakes the IEC appliance connectors (C7, C8, C13, C14) and the travel adapters.
+## Bakes the IEC appliance connectors (C7, C8, C14, C18) and the travel adapters. The C13 and C17
+## plugs are models (extract_mains_plugs.gd).
 ## Connector mating planes are z=0; plugs point +Z into sockets and cords leave -Z.
 ##
 ## The wall plugs are models now (RetroXR-models' generic/mains-plug), baked into
@@ -17,9 +18,9 @@ const Specs := preload("res://DevTools/gen/mains_specs.gd")
 func _init() -> void:
 	# `-- --adapters` bakes the travel adapters alone, leaving the plugs be.
 	var adapters_only := OS.get_cmdline_user_args().has("--adapters")
-	# `-- --c17` bakes the two-pin C17 plug and C18 inlet alone.
-	if OS.get_cmdline_user_args().has("--c17"):
-		_bake_c13(false)
+	# `-- --c14` bakes the C14 and C18 inlets alone.
+	if OS.get_cmdline_user_args().has("--c14"):
+		_bake_c14()
 		_bake_c14(false)
 		quit()
 		return
@@ -28,8 +29,8 @@ func _init() -> void:
 	if adapters_only:
 		quit()
 		return
-	_bake_c13()
 	_bake_c14()
+	_bake_c14(false)
 	_bake_c7(false)
 	_bake_c7(true)
 	_bake_c8(false)
@@ -84,58 +85,22 @@ func _bake_c8(polarized: bool) -> void:
 	var suffix := "_polarized" if polarized else ""
 	_save(DIR + "iec_c8%s_inlet.res" % suffix,plastic,metal,true)
 
-## `earth` false is the C17: the C13's moulding with no earth contact (IEC 60320,
-## the same outline, so a C17 also goes into a C14). Two contacts only.
-func _bake_c13(earth := true) -> void:
-	var plastic := _begin(PlugMats.matte_vertex(Color(0.045,0.045,0.050)))
-	# IEC 60320 C13 overmold. The mating face is the real keyed six-sided outline;
-	# its clipped upper corners are the feature that distinguishes it at a glance.
-	var face0 := _iec_ring(0.000,0.0270,0.0196)
-	var face1 := _iec_ring(-0.003,0.0287,0.0210)
-	# Schurter 4782 face/body envelope: 28.7 x 21 mm.
-	var body_back := _round_ring(-0.038,0.01435,0.0105,0.0040)
-	_loft(plastic,face0,face1,40)
-	# Equal vertex counts (24) let the keyed face ease into the rounded hand grip.
-	_loft(plastic,face1,body_back,41)
-	var boot := [
-		body_back,
-		_round_ring(-0.042,0.0118,0.0090,0.0038),
-		_round_ring(-0.046,0.0125,0.0097,0.0040), # relief rib
-		_round_ring(-0.050,0.0102,0.0078,0.0035),
-		_round_ring(-0.054,0.0109,0.0085,0.0038), # relief rib
-		_round_ring(-0.058,0.0068,0.0058,0.0028),
-		_round_ring(-0.062,0.00425,0.00425,0.00425), # 8.5 mm cable entry
-	]
-	_loft_chain(plastic,boot,42); _cap(plastic,boot[-1],Vector3(0,0,-0.062),false)
-	_cap(plastic,face0,Vector3(0,0,0),true)
-	# Three recessed female contacts in the standard two-over-one arrangement.
-	var dark := _part(plastic,PlugMats.matte_vertex(Color(0.008,0.008,0.010)))
-	for p in _iec_contacts(earth):
-		_box(plastic, Vector3(p.x,p.y,0.0006), Vector3(0.0032,0.0068,0.0012))
-	_save(DIR + ("iec_c13_plug.res" if earth else "iec_c17_plug.res"), plastic, dark)
-
-## `earth` false is the C18: the C14's shroud with no earth pin (a Philips CD-i's
-## MAINS A.C.). It takes a C17 and, the outline being the same, a C13.
+## The C14 inlet, and with `earth` false the C18 (a Philips CD-i's MAINS A.C.; it takes a C17 and,
+## the outline being the same, a C13): ConnectorShapes.iec_inlet, on this family's one surface. Its
+## mouth is at z 0, where a plug's origin stands when it is home, and the block runs back to the face
+## it is on: STANDS out of it (meta "stands", ApplianceMains.inlet_proud), as these go on solid backs.
+const STANDS_MM := 1.5
 func _bake_c14(earth := true) -> void:
-	var plastic := _begin(PlugMats.matte_vertex(Color(0.035,0.035,0.040)))
-	# Schurter 6067: 48 x 22.2 flange, 27 x 19.6 panel body and about 24.8
-	# mm total depth. The keyed shroud projects 8 mm; pins stay INSIDE it.
-	_box(plastic, Vector3(0,0,-0.0015), Vector3(0.048,0.0222,0.003))
-	_box(plastic, Vector3(0,0,-0.0139), Vector3(0.027,0.0196,0.0248))
-	var shroud0 := _iec_ring(0.000,0.0270,0.0196)
-	var shroud1 := _iec_ring(0.008,0.0270,0.0196)
-	_loft(plastic,shroud1,shroud0,70)
-	var metal := _part(plastic,PlugMats.metal_vertex(Color(0.68,0.69,0.66)))
-	for p in _iec_contacts(earth):
-		_box(plastic, Vector3(p.x,p.y,0.004), Vector3(0.0020,0.0055,0.008))
-	_save(DIR + ("iec_c14_inlet.res" if earth else "iec_c18_inlet.res"), plastic, metal, true)
-
-## Line and neutral over the earth, two-over-one; no earth on a C17/C18.
-func _iec_contacts(earth: bool) -> Array[Vector2]:
-	var out: Array[Vector2] = [Vector2(-0.007,0.0048), Vector2(0.007,0.0048)]
-	if earth:
-		out.append(Vector2(0,-0.0060))
-	return out
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var paint := {"core": PlugMats.matte_vertex(Color(0.035,0.035,0.040)), "cavity": PlugMats.matte_vertex(Color(0.004,0.004,0.004)),
+		"metal": PlugMats.metal_vertex(Color(0.68,0.69,0.66))}
+	var sink := ConnectorShapes.Sink.new({"core": st, "cavity": st, "metal": st}, Transform3D.IDENTITY, paint)
+	ConnectorShapes.iec_inlet(sink, "c14" if earth else "c18", STANDS_MM, false)
+	st.set_material(PlugMats.connector())
+	var mesh := st.commit()
+	mesh.set_meta("stands", STANDS_MM * 0.001)
+	var path := DIR + ("iec_c14_inlet.res" if earth else "iec_c18_inlet.res")
+	print("[gen] %s err=%d size=%s" % [path, ResourceSaver.save(mesh, path), mesh.get_aabb()])
 
 ## A SurfaceTool with the moulding's vertex class set, ready for its geometry.
 func _begin(cls: Color) -> SurfaceTool:
@@ -209,18 +174,6 @@ func _round_ring(z: float, hx: float, hy: float, radius: float) -> PackedVector3
 			var a := deg_to_rad(float(corner)*90.0+float(sample)*15.0)
 			var p: Vector2 = centres[corner]+Vector2(cos(a),sin(a))*r
 			out.append(Vector3(p.x,p.y,z))
-	return out
-
-## Six-sided C13 outline, with four samples along each edge so it can loft to the
-## 24-point rounded body without collapsed or twisted triangles.
-func _iec_ring(z: float, width: float, height: float) -> PackedVector3Array:
-	var hx := width*0.5; var hy := height*0.5; var clip := 0.0037
-	var corners := [Vector2(hx-clip,hy),Vector2(-hx+clip,hy),Vector2(-hx,hy-clip),Vector2(-hx,-hy),Vector2(hx,-hy),Vector2(hx,hy-clip)]
-	var out := PackedVector3Array()
-	for i in 6:
-		var a: Vector2 = corners[i]; var b: Vector2 = corners[(i+1)%6]
-		for s in 4:
-			var p := a.lerp(b,float(s)/4.0); out.append(Vector3(p.x,p.y,z))
 	return out
 
 ## 24-point C7/C8 mating outline. Both variants keep identical topology so the

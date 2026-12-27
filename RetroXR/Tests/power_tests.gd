@@ -352,7 +352,7 @@ func _test_strip_switch() -> void:
 
 func _test_main_power() -> void:
 	_new_room()
-	# Power simulation off: everything is powered, so the switch alone can cut it.
+	# Powered (simulation off) with the switch ON, then the simulation on and its cord put away (plugged in).
 	AppPrefs.power_simulation = false
 	var sys := await _machine("ps2")
 	var model := sys.get_model()
@@ -371,8 +371,15 @@ func _test_main_power() -> void:
 		"main/a MAIN POWER rocker starts ON (its I half in), and the machine has power")
 	sw.set_on(false)
 	await _wait(3)
+	_ok(input.is_live() and not sw.is_on() and input.describe().contains("MAIN POWER"),
+		"main/with power simulation off, switched OFF it cuts nothing", input.describe())
+	AppPrefs.power_simulation = true
+	var put_away := _HiddenCord.new()
+	input.captive = put_away
+	MainsPower.changed(get_tree())
+	await _wait(3)
 	_ok(not input.is_live() and input.why_not().contains("MAIN POWER"),
-		"main/switched OFF the machine has no power, simulation off or not", input.why_not())
+		"main/with it on, OFF is no power, plugged in or not", input.why_not())
 	sys.toggle_power()
 	await _wait(2)
 	_ok(not sys.is_powered_on, "main/and its POWER does nothing")
@@ -398,8 +405,14 @@ func _test_main_power() -> void:
 		await _wait(2)
 		_ok(toggle.button_pressed, "main/thrown by hand, the menu's row follows")
 	ui.queue_free()
-	AppPrefs.power_simulation = true
+	input.captive = null
+	put_away.free()
 	await _clear()
+
+
+## A cord put away, for a machine that is plugged in out of sight.
+class _HiddenCord extends Node:
+	var hidden := true
 
 
 # ── PowerInput ───────────────────────────────────────────────────────────────
@@ -1871,6 +1884,22 @@ func _test_iec_draw() -> void:
 			_ok(squared == (kind == "c8p") and not Geometry2D.is_point_in_polygon(Vector2(-7.6, 3.6), open)
 					and middle.is_empty() and pins.size() == mm_metal.size() and not pins.is_empty(),
 				"iecdraw/%s: two pins 8.6 apart, %s" % [kind, "the +X lobe squared" if kind == "c8p" else "both lobes round"])
+	# The C13 and C17 plugs go INTO those openings: what stands past their mouth is inside the outline, the right way up, and nearly to the floor.
+	for plug: String in ["iec_c13_plug", "iec_c17_plug"]:
+		var mesh := load("res://Scenes/Objects/cables/%s.res" % plug) as Mesh
+		var open := ConnectorShapes.c14_opening()
+		var clear := true
+		var deep := 0.0
+		for v: Vector3 in mesh.get_faces():
+			if v.z > 0.0001:
+				deep = maxf(deep, v.z * 1000.0)
+				# A seated plug is turned half round to face the inlet: its +X is the inlet's -X.
+				clear = clear and Geometry2D.is_point_in_polygon(Vector2(-v.x, v.y) * 1000.0, open)
+		_ok(clear and deep > 11.0 and deep < float((ConnectorShapes.IEC_C14 as Dictionary)["depth"]),
+			"iecdraw/%s: its front goes inside the inlet" % plug, "%.1f mm in, %s" % [deep, "clear" if clear else "through the wall"])
+	for port: String in ["iec_c14_inlet", "iec_c18_inlet"]:
+		var mesh := load("res://Scenes/Objects/cables/%s.res" % port) as Mesh
+		_ok(absf(mesh.get_aabb().end.z) < 0.0001 and mesh.has_meta(&"stands"), "iecdraw/%s: its mouth is where the plug's is" % port, str(mesh.get_aabb()))
 	_ok(not ConnectorShapes.has_iec_inlet("dc") and ConnectorShapes.iec_cutout("dc") == Vector2.ZERO, "iecdraw/a DC jack is not an IEC inlet")
 
 

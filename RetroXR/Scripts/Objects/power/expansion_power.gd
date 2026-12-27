@@ -175,6 +175,9 @@ static func place(unit: RetroExpansion, jack: Port, markers: Array = SystemPower
 	var basis := Basis(x, out.cross(x), out)
 	var inlet := jack.get_node_or_null("Inlet") as MeshInstance3D
 	var depth := (inlet.transform * inlet.get_aabb()).end.z if inlet != null and inlet.mesh != null else 0.0
+	# On a plain box an inlet drawn standing out of its face goes that far out (inlet_proud).
+	if not on_model and ApplianceMains.inlet_proud(jack) < 0.0:
+		depth = ApplianceMains.inlet_proud(jack)
 	jack.transform = Transform3D(basis, mouth - out * depth)
 	if on_model:
 		for drawn: String in ["Inlet", "DcMouth", "DcPin"]:

@@ -217,11 +217,11 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.05, 0.13, -0.222)
 
 ; Grounded IEC C14 mains inlet at the lower rear, clear of the signal I/O.
 [node name="PowerInletVisual" type="MeshInstance3D" parent="Back"]
-transform = Transform3D(-1,0,0,0,1,0,0,0,-1,0.055,0.075,-0.222)
+transform = Transform3D(-1,0,0,0,1,0,0,0,-1,0.055,0.075,-0.2215)
 mesh = ExtResource("7_c14")
 
 [node name="PowerInlet" parent="Back" instance=ExtResource("6_powerport")]
-transform = Transform3D(1,0,0,0,-1,0,0,0,-1,0.055,0.075,-0.226)
+transform = Transform3D(-1,0,0,0,1,0,0,0,-1,0.055,0.075,-0.2215)
 connector = "iec_c13_plug"
 
 ; PS/2 keyboard + mouse receptacles, on the I/O panel near the top of the back —

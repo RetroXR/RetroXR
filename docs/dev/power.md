@@ -62,10 +62,11 @@ because nothing in it could ever be plugged in. The Arcade Room and the bedroom 
 - **A MAIN POWER switch cuts a machine's supply** (2026-12-17, `PowerInput.main_switch`,
   `RetroSystemModel.build_main_power_rocker`): the rocker on a fat PS2's and a PS3's back
   (xenu.ps2, xenu.ps3), and on the modular PC's power supply (pc.md), is not POWER but the switch between the supply and the console.
-  OFF, `PowerInput.evaluate()` says no power whatever reaches it -- with power simulation
-  off too, as it is a switch the player threw -- so the front button refuses ("No power")
+  OFF, `PowerInput.evaluate()` says no power whatever reaches it, so the front button refuses ("No power")
   and a running console goes off as unplugged. It starts ON and, unlike POWER, is saved
   where it was left (a lever). Only set on a machine (a model under a menu stage gets none).
+  **With power simulation off it cuts nothing** (2026-12-26, the owner's call; it did before):
+  the rocker and its menu row still move, and turning the simulation on makes an OFF one count.
   `power_tests main/` (mutation-tested).
 - **Pointed at, every `RockerSwitch` shows its state** (2026-12-26): the power-on mark in green, the
   power-off one in red (md-power_on / md-power_off), in place of the hand a hinge shows.
@@ -146,13 +147,17 @@ because nothing in it could ever be plugged in. The Arcade Room and the bedroom 
   Either flush in a cutout the host leaves open (`iec_cutout(kind)`; the Amiga 1000's step)
   or standing `proud` on a solid face (the recess then only that deep). The host puts an
   `ACInPort` empty at the mouth, so `seat_on_model_inlet` seats the built C14 there and
-  hides its baked `Inlet` (the seating depth is still the baked mesh's: 8 mm in).
-  `power_tests iecdraw/`, `amiga_tests` "a1000/the C14 drawn". **`SystemPower`'s own built
-  inlet still wears the baked `iec_c*_inlet.res`** (gen_power_connectors, on the shared
-  connector shader): its AABB is every machine's seating depth and `inlet_proud`, and the
-  same port scenes serve bricks, sets and expansions, so swapping its drawing is a pass over
-  all of them, not a stand-in change. The baked C13 plug and C14 inlet put the earth on the
-  SQUARE side (IEC sheet C13/C14: it is toward the chamfers); hidden once seated.
+  hides its baked `Inlet`.
+  `power_tests iecdraw/`, `amiga_tests` "a1000/the C14 drawn". **The built C14 and C18 are the
+  same drawing, baked** (2026-12-26, `gen_power_connectors -- --c14`), standing 1.5 mm out of
+  the face they are on; the C8s are still their own bake.
+  **The C13 and C17 plugs are RetroXR-models' `generic/iec-c13-plug`** (2026-12-26,
+  `extract_mains_plugs -- --c13`, then `gen_mains_cords`): **a plug's origin is the inlet's MOUTH
+  when it is home, its front 12 mm inside it.** The old plug was wider than the opening and only
+  stopped against it, its socket 8 mm further in. So a C14 or C18 socket point stands at the
+  mouth: `inlet_proud` is NEGATIVE for a mesh with the `stands` meta, and the socket goes that far
+  OUT of the face (flush, the face would cover the opening). The chamfers and the earth are +Y on
+  both; a socket turned by `Rx(180)` puts the plug in upside down, use `Ry(180)`.
   **A model's cord anchor that predates the contract is aimed out of the back**
   (`ApplianceMains._aimed_out`): the Panasonic CT-20D10B's `CableAnchor` has its -Z UP, so
   its cord rose out of the boot; the cord now leaves along whichever of its axes points

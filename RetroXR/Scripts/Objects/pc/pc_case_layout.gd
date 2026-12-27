@@ -22,9 +22,10 @@ const CASE_BACK_Z := -0.22
 const CASE_FRONT_Z := 0.229
 
 ## Where the board's middle stands, and the turn that stands it up on the +X wall.
-## z: the board's back edge, where its connectors and the cards' brackets stand, 1.5 mm proud of the back wall (its outer face is -0.22), so the
-## sockets come OUT of the case: the board is 0.24 deep, its middle 0.12 in from that edge.
-const BOARD_AT := Vector3(0.083, 0.20, -0.1015)
+## z: the board stands 14 mm IN from the back wall (its outer face is -0.22), and its connectors and the cards' brackets are at the floor of a
+## pocket in the back (RetroXR-models generic/pc-case, SLOTS and IO), as on a real case: a bracket's folded end, screwed to a ledge in there,
+## then ends level with the back. The board is 0.24 deep, its middle 0.12 in from its back edge.
+const BOARD_AT := Vector3(0.083, 0.20, -0.0875)
 const BOARD_BASIS := Basis(Vector3(0, 1, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1))
 
 ## The removable side panel's box, in the panel's own frame (a PortCover: outer face +Y), and where its

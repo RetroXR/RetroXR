@@ -52,6 +52,8 @@ const SHELL_BLANKS := ["Bay35Blank", "Bay525Blank"]
 const SHELL_MODEL := "pc_shell"
 ## The power supply's switch in it, drawn flat.
 const SUPPLY_ROCKER := "PowerRocker"
+## `SlotCover<n>`: the plate that closes card slot n (PcCaseLayout.card_slot_at) while no card is in it.
+const SLOT_COVER := "SlotCover"
 ## How far it tips either way: the end pressed in sinks just under the 2 mm bezel, so ON and OFF are told apart from arm's length.
 const SUPPLY_THROW_DEG := 11.0
 ## The mains inlet's mouth on `Back` (common/boardkit/iec.py: a 3 mm collar on the supply's 0.9 mm plate).
@@ -89,6 +91,10 @@ var _insides: PcCaseInsides = null
 var _shell_look: Node3D = null
 var _panel_meshes: Array[MeshInstance3D] = []
 var _blanks: Dictionary = {}
+## The card slots' covers, slot -> its meshes (one a level), and the slots a card has open.
+var _slot_covers: Dictionary = {}
+var _open_slots: Array[int] = []
+var _slot_cards: Array[PcPart] = []
 var _settled := false
 var _controller_zones: Array = []
 var _av_ports: Array = []
@@ -189,6 +195,11 @@ func _build_shell(shell: Node) -> void:
 			_shell_look.remove_child(n)
 			n.owner = null
 			(_blanks[kind] as Node3D).add_child(n)
+		elif part_name.begins_with(SLOT_COVER):
+			var slot := int(part_name.trim_prefix(SLOT_COVER))
+			if not _slot_covers.has(slot):
+				_slot_covers[slot] = []
+			(_slot_covers[slot] as Array).append(n)
 	_build_supply_switch(caps)
 	for stray: String in ["FanGrille", "FanHole", "Screws"]:
 		var drawn := shell.find_child(stray, true, false) as Node3D if shell != null else null
@@ -197,7 +208,7 @@ func _build_shell(shell: Node) -> void:
 	var inlet := get_node_or_null("Back/PowerInletVisual") as Node3D
 	if inlet != null:
 		inlet.visible = false
-	# The lead's plug is as wide as the inlet's collar and stops against it, where the back sheet's inlet has its mouth.
+	# A plug's origin is where the inlet's mouth is when it is home, its front 12 mm inside: here, the back sheet's own inlet.
 	var inlet_seat := get_node_or_null("Back/PowerInlet") as Node3D
 	if inlet_seat != null:
 		inlet_seat.position.z = INLET_MOUTH_Z
@@ -510,6 +521,7 @@ func refresh() -> void:
 	_build = _collect_build()
 	_problems = PcBuild.problems(_build)
 	_apply_faces()
+	_apply_slot_covers()
 	_hide_insides()
 	_apply_cables()
 	_apply_connectors()
@@ -527,6 +539,29 @@ func refresh() -> void:
 		print("[PcModular] %s: a part came out while it ran (%s) -- it stops" % [host.name, ", ".join(PackedStringArray(_problems))])
 		host.call("power_off")
 	build_changed.emit()
+
+
+## A card takes its slot's cover off the back, as on a real case; an empty slot has it on.
+func _apply_slot_covers() -> void:
+	var board := _held_in(seat("BoardSeat"))
+	var open: Array[int] = []
+	var cards: Array[PcPart] = []
+	for slot: int in _slot_covers:
+		var zone := board.get_node_or_null("Slot%d" % slot) as XRToolsSnapZone if board != null else null
+		var card := _held_in(zone) if zone != null else null
+		if card != null:
+			open.append(slot)
+			cards.append(card)
+			PcPartLook.set_slot_glyphs(card.get_node("Look") as Node3D, -1 if slot == _slot_covers.size() - 1 else 1)
+		for cover: MeshInstance3D in _slot_covers[slot]:
+			cover.visible = card == null
+	for card: Variant in _slot_cards:
+		if is_instance_valid(card) and not cards.has(card):
+			PcPartLook.set_slot_glyphs((card as PcPart).get_node("Look") as Node3D, 0)
+	_slot_cards = cards
+	if open != _open_slots:
+		_open_slots = open
+		print("[PcModular] slot covers off: %s" % str(open))
 
 
 ## The cables the seated parts need.

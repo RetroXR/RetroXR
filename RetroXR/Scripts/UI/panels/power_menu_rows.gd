@@ -109,7 +109,7 @@ func _build() -> void:
 	# MAIN POWER (a PS2's, a PS3's): the switch between the supply and the machine.
 	if _input != null and is_instance_valid(_input.main_switch) and _input.main_switch.has_signal("toggled"):
 		_add_switch(self, "MAIN POWER (on the back)", _input.main_switch,
-			"Off: no power at all, as unplugged, and POWER does nothing.")
+			"Off: no power at all, as unplugged, and POWER does nothing. It cuts nothing while Power Simulation is off (Options).")
 	if _input != null:
 		_input.power_changed.connect(func(_live: bool) -> void: refresh())
 	refresh()
