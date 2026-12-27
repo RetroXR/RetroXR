@@ -3,7 +3,7 @@ extends Node
 ## Keeps the loading card up while the path tracer still leaves surfaces out of the picture.
 ##
 ## The tracer does not trace a surface until its hit shader has compiled in the background. Until the
-## driver has them cached (the third launch, measured) the room stood without walls, floor and ceiling for some 30 s
+## driver has them cached (from the second launch on) the room stood without walls, floor and ceiling for some 30 s
 ## (docs/dev/nvidia-rtx.md, problem 10).
 ## A card that goes up while the tracer is on is held until the frames are whole, and switching the tracer on in a
 ## running room puts one up.
@@ -13,7 +13,7 @@ extends Node
 const OWNER := &"path_tracer"
 const TITLE := "PATH TRACING"
 const TEXT := "PREPARING PATH TRACING"
-const DETAIL := "Slower the first few times"
+const DETAIL := "The first time takes longer"
 ## RenderingServer's RENDERING_NOT_READY_RT_*, by value: the shipped engine has no such names.
 const NOT_READY_COMPILING := 2
 const NOT_READY_PENDING := 4

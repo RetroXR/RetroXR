@@ -24,7 +24,7 @@ The test checkout is `~/godot-rtx`, a `git worktree` of `~/godot`, on branch
 `nvidia-pt-dlss-retroxr` = NVIDIA's branch + one fix of ours (below). **Since 2026-12-18 it is branch `nvidia-pt-dlss-retroxr-4.8`, rebased onto
 `retroxr-4.8` at 4.8-stable** (the NVIDIA merge redone on `b62142ece6`, the old tip tagged
 `backup/nvidia-pt-dlss-retroxr-4.8-pre-rebase`; redone again 2026-12-24 on `9a64e184a3`, tip `6dc9739eee`, the old one tagged
-`backup/nvidia-pt-dlss-retroxr-4.8-on-b62142ece6`), and a fresh worktree builds with `~/godot`'s `bin/build_deps` linked in
+`backup/nvidia-pt-dlss-retroxr-4.8-on-b62142ece6`; `retroxr-4.8` at `2dea5a51f5` merged in 2026-12-26), and a fresh worktree builds with `~/godot`'s `bin/build_deps` linked in
 (a directory junction) instead of the two install scripts. Its `bin/` holds the Streamline 2.14.16 SDK's `bin/x64` DLLs,
 each signed by NVIDIA Corporation. `~/godot` and
 its Quest build stay on `retroxr-4.7.2`, untouched.
@@ -238,9 +238,14 @@ editor converts project files. Test from a copy:
    is on; it joins every card that goes up (launch, room change) and puts one up when Path Tracing is switched on in a
    room. A surface whose shader FAILED would stay pending for good, so it lets go after 3 s with nothing compiling, and
    after 300 s whatever happens (`loading_overlay_tests` `tracer/`). An object spawned later can still miss for a moment.
-   Measured on the RTX 5070 (editor build, bedroom, one run each), card up after the room was done: first launch 31.5 s,
-   **second launch 30.3 s too**, third 0.9 s; switched on in a running room 34.5 s cold and 34.0 s on the next launch.
-   The compiling is one thread's (`_build_pipeline_worker`), slot after slot; why the second launch pays again is not known.
+   Measured on the RTX 5070 (editor build, bedroom, one run each), card up after the room was done: first launch 23-34 s,
+   **the second 0.5 s**; switched on in a running room 34.5 s the first time. About 30 hit groups at ~1.5 s each, one after the
+   other on one thread (`_build_pipeline_worker`; 47 s of driver time, part of it before the room is done).
+   **Only NVIDIA's own disk cache keeps them** (`%USERPROFILE%/AppData/Local/NVIDIA/GLCache`, ~48 MB): with Godot's pipeline
+   cache loaded (46 MB) and that one missing, the driver compiled all of them again (43 s) and reported no cache hit.
+   So a driver update or a cleared shader cache costs the wait once more.
+   **A scratch home needs `AppData/Local/NVIDIA/GLCache` made BEFORE the first launch**: the driver saves nothing on
+   launch 1 without the folder, and launch 2 then looks as cold as the first (2026-12-26: that was read as the game's fault).
 5. Godot 4.8-dev logs ~11k "causing RenderingServer synchronizations" warnings a
    run with RetroXR's separate render thread, raster or traced alike.
 9. **The 3D menu tiles crashed the engine -- FIXED** (engine `74f4cceafe`, 2026-12-02, upstream's
@@ -289,7 +294,8 @@ whole at 58 s; with both already on, the room is up at 88 s and its walls, floor
 answers nothing for about 25 s of the first and 55 s of the second, from about 26 s in. Not checked: switching path tracing on
 in a running room with a cold cache (expect the same missing walls), and Reflex and frame generation, which no setting turns
 on. To run it apart from the player's own files, point
-`APPDATA`, `LOCALAPPDATA` and `USERPROFILE` at a scratch folder.
+`APPDATA`, `LOCALAPPDATA` and `USERPROFILE` at a scratch folder laid out as Windows does (`AppData/Roaming`, `AppData/Local`;
+problem 10 says why; the SECOND launch above was slow only for want of it).
 
 ## Making a release build by hand (2026-12-02; v0.16.0's was held for problem 9, fixed since)
 
