@@ -5,7 +5,8 @@
 ## CommodoreMonitorShell's arrangement (the stand-in built here, or a mod's model on `model_levels`),
 ## with what this one does otherwise:
 ##   the input     one, VGA (TvInputKinds "vga" with its AUDIO phonos). On the real one the lead is
-##                 fixed and ends in an HD-15 plug: the socket is where it comes out. An Amiga reaches
+##                 fixed and ends in an HD-15 plug: the socket is where it comes out (on a mod's
+##                 model, at the end of the lead's boot, CableAnchor). An Amiga reaches
 ##                 it by the 390682-01 adapter on its video port;
 ##   the controls  behind the door under the screen: six wheels that turn about Z and show their
 ##                 lower edges (VOLUME the set's volume, BRIGHTNESS its brightness, V-SIZE, V-SHIFT,
@@ -88,8 +89,13 @@ func _door_reach_deg() -> float:
 func _pivots() -> Array:
 	var out: Array = ["DoorPivot", "HWidthButtonPivot", "PowerButtonPivot"]
 	for wheel: String in WHEELS:
-		out.append(wheel + "Pivot")
+		out.append(_axle(wheel))
 	return out
+
+
+## The pivot a wheel turns on, by the model's name: VolumePivot holds VolumeWheel.
+static func _axle(wheel: String) -> String:
+	return wheel.trim_suffix("Wheel") + "Pivot"
 
 
 func _markers() -> Dictionary:
@@ -125,6 +131,10 @@ func default_source() -> int:
 
 func input_layout() -> Array:
 	var video := Transform3D(Basis(Vector3.UP, PI), (VIDEO_AT - Vector3(0.0, HEIGHT * 0.5, DSUB_PROUD)) * MM)
+	# A model has the fixed lead's boot there: the socket is at the end of it.
+	var boot := _part("CableAnchor")
+	if not _stand_in and boot != null and _tv != null:
+		video.origin = _tv.global_transform.affine_inverse() * boot.global_position
 	return [{"kind": "vga", "at": video, "with": ["audio"],
 		"poses": [video, _port_pose("AudioLeftAnchor", PHONO_PROUD), _port_pose("AudioRightAnchor", PHONO_PROUD)]}]
 
@@ -147,7 +157,7 @@ func _build_door(open_deg := 90.0) -> void:
 
 func _build_controls() -> void:
 	for wheel: String in WHEELS:
-		var pivot := get_node_or_null(wheel + "Pivot") as Node3D
+		var pivot := get_node_or_null(_axle(wheel)) as Node3D
 		if pivot != null:
 			# Taken from in front, over the edge that shows.
 			_knob(wheel + "Pivot", pivot, false, pivot.position + Vector3(0.0, -4.0, 5.0) * MM)
@@ -274,7 +284,7 @@ func _build_stand_in(root: Node3D) -> void:
 	# Behind it: the wheels and H-WIDTH.
 	var knob := mat(KNOB, 0.5)
 	for wheel: String in WHEELS:
-		var pivot := empty(root, wheel + "Pivot", Vector3(WHEELS[wheel], WHEEL_AT.x, WHEEL_AT.y))
+		var pivot := empty(root, _axle(wheel), Vector3(WHEELS[wheel], WHEEL_AT.x, WHEEL_AT.y))
 		var disc := cylinder(pivot, wheel, Vector3.ZERO, WHEEL_R, 9.6, Vector3.BACK, knob, 24)
 		for i in 12:
 			var turn := TAU * float(i) / 12.0
