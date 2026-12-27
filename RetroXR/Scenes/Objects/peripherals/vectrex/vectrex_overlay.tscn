@@ -1,0 +1,36 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/peripherals/vectrex/vectrex_overlay.gd" id="1_script"]
+[ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="2_pickhigh"]
+[ext_resource type="Script" path="res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.gd" id="5_snap"]
+
+; A Vectrex screen overlay (VectrexOverlay): its back at z 0, its face to +Z.
+[sub_resource type="PhysicsMaterial" id="PhysMat"]
+bounce = 0.2
+friction = 0.5
+
+[sub_resource type="BoxShape3D" id="Shape_body"]
+size = Vector3(0.160, 0.2036, 0.004)
+
+[node name="VectrexOverlay" type="RigidBody3D" groups=["hand_held_device"]]
+collision_layer = 1048580
+collision_mask = 196613
+mass = 0.03
+physics_material_override = SubResource("PhysMat")
+freeze_mode = 1
+continuous_cd = true
+script = ExtResource("1_script")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.0015)
+shape = SubResource("Shape_body")
+
+[node name="Model" type="Node3D" parent="."]
+
+; IDENTITY: its seat stands where its back belongs.
+[node name="SeatPoint" type="Marker3D" parent="."]
+visible = false
+script = ExtResource("5_snap")
+
+[node name="PickableHighlight" type="Node3D" parent="."]
+script = ExtResource("2_pickhigh")

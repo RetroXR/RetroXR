@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/stands/vectrex_carrying_case.gd" id="1_case"]
+
+; The look of the stand vectrex_carrying_case (StandCatalog), built by its script.
+[node name="VectrexCarryingCase" type="Node3D"]
+script = ExtResource("1_case")

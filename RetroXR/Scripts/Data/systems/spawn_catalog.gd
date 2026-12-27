@@ -427,6 +427,55 @@ const _PERIPHERALS: Dictionary = {
 		{"kind": "peripheral", "label": "CTM644 Monitor (color)", "spawn": "tv:amstrad_ctm644"},
 		{"kind": "peripheral", "label": "CPC Monitor Lead (picture and 5 V)", "spawn": "amstrad_monitor_cable"},
 	],
+	# The CD-i's controllers (CdiPad, CdiRemote) and its mice, trackball and roller (CdiMouse, CdiBall).
+	"cdi": [
+		{"kind": "peripheral", "label": "Touchpad", "spawn": "cdi_touchpad"},
+		{"kind": "peripheral", "label": "Paddle", "spawn": "cdi_paddle"},
+		{"kind": "peripheral", "label": "Gamepad", "spawn": "cdi_gamepad"},
+		{"kind": "peripheral", "label": "Commander Remote", "spawn": "cdi_commander"},
+		{"kind": "peripheral", "label": "Thumbstick Remote", "spawn": "cdi_thumbstick"},
+		{"kind": "peripheral", "label": "Mouse", "spawn": "cdi_mouse"},
+		{"kind": "peripheral", "label": "Sony Mouse", "spawn": "cdi_sony_mouse"},
+		{"kind": "peripheral", "label": "Trackball", "spawn": "cdi_trackball"},
+		{"kind": "peripheral", "label": "Roller Controller", "spawn": "cdi_roller"},
+	],
+	# Its card is for show: the core has no way to be handed one.
+	"hyperscan": [
+		{"kind": "peripheral", "label": "HyperScan Controller", "spawn": "hyperscan_controller"},
+		{"kind": "peripheral", "label": "HyperScan Card", "spawn": "hyperscan_card"},
+	],
+	# Its keypads are wired on. Its TV cord ends in a pin plug: a switch box takes it to the set's aerial screws or socket.
+	"arcadia": [
+		{"kind": "peripheral", "label": "Keypad Overlay", "spawn": "arcadia_overlay"},
+		{"kind": "peripheral", "label": "TV/Game Switch Box (CA014120)", "spawn": "atari_switch_box"},
+		{"kind": "peripheral", "label": "300-75 Ohm Transformer", "spawn": "transformer_300_75"},
+		{"kind": "peripheral", "label": "Coax Cable", "spawn": "coax_cable"},
+	],
+	# The console carries its own screen, so no lead and no set. The carrying case comes by its `fits`.
+	"vectrex": [
+		{"kind": "peripheral", "label": "Control Panel", "spawn": "vectrex_control_panel"},
+		{"kind": "peripheral", "label": "Screen Overlay", "spawn": "vectrex_overlay"},
+		{"kind": "peripheral", "label": "Light Pen", "spawn": "vectrex_light_pen"},
+		{"kind": "peripheral", "label": "3-D Imager", "spawn": "vectrex_imager"},
+		{"kind": "peripheral", "label": "3-D Imager Color Wheel", "spawn": "vectrex_imager_wheel"},
+	],
+	# Each its own pad; the Uzebox has none, its sockets being the Super NES's.
+	"supracan": [
+		{"kind": "peripheral", "label": "Super A'Can Controller", "spawn": "supracan_controller"},
+	],
+	"gametank": [
+		{"kind": "peripheral", "label": "GameTank Controller", "spawn": "gametank_controller"},
+		# Its jacks are one yellow and one red, so its lead is the pair.
+		{"kind": "peripheral", "label": "Mono Composite Cable", "spawn": "mono_composite_cable"},
+	],
+	# The TV-Link's VIDEO and AUDIO, one jack each.
+	"supervision": [
+		{"kind": "peripheral", "label": "Mono Composite Cable", "spawn": "mono_composite_cable"},
+	],
+	"uzebox": [
+		# Its jacks are one yellow and one red, so its lead is the pair.
+		{"kind": "peripheral", "label": "Mono Composite Cable", "spawn": "mono_composite_cable"},
+	],
 	"snes": [
 		{"kind": "peripheral", "label": "SNES Mouse", "spawn": "snes_mouse"},
 		# The N64's lead: Nintendo's SNS-008 shipped with the Super Nintendo first.
@@ -534,7 +583,7 @@ const _NO_STANDIN_CONSOLE: Array[String] = ["dreamcast", "genesis"]
 const _BOX_MULTI_OUT := {"snes": "n64_av_plug", "genesis": "genesis_av_plug"}
 
 const _OWN_AV_LEAD: Array[String] = ["nes", "famicom", "wii", "wiiu", "n64", "genesis", "snes", "arcade",
-	"daphne", "dice", "naomi", "naomi2", "dreamcast"]
+	"daphne", "dice", "naomi", "naomi2", "dreamcast", "gametank", "uzebox"]
 
 ## Hardware whose picture leaves on a captive pigtail rather than through sockets
 ## (av_port_channels() is empty), so a spawned lead has nothing to enter at that
@@ -545,7 +594,7 @@ const _OWN_AV_LEAD: Array[String] = ["nes", "famicom", "wii", "wiiu", "n64", "ge
 ## A platform with no model of its own is NOT one of these: it spawns the
 ## primitive box, which does wear the three sockets, and the lead is how its
 ## picture reaches the set.
-const _NO_AV_SOCKETS: Array[String] = ["virtualboy"]
+const _NO_AV_SOCKETS: Array[String] = ["virtualboy", "vectrex"]
 
 ## The lead every other platform reaches the TV with. Consoles spawn wearing a
 ## captive one, so this row is a spare — for a lead thrown in the trash, or a
@@ -738,7 +787,7 @@ const _TRS_KIT: Array = [
 ## SP has none, but the platform is the GBA's and its first model does.
 const _HEADPHONE_JACK_PLATFORMS: Array = [
 	"gb", "gbc", "gba", "gamegear", "atarilynx", "psp", "psvita", "nds", "n3ds", "virtualboy",
-	"ngp", "ngpc", "supervision",
+	"ngp", "ngpc", "supervision", "megaduck", "cdi", "coolbar",
 ]
 
 ## The Game Boy Advance SP has no jack: its sound leaves by EXT.2, through
@@ -751,6 +800,13 @@ const _SP_PHONES_ADAPTER: Dictionary = {"kind": "peripheral",
 ## offers the headset that does (Earphones).
 const _NGAGE_HEADSET: Dictionary = {"kind": "peripheral",
 	"label": "N-Gage Headset", "spawn": "ngage_headset"}
+
+## Leads of machines whose core has no link port (UnwiredLinkCable): they plug in, and nothing passes.
+const _UNWIRED_LEADS: Dictionary = {
+	"ti_83": [{"kind": "peripheral", "label": "TI Link Cable", "spawn": "ti_link_cable"},
+		{"kind": "peripheral", "label": "TI-GRAPH LINK", "spawn": "ti_graph_link"}],
+	"wenquxing": [{"kind": "peripheral", "label": "NC1020 Link Cable", "spawn": "nc1020_link_cable"}],
+}
 
 
 ## The spawnable items for a system: its stand-in hardware, then the models that
@@ -1169,6 +1225,7 @@ static func _items_for(systemid: String) -> Array:
 		items.append(_SP_PHONES_ADAPTER.duplicate())
 	if systemid == "symbian":
 		items.append(_NGAGE_HEADSET.duplicate())
+	items.append_array((_UNWIRED_LEADS.get(systemid, []) as Array).duplicate(true))
 	if standins and not own.call(ConnectorScan.ROLE_CONTROLLER) \
 			and not _has_own_pad(systemid, rows, items + (_mod_peripherals.get(systemid, []) as Array)):
 		items.append({"kind": "peripheral", "label": "Primitive Controller",
@@ -1226,7 +1283,9 @@ static func _items_for(systemid: String) -> Array:
 
 ## The game's own pads, by spawn token: a card that lists one of these has a pad.
 const _PAD_SPAWNS: Array[String] = ["vb_controller", "nes_controller", "ps1_controller", "ps1_dualshock",
-	"n64_controller", "atari_2600_cx40", "atari_2600_cx30", "wiimote", "wiiu_gamepad", "wiiu_pro_controller"]
+	"n64_controller", "atari_2600_cx40", "atari_2600_cx30", "wiimote", "wiiu_gamepad", "wiiu_pro_controller",
+	"hyperscan_controller", "supracan_controller", "gametank_controller",
+	"cdi_touchpad", "cdi_paddle", "cdi_gamepad", "cdi_commander", "cdi_thumbstick"]
 
 ## Platforms played with controls built into the console itself: the Pico's Magic Pen,
 ## wired to it, and its buttons (RetroSystemModelSegaPico), on every model of it.

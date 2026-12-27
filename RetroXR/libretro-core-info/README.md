@@ -54,6 +54,10 @@ all three are in `b90a4ee4`, so the merge tool treats them as ordinary upstream 
 `parallel_xbox360` was copied in AFTER that merge: should a later run report it
 "kept (deleted here)", it went missing from this directory, not from upstream.
 
+`funacan_libretro.info` (the Super A'Can) was copied in by hand on 2026-12-26 from libretro-super
+`dist/info` and renamed (`super_acan`). It is newer than `b90a4ee4`, so the next merge finds it on both sides. `wqxemu_libretro.info`
+was brought up to the same date's upstream: core 0.2.0 looks for `wqxemu/`, by exact case, where 0.1.0 had `WQXEmu/`.
+
 **To refresh, MERGE — never `cp`**, which throws every line above away:
 
     git clone --filter=blob:none --sparse https://github.com/libretro/libretro-super.git ../libretro-super

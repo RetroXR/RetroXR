@@ -70,6 +70,7 @@ const CART_SIZES: Dictionary = {
 	"sega32x":         Vector3(0.1128, 0.073, 0.017),
 	"atari2600":       Vector3(0.079, 0.104, 0.021),
 	"atari5200":       Vector3(0.108, 0.104, 0.021),   # squarer, wider shell than the 2600 cart
+	"vectrex":         Vector3(0.0748, 0.072, 0.0214),  # the cartridge model's shell (RetroXR-models)
 	"virtualboy":      Vector3(0.065, 0.054, 0.006),   # VB cart, measured off the model
 	"nds":              Vector3(0.033, 0.035, 0.0038),  # the card model's shell, caliper-measured
 	# The 3DS card is the DS body plus a 2 mm tab on one side at the top.
@@ -94,7 +95,9 @@ const CART_SIZES: Dictionary = {
 	# not merely untuned here, it was load-bearing geometry.
 	"sufami":     Vector3(0.055, 0.045, 0.012),
 	"pokemini":     Vector3(0.022, 0.033, 0.007),
-	"supervision":      Vector3(0.066, 0.070, 0.009),
+	# RetroXR-models watara/supervision/cart and welback/mega-duck/cart: the case with its board's edge.
+	"supervision":      Vector3(0.05684, 0.0584, 0.0106),
+	"megaduck":         Vector3(0.054, 0.0629, 0.007835),
 	# UMD caddy — square footprint, thin. RetroUMD builds its shell straight off
 	# this; without an entry it would fall back to CART_SIZE_DEFAULT (10x8 cm) and
 	# hand out a caddy ~40% too big. Note the PSP appears in DISC_DIAMETERS too:
@@ -105,6 +108,17 @@ const CART_SIZES: Dictionary = {
 	"psvita": Vector3(0.022, 0.030, 0.002),
 	# An N-Gage game card is a MultiMediaCard: 24 x 32 x 1.4 mm (the MMC standard).
 	"symbian": Vector3(0.024, 0.032, 0.0014),
+	# Neither took a cartridge: a TI-83 program came over the link cable, and a Coolbar phone read its games off a memory
+	# card. The calculator's is a card of the game's own size; the phone's is a microSD (docs/dev/ti83.md, coolbar.md).
+	"ti_83": Vector3(0.016, 0.022, 0.004),
+	"coolbar": Vector3(0.011, 0.015, 0.001),
+	# The Arcadia 2001's short shell (RetroXR-models emerson/arcadia-2001/cart).
+	"arcadia": Vector3(0.0932, 0.0976, 0.020),
+	# RetroXR-models: funtech/super-acan/cart, clydeware/gametank/cart, and the SD card
+	# the Uzebox reads its games from (uzebox/uzebox/sd-card).
+	"supracan": Vector3(0.1218, 0.0894, 0.0231),
+	"gametank": Vector3(0.060, 0.05696, 0.01615),
+	"uzebox": Vector3(0.024, 0.032, 0.0021),
 	# A dotcode card, which is a trading card: every e-Reader card is the same
 	# portrait 63 x 88 mm stock, Nintendo's own series and the Pokemon-e TCG
 	# cards alike. Nominal, not measured off a card.

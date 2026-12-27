@@ -452,6 +452,10 @@ const _UNITS: Array = [
 	preload("res://Scripts/Data/systems/expansions/sony_sdc500.gd"),
 	preload("res://Scripts/Data/systems/expansions/amstrad_ddi1_interface.gd"),
 	preload("res://Scripts/Data/systems/expansions/amstrad_ddi1.gd"),
+	preload("res://Scripts/Data/systems/expansions/uzenet_module.gd"),
+	preload("res://Scripts/Data/systems/expansions/supervision_tvlink_adaptor.gd"),
+	preload("res://Scripts/Data/systems/expansions/supervision_tvlink.gd"),
+	preload("res://Scripts/Data/systems/expansions/philips_dvc.gd"),
 ]
 
 ## The canonical order of the units, and it is LOAD-BEARING: sorted_ids() hands
@@ -477,6 +481,9 @@ const _ORDER: Array = [
 	"atari_1050", "atari_1010", "atari_sf354",
 	"sony_hbd50_interface", "sony_hbd50", "sony_sdc500",
 	"amstrad_ddi1_interface", "amstrad_ddi1",
+	"uzenet_module",
+	"supervision_tvlink_adaptor", "supervision_tvlink",
+	"philips_dvc",
 ]
 
 

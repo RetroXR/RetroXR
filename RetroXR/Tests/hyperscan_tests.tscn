@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Tests/hyperscan_tests.gd" id="1"]
+
+[node name="HyperscanTests" type="Node"]
+script = ExtResource("1")

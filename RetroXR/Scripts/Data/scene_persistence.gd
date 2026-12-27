@@ -560,9 +560,20 @@ const AMIGA500_MOUSE_SCENE   := "res://Scenes/Objects/peripherals/amiga500_mouse
 const AMIGA1000_MOUSE_SCENE  := "res://Scenes/Objects/peripherals/amiga1000_mouse.tscn"
 const ATARI_ST_MOUSE_SCENE   := "res://Scenes/Objects/peripherals/atari_st_mouse.tscn"
 const MSX_MOUSE_SCENE        := "res://Scenes/Objects/peripherals/msx_mouse.tscn"
+## The CD-i's mice, trackball and roller, by save type.
+const CDI_MOUSE_SCENES := {
+	"cdi_mouse": "res://Scenes/Objects/peripherals/cdi_mouse.tscn",
+	"cdi_sony_mouse": "res://Scenes/Objects/peripherals/cdi_sony_mouse.tscn",
+	"cdi_trackball": "res://Scenes/Objects/peripherals/cdi_trackball.tscn",
+	"cdi_roller": "res://Scenes/Objects/peripherals/cdi_roller.tscn",
+}
 const NES_ROB_SCENE          := "res://Scenes/Objects/peripherals/rob/nes_rob.tscn"
 const SUPER_SCOPE_SCENE      := "res://Scenes/Objects/peripherals/super_scope.tscn"
 const SUPER_SCOPE_RX_SCENE   := "res://Scenes/Objects/peripherals/super_scope_receiver.tscn"
+const HYPERSCAN_CARD_SCENE   := "res://Scenes/Objects/peripherals/hyperscan_card.tscn"
+const ARCADIA_OVERLAY_SCENE  := "res://Scenes/Objects/peripherals/arcadia_overlay.tscn"
+const VECTREX_OVERLAY_SCENE := "res://Scenes/Objects/peripherals/vectrex/vectrex_overlay.tscn"
+const VECTREX_IMAGER_WHEEL_SCENE := "res://Scenes/Objects/peripherals/vectrex/vectrex_imager_wheel.tscn"
 const SUPER_SCOPE_SIGHT_SCENE := "res://Scenes/Objects/peripherals/super_scope_sight.tscn"
 const MENACER_SCENE          := "res://Scenes/Objects/peripherals/menacer.tscn"
 const MENACER_RX_SCENE       := "res://Scenes/Objects/peripherals/menacer_receiver.tscn"
@@ -722,6 +733,9 @@ const LEAD_SCENES := {
 	"gg_link_cable": GG_LINK_CABLE_SCENE,
 	"ws_link_cable": WS_LINK_CABLE_SCENE,
 	"ngp_link_cable": NGP_LINK_CABLE_SCENE,
+	"ti_link_cable": "res://Scenes/Objects/cables/ti_link_cable.tscn",
+	"ti_graph_link": "res://Scenes/Objects/cables/ti_graph_link.tscn",
+	"nc1020_link_cable": "res://Scenes/Objects/cables/nc1020_link_cable.tscn",
 	"vb_link_cable": VB_LINK_CABLE_SCENE,
 	"comlynx_cable": COMLYNX_CABLE_SCENE,
 	"gc_gba_cable": GC_GBA_CABLE_SCENE,
@@ -818,6 +832,12 @@ const PLAIN_SCENES := {
 	"super_scope": SUPER_SCOPE_SCENE,
 	"super_scope_receiver": SUPER_SCOPE_RX_SCENE,
 	"super_scope_sight": SUPER_SCOPE_SIGHT_SCENE,
+	# Poses; the seat each lies in (MOD_ZONE_GROUP) is named beside it.
+	"hyperscan_card": HYPERSCAN_CARD_SCENE,
+	"arcadia_overlay": ARCADIA_OVERLAY_SCENE,
+	# Poses; the console and the Imager name what is in their seats (MOD_ZONE_GROUP).
+	"vectrex_overlay": VECTREX_OVERLAY_SCENE,
+	"vectrex_imager_wheel": VECTREX_IMAGER_WHEEL_SCENE,
 	# Sega's Menacer and its receiver: the gun's stock and sight flags are set before
 	# it enters the tree (the plain branch of _deserialize_kind); the receiver's
 	# console port from its own entry, as the Super Scope receiver's.
@@ -2467,6 +2487,7 @@ const _KIND_SCENES := {
 	"retro_mouse": [RETRO_MOUSE_SCENE], "snes_mouse": [SNES_MOUSE_SCENE], "n64_mouse": [N64_MOUSE_SCENE], "c1351_mouse": [C1351_MOUSE_SCENE],
 	"amiga500_mouse": [AMIGA500_MOUSE_SCENE], "amiga1000_mouse": [AMIGA1000_MOUSE_SCENE],
 	"atari_st_mouse": [ATARI_ST_MOUSE_SCENE], "sony_mos1": [MSX_MOUSE_SCENE],
+	"cdi_mouse": ["res://Scenes/Objects/peripherals/cdi_mouse.tscn"], "cdi_sony_mouse": ["res://Scenes/Objects/peripherals/cdi_sony_mouse.tscn"], "cdi_trackball": ["res://Scenes/Objects/peripherals/cdi_trackball.tscn"], "cdi_roller": ["res://Scenes/Objects/peripherals/cdi_roller.tscn"],
 	"pad_receiver": [PAD_RECEIVER_SCENE], "keyboard_receiver": [KEYBOARD_RECEIVER_SCENE],
 	"mouse_receiver": [MOUSE_RECEIVER_SCENE], "vcr_tape": [TAPE_SCENE], "dvd_disc": [DVD_DISC_SCENE],
 	"audio_disc": [AUDIO_DISC_SCENE], "audio_cassette": [AUDIO_CASSETTE_SCENE],
@@ -4008,6 +4029,11 @@ static func _save_kind_rows() -> Array:
 		[Menacer, "menacer", &"_menacer_fields"],
 		[SuperScopeReceiver, "super_scope_receiver", &"_super_scope_receiver_fields"],
 		[SuperScopeSight, "super_scope_sight"],
+		# A HyperScan card or an Arcadia keypad overlay: its type is which it is.
+		[SystemCard, "", &"_system_card_entry"],
+		# The overlay with the game whose art it wears.
+		[VectrexOverlay, "vectrex_overlay", &"_vectrex_overlay_fields"],
+		[VectrexImagerWheel, "vectrex_imager_wheel"],
 		# R.O.B.: its colors and where its motors stand; each piece its identity and
 		# what holds it (one builder for the family: it picks the type).
 		[NesRob, NesRob.SAVE_TYPE, &"_rob_fields"],
@@ -4206,6 +4232,14 @@ func _n64_vru_fields(vru: N64Vru, node_to_id: Dictionary) -> Dictionary:
 		"port": vru.seated_port_index,
 		"mic": vru.mic_plugged(),
 	}
+
+
+func _system_card_entry(card: SystemCard, id: int, n3d: Node3D, _node_to_id: Dictionary) -> Dictionary:
+	return _base(id, card.save_type(), n3d)
+
+
+func _vectrex_overlay_fields(sheet: VectrexOverlay, _node_to_id: Dictionary) -> Dictionary:
+	return {"rom": sheet.rom_path} if not sheet.rom_path.is_empty() else {}
 
 
 func _n64_vru_mic_holder_entry(holder: N64VruMicHolder, id: int, n3d: Node3D, node_to_id: Dictionary) -> Dictionary:
@@ -4615,6 +4649,9 @@ func _serialize_peripheral(node: Node, id: int, n3d: Node3D, node_to_id: Diction
 	elif node is MsxMouse:
 		# Before the 1351's arm too.
 		obj_type = "sony_mos1"
+	elif node is CdiMouse:
+		# Before the 1351's arm too. CdiBall is one.
+		obj_type = "cdi_" + (node as CdiMouse).kind
 	elif node is C1351Mouse:
 		# Before the RetroMouse arm too, for the SNES mouse's reason.
 		obj_type = "c1351_mouse"
@@ -5162,6 +5199,19 @@ const CONTROLLER_SCENES := [
 	"res://Scenes/Objects/controllers/atari/atari_2600_cx30.tscn",
 	"res://Scenes/Objects/controllers/sony/sony_js55.tscn",
 	"res://Scenes/Objects/controllers/amstrad/amsoft_jy2.tscn",
+	"res://Scenes/Objects/controllers/mattel/hyperscan_controller.tscn",
+	"res://Scenes/Objects/controllers/emerson/arcadia2001_controller_left.tscn",
+	"res://Scenes/Objects/controllers/emerson/arcadia2001_controller_right.tscn",
+	"res://Scenes/Objects/controllers/gce/vectrex_control_panel.tscn",
+	"res://Scenes/Objects/peripherals/vectrex/vectrex_light_pen.tscn",
+	"res://Scenes/Objects/peripherals/vectrex/vectrex_imager.tscn",
+	"res://Scenes/Objects/controllers/funtech/super_acan_controller.tscn",
+	"res://Scenes/Objects/controllers/clydeware/gametank_controller.tscn",
+	"res://Scenes/Objects/controllers/philips/cdi_touchpad.tscn",
+	"res://Scenes/Objects/controllers/philips/cdi_paddle.tscn",
+	"res://Scenes/Objects/controllers/philips/cdi_gamepad.tscn",
+	"res://Scenes/Objects/controllers/philips/cdi_commander.tscn",
+	"res://Scenes/Objects/controllers/philips/cdi_thumbstick.tscn",
 	"res://Scenes/Objects/controllers/playstation/ps1_controller.tscn",
 	"res://Scenes/Objects/controllers/playstation/ps1_dualshock.tscn",
 	"res://Scenes/Objects/controllers/n64/n64_controller.tscn",
@@ -5279,6 +5329,10 @@ func _deserialize_kind(data: Dictionary) -> Node3D:
 		var key := obj as NaomiKey
 		if key != null:
 			key.rom_path = str(data.get("rom", ""))
+		# A Vectrex overlay's game, before its _ready puts the art on.
+		var sheet := obj as VectrexOverlay
+		if sheet != null:
+			sheet.rom_path = str(data.get("rom", ""))
 		# A figure's shelf and dump, before its _ready builds it.
 		var fig := obj as ToyFigure
 		if fig != null:
@@ -5399,6 +5453,10 @@ const _LOAD_KINDS := {
 	"amiga1000_mouse": &"_load_amiga_mouse",
 	"atari_st_mouse": &"_load_atari_st_mouse",
 	"sony_mos1": &"_load_msx_mouse",
+	"cdi_mouse": &"_load_cdi_mouse",
+	"cdi_sony_mouse": &"_load_cdi_mouse",
+	"cdi_trackball": &"_load_cdi_mouse",
+	"cdi_roller": &"_load_cdi_mouse",
 	"pad_receiver": &"_load_pad_receiver",
 	"keyboard_receiver": &"_load_keyboard_receiver",
 	"mouse_receiver": &"_load_mouse_receiver",
@@ -5684,6 +5742,13 @@ func _load_atari_st_mouse(data: Dictionary) -> Node3D:
 
 func _load_msx_mouse(data: Dictionary) -> Node3D:
 	var mouse := load_scene(MSX_MOUSE_SCENE).instantiate() as MsxMouse
+	mouse.sensitivity = data.get("sensitivity", 2400.0)
+	mouse.stick_distance = data.get("stick_distance", 0.035)
+	return mouse
+
+
+func _load_cdi_mouse(data: Dictionary) -> Node3D:
+	var mouse := load_scene(str(CDI_MOUSE_SCENES[str(data.get("type", ""))])).instantiate() as CdiMouse
 	mouse.sensitivity = data.get("sensitivity", 2400.0)
 	mouse.stick_distance = data.get("stick_distance", 0.035)
 	return mouse

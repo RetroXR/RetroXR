@@ -230,6 +230,23 @@ const _ROWS := {
 		"why": "Boots the 64DD IPL menu rather than straight into the disk",
 	},
 
+	# ── A calculator and a dictionary ───────────────────────────────────────
+	# Both are their own software: with nothing in it a TI-83 is a calculator, and WQXEmu takes no game at all. From the
+	# cores' sources and infos; both have since been run on them.
+	"numero/ti_83": {
+		"boot_rom": ["ti83se.rom", "ti83plus.rom", "ti83.rom"],
+		"empty_media": "",
+		"no_content": true,
+		"why": "Switched on with no program it is the calculator",
+	},
+	"wqxemu/wenquxing": {
+		"boot_rom": ["wqxemu/nc1020/obj_lu.bin"],
+		"also_needs": ["wqxemu/nc1020/nc1020.fls"],
+		"empty_media": "",
+		"no_content": true,
+		"why": "The dictionary starts its own software; it takes no game",
+	},
+
 	# ── Sega ─────────────────────────────────────────────────────────────────
 	# One core, five machines, one option key -- but a different boot ROM each
 	# time, which is exactly why these rows cannot be keyed on the core alone.

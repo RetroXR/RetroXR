@@ -47,6 +47,8 @@ const PLUG_SIZES := {
 	"atari_st_floppy": Vector3(0.0212, 0.0212, 0.0554),
 	# RetroXR-models sony/msx/disk-plug: the 34-way plug's flat hood.
 	"sony_hbd_drive": Vector3(0.0479, 0.011, 0.038),
+	# The TV-Link's 15-way plug: in no clear photograph, sized to the base's header (23 x 9.4).
+	"supervision_tvlink": Vector3(0.0215, 0.0088, 0.016),
 	# The Disk System RAM Adapter's plug (RetroXR-models nintendo/nes/ram-adapter):
 	# the body 23.2 wide, 12 tall and 37.5 from its front face to the boot's end; its
 	# keyed nose (8.8) is in the drive's socket when seated, so the block leaves it out.

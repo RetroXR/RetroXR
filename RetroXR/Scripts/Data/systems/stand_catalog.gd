@@ -89,6 +89,56 @@ const _ROWS := {
 		"color": Color(0.16, 0.17, 0.19),
 		"mass": 0.14,
 	},
+	# GCE's cloth carrying case, sold by mail order (VectrexCarryingCase): the console goes in
+	# upright from the top, and the case carries it. Its flap and handles are the look's own.
+	"vectrex_carrying_case": {
+		"label": "Carrying Case",
+		"fits": ["vectrex"],
+		"face": "bottom",
+		"seat": Vector3(0.0, 0.006, -0.0159),
+		"parts": [
+			{"box": Vector3(0.330, 0.006, 0.320), "position": Vector3(0.0, 0.003, 0.0)},
+			{"box": Vector3(0.330, 0.350, 0.006), "position": Vector3(0.0, 0.181, -0.157)},
+			{"box": Vector3(0.330, 0.350, 0.006), "position": Vector3(0.0, 0.181, 0.157)},
+			{"box": Vector3(0.006, 0.350, 0.308), "position": Vector3(-0.162, 0.181, 0.0)},
+			{"box": Vector3(0.006, 0.350, 0.308), "position": Vector3(0.162, 0.181, 0.0)},
+		],
+		"scene": "res://Scenes/Objects/stands/vectrex_carrying_case.tscn",
+		"color": Color8(158, 176, 174),
+		"mass": 0.9,
+	},
+	# The NC1020's pouch (wenquxing/nc1020/case), lying with its mouth to the player: the dictionary slides in shut.
+	"nc1020_pouch": {
+		"label": "Pouch",
+		"fits": ["wenquxing"],
+		"face": "bottom",
+		"seat": Vector3(0.0, 0.0012, 0.0003),
+		"parts": [
+			{"box": Vector3(0.1146, 0.0010, 0.0834), "position": Vector3(0.0, 0.0005, 0.0)},
+			{"box": Vector3(0.1146, 0.0010, 0.0834), "position": Vector3(0.0, 0.0156, 0.0)},
+			{"box": Vector3(0.0040, 0.0141, 0.0834), "position": Vector3(-0.0553, 0.00805, 0.0)},
+			{"box": Vector3(0.0040, 0.0141, 0.0834), "position": Vector3(0.0553, 0.00805, 0.0)},
+			{"box": Vector3(0.1066, 0.0141, 0.0040), "position": Vector3(0.0, 0.00805, -0.0397)},
+		],
+		"color": Color8(166, 166, 163),
+		"mass": 0.03,
+	},
+	# The TI-83's slide case (texas-instruments/ti-83/slide-case), open side up: the calculator lies in it face down, as it is
+	# carried.
+	"ti83_slide_case": {
+		"label": "Slide Case",
+		"fits": ["ti_83"],
+		"face": "top",
+		"seat": Vector3(0.0, 0.00304, -0.00217),
+		"seat_rotation_deg": Vector3(0, 180, 0),
+		"parts": [
+			{"box": Vector3(0.088, 0.0022, 0.182), "position": Vector3(0.0, 0.0011, 0.0)},
+			{"box": Vector3(0.0025, 0.0138, 0.182), "position": Vector3(-0.04275, 0.0091, 0.0)},
+			{"box": Vector3(0.0025, 0.0138, 0.182), "position": Vector3(0.04275, 0.0091, 0.0)},
+		],
+		"color": Color8(58, 60, 62),
+		"mass": 0.05,
+	},
 }
 
 ## Stands mods add, by id -> {row: Dictionary, owner: String}. Layered over the

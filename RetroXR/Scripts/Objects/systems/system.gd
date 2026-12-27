@@ -954,7 +954,7 @@ func _build_video_channels() -> void:
 	if supports_video_out_toggle():
 		video_out_enabled = _video_out_from_save == 1
 	else:
-		video_out_enabled = true
+		video_out_enabled = not has_no_video_out()
 
 
 ## Hand-held gear a cabinet's form is wired to besides its guns (a Taiko drummer's sticks): built after the form and taken away before the next (ArcadeGearRack). Nothing for any other machine.
@@ -1748,9 +1748,14 @@ func on_av_topology_changed(_reported: Array) -> void:
 ## front of your eyes, and a lead permanently hanging off the back of it is the
 ## one thing on that machine nobody would want.
 func supports_video_out_toggle() -> bool:
-	if _model == null:
+	if _model == null or has_no_video_out():
 		return false
 	return _model.is_handheld() or _model.get_builtin_screen() != null
+
+
+## A machine whose own screen is its only picture (the Vectrex): no lead, and no switch for one.
+func has_no_video_out() -> bool:
+	return _model != null and _model.has_method("has_no_video_out") and bool(_model.call("has_no_video_out"))
 
 
 ## Only a cabinet has art to take off (the System tab shows the row for it alone).
@@ -1851,7 +1856,7 @@ func _freeze_in_place() -> void:
 ## hides the whole cable and freezes it out of the simulation.
 func set_video_out_enabled(on: bool) -> void:
 	if not supports_video_out_toggle():
-		on = true   # consoles are always on, whatever a save/peer says
+		on = not has_no_video_out()   # consoles are always on, whatever a save/peer says
 	if on == video_out_enabled:
 		return
 	video_out_enabled = on

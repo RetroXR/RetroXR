@@ -76,6 +76,8 @@ const LABELS := {
 	"msx_av_plug": "an MSX A/V plug (6-pin DIN)",
 	"msx_tape": "an MSX cassette plug (8-pin DIN)",
 	"sony_hbd_drive": "a Sony HBD-50 disk drive plug (34-way)",
+	# The Supervision TV-Link: its connection cartridge's cable, into CONNECT SUPERVISION on the base.
+	"supervision_tvlink": "a Supervision TV-Link plug (15-way)",
 	# The Amiga's analog RGB to Commodore's monitors (2026-12-15): the computer end of
 	# both cables (a female DB-23 on the RGB port, the A520's socket: one or the other),
 	# the Amiga 1080's DE-9 RGB INPUT and the 1084's 6-pin DIN LIN. RGB. Each its own,
@@ -134,6 +136,11 @@ const LABELS := {
 	"ws_link_plug": "a WonderSwan communication cable plug",
 	"comlynx_plug": "a ComLynx cable plug",
 	"ngp_link_plug": "a Neo Geo Pocket link cable plug",
+	# A TI calculator's I/O plug is a 2.5 mm one and the NC1020's a 3.5 mm one; each its own, for neither carries sound.
+	"ti_link_plug": "a TI calculator link plug (2.5 mm)",
+	"nc1020_link_plug": "an NC1020 link plug (3.5 mm)",
+	"de9_serial_plug": "a computer's serial plug (DE-9)",
+	"ti_graph_link_box": "a TI-GRAPH LINK's box",
 	"vb_link_plug": "a Virtual Boy link cable plug",
 	"psx_link_plug": "a PlayStation link cable plug",
 	"saturn_link_plug": "a Saturn link cable plug",
@@ -180,6 +187,9 @@ const LABELS := {
 	"gamecube_controller": "a GameCube controller plug",
 	"playstation_controller": "a PlayStation controller plug",
 	"de9_controller": "a DE-9 joystick plug",
+	# A DE-9 by its shape, its wiring its own: no Atari or Sega pad works in it.
+	"supracan_controller": "a Super A'Can controller plug",
+	"vectrex_controller": "a Vectrex controller plug",
 	"apple2_controller": "an Apple II game port plug",
 	"wii_extension": "a Wii Remote extension plug",
 	"usb_a": "a USB-A plug",
@@ -345,6 +355,10 @@ const CONTROLLER_PORTS := {
 	"msx": "de9_controller",
 	# The Amstrad CPC's one JOYSTICK, which a second stick reaches through the first (AmsoftJy2).
 	"amstradcpc": "de9_controller",
+	# The GameTank's two take a Genesis pad as they are.
+	"gametank": "de9_controller",
+	# The Uzebox was built round the Super NES's pad and wears its socket.
+	"uzebox": "snes_controller",
 }
 
 ## The connectors every room has a socket for, on the television, the wall and

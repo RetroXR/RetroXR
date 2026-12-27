@@ -84,6 +84,18 @@ const RECOMMENDED := {
 		"core": "potator",
 		"why":  "The only Supervision core here",
 	},
+	"megaduck": {
+		"core": "sameduck",
+		"why":  "The only Mega Duck core here",
+	},
+	"cdi": {
+		"core": "same_cdi",
+		"why":  "Measured here: it plays, where Philips CD-i 2015 stops the game as a disc starts",
+	},
+	"supracan": {
+		"core": "funacan",
+		"why":  "The one that can be downloaded, for PC and Quest: the buildbot has no V-Bear",
+	},
 	"arduboy": {
 		"core": "arduous",
 		"why":  "Cheaper than Ardens and accurate enough for a 1-bit handheld",

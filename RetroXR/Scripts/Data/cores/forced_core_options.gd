@@ -45,6 +45,7 @@ static func all(core: String, systemid: String, rom_path: String,
 	out.merge(vita_touch(core), true)
 	out.merge(dosbox_cpu_core(core), true)
 	out.merge(dosbox_mouse(core, OS.has_feature("android")), true)
+	out.merge(cdi_mouse(core), true)
 	return out
 
 
@@ -828,6 +829,12 @@ static func no_debug_break(core: String) -> Dictionary:
 	if core != "xenia_edge" and core != "parallel_xbox360":
 		return {}
 	return {"xenia_break_on_unimplemented_instructions": "disabled"}
+
+
+## SAME CDi reads no mouse until this is on, and the CD-i's mice, trackball and roller (CdiMouse) are all
+## mice to it. Set at every start, for one plugged in later. Not seen in a running game.
+static func cdi_mouse(core: String) -> Dictionary:
+	return {"same_cdi_mouse_enable": "enabled"} if core == "same_cdi" else {}
 
 
 ## Android defaults to touchscreen gestures ("pad"), which ignore the relative

@@ -462,8 +462,15 @@ func _merge_pad_state(btn: int, alx: int, aly: int, arx: int, ary: int) -> Dicti
 		{"btn": btn, "alx": alx, "aly": aly, "arx": arx, "ary": ary}, pad)
 
 
+## Nothing is sent while set: another controller is in the machine's own INPUT socket (the
+## portable CD-i players have one). The caps still move and the machine is still let go of.
+var muted := false
+
+
 func _send_joypad(btn: int, alx: int, aly: int, arx: int, ary: int) -> void:
 	var m := _local_state(btn, alx, aly, arx, ary)
+	if muted:
+		return
 	if NetworkManager.netplay_route(_host, 0, m):
 		return
 	_host.get_libretro_node().SetJoypadState(0, m["btn"], m["alx"], m["aly"], m["arx"], m["ary"])

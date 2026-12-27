@@ -213,6 +213,33 @@ static func _shipped() -> Dictionary:
 			"fits": ["tg16", "pcengine"], "dc_plug": "barrel_5_5x2_1", "plug_mm": [9.7, 9.7, 43.5],
 			"source": "nec/pc-engine/psu-tg16",
 			"variants": {"usa": _inline([55.0, 45.0, 99.0], [0.0, 17.0, 49.5], [0.0, 17.0, -49.5])}},
+		"supracan_ac_adapter": {"label": "Super A'Can AC Adaptor", "cord": Color8(24, 24, 26), "fits": ["supracan"],
+			"dc_plug": "barrel_5_5x2_1", "plug_mm": [8.8, 8.8, 37.7], "source": "funtech/super-acan/psu",
+			"variants": {"usa": _wart([54.4, 98.2, 63.1], [0.0, -58.05, -14.0])}},
+		# No maker's adapter is modeled for these two: a plain wart each, 6 V and 9 V.
+		"gametank_ac_adapter": {"label": "6 V AC Adapter", "cord": Color8(24, 24, 26), "fits": ["gametank"],
+			"dc_plug": "barrel_5_5x2_1", "plug_mm": [8.8, 8.8, 37.7], "source": "",
+			"variants": {"usa": _wart([44.0, 68.0, 56.0], [0.0, -34.0, -14.0])}},
+		"uzebox_ac_adapter": {"label": "9 V AC Adapter", "cord": Color8(24, 24, 26), "fits": ["uzebox"],
+			"dc_plug": "barrel_5_5x2_1", "plug_mm": [8.8, 8.8, 37.7], "source": "",
+			"variants": {"usa": _wart([44.0, 68.0, 56.0], [0.0, -34.0, -14.0])}},
+		# Mattel's 7.5 V 500 mA wart. Emerson's 12 V adapter was never measured: its size is a guess.
+		"hyperscan_ac_adapter": {"label": "HyperScan AC Adapter", "cord": Color8(24, 24, 26), "fits": ["hyperscan"],
+			"dc_plug": "eiaj_02", "plug_mm": [8.8, 8.8, 38.2], "source": "mattel/hyperscan/psu",
+			"variants": {"usa": _wart([45.2, 84.4, 55.2], [-11.2, -52.7, -11.9])}},
+		"arcadia2001_ac_adapter": {"label": "Arcadia 2001 AC Adapter (12 V)", "cord": Color8(24, 24, 26), "fits": ["arcadia"],
+			"dc_plug": "barrel_5_5x2_1", "plug_mm": [8.8, 8.8, 37.7], "source": "",
+			"variants": {"usa": _wart([54.0, 78.0, 66.0], [0.0, -39.0, -16.0])}},
+		# Nor for the Supervision, its TV-Link and the Mega Duck, sold without one.
+		"supervision_ac_adapter": {"label": "Supervision AC Adapter (6 V)", "cord": Color8(24, 24, 26), "fits": ["supervision"],
+			"dc_plug": "barrel_5_5x2_1", "plug_mm": [8.8, 8.8, 37.7], "source": "",
+			"variants": {"usa": _wart([44.0, 68.0, 56.0], [0.0, -34.0, -14.0])}},
+		"supervision_tvlink_ac_adapter": {"label": "Supervision TV-Link AC Adapter (9 V)", "cord": Color8(24, 24, 26), "fits": ["supervision"],
+			"dc_plug": "barrel_5_5x2_1", "plug_mm": [8.8, 8.8, 37.7], "source": "",
+			"variants": {"usa": _wart([44.0, 68.0, 56.0], [0.0, -34.0, -14.0])}},
+		"megaduck_ac_adapter": {"label": "Mega Duck AC Adapter (6 V)", "cord": Color8(24, 24, 26), "fits": ["megaduck"],
+			"dc_plug": "barrel_3_5x1_35", "plug_mm": [7.9, 7.9, 33.5], "source": "",
+			"variants": {"usa": _wart([44.0, 68.0, 56.0], [0.0, -34.0, -14.0])}},
 		"jaguar_ac_adapter": {"label": "Jaguar AC Adapter (PP-912)", "cord": Color8(24, 24, 26), "fits": ["atarijaguar"],
 			"dc_plug": "barrel_5_5x2_1", "plug_mm": [9.7, 9.7, 40.0], "source": "atari/jaguar/psu",
 			"variants": {"usa": _wart([60.0, 81.5, 72.7], [-8.0, -46.5, -28.0])}},
@@ -269,6 +296,12 @@ static func _shipped() -> Dictionary:
 			"fits": ["symbian"], "dc_plug": "barrel_3_5x1_35", "plug_mm": [9.5, 9.5, 37.6],
 			"source": "nokia/n-gage/psu",
 			"variants": {"usa": _wart([94.9, 26.4, 53.2], [-70.4, 0.0, -12.6])}},
+		# The Wenquxing NC1020's (HON-KWANG, 220 V, 3 V 400 mA): two flat blades, which a mainland outlet takes
+		# (wenquxing/nc1020/psu).
+		"nc1020_ac_adapter": {"label": "NC1020 AC Adapter", "cord": Color8(24, 24, 26),
+			"fits": ["wenquxing"], "dc_plug": "eiaj_01", "plug_mm": [8.2, 8.2, 35.5],
+			"source": "wenquxing/nc1020/psu",
+			"variants": {"usa": _wart([45.0, 87.0, 57.08], [0.0, -54.5, -18.0])}},
 		# SNK's NEOP11020 for the Neo Geo Pocket and the Pocket Color, sold in Japan only:
 		# a small desk brick (SN-9094P, 3.15 V 150 mA) fed by a figure-eight cord in its
 		# C8 inlet, its lead fixed, on an EIAJ-01 plug, center positive, in a flat

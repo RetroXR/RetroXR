@@ -49,7 +49,9 @@ static func has_kind(kind: String) -> bool:
 	return kind in ["c1530", "c1530_vic20", "c1541", "c1541_vic20", "c1571", "c1581",
 		"amiga_1010", "amiga_a501", "amiga_a520", "amiga1000_keyboard", "disk_ii",
 		"zx81_ram_pack", "zx_interface2", "cassette_recorder", "atari_1050", "atari_1010", "atari_sf354",
-		"sony_hbd50_interface", "sony_hbd50", "sony_sdc500", "amstrad_ddi1_interface", "amstrad_ddi1"]
+		"sony_hbd50_interface", "sony_hbd50", "sony_sdc500", "amstrad_ddi1_interface", "amstrad_ddi1",
+		"uzenet_module",
+		"supervision_bend", "supervision_flat", "supervision_tvlink", "supervision_tvlink_adaptor", "mega_duck", "cdi_dvc"]
 
 
 static func _builder(kind: String) -> UnitBody:
@@ -98,6 +100,20 @@ static func _builder(kind: String) -> UnitBody:
 			return AmstradDdi1InterfaceBody.new()
 		"amstrad_ddi1":
 			return AmstradDdi1Body.new()
+		"uzenet_module":
+			return UzeboxBody.new(kind)
+		"supervision_bend":
+			return SupervisionShellBody.new(false)
+		"supervision_flat":
+			return SupervisionShellBody.new(true)
+		"supervision_tvlink":
+			return SupervisionTvLinkBody.new()
+		"supervision_tvlink_adaptor":
+			return SupervisionTvLinkAdaptorBody.new()
+		"mega_duck":
+			return MegaDuckShellBody.new()
+		"cdi_dvc":
+			return CdiBody.new("cdi_dvc")
 	return null
 
 

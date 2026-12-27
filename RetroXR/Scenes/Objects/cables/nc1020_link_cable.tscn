@@ -1,0 +1,142 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://Scenes/Objects/cables/gb_link_cable.tscn" id="1_base"]
+[ext_resource type="Script" path="res://Scripts/Objects/cables/link/unwired_link_cable.gd" id="2_cable"]
+
+; The Wenquxing NC1020's serial cable: a right-angled 3.5 mm plug for the dictionary's socket, and a DE-9 for a
+; computer's serial port, which nothing in the room has (RetroXR-models wenquxing/nc1020/link-cable).
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_1"]
+albedo_color = Color(0.83, 0.82, 0.78, 1)
+roughness = 0.55
+metallic = 0.0
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_2"]
+albedo_color = Color(0.72, 0.71, 0.69, 1)
+roughness = 0.4
+metallic = 0.25
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_3"]
+size = Vector3(0.032, 0.017, 0.0548)
+
+[sub_resource type="BoxMesh" id="BoxMesh_4"]
+material = SubResource("StandardMaterial3D_1")
+size = Vector3(0.032, 0.017, 0.0338)
+
+[sub_resource type="BoxMesh" id="BoxMesh_5"]
+material = SubResource("StandardMaterial3D_2")
+size = Vector3(0.0168, 0.0084, 0.0058)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_6"]
+material = SubResource("StandardMaterial3D_1")
+top_radius = 0.0042
+bottom_radius = 0.003
+height = 0.0152
+radial_segments = 16
+rings = 0
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_7"]
+material = SubResource("StandardMaterial3D_2")
+top_radius = 0.0015
+bottom_radius = 0.0015
+height = 0.004
+radial_segments = 10
+rings = 0
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_8"]
+material = SubResource("StandardMaterial3D_2")
+top_radius = 0.0015
+bottom_radius = 0.0015
+height = 0.004
+radial_segments = 10
+rings = 0
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_9"]
+size = Vector3(0.0094, 0.0254, 0.0262)
+
+[sub_resource type="BoxMesh" id="BoxMesh_10"]
+material = SubResource("StandardMaterial3D_1")
+size = Vector3(0.0094, 0.0137, 0.0112)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_11"]
+material = SubResource("StandardMaterial3D_2")
+top_radius = 0.00175
+bottom_radius = 0.00175
+height = 0.015
+radial_segments = 16
+rings = 0
+
+[sub_resource type="BoxMesh" id="BoxMesh_12"]
+material = SubResource("StandardMaterial3D_1")
+size = Vector3(0.0056, 0.0117, 0.0056)
+
+[node name="Nc1020LinkCable" instance=ExtResource("1_base")]
+script = ExtResource("2_cable")
+
+[node name="PlugA0" parent="."]
+mass = 0.03
+connector = "de9_serial_plug"
+
+[node name="CollisionShape3D" parent="PlugA0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.0216)
+shape = SubResource("BoxShape3D_3")
+
+[node name="CollisionShape3D" parent="PlugA0/PointerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.0216)
+shape = SubResource("BoxShape3D_3")
+
+[node name="CordExit" type="Marker3D" parent="PlugA0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.0475)
+
+[node name="PlugTip" parent="PlugA0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.0169)
+mesh = SubResource("BoxMesh_4")
+surface_material_override/0 = null
+
+[node name="PlugNose" parent="PlugA0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.0029)
+mesh = SubResource("BoxMesh_5")
+surface_material_override/0 = null
+
+[node name="Relief" type="MeshInstance3D" parent="PlugA0"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, -0.0414)
+mesh = SubResource("CylinderMesh_6")
+
+[node name="ScrewLeft" type="MeshInstance3D" parent="PlugA0"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, -0.0125, 0, 0.002)
+mesh = SubResource("CylinderMesh_7")
+
+[node name="ScrewRight" type="MeshInstance3D" parent="PlugA0"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0.0125, 0, 0.002)
+mesh = SubResource("CylinderMesh_8")
+
+[node name="PlugB0" parent="."]
+connector = "nc1020_link_plug"
+
+[node name="CollisionShape3D" parent="PlugB0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.008, 0.0019)
+shape = SubResource("BoxShape3D_9")
+
+[node name="CollisionShape3D" parent="PlugB0/PointerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.008, 0.0019)
+shape = SubResource("BoxShape3D_9")
+
+[node name="CordExit" type="Marker3D" parent="PlugB0"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, -0.0192, -0.0069)
+
+[node name="PlugTip" parent="PlugB0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.00215, -0.0056)
+mesh = SubResource("BoxMesh_10")
+surface_material_override/0 = null
+
+[node name="PlugNose" parent="PlugB0"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0.0075)
+mesh = SubResource("CylinderMesh_11")
+surface_material_override/0 = null
+
+[node name="Relief" type="MeshInstance3D" parent="PlugB0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.01485, -0.0069)
+mesh = SubResource("BoxMesh_12")
+
+[node name="VerletRope" parent="."]
+rope_color = Color(0.77, 0.76, 0.72, 1)

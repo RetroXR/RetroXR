@@ -182,6 +182,18 @@ const _ROWS: Dictionary = {
 	# back. Its 5 V comes from its monitor. The CPC's only body.
 	"amstrad_cpc464_primitive": {"platform": "amstradcpc", "label": "Amstrad CPC 464", "yields": true,
 		"scene": _SCENES + "amstrad_cpc464_primitive.tscn", "sockets": ["amstrad_monitor_plug"]},
+	# Mattel's HyperScan (RetroSystemModelHyperscan): a disc console whose right half is a card plate
+	# that folds over it. No sockets: its composite lead is wired on.
+	"hyperscan_primitive":  {"platform": "hyperscan", "label": "Mattel HyperScan", "yields": true,
+		"script": "res://Scripts/Objects/system_models/hyperscan_model.gd", "sockets": []},
+	# Emerson's Arcadia 2001 (RetroSystemModelArcadia2001): two keypads and a TV cord, all wired on.
+	"arcadia2001_primitive": {"platform": "arcadia", "label": "Emerson Arcadia 2001", "yields": true,
+		"script": "res://Scripts/Objects/system_models/arcadia2001_model.gd", "sockets": []},
+	# The Vectrex (RetroSystemModelVectrex) at RetroXR-models' gce/vectrex/console sizes: its own
+	# upright screen and speaker, its knob, RESET, two ports in the bay its control panel folds into.
+	# No sockets: it has no video output.
+	"vectrex_primitive":    {"platform": "vectrex", "label": "Vectrex", "yields": true,
+		"scene": _SCENES + "vectrex_primitive.tscn", "sockets": []},
 	# The Amiga 500 wedge (RetroSystemModelAmiga500) at the sizes of RetroXR-models'
 	# commodore/amiga500/console: its 94 keys, the internal drive in its right end with
 	# EJECT, the trapdoor bay the A501 goes in, the side expansion cover, and every socket
@@ -231,6 +243,13 @@ const _ROWS: Dictionary = {
 		"scene": _SCENES + "ngage_primitive.tscn"},
 	"ngage_qd_primitive":   {"platform": "symbian", "label": "N-Gage QD", "handheld": true,
 		"scene": _SCENES + "ngage_qd_primitive.tscn"},
+	# Texas Instruments' calculator, the Wenquxing dictionary and the Coolbar phone.
+	"ti83_primitive":       {"platform": "ti_83", "label": "TI-83", "handheld": true, "yields": true,
+		"scene": _SCENES + "ti83_primitive.tscn"},
+	"nc1020_primitive":     {"platform": "wenquxing", "label": "NC1020", "handheld": true, "yields": true,
+		"scene": _SCENES + "nc1020_primitive.tscn"},
+	"nicai_i9_primitive":   {"platform": "coolbar", "label": "MORAL i9", "handheld": true, "yields": true,
+		"scene": _SCENES + "nicai_i9_primitive.tscn"},
 	"virtual_boy_primitive": {"platform": "virtualboy", "label": "Virtual Boy",
 		"scene": _SCENES + "virtual_boy_primitive.tscn"},
 	"atari_lynx":           {"platform": "atarilynx", "label": "Atari Lynx", "handheld": true,
@@ -248,8 +267,13 @@ const _ROWS: Dictionary = {
 		"scene": _SCENES + "neo_geo_pocket.tscn"},
 	"pokemon_mini":         {"platform": "pokemini", "label": "Pokemon Mini", "handheld": true,
 		"scene": _SCENES + "pokemon_mini.tscn"},
-	"supervision":          {"platform": "supervision", "label": "Supervision", "handheld": true,
+	# Two moldings of one machine: the 9205 on its bending neck and the flat GB-2000. Rooms are saved with the first one's id.
+	"supervision":          {"platform": "supervision", "label": "Supervision", "handheld": true, "yields": true,
 		"scene": _SCENES + "supervision.tscn"},
+	"supervision_flat":     {"platform": "supervision", "label": "Supervision (GB-2000)", "handheld": true, "yields": true,
+		"scene": _SCENES + "supervision_flat.tscn"},
+	"megaduck_primitive":   {"platform": "megaduck", "label": "Mega Duck", "handheld": true, "yields": true,
+		"script": "res://Scripts/Objects/system_models/mega_duck_model.gd"},
 	# The sixteen Nintendo Game & Watches the gw core plays (RetroSystemModelGameAndWatch): each IS its game (OwnGame).
 	# Their table and scenes are made (Tools/gen/gen_game_and_watch.py). xenu.gameandwatch replaces each in place.
 	"game_and_watch_pr21": {"platform": "gameandwatch", "label": "Parachute (PR-21)", "handheld": true,
@@ -284,6 +308,41 @@ const _ROWS: Dictionary = {
 		"scene": _SCENES + "game_and_watch/cj71.tscn", "games": ["Donkey Kong Jr. (Nintendo, Table Top)"]},
 	"game_and_watch_sm73": {"platform": "gameandwatch", "label": "Snoopy Table Top (SM-73)", "handheld": true,
 		"scene": _SCENES + "game_and_watch/sm73.tscn", "games": ["Snoopy (Nintendo, Table Top)"]},
+	# Three small consoles (RetroSystemModelAnchored): xenu.supracan, xenu.gametank and xenu.uzebox
+	# replace each in place.
+	"supracan_primitive":   {"platform": "supracan", "label": "Super A'Can", "yields": true,
+		"scene": _SCENES + "supracan_primitive.tscn"},
+	"gametank_primitive":   {"platform": "gametank", "label": "GameTank", "yields": true,
+		"scene": _SCENES + "gametank_primitive.tscn"},
+	"uzebox_primitive":     {"platform": "uzebox", "label": "Uzebox", "yields": true,
+		"scene": _SCENES + "uzebox_primitive.tscn", "sockets": ["composite_plug", "svideo_plug"]},
+	# The CD-i players (docs/dev/cdi.md) at the sizes of RetroXR-models' philips/cd-i and sony/cd-i:
+	# RetroSystemModelCdiPlayer, and RetroSystemModelCdiPortable for the 350 and the Discman, which are
+	# not flagged handheld -- the flag is the whole platform's.
+	"cdi910_primitive": {"platform": "cdi", "label": "Philips CD-i 910", "yields": true,
+		"scene": _SCENES + "cdi910_primitive.tscn", "sockets": ["composite_plug", "svideo_plug", "coax_plug"]},
+	"cdi220mk1_primitive": {"platform": "cdi", "label": "Philips CD-i 220 (first generation)", "yields": true,
+		"scene": _SCENES + "cdi220mk1_primitive.tscn", "sockets": ["composite_plug", "svideo_plug", "scart_plug"]},
+	"cdi220_primitive": {"platform": "cdi", "label": "Philips CD-i 220", "yields": true,
+		"scene": _SCENES + "cdi220_primitive.tscn", "sockets": ["composite_plug", "svideo_plug", "coax_plug"]},
+	"cdi210_primitive": {"platform": "cdi", "label": "Philips CD-i 210", "yields": true,
+		"scene": _SCENES + "cdi210_primitive.tscn", "sockets": ["composite_plug", "scart_plug"]},
+	"cdi450_primitive": {"platform": "cdi", "label": "Philips CD-i 450", "yields": true,
+		"scene": _SCENES + "cdi450_primitive.tscn", "sockets": ["composite_plug"]},
+	"cdi550_primitive": {"platform": "cdi", "label": "Philips CD-i 550", "yields": true,
+		"scene": _SCENES + "cdi550_primitive.tscn", "sockets": ["composite_plug"]},
+	"cdi470_primitive": {"platform": "cdi", "label": "Philips CD-i 470", "yields": true,
+		"scene": _SCENES + "cdi470_primitive.tscn", "sockets": ["composite_plug"]},
+	"cdi490_primitive": {"platform": "cdi", "label": "Philips CD-i 490", "yields": true,
+		"scene": _SCENES + "cdi490_primitive.tscn", "sockets": ["composite_plug"]},
+	"cdi605_primitive": {"platform": "cdi", "label": "Philips CD-i 605T", "yields": true,
+		"scene": _SCENES + "cdi605_primitive.tscn", "sockets": ["composite_plug", "svideo_plug"]},
+	"cdi660_primitive": {"platform": "cdi", "label": "Philips CD-i 660", "yields": true,
+		"scene": _SCENES + "cdi660_primitive.tscn", "sockets": ["composite_plug", "scart_plug"]},
+	"cdi350_primitive": {"platform": "cdi", "label": "Philips CD-i 350", "yields": true,
+		"scene": _SCENES + "cdi350_primitive.tscn", "sockets": []},
+	"cdi_discman_primitive": {"platform": "cdi", "label": "Sony Intelligent Discman", "yields": true,
+		"scene": _SCENES + "cdi_discman_primitive.tscn", "sockets": ["composite_plug"]},
 	# --- arcade ---------------------------------------------------------------
 	# The one cabinet both arcade tiles play in: screen, coin doors, panels and a JAMMA
 	# bay in one piece (docs/dev/arcade.md). THE ID IS PERSISTED in saved rooms and on

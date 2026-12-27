@@ -32,6 +32,9 @@
 ##   cells     a note for the menu and the docs only: the bays are the model's
 ##             BatteryAA<n> markers (CellSlots), which is what is counted.
 ##   bay       for a primitive with no bay of its own: the one BatteryBay builds.
+##   shell_bay  an expansion whose shell draws its own bay: {door: its cover's mesh, cover: the cover socket's
+##             id, out: the way the cover faces}; the cells go at the shell's BatteryAA<n> (ExpansionPower).
+##   lamp      an expansion's own power lamp: the mesh of its shell lit while it has power (ExpansionPower).
 ##   dc_jack   the DC IN socket scene the stand-in authors, built by SystemPower for a
 ##             mod's shell that has none (it goes in the model's own inlet).
 ##   (A mod's model row can carry its own as `"power": {...}`, these same fields.)
@@ -70,6 +73,10 @@ const _ROWS := {
 	"neogeo_mvs_console": {"inlet": "dc", "plug": "barrel_5_5x2_1"},
 	"pcengine":   {"inlet": "dc", "plug": "barrel_5_5x2_1", "brick": "pce_ac_adapter"},
 	"tg16":       {"inlet": "dc", "plug": "barrel_5_5x2_1", "brick": "tg16_ac_adapter"},
+	# Funtech's own 8.5 V adaptor; the GameTank's 6 V and the Uzebox's 9 V come from a plain one.
+	"supracan":   {"inlet": "dc", "plug": "barrel_5_5x2_1", "brick": "supracan_ac_adapter"},
+	"gametank":   {"inlet": "dc", "plug": "barrel_5_5x2_1", "brick": "gametank_ac_adapter"},
+	"uzebox":     {"inlet": "dc", "plug": "barrel_5_5x2_1", "brick": "uzebox_ac_adapter"},
 	# The PC tower's model authors its own C14 inlet; the row only says so.
 	"pc_tower":   {"inlet": "c14"},
 	"pc_modular": {"inlet": "c14"},
@@ -91,6 +98,25 @@ const _ROWS := {
 	# The Amstrad CPC 464: 5 V out of its monitor (AmstradMonitorOutlet), up the monitor's lead.
 	"amstrad_cpc464_primitive": {"inlet": "dc", "plug": "barrel_5_5x2_1",
 		"remedy": "Its 5 V comes from the monitor, by the monitor's lead, while the monitor is on."},
+	# The HyperScan's 7.5 V on an EIAJ-02, the Arcadia 2001's 12 V on a 5.5 x 2.1 barrel.
+	"hyperscan_primitive":   {"inlet": "dc", "plug": "eiaj_02", "brick": "hyperscan_ac_adapter"},
+	"arcadia2001_primitive": {"inlet": "dc", "plug": "barrel_5_5x2_1", "brick": "arcadia2001_ac_adapter"},
+	# The Vectrex: a mains cord out of its back that does not come off.
+	"vectrex_primitive":    {"inlet": "cord"},
+	# The CD-i players with their supply inside. The 450, the 550, the 350 and the Discman run from
+	# adapters the room has none of: a row that says nothing, so none falls to the 910's.
+	"cdi910_primitive":     {"inlet": "c18"},
+	"cdi220mk1_primitive":  {"inlet": "c18"},
+	"cdi210_primitive":     {"inlet": "c8p"},
+	"cdi220_primitive":     {"inlet": "c8p"},
+	"cdi470_primitive":     {"inlet": "c8"},
+	"cdi490_primitive":     {"inlet": "c8"},
+	"cdi605_primitive":     {"inlet": "c14"},
+	"cdi660_primitive":     {"inlet": "c14"},
+	"cdi450_primitive":     {},
+	"cdi550_primitive":     {},
+	"cdi350_primitive":     {},
+	"cdi_discman_primitive": {},
 	# The flat C128: its own brick's square 5-pin DIN in the right side's port band.
 	"c128_flat":  {"inlet": "dc", "plug": "c128_power_plug", "brick": "c128_power_supply"},
 	# The Amiga 500's external 312503 and its square 5-pin plug (the C128's connector, the
@@ -132,6 +158,10 @@ const _ROWS := {
 	# neither runs without it. The bays are the model's own (ngage_model.gd).
 	"ngage_primitive":          {"cells": "1 x BL-5C", "brick": "nokia_ac_adapter", "charges_only": true},
 	"ngage_qd_primitive":       {"cells": "1 x BL-6C", "brick": "nokia_ac_adapter", "charges_only": true},
+	# The TI-83's four AAA stand behind its back's door (ti83_model.gd); the other two have a pack nothing takes out.
+	"ti83_primitive":           {"cells": "4 x AAA"},
+	"nc1020_primitive":         {"internal": true, "brick": "nc1020_ac_adapter", "plug": "eiaj_01"},
+	"nicai_i9_primitive":       {"internal": true},
 	# The Game & Watches: two cells behind the back's door, the bay the model's own (game_and_watch_model.gd).
 	"game_and_watch_pr21":     {"cells": "2 x LR43"},
 	"game_and_watch_mc25":     {"cells": "2 x LR43"},
@@ -171,8 +201,11 @@ const _ROWS := {
 		"bay": {"size": "AA", "count": 2, "along": "x", "at": [0.0, 0.0]}},
 	"pokemon_mini":             {"cells": "1 x AAA",
 		"bay": {"size": "AAA", "count": 1, "along": "x", "at": [0.0, 0.1]}},
-	"supervision":              {"cells": "4 x AA",
-		"bay": {"size": "AA", "count": 4, "along": "x", "at": [0.0, 0.22]}},
+	# The bays are the shells' own (shell_handheld_model.gd). The Supervision's jack: a 5.5 x 2.1 read off photographs, 6 V.
+	"supervision":              {"inlet": "dc", "takes": "5.5x2.1", "brick": "supervision_ac_adapter", "cells": "4 x AA"},
+	"supervision_flat":         {"inlet": "dc", "takes": "5.5x2.1", "brick": "supervision_ac_adapter", "cells": "4 x AA"},
+	"megaduck_primitive":       {"cells": "4 x AA", "plug": "barrel_3_5x1_35", "brick": "megaduck_ac_adapter",
+		"dc_jack": "res://Scenes/Objects/cables/dmg_dc_port.tscn"},
 	# ── expansions with a supply of their own (ExpansionPower), by expansion id ───
 	# The 32X's ADAPTOR jack: the MK-2103's EIAJ-03, a second adapter beside the
 	# Genesis's (RetroXR-models sega/32x/console build_32x.py, its DCInPort).
@@ -195,6 +228,9 @@ const _ROWS := {
 	"sony_hbd50":               {"inlet": "cord"},
 	# The DDI-1 drive's too, beside a computer that takes its 5 V from the monitor.
 	"amstrad_ddi1":             {"inlet": "cord"},
+	# The Supervision TV-Link's own supply: DC 9V on its back or four AA cells, in the bay its shell draws.
+	"supervision_tvlink":       {"inlet": "dc", "lamp": "PowerLamp", "takes": "5.5x2.1", "brick": "supervision_tvlink_ac_adapter", "cells": "4 x AA",
+		"shell_bay": {"door": "BatteryDoor", "cover": "supervision_tvlink_battery_cover", "out": Vector3.DOWN}},
 	# The Amiga 1010 runs off the computer's DISK DRIVE port (its +5 and +12 V are on the
 	# DB-23): no row, always powered, as on the hardware.
 	# The Sega CD's own (Model 1 and 2): the MK-1602's 5.5 x 2.1, beside the Genesis's.

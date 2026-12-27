@@ -36,6 +36,24 @@ const ATARI_ST_MOUSE_SCENE  := preload("res://Scenes/Objects/peripherals/atari_s
 const MSX_MOUSE_SCENE       := preload("res://Scenes/Objects/peripherals/msx_mouse.tscn")
 const SONY_JS55_SCENE       := preload("res://Scenes/Objects/controllers/sony/sony_js55.tscn")
 const AMSOFT_JY2_SCENE      := preload("res://Scenes/Objects/controllers/amstrad/amsoft_jy2.tscn")
+const HYPERSCAN_PAD_SCENE   := preload("res://Scenes/Objects/controllers/mattel/hyperscan_controller.tscn")
+const SUPER_ACAN_PAD_SCENE  := preload("res://Scenes/Objects/controllers/funtech/super_acan_controller.tscn")
+const GAMETANK_PAD_SCENE    := preload("res://Scenes/Objects/controllers/clydeware/gametank_controller.tscn")
+## The CD-i's controllers and mice, by spawn token.
+const CDI_SCENES := {
+	"cdi_touchpad": preload("res://Scenes/Objects/controllers/philips/cdi_touchpad.tscn"),
+	"cdi_paddle": preload("res://Scenes/Objects/controllers/philips/cdi_paddle.tscn"),
+	"cdi_gamepad": preload("res://Scenes/Objects/controllers/philips/cdi_gamepad.tscn"),
+	"cdi_commander": preload("res://Scenes/Objects/controllers/philips/cdi_commander.tscn"),
+	"cdi_thumbstick": preload("res://Scenes/Objects/controllers/philips/cdi_thumbstick.tscn"),
+	"cdi_mouse": preload("res://Scenes/Objects/peripherals/cdi_mouse.tscn"),
+	"cdi_sony_mouse": preload("res://Scenes/Objects/peripherals/cdi_sony_mouse.tscn"),
+	"cdi_trackball": preload("res://Scenes/Objects/peripherals/cdi_trackball.tscn"),
+	"cdi_roller": preload("res://Scenes/Objects/peripherals/cdi_roller.tscn"),
+}
+const VECTREX_PANEL_SCENE   := preload("res://Scenes/Objects/controllers/gce/vectrex_control_panel.tscn")
+const VECTREX_PEN_SCENE     := preload("res://Scenes/Objects/peripherals/vectrex/vectrex_light_pen.tscn")
+const VECTREX_IMAGER_SCENE  := preload("res://Scenes/Objects/peripherals/vectrex/vectrex_imager.tscn")
 const RETRO_MULTITAP_SCENE  := preload("res://Scenes/Objects/controllers/retro_multitap.tscn")
 # The two four-player adapters, offered on the NES's and the Famicom's cards.
 const NES_FOUR_SCORE_SCENE  := preload("res://Scenes/Objects/controllers/nes/nes_four_score.tscn")
@@ -1927,6 +1945,21 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 			obj = SONY_JS55_SCENE.instantiate() as Node3D
 		"amsoft_jy2":
 			obj = AMSOFT_JY2_SCENE.instantiate() as Node3D
+		"hyperscan_controller":
+			obj = HYPERSCAN_PAD_SCENE.instantiate() as Node3D
+		"supracan_controller":
+			obj = SUPER_ACAN_PAD_SCENE.instantiate() as Node3D
+		"cdi_touchpad", "cdi_paddle", "cdi_gamepad", "cdi_commander", "cdi_thumbstick", \
+		"cdi_mouse", "cdi_sony_mouse", "cdi_trackball", "cdi_roller":
+			obj = (CDI_SCENES[type] as PackedScene).instantiate() as Node3D
+		"gametank_controller":
+			obj = GAMETANK_PAD_SCENE.instantiate() as Node3D
+		"vectrex_control_panel":
+			obj = VECTREX_PANEL_SCENE.instantiate() as Node3D
+		"vectrex_light_pen":
+			obj = VECTREX_PEN_SCENE.instantiate() as Node3D
+		"vectrex_imager":
+			obj = VECTREX_IMAGER_SCENE.instantiate() as Node3D
 		"retro_multitap":
 			obj = RETRO_MULTITAP_SCENE.instantiate() as Node3D
 		"nes_four_score":

@@ -72,7 +72,22 @@ static func build(unit: RetroExpansion) -> PowerInput:
 	print("[Power] %s: its own %s (%s), %s" % [input.label, "C14 inlet" if inlet == "c14" else "DC IN",
 		jack.connector, where])
 	_build_outlet(unit, profile, input)
+	_build_lamp(unit, str(profile.get("lamp", "")), input)
 	return input
+
+
+## The unit's own power lamp (`lamp`): lit while its supply is live.
+static func _build_lamp(unit: RetroExpansion, mesh_name: String, input: PowerInput) -> void:
+	var shell := unit.get_node_or_null("Shell") as Node3D
+	var lamp := shell.find_child(mesh_name, true, false) as MeshInstance3D if shell != null and not mesh_name.is_empty() else null
+	if lamp == null or not lamp.get_active_material(0) is BaseMaterial3D:
+		return
+	var mat := (lamp.get_active_material(0) as BaseMaterial3D).duplicate() as BaseMaterial3D
+	mat.emission = Color(1.0, 0.12, 0.05)
+	mat.emission_energy_multiplier = 2.5
+	mat.emission_enabled = input.is_live()
+	lamp.set_surface_override_material(0, mat)
+	input.power_changed.connect(func(live: bool) -> void: mat.emission_enabled = live)
 
 
 ## A supply inside the unit on a mains cord that does not come off (the HBD-50's), from the
@@ -123,6 +138,15 @@ static func _build_signal_jacks(unit: RetroExpansion) -> void:
 ## underside of the unit's box as a handheld stand-in's is (BatteryBay). A unit
 ## whose box is hidden under a shell still gets its seats and cover.
 static func _build_bay(unit: RetroExpansion, profile: Dictionary) -> void:
+	var drawn: Dictionary = profile.get("shell_bay", {})
+	var shell := unit.get_node_or_null("Shell") as Node3D
+	if not drawn.is_empty() and shell != null:
+		var door := shell.find_child(str(drawn.get("door", "")), true, false) as MeshInstance3D
+		if door != null:
+			CoverSlots.shell_cover(door, str(drawn.get("cover", "")), drawn.get("out", Vector3.DOWN))
+		var cells := CellSlots.build_seats(shell)
+		print("[Power] %s: its shell's battery bay, %d seats" % [unit.expansion_id, cells.size()])
+		return
 	var bay: Dictionary = profile.get("bay", {})
 	if bay.is_empty():
 		return
