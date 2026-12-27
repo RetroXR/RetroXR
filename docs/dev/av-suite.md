@@ -1400,6 +1400,8 @@ card. Each has one input, `atari_st` (Source `ATARI_ST` 18, OSD MONITOR), declar
 
 - `tv:sharp_cz600de`, `X68000MonitorShell`: ANALOG RGB (source 21 `X68000`, kind "x68000", code 17, the
   menu says "RGB") and composite with one AUDIO phono. The door under the screen opens on drawn knobs.
+- Its picture covers 0.94 of the glass (`RetroTVShell.picture_share`): the machine draws from the first dot
+  of the first line, which the tube's rounded edge would cut off. VIDEO still fills it.
 - `x68000_monitor_cable` is the 15-pin lead, picture only: **the computer's sound is its own
   loudspeaker's**, or whatever is in PHONES. `x68000_scart_cable` takes the picture to a SCART set.
 - **Drawn and not wired**: DIGITAL RGB, TV CONTROL, VIDEO CUT, the antenna posts and the tuner. The gray

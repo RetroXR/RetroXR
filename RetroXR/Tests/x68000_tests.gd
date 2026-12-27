@@ -12,7 +12,7 @@
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 51
+const EXPECTED_CASES := 52
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const CART_SCENE := preload("res://Scenes/Objects/media/cartridge.tscn")
 const EXPANSION_SCENE := preload("res://Scenes/Objects/expansion.tscn")
@@ -330,6 +330,8 @@ func _monitor() -> void:
 	var port := sys.get_node("AvMultiOut") as Node3D
 	var anchor := sys.find_child("RgbAnchor", true, false) as Node3D
 	_ok(port.global_position.distance_to(anchor.global_position) < 0.002, "monitor/the plug is at ANALOG RGB OUT", str(port.global_position - anchor.global_position))
+	var fit := tv.get("_display").call("aspect_fit") as Vector2
+	_ok(fit.x < 0.95 and fit.y < 0.95, "monitor/the picture's first column and line are inside the glass", str(fit))
 	var plug := lead.get_node("PlugA0") as Node3D
 	var wide := sys.global_basis.inverse() * plug.global_basis.y.normalized()
 	_ok(wide.dot(Vector3.LEFT) > 0.99, "monitor/its wide side toward the socket's", str(wide))

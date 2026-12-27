@@ -167,6 +167,12 @@ func default_source() -> int:
 	return -1
 
 
+## The share of the glass a picture from `source` covers, each way. A television's fills it, edges and all;
+## a computer that draws to the first line and column has its monitor set to show them inside the glass.
+func picture_share(_source: int) -> float:
+	return 1.0
+
+
 ## True for a cabinet with a mains INLET (an IEC C14, as a computer monitor has: the
 ## Commodore 1080 and 1902) that takes the room's kettle lead; false for a set with a
 ## cord of its own. The inlet stands where the cabinet's PowerCordExit marker is.

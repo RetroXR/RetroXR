@@ -1311,5 +1311,9 @@ option off.
 - Two joystick ports, DE-9, one at the front and one at the back; the count is fixed by the model.
 - **Drawn and not wired**: INTERRUPT, HD BUSY, TIMER, TV CONTROL and the expansion slots. The
   keyboard's own two mouse sockets are not built.
-- Tests: `x68000_tests`. **The core was never started here** (no BIOS at hand): a real start, both drives,
-  the keys and the mouse on px68k, a commercial game, a headset, a Quest and netplay are OWED.
+- Tests: `x68000_tests`; on the real core `DevTools/cores/x68000_probe`, one leg a run, with
+  `DevTools/cores/x68000_test_media.py`'s own boot disks. All five legs passed 2026-12-27: a start from
+  either drive, both read at once, disks changed while it runs, RESET, keys, the mouse beside a joystick.
+  **With no disk, px68k stops at "an error occurred, please reset" on the first machine's ROM** (`iplrom.dat`
+  1.0; the core alone does it too); on the later ones it asks for a disk. A disk and RESET start it either way.
+  A commercial game, a headset, a Quest and netplay are OWED.

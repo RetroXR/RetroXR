@@ -174,9 +174,9 @@ its own and starts with nothing in it. Its five files (`font.bmp`, `FONT.ROM`, `
 `sound.rom` in `system/np2kai`) are all optional; without a font file Japanese text may be blank. **None of
 this has been run**: no np2kai core was on the machine it was written on.
 
-**The Sharp X68000 needs two files**, `system/keropi/iplrom.dat` and `keropi/cgrom.dat` (`also_needs`):
-px68k has neither inside. With them and no disk it starts to its own request for one. Read from the core's
-source; **no BIOS was at hand, so neither the files' check nor a start was tried on the real core.**
+**The Sharp X68000 needs two files**, `system/px68k/keropi/iplrom.dat` and `keropi/cgrom.dat` (`also_needs`):
+px68k has neither inside. With them and no disk it starts to its own request for one (an error message on the 1.0 ROM). The
+files' check and the start were run on the real core, 2026-12-27.
 
 ### The MSX: blueMSX's machine profiles (2026-12-25)
 

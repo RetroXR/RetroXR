@@ -225,7 +225,7 @@
     "wii_fittings_tests": 132,
     "wii_shell_tests": 132,
     "wiiu_tests": 131,
-    "x68000_tests": 52,
+    "x68000_tests": 53,
     "xbox_tests": 192
   }
 }

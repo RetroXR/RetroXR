@@ -755,6 +755,11 @@ func screen_texture() -> Texture2D:
 ## fit is computed against the real glass rather than assumed. Whichever axis is
 ## too generous gets shrunk about the centre and the rest becomes bar.
 func aspect_fit() -> Vector2:
+	var shell := _tv.shell()
+	return _shape_fit() * (shell.picture_share(_tv.current_source) if shell != null else 1.0)
+
+
+func _shape_fit() -> Vector2:
 	if _tv.screen_size_m().x <= 0.0 or _tv.screen_size_m().y <= 0.0:
 		return Vector2.ONE
 	var glass := _tv.screen_size_m().x / _tv.screen_size_m().y

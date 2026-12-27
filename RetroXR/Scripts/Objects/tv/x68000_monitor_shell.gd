@@ -129,6 +129,11 @@ func default_source() -> int:
 	return RetroTV.Source.X68000
 
 
+## The computer draws its text from the first dot of the first line, with no border of its own.
+func picture_share(source: int) -> float:
+	return 0.94 if source == RetroTV.Source.X68000 else 1.0
+
+
 func cabinet_control_labels() -> Dictionary:
 	return {"InputBarControl": {"label": "ANALOG / DIGITAL"}}
 
