@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b05whvwgbsvd7"
-path="res://.godot/imported/expansion_pc98_keyboard_a6e348.webp-ce024db4f8d0f8be04e8d2506fa23471.ctex"
+path.s3tc="res://.godot/imported/expansion_pc98_keyboard_a6e348.webp-ce024db4f8d0f8be04e8d2506fa23471.s3tc.ctex"
+path.etc2="res://.godot/imported/expansion_pc98_keyboard_a6e348.webp-ce024db4f8d0f8be04e8d2506fa23471.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/expansion_pc98_keyboard_a6e348.webp"
-dest_files=["res://.godot/imported/expansion_pc98_keyboard_a6e348.webp-ce024db4f8d0f8be04e8d2506fa23471.ctex"]
+dest_files=["res://.godot/imported/expansion_pc98_keyboard_a6e348.webp-ce024db4f8d0f8be04e8d2506fa23471.s3tc.ctex", "res://.godot/imported/expansion_pc98_keyboard_a6e348.webp-ce024db4f8d0f8be04e8d2506fa23471.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
