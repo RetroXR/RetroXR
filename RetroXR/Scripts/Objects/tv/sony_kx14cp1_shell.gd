@@ -204,6 +204,7 @@ func _key(part: String, source: int) -> void:
 	button.add_child(collider)
 	add_child(button)
 	button.set_button_mesh(cap)
+	cap.show()          # it hides whatever was named ButtonMesh, which is this
 	drawn.hide()
 	button.button_pressed.connect(func() -> void:
 		print("[TV] %s: %s pressed -> %s" % [_monitor_name(), part, TvInputKinds.osd_name(source)])

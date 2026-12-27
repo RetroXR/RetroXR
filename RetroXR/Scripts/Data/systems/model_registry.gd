@@ -50,12 +50,13 @@ const _SCENES := "res://Scenes/Objects/system_models/"
 ## procedural box was, just a far better one: it has the sockets their keyboard,
 ## mouse, monitor and speakers actually plug into.
 ##
-## Not the C64, the VIC-20, the C128, the Apple II, the Amiga, the two Sinclairs, the two Ataris, the MSX, the Amstrad CPC and the PC-9801: each has its own body (c64_wedge,
+## Not the C64, the VIC-20, the C128, the Apple II, the Amiga, the two Sinclairs, the two Ataris, the MSX, the Amstrad CPC, the PC-9801 and the Sharp X68000: each has its own body (c64_wedge,
 ## vic20_wedge, c128_flat, apple2e_primitive, amiga500_wedge, amiga1000_desktop,
 ## zx81_primitive, zxspectrum_primitive, atari800xl_primitive, atari520st_primitive,
-## sony_hb75p_primitive, amstrad_cpc464_primitive and pc9801rx2_desktop), and the tower is not offered for them. A room saved with a tower for one becomes its own (RETIRED_ON).
+## sony_hb75p_primitive, amstrad_cpc464_primitive,
+## pc9801rx2_desktop and sharp_x68000_primitive), and the tower is not offered for them. A room saved with a tower for one becomes its own (RETIRED_ON).
 const _SHARED_TOWER_PLATFORMS: Array[String] = [
-	"pc88", "x1", "x68000", "spectravideo",
+	"pc88", "x1", "spectravideo",
 	"fmtowns", "amstrad_pcw", "commander_x16", "rp6502",
 ]
 
@@ -199,6 +200,12 @@ const _ROWS: Dictionary = {
 	# No sockets: it has no video output.
 	"vectrex_primitive":    {"platform": "vectrex", "label": "Vectrex", "yields": true,
 		"scene": _SCENES + "vectrex_primitive.tscn", "sockets": []},
+	# The Sharp X68000 EXPERT (RetroSystemModelSharpX68000) at the sizes of RetroXR-models'
+	# sharp/x68000/console: its two towers, two 5.25-inch drives read at once (SecondDrive), and the
+	# sockets of its front and back; its keyboard and its mouse are objects of their own. The
+	# X68000's only body.
+	"sharp_x68000_primitive": {"platform": "x68000", "label": "Sharp X68000 EXPERT", "yields": true,
+		"scene": _SCENES + "sharp_x68000_primitive.tscn", "sockets": ["x68000_rgb_plug"]},
 	# The Amiga 500 wedge (RetroSystemModelAmiga500) at the sizes of RetroXR-models'
 	# commodore/amiga500/console: its 94 keys, the internal drive in its right end with
 	# EJECT, the trapdoor bay the A501 goes in, the side expansion cover, and every socket
@@ -718,9 +725,9 @@ const RETIRED_ON := {
 	# 2026-12-24: nor for the Atari 8-bits and the ST.
 	# 2026-12-25: nor for the MSX (sony_hb75p_primitive).
 	# 2026-12-26: nor for the Amstrad CPC (amstrad_cpc464_primitive).
-	# 2026-12-27: nor for the PC-98 (pc9801rx2_desktop).
+	# 2026-12-27: nor for the PC-98 (pc9801rx2_desktop) and the Sharp X68000 (sharp_x68000_primitive).
 	"pc_tower": ["c64", "vic20", "commodore_c128", "amiga", "apple2", "zx81", "zxspectrum",
-		"atari800", "atarist", "msx", "amstradcpc", "pc98"] + SystemIds.PC_MEDIA,
+		"atari800", "atarist", "msx", "amstradcpc", "pc98", "x68000"] + SystemIds.PC_MEDIA,
 }
 
 

@@ -124,7 +124,7 @@
     "microphone_tests": 77,
     "mod_browser_tests": 789,
     "mod_room_tests": 40,
-    "mod_tests": 671,
+    "mod_tests": 673,
     "mod_uids_tests": 39,
     "motion_tests": 91,
     "mount_aim_tests": 6,
@@ -225,6 +225,7 @@
     "wii_fittings_tests": 132,
     "wii_shell_tests": 132,
     "wiiu_tests": 131,
+    "x68000_tests": 52,
     "xbox_tests": 192
   }
 }

@@ -1395,3 +1395,12 @@ card. Each has one input, `atari_st` (Source `ATARI_ST` 18, OSD MONITOR), declar
 - The real monitor's picture lead is captive. Here the lead is loose, so the cabinet draws a socket where
   that lead comes out, on a mod's cabinet too (`MonitorSocket`).
 - Assumed: which of the two wheels is brightness, and that the lamp is green.
+
+### The Sharp X68000's monitor (2026-12-27)
+
+- `tv:sharp_cz600de`, `X68000MonitorShell`: ANALOG RGB (source 21 `X68000`, kind "x68000", code 17, the
+  menu says "RGB") and composite with one AUDIO phono. The door under the screen opens on drawn knobs.
+- `x68000_monitor_cable` is the 15-pin lead, picture only: **the computer's sound is its own
+  loudspeaker's**, or whatever is in PHONES. `x68000_scart_cable` takes the picture to a SCART set.
+- **Drawn and not wired**: DIGITAL RGB, TV CONTROL, VIDEO CUT, the antenna posts and the tuner. The gray
+  bar (analog/digital) changes its lamp only.

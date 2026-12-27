@@ -190,6 +190,12 @@ const KINDS := {
 		"jacks": [{"name": "Pc98RgbIn", "scene": "res://Scenes/Objects/cables/pc98_rgb_in.tscn",
 			"channel": RcaPort.Channel.VIDEO}],
 		"panel": [0], "legend": ""},
+	# The Sharp X68000's monitor (2026-12-27): ANALOG RGB, a DA-15, picture only (X68000MonitorIn).
+	"x68000": {"code": 17, "legacy": [21], "osd": "RGB", "title": "X68000", "numbered": false,
+		"signal": TvSignal.Kind.RGB,
+		"jacks": [{"name": "X68000In", "scene": "res://Scenes/Objects/cables/x68000_monitor_in.tscn",
+			"channel": RcaPort.Channel.VIDEO}],
+		"panel": [0], "legend": ""},
 }
 
 ## How far the D-Terminal, Belling-Lee and twin-lead sockets' mouths stand off the panel,

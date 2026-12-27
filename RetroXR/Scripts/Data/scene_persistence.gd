@@ -346,6 +346,8 @@ const AMSTRAD_MONITOR_CABLE_SCENE := "res://Scenes/Objects/cables/amstrad_monito
 const AMSTRAD_SCART_CABLE_SCENE := "res://Scenes/Objects/cables/amstrad_scart_cable.tscn"
 const PC98_RGB_CABLE_SCENE   := "res://Scenes/Objects/cables/pc98_rgb_cable.tscn"
 const PC98_VGA_CABLE_SCENE   := "res://Scenes/Objects/cables/pc98_vga_cable.tscn"
+const X68000_MONITOR_CABLE_SCENE := "res://Scenes/Objects/cables/x68000_monitor_cable.tscn"
+const X68000_SCART_CABLE_SCENE := "res://Scenes/Objects/cables/x68000_scart_cable.tscn"
 const MSX_AV_CABLE_SCENE     := "res://Scenes/Objects/cables/msx_av_cable.tscn"
 const SCART_CABLE_SCENE      := "res://Scenes/Objects/cables/scart_cable.tscn"
 const HDMI_CABLE_SCENE       := "res://Scenes/Objects/cables/hdmi_cable.tscn"
@@ -570,6 +572,7 @@ const CDI_MOUSE_SCENES := {
 	"cdi_trackball": "res://Scenes/Objects/peripherals/cdi_trackball.tscn",
 	"cdi_roller": "res://Scenes/Objects/peripherals/cdi_roller.tscn",
 }
+const X68000_MOUSE_SCENE     := "res://Scenes/Objects/peripherals/x68000_mouse.tscn"
 const NES_ROB_SCENE          := "res://Scenes/Objects/peripherals/rob/nes_rob.tscn"
 const SUPER_SCOPE_SCENE      := "res://Scenes/Objects/peripherals/super_scope.tscn"
 const SUPER_SCOPE_RX_SCENE   := "res://Scenes/Objects/peripherals/super_scope_receiver.tscn"
@@ -677,6 +680,9 @@ const LEAD_SCENES := {
 	# The PC-9801's ANALOG RGB to its monitor, and to a set's VGA socket.
 	"pc98_rgb_cable": PC98_RGB_CABLE_SCENE,
 	"pc98_vga_cable": PC98_VGA_CABLE_SCENE,
+	# The X68000's, the same two.
+	"x68000_monitor_cable": X68000_MONITOR_CABLE_SCENE,
+	"x68000_scart_cable": X68000_SCART_CABLE_SCENE,
 	# The MSX's VIDEO AUDIO to a set's phonos, and SCART to SCART (its RGB).
 	"msx_av_cable": MSX_AV_CABLE_SCENE,
 	"scart_cable": SCART_CABLE_SCENE,
@@ -2494,6 +2500,7 @@ const _KIND_SCENES := {
 	"amiga500_mouse": [AMIGA500_MOUSE_SCENE], "amiga1000_mouse": [AMIGA1000_MOUSE_SCENE],
 	"atari_st_mouse": [ATARI_ST_MOUSE_SCENE], "sony_mos1": [MSX_MOUSE_SCENE], "pc98_mouse": [PC98_MOUSE_SCENE],
 	"cdi_mouse": ["res://Scenes/Objects/peripherals/cdi_mouse.tscn"], "cdi_sony_mouse": ["res://Scenes/Objects/peripherals/cdi_sony_mouse.tscn"], "cdi_trackball": ["res://Scenes/Objects/peripherals/cdi_trackball.tscn"], "cdi_roller": ["res://Scenes/Objects/peripherals/cdi_roller.tscn"],
+	"x68000_mouse": [X68000_MOUSE_SCENE],
 	"pad_receiver": [PAD_RECEIVER_SCENE], "keyboard_receiver": [KEYBOARD_RECEIVER_SCENE],
 	"mouse_receiver": [MOUSE_RECEIVER_SCENE], "vcr_tape": [TAPE_SCENE], "dvd_disc": [DVD_DISC_SCENE],
 	"audio_disc": [AUDIO_DISC_SCENE], "audio_cassette": [AUDIO_CASSETTE_SCENE],
@@ -2891,6 +2898,8 @@ func _restore_system(root: Node, _id: int, obj: Node, spawned: Dictionary, rec: 
 		var extra_medium := _resolve_ref(root, spawned, rec.get("pc_extra_media")) as RetroCartridge
 		if extra_medium != null and extra_medium != cart:
 			sys.restore_cartridge(extra_medium)
+	if sys.second_drive() != null:
+		sys.second_drive().restore(_resolve_ref(root, spawned, rec.get("second_drive_media")) as RetroCartridge)
 	var cart_b := _resolve_ref(root, spawned, rec.get("cartridge_b")) as RetroCartridge
 	if cart_b:
 		sys.restore_slot2_cartridge(cart_b)
@@ -3689,6 +3698,8 @@ func _serialize_system(sys: RetroSystem, id: int, n3d: Node3D,
 		for medium in sys.pc_media():
 			if medium != sys.get_snapped_cartridge():
 				result["pc_extra_media"] = _ref(node_to_id, medium)
+	if sys.second_drive() != null and sys.second_drive().media() != null:
+		result["second_drive_media"] = _ref(node_to_id, sys.second_drive().media())
 	if not sys.scummvm_core_name.is_empty():
 		result["scummvm_core_name"] = sys.scummvm_core_name
 	if not sys.core_name.is_empty():
@@ -4661,6 +4672,9 @@ func _serialize_peripheral(node: Node, id: int, n3d: Node3D, node_to_id: Diction
 	elif node is CdiMouse:
 		# Before the 1351's arm too. CdiBall is one.
 		obj_type = "cdi_" + (node as CdiMouse).kind
+	elif node is X68000Mouse:
+		# And this one.
+		obj_type = "x68000_mouse"
 	elif node is C1351Mouse:
 		# Before the RetroMouse arm too, for the SNES mouse's reason.
 		obj_type = "c1351_mouse"
@@ -5467,6 +5481,7 @@ const _LOAD_KINDS := {
 	"cdi_sony_mouse": &"_load_cdi_mouse",
 	"cdi_trackball": &"_load_cdi_mouse",
 	"cdi_roller": &"_load_cdi_mouse",
+	"x68000_mouse": &"_load_x68000_mouse",
 	"pad_receiver": &"_load_pad_receiver",
 	"keyboard_receiver": &"_load_keyboard_receiver",
 	"mouse_receiver": &"_load_mouse_receiver",
@@ -5752,6 +5767,13 @@ func _load_atari_st_mouse(data: Dictionary) -> Node3D:
 
 func _load_msx_mouse(data: Dictionary) -> Node3D:
 	var mouse := load_scene(MSX_MOUSE_SCENE).instantiate() as MsxMouse
+	mouse.sensitivity = data.get("sensitivity", 2400.0)
+	mouse.stick_distance = data.get("stick_distance", 0.035)
+	return mouse
+
+
+func _load_x68000_mouse(data: Dictionary) -> Node3D:
+	var mouse := load_scene(X68000_MOUSE_SCENE).instantiate() as X68000Mouse
 	mouse.sensitivity = data.get("sensitivity", 2400.0)
 	mouse.stick_distance = data.get("stick_distance", 0.035)
 	return mouse

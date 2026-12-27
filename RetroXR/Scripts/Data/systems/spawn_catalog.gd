@@ -483,6 +483,15 @@ const _PERIPHERALS: Dictionary = {
 		# Its jacks are one yellow and one red, so its lead is the pair.
 		{"kind": "peripheral", "label": "Mono Composite Cable", "spawn": "mono_composite_cable"},
 	],
+	# The X68000's own mouse, and its monitor with the lead between
+	# them; the RGB SCART lead is Connectors.GAME_LEADS', and the keyboard comes by its `fits`. An
+	# Atari stick fits its two JOYSTICK ports.
+	"x68000": [
+		{"kind": "peripheral", "label": "X68000 Mouse", "spawn": "x68000_mouse"},
+		{"kind": "peripheral", "label": "CX40 Joystick", "spawn": "atari_2600_cx40"},
+		{"kind": "peripheral", "label": "CZ-600DE Monitor", "spawn": "tv:sharp_cz600de"},
+		{"kind": "peripheral", "label": "X68000 Monitor Cable", "spawn": "x68000_monitor_cable"},
+	],
 	"snes": [
 		{"kind": "peripheral", "label": "SNES Mouse", "spawn": "snes_mouse"},
 		# The N64's lead: Nintendo's SNS-008 shipped with the Super Nintendo first.
@@ -621,7 +630,7 @@ const _COMPUTER_INPUT: Array = [
 ## Computers whose case IS the keyboard (the C64's and the VIC-20's wedges, the C128), or that have
 ## one of their own on a lead (the PC-9801), and that take no PC mouse: _COMPUTER_INPUT is not on their cards.
 const _OWN_KEYBOARD: Array[String] = ["c64", "vic20", "commodore_c128", "amiga", "apple2",
-	"zx81", "zxspectrum", "atari800", "atarist", "msx", "amstradcpc", "pc98"]
+	"zx81", "zxspectrum", "atari800", "atarist", "msx", "amstradcpc", "pc98", "x68000"]
 
 ## How a computer's picture reaches its monitor. Listed for computers only: the
 ## sockets it fits are the PC tower's and the CRT monitor's, and a console has

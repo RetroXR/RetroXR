@@ -41,6 +41,8 @@ static func _layout(kind: String) -> Array:
 			return [Amiga1000KeyboardBody.KEYS, Amiga1000KeyboardBody.TRAVEL, float(AmigaKeycaps.RETURN_UPPER_U["a1000"])]
 		"pc98":
 			return [Pc98KeyboardBody.KEYS, Pc98KeyboardBody.TRAVEL, Pc98KeyboardBody.RETURN_UPPER_U]
+		"x68000":
+			return [_x68000_rows(), X68000KeyboardBody.TRAVEL, 0.0]
 	return []
 
 
@@ -52,6 +54,14 @@ const PRESS_WAYS := {"pc98": Pc98KeyboardBody.PRESS_DIR}
 ## A lamp on the case, lit by the locked CAPS (the PC-9800's is red).
 const PANEL_LAMP := "CapsLamp"
 const PANEL_LAMP_ON := Color(1.0, 0.12, 0.06)
+
+
+## The X68000's table as these rows. Its lamps are not CAPS LOCK's alone, and none of its keys latches.
+static func _x68000_rows() -> Array:
+	var out: Array = []
+	for row: Array in X68000KeyboardBody.KEYS:
+		out.append([row[0], row[1], row[2], (row[3] as Vector3) * 0.001, float(row[4]), float(row[5]), false, false, int(row[6])])
+	return out
 
 
 var unit: RetroExpansion = null
@@ -70,6 +80,12 @@ var _locked: Dictionary = {}
 var _caps_led: MeshInstance3D = null
 var _panel_lamp: MeshInstance3D = null
 var _panel_lit: StandardMaterial3D = null
+## A keyboard whose lamps come and go with their keys (the X68000's): RETROK -> [the lamp's own
+## material, its color lit, on]. px68k does not say which lamps the machine has lit; each press of
+## a lamp key turns its lamp over, which is what the core itself supposes until a program sets them.
+var _lamps: Dictionary = {}
+## The way a cap goes down in its pivot's frame: along its -Y, but for a mod's pivots that stand upright.
+var _press := Vector3.DOWN
 var _tweens: Dictionary = {}
 var _was_powered := false
 
@@ -153,6 +169,10 @@ func _wire(table: Array) -> void:
 	for row: Array in table:
 		var key_name := str(row[0])
 		var cap := shell.find_child("Key_%s" % key_name, true, false) as Node3D
+		if cap == null and keyboard == "x68000":
+			# The model's own names, and its pivots upright.
+			cap = shell.find_child("Key%s" % key_name, true, false) as Node3D
+			_press = X68000KeyboardBody.PRESS_DIR
 		if cap == null:
 			missing += 1
 			continue
@@ -163,7 +183,7 @@ func _wire(table: Array) -> void:
 		if (LOCKING.get(keyboard, []) as Array).has(code):
 			_locked[code] = false
 			_panel_lamp = shell.find_child(PANEL_LAMP, true, false) as MeshInstance3D
-		elif code == AmigaKeycaps.CAPS_LOCK:
+		elif code == AmigaKeycaps.CAPS_LOCK and keyboard == "amiga1000":
 			_toggled[code] = false
 		if built:
 			var upper := _return_upper if code == 13 else 0.0
@@ -176,9 +196,47 @@ func _wire(table: Array) -> void:
 			if bool(row[7]):
 				_caps_led = AmigaKeycaps.caps_led(depth)
 				cap.add_child(_caps_led)
+		if row.size() > 8 and int(row[8]) != X68000KeyboardBody.NONE:
+			_add_lamp(cap as MeshInstance3D, code, int(row[8]) == X68000KeyboardBody.GREEN, built)
 		_add_key(cap, code, AmigaKeycaps.base_size(units, depth))
 	print("[UnitKeyboard] %s: %d keys wired (%s), %d caps not on its %s" % [unit.expansion_id, _keys.size(),
 		keyboard, missing, "body" if built else "shell"])
+
+
+## A lamp key's window: a lens at the front edge of a built cap's top, the model's own window on a mod's.
+func _add_lamp(cap: MeshInstance3D, code: int, green: bool, built: bool) -> void:
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color8(74, 78, 81)
+	glass.roughness = 0.4
+	glass.emission_enabled = true
+	glass.emission_energy_multiplier = 0.0
+	var lit := Color(0.2, 1.0, 0.3) if green else Color(1.0, 0.12, 0.08)
+	glass.emission = lit
+	if built:
+		var lens := MeshInstance3D.new()
+		lens.name = "Lamp"
+		var box := BoxMesh.new()
+		box.size = Vector3(0.0046, 0.0006, 0.0025)
+		lens.mesh = box
+		lens.material_override = glass
+		cap.add_child(lens)
+		lens.position = Vector3(0.0, 0.0, 0.0051)
+	else:
+		var found := false
+		for i in cap.mesh.get_surface_count():
+			var was := cap.mesh.surface_get_material(i)
+			if was != null and was.resource_name.contains("Lamp"):
+				cap.set_surface_override_material(i, glass)
+				found = true
+		if not found:
+			push_warning("[UnitKeyboard] %s: no lamp window on %s" % [unit.expansion_id, cap.name])
+	_lamps[code] = [glass, lit, false]
+
+
+func _set_lamp(code: int, on: bool) -> void:
+	var lamp: Array = _lamps[code]
+	lamp[2] = on
+	(lamp[0] as StandardMaterial3D).emission_energy_multiplier = 2.0 if on else 0.0
 
 
 ## A touch zone on the cap's pivot, the cap's footprint, its outline the cap's.
@@ -225,6 +283,11 @@ func cap_of(code: int) -> Node3D:
 func cap_rest(code: int) -> Vector3:
 	var entry: Variant = _caps.get(code)
 	return (entry as Array)[1] if entry is Array else Vector3.ZERO
+
+
+## Whether a lamp key's lamp is lit.
+func lamp_lit(code: int) -> bool:
+	return _lamps.has(code) and bool((_lamps[code] as Array)[2])
 
 
 func is_toggled(code: int) -> bool:
@@ -293,6 +356,8 @@ func on_core_key(code: int, down: bool) -> void:
 		return
 	if _locked.has(code):
 		_lock(code, down)
+	if down and _lamps.has(code):
+		_set_lamp(code, not lamp_lit(code))
 	_show_key(code, down)
 
 
@@ -318,7 +383,7 @@ func _show_key(code: int, down: bool) -> void:
 	if not is_instance_valid(cap):
 		return
 	# The pivot's -Y is the press, unless this keyboard names the way itself (PRESS_WAYS).
-	var way := Vector3.DOWN
+	var way := _press
 	if PRESS_WAYS.has(keyboard):
 		way = (((cap.get_parent() as Node3D).global_basis.inverse() * unit.global_basis) * (PRESS_WAYS[keyboard] as Vector3)).normalized()
 	var target := rest + way * _travel if down else rest
@@ -352,6 +417,8 @@ func _release_all() -> void:
 	for code: int in _toggled.keys():
 		_toggled[code] = false
 		_show_key(code, false)
+	for code: int in _lamps:
+		_set_lamp(code, false)
 	AmigaKeycaps.set_caps_led(_caps_led, false)
 	if not _keys.is_empty():
 		print("[UnitKeyboard] %s: keys let go" % (unit.expansion_id if is_instance_valid(unit) else "?"))

@@ -477,6 +477,17 @@ const _ROWS := {
 		"no_content": true,
 		"why": "Starts to the desktop with nothing in the drive",
 	},
+	# px68k starts with no content on its IPL ROM and character ROM, which asks for a disk; a disk in
+	# drive 1 alone goes in after such a start (SecondDrive). It has no BIOS inside.
+	"px68k/x68000": {
+		"boot_rom": ["keropi/iplrom.dat"],
+		"also_needs": ["keropi/cgrom.dat"],
+		"any_dump": true,
+		"media_needs_boot_rom": true,
+		"empty_media": "",
+		"no_content": true,
+		"why": "Starts to its request for a disk with nothing in the drives",
+	},
 	# blueMSX has no BIOS inside, and which files make a machine is a matter of whole sets
 	# (`machine_sets`): MsxMachine looks for them, and picks and refuses per medium. With nothing in
 	# it, BASIC on a real BIOS, or C-BIOS's no-cartridge screen. Its .info marks one generic MSX.rom

@@ -1388,7 +1388,8 @@ static func pc98_mouse_plug() -> Dictionary:
 static func has_plug(connector: String) -> bool:
 	return connector in ["amiga_disk_plug", "cbm_serial", "cbm_cassette", "amiga1000_keyboard_plug",
 		"atari_sio", "atari_st_floppy", "atari_st_monitor_plug", "msx_tape", "msx_av_plug",
-		"amstrad_monitor_plug", "amstrad_monitor_5v", "amstrad_ddi1_ribbon", "pc98_rgb_plug", "pc98_keyboard_plug"]
+		"amstrad_monitor_plug", "amstrad_monitor_5v", "amstrad_ddi1_ribbon", "pc98_rgb_plug", "pc98_keyboard_plug",
+		"x68000_rgb_plug", "x68000_keyboard_plug", "x68000_mouse_plug"]
 
 
 ## A lead's plug in the game's plug frame (the mating stop at the origin, the connector on
@@ -1428,6 +1429,12 @@ static func plug_mesh(connector: String) -> Dictionary:
 				return _pc98_rgb_plug(s)
 			"pc98_keyboard_plug":
 				return _pc98_keyboard_plug(s)
+			"x68000_rgb_plug":
+				return _x68000_rgb_plug(s)
+			"x68000_keyboard_plug":
+				return _mini_din_plug(s, "7", 3.0)
+			"x68000_mouse_plug":
+				return _mini_din_plug(s, "5", 1.5)
 			_:
 				return modular_plug(s)
 	var out := mesh_of(draw, MODULAR_PAINT if connector == "amiga1000_keyboard_plug" else {})
@@ -1540,6 +1547,61 @@ static func _msx_tape_plug(s: Sink, layout := "262") -> Dictionary:
 	var out := din_plug(s, layout, {"body_size": [15.8, 29.0], "body_rings": [4, 14.0, 2.0], "relief": [[4.6, 3.2, 22.0]]})
 	out["paint"] = {"body": Color8(30, 30, 31), "metal": Color8(196, 196, 196), "pin": Color8(196, 196, 196), "core": Color8(20, 20, 20)}
 	return out
+
+
+## The X68000's browner gray, its plugs' and its cords'.
+const X68000_GRAY := Color8(126, 121, 110)
+
+
+## The X68000's RGB lead's DA-15 (sharp/x68000/rgb-plug): the pin shell 6 out of its flange, the hood 41
+## wide and 38 long, the two screws' knobs behind its shoulders, the short round neck.
+static func _x68000_rgb_plug(s: Sink) -> Dictionary:
+	var t0 := s.tris
+	dsub_plug(s, "A", true, {"sheet": 0.2, "hood": "none", "pin_role": "gold", "nose": 5.7})
+	slab(s, "body", rrect(41.0, 16.6, 1.8, 2), -39.5, -1.3, false)
+	for sy: float in [-1.0, 1.0]:
+		# The label's bed, and the lines across the panel.
+		for i in 7:
+			var half := 9.75 if i < 2 else 5.2
+			var z := -20.9 - 1.9 * float(i)
+			var y := 8.33 * sy
+			s.quad("groove", Vector3(-half, y, z - 0.35), Vector3(half, y, z - 0.35), Vector3(half, y, z + 0.35), Vector3(-half, y, z + 0.35), Vector3(0, sy, 0))
+	for sx: float in [-1.0, 1.0]:
+		post(s, "body", Vector2(sx * 16.66, 0.0), 3.0, -39.5, -44.2, 12)
+	post(s, "body", Vector2.ZERO, 4.8, -39.5, -44.0, 16, 4.4)
+	return {"exit": Transform3D(Basis.IDENTITY, Vector3(0, 0, -43.5) * MM), "size": Vector3(41.0, 16.6, 44.0) * MM, "tris": s.tris - t0,
+		"paint": {"body": X68000_GRAY, "groove": Color8(62, 59, 53), "metal": Color8(200, 200, 204), "gold": Color8(214, 178, 98), "core": Color8(30, 30, 30)}}
+
+
+## Mini-DIN pins as the plug's face is seen, the key up (RetroXR-models common/minidin.py, mirrored).
+const MINI_DIN_PINS := {
+	"5": [Vector2(1.93, 1.62), Vector2(-1.93, 1.62), Vector2(2.48, -0.32), Vector2(-2.48, -0.32), Vector2(-1.0, -2.25)],
+	"7": [Vector2(1.93, 1.62), Vector2(0.0, 1.62), Vector2(-1.93, 1.62), Vector2(2.48, -0.32), Vector2(-2.48, -0.32), Vector2(1.0, -2.25), Vector2(-1.0, -2.25)],
+}
+
+
+## The X68000's keyboard's and mouse's plugs (sharp/x68000/keyboard-plug, mouse-plug), one molding: the
+## metal shell 9 across and 6.3 out, the body 12.6 across its ringed grip, the cone of the relief.
+static func _mini_din_plug(s: Sink, layout: String, cord: float) -> Dictionary:
+	var t0 := s.tris
+	walls(s, "metal", circle(4.5, 16), 0.0, 6.3)
+	band(s, "metal", circle(4.5, 16), circle(4.2, 16), 6.3)
+	walls(s, "metal", circle(4.2, 16), 5.4, 6.3, true)
+	face(s, "core", circle(4.2, 16), 5.4)
+	for at: Vector2 in MINI_DIN_PINS[layout]:
+		post(s, "pin", at, 0.3, 5.0, 5.75, 6)
+	box(s, "core", Vector3(-0.55, 4.1, 0.2), Vector3(0.55, 4.53, 6.2), ["-y", "-z"])
+	post(s, "body", Vector2.ZERO, 5.9, 0.0, -11.8, 16, 5.65)
+	face(s, "body", circle(5.9, 16), 0.0)
+	post(s, "body", Vector2.ZERO, 6.0, -11.8, -20.8, 16, 5.9)
+	_rings(s, "body", 6.0, 5.95, -12.4, -19.6, 6, 0.75, 0.3)
+	# The arrow on top, toward the shell: up as it goes in.
+	s.tri("groove", Vector3(-1.8, 5.98, -4.5), Vector3(1.8, 5.98, -4.5), Vector3(0.0, 5.98, -2.9), Vector3.UP)
+	s.quad("groove", Vector3(-0.8, 5.95, -6.8), Vector3(0.8, 5.95, -6.8), Vector3(0.8, 5.95, -4.5), Vector3(-0.8, 5.95, -4.5), Vector3.UP)
+	var end := _relief(s, "body", -20.8, [[3.9, maxf(2.9, cord), 12.3]])
+	_rings(s, "groove", 3.75, 3.1, -22.0, -32.0, 5, 0.9, 0.05)
+	return {"exit": Transform3D(Basis.IDENTITY, Vector3(0, 0, end + 0.4) * MM), "size": Vector3(12.6, 12.6, 33.1) * MM, "tris": s.tris - t0,
+		"paint": {"body": X68000_GRAY, "groove": Color8(50, 48, 42), "metal": Color8(205, 200, 186), "pin": Color8(212, 190, 140), "core": Color8(46, 46, 51)}}
 
 
 ## The DDI-1 ribbon's 34-way plug (amstrad/cpc/disk-plug): the black socket whose nose goes 8.8 into

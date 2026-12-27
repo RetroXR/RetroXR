@@ -1,0 +1,13 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/tv/x68000_monitor_shell.gd" id="1_shell"]
+
+; The SharpCZ600DE monitor (RetroXR-models sharp/x68000/monitor), the primitive stand-in
+; (X68000MonitorShell builds it, in the GLB's frame and names). A mod gives it its model by a
+; scene of this script with model_levels set (ModApi.override_tv_shell "sharp_cz600de").
+[node name="SharpCZ600DE" type="Node3D"]
+script = ExtResource("1_shell")
+body_size = Vector3(0.349, 0.3494, 0.3898)
+show_button_row = false
+has_aerial = false
+print_legends = false

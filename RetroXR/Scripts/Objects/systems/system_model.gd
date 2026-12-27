@@ -663,6 +663,11 @@ func drive_slots() -> bool:
 	return false
 
 
+## The drive beside the primary slot on a machine that reads two disks at once (the X68000), or null.
+func second_drive() -> SecondDrive:
+	return null
+
+
 ## True where the machine switches itself off when its core asks to quit (the PC: Windows shut down, a game ended, with the
 ## start menu pinned to exit). A console's core quitting is a crash or a menu choice and keeps the old behaviour.
 func powers_off_on_core_quit() -> bool:

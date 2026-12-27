@@ -3669,6 +3669,9 @@
 		"res://Scenes/Objects/expansion.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
 	],
+	"token:expansion:x68000_keyboard": [
+		"res://Scenes/Objects/expansion.tscn"
+	],
 	"token:expansion:zx81_ram_pack": [
 		"res://Scenes/Objects/expansion.tscn"
 	],
@@ -6798,6 +6801,21 @@
 		"res://Scenes/Objects/cables/rca_port.tscn",
 		"res://Scenes/Objects/cables/rca_jack.tscn",
 		"res://Scenes/Objects/cables/rca_jack.res"
+	],
+	"token:model:x68000:sharp_x68000_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/system_models/sharp_x68000_primitive.tscn",
+		"res://Scenes/Objects/cables/x68000_rgb_port.tscn",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res",
+		"res://Scenes/Objects/cables/unit_lead_port.tscn"
 	],
 	"token:model:xbox360:placeholder": [
 		"res://Scenes/Objects/system.tscn",
@@ -10782,6 +10800,22 @@
 		"res://Scenes/Objects/cables/coax_jack.tscn",
 		"res://Scenes/Objects/cables/coax_jack.res"
 	],
+	"token:tv:sharp_cz600de": [
+		"res://Scenes/Objects/tv.tscn",
+		"res://Shaders/tv_plastic.gdshader",
+		"res://Scenes/Objects/tv_models/tv_tube_collar.res",
+		"res://Scenes/Objects/tv_models/tv_screen_curved.res",
+		"res://Shaders/crt_effect.gdshader",
+		"res://Scenes/Objects/cables/rca_port.tscn",
+		"res://Scenes/Objects/cables/rca_jack.tscn",
+		"res://Scenes/Objects/cables/rca_jack.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/tv_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/tv_models/sharp_cz600de.tscn",
+		"res://Scenes/Objects/cables/x68000_monitor_in.tscn"
+	],
 	"token:tv:sony_kx14cp1": [
 		"res://Scenes/Objects/tv.tscn",
 		"res://Shaders/tv_plastic.gdshader",
@@ -11176,6 +11210,27 @@
 		"res://Scenes/Objects/cables/ws_link_cable.tscn",
 		"res://Scenes/Objects/cables/gb_link_cable.tscn",
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://Shaders/cable.gdshader"
+	],
+	"token:x68000_monitor_cable": [
+		"res://Scenes/Objects/cables/x68000_monitor_cable.tscn",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://Shaders/cable.gdshader"
+	],
+	"token:x68000_mouse": [
+		"res://Scenes/Objects/peripherals/x68000_mouse.tscn",
+		"res://Scenes/Objects/hand_poses/hand_rounded_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_rounded_left.tscn"
+	],
+	"token:x68000_scart_cable": [
+		"res://Scenes/Objects/cables/x68000_scart_cable.tscn",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://imported-assets/connectors/scart_plug/scart_plug.glb",
+		"res://imported-assets/connectors/scart_plug/scart_plug_grain_normal.png",
 		"res://Shaders/cable.gdshader"
 	],
 	"token:xbox_mu_memory_card": [

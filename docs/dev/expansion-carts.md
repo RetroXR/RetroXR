@@ -1293,3 +1293,23 @@ option off.
   slide. Where the loudspeaker is was not found; it is put behind the front's grooves.
 - Tests: `pc98_tests`; pictures by `DevTools/models/pc98_model_probe`. **Everything about the core is read
   from its source, not run.** The core itself, a disk, a headset, a Quest and netplay are OWED.
+
+## The Sharp X68000 (2026-12-27)
+
+- `sharp_x68000_primitive` (`RetroSystemModelSharpX68000`) is the X68000's only shipped model (`yields`;
+  the PC tower is retired for it). Sizes and sockets are the models repo's `sharp/x68000`.
+- **Two drives read at once.** Drive 0 is the machine's own slot, whose disk is the content; drive 1 is a
+  `SecondDrive`, its disk a second medium (`second_drive_media` in the save). px68k has one tray and an
+  option naming the drive it is, so every change is the option, then the tray's call. A disk in drive 1
+  alone starts the machine with no content and goes in once the core is up. **Never put in an empty path
+  to take a disk out**: the core does not check it.
+- **The keyboard is a unit** (`x68000_keyboard`, 113 keys) on the KEYBOARD socket. Keys a PC's keyboard
+  lacks have codes of their own (`0x5800` + the scan code) that `OWN_KEYS` turns into the chord px68k
+  listens for; COMPOSE is let go 0.05 s late. COPY has nothing to say to the core. Seven keys have lamps.
+- **The mouse** (`X68000Mouse`) plugs into MOUSE and drives port 0 beside JOYSTICK 1, which is where px68k
+  reads it whatever the port is said to hold. The real one turns over into a trackball; this one does not.
+- Two joystick ports, DE-9, one at the front and one at the back; the count is fixed by the model.
+- **Drawn and not wired**: INTERRUPT, HD BUSY, TIMER, TV CONTROL and the expansion slots. The
+  keyboard's own two mouse sockets are not built.
+- Tests: `x68000_tests`. **The core was never started here** (no BIOS at hand): a real start, both drives,
+  the keys and the mouse on px68k, a commercial game, a headset, a Quest and netplay are OWED.

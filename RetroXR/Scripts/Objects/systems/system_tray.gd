@@ -432,6 +432,9 @@ func on_core_stopped() -> void:
 ## reaches the core when the lid shuts (sync_core) — a disc laid in an open tray
 ## has not been read by anything yet.
 func hot_swap_in() -> void:
+	if _host.second_drive() != null:
+		_host.second_drive().sync()
+		return
 	if _host.expansion_launch().is_cpc():
 		_host.expansion_launch().sync_cpc()
 		return
@@ -480,6 +483,11 @@ func hot_swap_in() -> void:
 func media_left_running() -> void:
 	print("[RetroSystem] Media out: game keeps running (%s)" % _host.rom_path)
 	left_running = true
+	if _host.second_drive() != null:
+		# The next start reads what is in the drives then.
+		_host.rom_path = ""
+		_host.second_drive().sync()
+		return
 	if _host.expansion_launch().is_cpc():
 		# The next start reads what is in the machine then, not this cassette.
 		_host.rom_path = ""
@@ -627,6 +635,11 @@ func request_drive_swap(index: int, path: String) -> void:
 		("%s in" % path.get_file()) if not path.is_empty() else "disk out"])
 	_disk_call("ReplaceDiskImage", [index, path])
 	_disk_call("RequestDiskInfo", [])
+
+
+## A tray call of SecondDrive's, on the drive it has just named to the core.
+func drive_call(method: String, args: Array) -> void:
+	_disk_call(method, args)
 
 
 ## One disk-control call to the core, or to a suite's disk_call_sink.

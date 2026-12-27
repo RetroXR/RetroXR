@@ -2519,6 +2519,8 @@ func _after_core_started() -> void:
 	_settle_one_drive()
 	_attach_pc_drives()
 	_expansion_launch.settle_cpc()
+	if second_drive() != null:
+		second_drive().settle(rom_path)
 	# And re-make whatever link cable this machine is on.
 	#
 	# Stopping a core takes its endpoints out of LinkCoordinator, and that cuts
@@ -2775,6 +2777,8 @@ func _stop_core() -> void:
 	for storage: ConsoleStorage in _storages:
 		storage.after_stop(stop_dir, stop_core)
 	_disc_tray.on_core_stopped()
+	if second_drive() != null:
+		second_drive().stopped()
 	_options_panel.hide_panel()
 	_update_power_button_visual()
 	_model.on_power_off()
@@ -3572,6 +3576,8 @@ func all_forced_options(core: String) -> Dictionary:
 	if _expansion_launch.is_cpc(core):
 		out.merge(ForcedCoreOptions.cap32_machine(core, systemid, _expansion_launch.cpc_plan(),
 			is_powered_on and _expansion_launch.cpc_settled, cpc_monitor_green()), true)
+	if second_drive() != null:
+		out.merge(ForcedCoreOptions.px68k_drive(core, systemid, second_drive().told_drive()), true)
 	for storage: ConsoleStorage in _storages:
 		out.merge(storage.forced_options_for(core), true)
 	return out
@@ -4236,6 +4242,11 @@ func _drive_core() -> Object:
 ## True where the model gives each drive a slot of its own (the modular PC): gates and bookkeeping follow it.
 func drive_slots_model() -> bool:
 	return _model != null and _model.drive_slots()
+
+
+## The drive beside this machine's own on one that reads two disks at once (SecondDrive), or null.
+func second_drive() -> SecondDrive:
+	return _model.second_drive() if _model != null else null
 
 
 ## True while those slots are in use: the model asks for them and DOSBox Pure runs with its disk control. No other core: DOSBox-X's

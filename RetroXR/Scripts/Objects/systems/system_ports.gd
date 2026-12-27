@@ -1054,7 +1054,8 @@ func cabinet_ports_of_plug(plug: Node) -> Array[int]:
 
 
 ## Which cabinet socket holds this peripheral, or -1 if the system is not holding
-## it at all; a USB socket answers RetroSystem.USB_SLOT_BASE + k.
+## it at all; a USB socket answers RetroSystem.USB_SLOT_BASE + k, the accessory
+## connector ACCESSORY_SLOT.
 ##
 ## The peripheral's own _port_index is the LIBRETRO port, which is the same number
 ## only by coincidence: libretro_port_for pins a mouse on a computer system to
@@ -1073,6 +1074,8 @@ func cabinet_port_of(peripheral: Node) -> int:
 	for k in usb_controllers.size():
 		if is_instance_valid(usb_controllers[k]) and usb_controllers[k] == peripheral:
 			return RetroSystem.USB_SLOT_BASE + k
+	if is_instance_valid(accessory_plug) and controller_of(accessory_plug) == peripheral:
+		return RetroSystem.ACCESSORY_SLOT
 	return -1
 
 
@@ -1527,6 +1530,8 @@ func on_accessory_released() -> void:
 ## The plug in the accessory connector when its device is on `lib_port`, or null.
 func accessory_plug_at(lib_port: int) -> Node3D:
 	if lib_port < 0 or lib_port != accessory_lib_port or not is_instance_valid(accessory_plug):
+		return null
+	if bool((Connectors.ACCESSORY_PORTS.get(_host.systemid, {}) as Dictionary).get("silent", false)):
 		return null
 	return accessory_plug
 

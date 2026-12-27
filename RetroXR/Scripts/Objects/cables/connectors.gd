@@ -73,6 +73,11 @@ const LABELS := {
 	# pinout) and its keyboard's.
 	"pc98_rgb_plug": "a PC-9801 analog RGB plug (DA-15)",
 	"pc98_keyboard_plug": "a PC-9800 series keyboard plug (8-pin mini-DIN)",
+	# The Sharp X68000's own: its picture's DA-15 (31, 24 and 15 kHz RGB), and the two mini-DINs of its
+	# keyboard (7-pin) and its mouse (5-pin).
+	"x68000_rgb_plug": "a Sharp X68000 analog RGB plug (DA-15)",
+	"x68000_keyboard_plug": "a Sharp X68000 keyboard plug (7-pin mini-DIN)",
+	"x68000_mouse_plug": "a Sharp X68000 mouse plug (5-pin mini-DIN)",
 	"amstrad_ddi1_ribbon": "a DDI-1 disc drive ribbon plug (34-way)",
 	"amiga1000_keyboard_plug": "an Amiga 1000 keyboard plug (4P4C)",
 	# The MSX's own (the Sony HB-75P): its AUDIO/VIDEO and cassette DINs, and the HBD-50
@@ -363,6 +368,8 @@ const CONTROLLER_PORTS := {
 	"gametank": "de9_controller",
 	# The Uzebox was built round the Super NES's pad and wears its socket.
 	"uzebox": "snes_controller",
+	# The X68000's JOYSTICK 1 and 2.
+	"x68000": "de9_controller",
 }
 
 ## The connectors every room has a socket for, on the television, the wall and
@@ -407,6 +414,8 @@ const GAME_LEADS := {
 	"atari_st_monitor_plug": {"spawn": "atari_st_scart_cable", "label": "RGB SCART Cable"},
 	# The CPC has none either: a set takes its picture by SCART (its sound is its own speaker's).
 	"amstrad_monitor_plug": {"spawn": "amstrad_scart_cable", "label": "RGB SCART Cable"},
+	# Nor the X68000: ANALOG RGB to a set's SCART, or its own monitor by its own lead.
+	"x68000_rgb_plug": {"spawn": "x68000_scart_cable", "label": "RGB SCART Cable"},
 	"msx_av_plug": {"spawn": "msx_av_cable", "label": "A/V Cable"},
 	# The PC-9801 has neither composite nor SCART: a set takes its picture by VGA (its sound is its
 	# own speaker's), its own monitor by the lead on its card.
@@ -479,6 +488,9 @@ const FAMICOM_EXPANSION := "famicom_expansion"
 ## as their fifth (port 4), listing the four-player adapter there.
 const ACCESSORY_PORTS := {
 	"famicom": {"connector": FAMICOM_EXPANSION, "port": 4},
+	# The X68000's MOUSE. "silent": the core is told of no device, since port 0 is JOYSTICK 1's and
+	# px68k reads the mouse there beside it whatever the port is said to hold.
+	"x68000": {"connector": "x68000_mouse_plug", "port": 0, "silent": true},
 }
 
 ## The USB-A sockets each console has, by systemid. A plug in USB socket k is the

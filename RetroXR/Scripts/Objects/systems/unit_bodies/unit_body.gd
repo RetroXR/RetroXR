@@ -51,7 +51,7 @@ static func has_kind(kind: String) -> bool:
 		"zx81_ram_pack", "zx_interface2", "cassette_recorder", "atari_1050", "atari_1010", "atari_sf354",
 		"sony_hbd50_interface", "sony_hbd50", "sony_sdc500", "amstrad_ddi1_interface", "amstrad_ddi1",
 		"uzenet_module",
-		"supervision_bend", "supervision_flat", "supervision_tvlink", "supervision_tvlink_adaptor", "mega_duck", "cdi_dvc"]
+		"supervision_bend", "supervision_flat", "supervision_tvlink", "supervision_tvlink_adaptor", "mega_duck", "cdi_dvc", "x68000_keyboard"]
 
 
 static func _builder(kind: String) -> UnitBody:
@@ -116,6 +116,8 @@ static func _builder(kind: String) -> UnitBody:
 			return MegaDuckShellBody.new()
 		"cdi_dvc":
 			return CdiBody.new("cdi_dvc")
+		"x68000_keyboard":
+			return X68000KeyboardBody.new()
 	return null
 
 

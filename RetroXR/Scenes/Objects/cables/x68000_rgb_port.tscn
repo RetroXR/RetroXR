@@ -1,0 +1,35 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" uid="uid://ce7vysyvondf8" path="res://addons/godot-xr-tools/objects/snap_zone.tscn" id="1_snapzone"]
+[ext_resource type="Script" path="res://Scripts/Objects/cables/multi_av_port.gd" id="2_portscript"]
+[ext_resource type="Script" path="res://Scripts/Objects/highlights/snap_highlight.gd" id="3_snaphigh"]
+
+; The plug's own body, so the ghost reads as the plug that goes here.
+[sub_resource type="BoxMesh" id="BoxMesh_plug_ghost"]
+size = Vector3(0.041, 0.0166, 0.044)
+
+[sub_resource type="StandardMaterial3D" id="Mat_plug_ghost"]
+transparency = 1
+albedo_color = Color(0.2, 0.5, 1, 0.45)
+emission_enabled = true
+emission = Color(0, 0.15, 0.5, 1)
+emission_energy_multiplier = 0.4
+
+; The Sharp X68000's ANALOG RGB OUT, a DA-15 socket: its picture, there being no television jack.
+; Takes "x68000_rgb_plug": its monitor's lead and the RGB SCART lead. Picture only.
+;
+; A MultiAvPort. The zone sits where a seated plug's ORIGIN belongs, its +Z out of the back and its
+; +Y to the plug's wide side. The model draws the socket.
+[node name="X68000RgbPort" instance=ExtResource("1_snapzone")]
+grab_distance = 0.03
+script = ExtResource("2_portscript")
+connector = "x68000_rgb_plug"
+
+[node name="SnapHighlight" type="Node3D" parent="."]
+script = ExtResource("3_snaphigh")
+
+; Back along -Z from the mating face, where the body sits once seated.
+[node name="HighlightMesh" type="MeshInstance3D" parent="SnapHighlight"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.022)
+mesh = SubResource("BoxMesh_plug_ghost")
+surface_material_override/0 = SubResource("Mat_plug_ghost")

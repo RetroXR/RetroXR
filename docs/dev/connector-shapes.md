@@ -153,6 +153,10 @@ The Amstrad CPC's (2026-12-26): the monitor lead's 6-pin DIN and 5.5 mm barrel, 
 The NEC PC-9801's (2026-12-27): `pc98_rgb_plug` (the male DA-15 of ANALOG RGB), `pc98_keyboard_plug` (an
 8-pin mini-DIN on a right-angle hood, its cord off to one side) and `pc98_mouse_plug()` (a male DE-9).
 
+The Sharp X68000's (2026-12-27): `x68000_rgb_plug`, the 15-pin DA-15 of the monitor lead (picture only),
+and the keyboard's 7-pin and the mouse's 5-pin mini-DIN. The mouse's socket is an accessory connector
+(`Connectors.ACCESSORY_PORTS`) marked `silent`: the core is told of no device for it.
+
 ## Quest budget
 
 These connectors are seen up close, but a room holds dozens. Measured counts:

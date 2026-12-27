@@ -110,7 +110,7 @@ func _registry() -> void:
 		"script": "res://Scripts/Objects/system_models/sony_hb75p_model.gd"}, "t.msx")
 	_eq(ids.call(), ["t.msx:m"], "registry/a mod's own replaces it")
 	SystemModelRegistry.drop_mod("t.msx")
-	_ok(SystemModelRegistry.serves("pc_tower", "x68000") and not SystemModelRegistry.serves("pc_tower", MSX), "registry/the tower stays the others'")
+	_ok(SystemModelRegistry.serves("pc_tower", "pc88") and not SystemModelRegistry.serves("pc_tower", MSX), "registry/the tower stays the others'")
 	_eq([PowerProfiles.for_machine(MODEL, MSX).get("inlet"), PowerProfiles.for_machine("sony_hbd50", "").get("inlet")], ["cord", "cord"],
 		"registry/the computer and the drive each have a mains cord of their own")
 	_eq(CoreRecommendations.core_for(MSX), "bluemsx", "registry/its core")

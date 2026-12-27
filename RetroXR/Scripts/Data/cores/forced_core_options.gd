@@ -995,6 +995,13 @@ static func cap32_machine(core: String, systemid: String, planned: Dictionary, r
 		"cap32_retrojoy0": "joystick_port1", "cap32_retrojoy1": "joystick_port2"}
 
 
+## px68k's one tray is the drive this names (SecondDrive, which changes it as disks go in and out).
+static func px68k_drive(core: String, systemid: String, drive: int) -> Dictionary:
+	if core != SecondDrive.CORE or systemid != "x68000":
+		return {}
+	return {SecondDrive.OPTION: "FDD%d" % drive}
+
+
 ## The Vita in the room has a touch screen on its face and a touchpad on its back,
 ## each its own surface: RetroSystem sends the front on port 0's pointer and the
 ## rear on port 1's (feed_touch_point), and RetroXR's vita3k reads them so under
