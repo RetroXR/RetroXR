@@ -938,6 +938,15 @@ static func hatari_machine(core: String, systemid: String, monitor: String, joys
 		"hatari_vkbd": "disabled"}
 
 
+## np2kai's PC-9801: the drive its disk control acts on is the one that works in the room (Pc98Machine:
+## FDD1, the core's default being FDD2), the mouse is the machine's, and the keyboard is Japanese: by
+## the "Us" one the core renames the keys the room's keyboard has legends for.
+static func np2kai_machine(core: String, systemid: String) -> Dictionary:
+	if core != Pc98Machine.CORE or systemid != Pc98Machine.SYSTEM:
+		return {}
+	return {"np2kai_drive": "FDD1", "np2kai_inputmouse": "ON", "np2kai_keyboard": "Ja"}
+
+
 ## blueMSX's machine, for an MSX and for the others it runs. Its options are one file for the core,
 ## so what an MSX pins would reach a ColecoVision: every system on it is told its own.
 ##   msx      `planned` is MsxMachine.plan's answer. Never "Auto", and nothing at all when it

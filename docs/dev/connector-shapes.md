@@ -150,6 +150,9 @@ recorder's. `BuiltPlug` (`Scripts/Objects/cables/built_plug.gd`) puts such a mes
 The Amstrad CPC's (2026-12-26): the monitor lead's 6-pin DIN and 5.5 mm barrel, `amsoft_jy2_plug()` and
 `plug_mesh("amstrad_ddi1_ribbon")`, the drive end of the DDI-1's 34-way ribbon.
 
+The NEC PC-9801's (2026-12-27): `pc98_rgb_plug` (the male DA-15 of ANALOG RGB), `pc98_keyboard_plug` (an
+8-pin mini-DIN on a right-angle hood, its cord off to one side) and `pc98_mouse_plug()` (a male DE-9).
+
 ## Quest budget
 
 These connectors are seen up close, but a room holds dozens. Measured counts:

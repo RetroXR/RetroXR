@@ -183,6 +183,13 @@ const KINDS := {
 		"jacks": [{"name": "AmstradIn", "scene": "res://Scenes/Objects/cables/amstrad_monitor_in.tscn",
 			"channel": RcaPort.Channel.VIDEO}],
 		"panel": [0], "legend": ""},
+	# The PC-9801's monitor (2026-12-27): its lead's DA-15, analog RGB, picture only (Pc98RgbIn).
+	# Declared by that shell alone.
+	"pc98_rgb": {"code": 16, "legacy": [20], "osd": "MONITOR", "title": "PC-9801", "numbered": false,
+		"signal": TvSignal.Kind.RGB,
+		"jacks": [{"name": "Pc98RgbIn", "scene": "res://Scenes/Objects/cables/pc98_rgb_in.tscn",
+			"channel": RcaPort.Channel.VIDEO}],
+		"panel": [0], "legend": ""},
 }
 
 ## How far the D-Terminal, Belling-Lee and twin-lead sockets' mouths stand off the panel,

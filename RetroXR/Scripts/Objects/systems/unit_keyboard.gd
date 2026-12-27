@@ -14,6 +14,10 @@
 ## CAPS LOCK latches as PUAE's does: the core flips it on each press, so its cap stays down
 ## (and its lamp lit) from one press to the next. On a built body the legends and that lamp
 ## are put on the caps here; a mod's shell has its own printed caps and lamp.
+##
+## The PC-9800's CAPS (LOCKING) is a key that stays down by itself, and np2kai reads it as held for as
+## long as it is: one press sends it down, the next lets it up. Its lamp is CapsLamp on the case, on a
+## mod's shell too. A key with a negative code has nothing to send: only its cap moves.
 class_name UnitKeyboard
 extends Node3D
 
@@ -35,7 +39,19 @@ static func _layout(kind: String) -> Array:
 	match kind:
 		"amiga1000":
 			return [Amiga1000KeyboardBody.KEYS, Amiga1000KeyboardBody.TRAVEL, float(AmigaKeycaps.RETURN_UPPER_U["a1000"])]
+		"pc98":
+			return [Pc98KeyboardBody.KEYS, Pc98KeyboardBody.TRAVEL, Pc98KeyboardBody.RETURN_UPPER_U]
 	return []
+
+
+## `keyboard` value -> the RETROKs that lock down until pressed again.
+const LOCKING := {"pc98": [AmigaKeycaps.CAPS_LOCK]}
+## `keyboard` value -> the way every cap is pressed, in the unit's frame. The PC-9801 keyboard's model
+## leaves its pivots level over a sloping deck, so -Y would send its caps down askew.
+const PRESS_WAYS := {"pc98": Pc98KeyboardBody.PRESS_DIR}
+## A lamp on the case, lit by the locked CAPS (the PC-9800's is red).
+const PANEL_LAMP := "CapsLamp"
+const PANEL_LAMP_ON := Color(1.0, 0.12, 0.06)
 
 
 var unit: RetroExpansion = null
@@ -49,7 +65,11 @@ var _keys: Array[VRButton] = []
 var _down: Dictionary = {}
 ## RETROK -> on (CAPS LOCK)
 var _toggled: Dictionary = {}
+## RETROK -> down (LOCKING)
+var _locked: Dictionary = {}
 var _caps_led: MeshInstance3D = null
+var _panel_lamp: MeshInstance3D = null
+var _panel_lit: StandardMaterial3D = null
 var _tweens: Dictionary = {}
 var _was_powered := false
 
@@ -140,7 +160,10 @@ func _wire(table: Array) -> void:
 		var units := float(row[4])
 		var depth := float(row[5])
 		_caps[code] = [cap, cap.position]
-		if code == AmigaKeycaps.CAPS_LOCK:
+		if (LOCKING.get(keyboard, []) as Array).has(code):
+			_locked[code] = false
+			_panel_lamp = shell.find_child(PANEL_LAMP, true, false) as MeshInstance3D
+		elif code == AmigaKeycaps.CAPS_LOCK:
 			_toggled[code] = false
 		if built:
 			var upper := _return_upper if code == 13 else 0.0
@@ -205,7 +228,7 @@ func cap_rest(code: int) -> Vector3:
 
 
 func is_toggled(code: int) -> bool:
-	return bool(_toggled.get(code, false))
+	return bool(_toggled.get(code, _locked.get(code, false)))
 
 
 func _host() -> RetroSystem:
@@ -220,6 +243,9 @@ func _powered() -> bool:
 func _on_key(key: VRButton) -> void:
 	var code := int(key.get_meta(KEY_META))
 	if not _powered():
+		return
+	if _locked.has(code):
+		_send(code, not bool(_locked[code]))
 		return
 	if _down.has(code):
 		return
@@ -247,6 +273,10 @@ func _process(_delta: float) -> void:
 func _send(code: int, down: bool) -> void:
 	if not _toggled.has(code):
 		_show_key(code, down)
+	if _locked.has(code):
+		_lock(code, down)
+	if code < 0:
+		return
 	var host := _host()
 	if host != null:
 		host._core_key(code, down)
@@ -261,7 +291,22 @@ func on_core_key(code: int, down: bool) -> void:
 			_show_key(code, on)
 			AmigaKeycaps.set_caps_led(_caps_led, on)
 		return
+	if _locked.has(code):
+		_lock(code, down)
 	_show_key(code, down)
+
+
+func _lock(code: int, down: bool) -> void:
+	_locked[code] = down
+	if _panel_lamp == null:
+		return
+	if _panel_lit == null:
+		_panel_lit = StandardMaterial3D.new()
+		_panel_lit.albedo_color = PANEL_LAMP_ON
+		_panel_lit.emission_enabled = true
+		_panel_lit.emission = PANEL_LAMP_ON
+		_panel_lit.emission_energy_multiplier = 2.0
+	_panel_lamp.material_override = _panel_lit if down else null
 
 
 func _show_key(code: int, down: bool) -> void:
@@ -272,8 +317,11 @@ func _show_key(code: int, down: bool) -> void:
 	var rest: Vector3 = (entry as Array)[1]
 	if not is_instance_valid(cap):
 		return
-	# The pivot's -Y is the press: the cap moves along its parent's -Y.
-	var target := rest + Vector3.DOWN * _travel if down else rest
+	# The pivot's -Y is the press, unless this keyboard names the way itself (PRESS_WAYS).
+	var way := Vector3.DOWN
+	if PRESS_WAYS.has(keyboard):
+		way = (((cap.get_parent() as Node3D).global_basis.inverse() * unit.global_basis) * (PRESS_WAYS[keyboard] as Vector3)).normalized()
+	var target := rest + way * _travel if down else rest
 	var running: Variant = _tweens.get(cap)
 	if running is Tween and (running as Tween).is_valid():
 		(running as Tween).kill()
@@ -291,9 +339,16 @@ func _release_all() -> void:
 	var host := _host()
 	for code: int in _down.keys():
 		_show_key(code, false)
-		if host != null and host.is_powered_on:
+		if host != null and host.is_powered_on and code > 0:
 			host._core_key(code, false)
 	_down.clear()
+	for code: int in _locked.keys():
+		if not bool(_locked[code]):
+			continue
+		_lock(code, false)
+		_show_key(code, false)
+		if host != null and host.is_powered_on:
+			host._core_key(code, false)
 	for code: int in _toggled.keys():
 		_toggled[code] = false
 		_show_key(code, false)

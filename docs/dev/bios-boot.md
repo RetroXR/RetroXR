@@ -169,6 +169,11 @@ With it and no disk, the ST's own desktop. Both rows measured with the core's ow
 (`rom_in_core`) and starts to BASIC with nothing in it. How it is made a 464 with a disc interface is in
 expansion-carts.md.
 
+**The NEC PC-9801 needs no file, as np2kai's source reads** (`rom_in_core`, no content): it has a BIOS of
+its own and starts with nothing in it. Its five files (`font.bmp`, `FONT.ROM`, `bios.rom`, `itf.rom`,
+`sound.rom` in `system/np2kai`) are all optional; without a font file Japanese text may be blank. **None of
+this has been run**: no np2kai core was on the machine it was written on.
+
 ### The MSX: blueMSX's machine profiles (2026-12-25)
 
 blueMSX's `bluemsx_msxtype` is the name of a folder in the `Machines/` of its system folder, taken

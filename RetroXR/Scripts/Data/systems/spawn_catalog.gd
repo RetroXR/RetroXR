@@ -427,6 +427,13 @@ const _PERIPHERALS: Dictionary = {
 		{"kind": "peripheral", "label": "CTM644 Monitor (color)", "spawn": "tv:amstrad_ctm644"},
 		{"kind": "peripheral", "label": "CPC Monitor Lead (picture and 5 V)", "spawn": "amstrad_monitor_cable"},
 	],
+	# The PC-9801's bus mouse (Pc98Mouse), its monitor (NecKd854nShell) and that monitor's lead; the VGA
+	# lead is Connectors.GAME_LEADS', and the keyboard comes by its host.
+	"pc98": [
+		{"kind": "peripheral", "label": "PC-9871 Bus Mouse", "spawn": "pc98_mouse"},
+		{"kind": "peripheral", "label": "PC-KD854n Monitor", "spawn": "tv:nec_kd854n"},
+		{"kind": "peripheral", "label": "PC-98 Monitor Cable (analog RGB)", "spawn": "pc98_rgb_cable"},
+	],
 	# The CD-i's controllers (CdiPad, CdiRemote) and its mice, trackball and roller (CdiMouse, CdiBall).
 	"cdi": [
 		{"kind": "peripheral", "label": "Touchpad", "spawn": "cdi_touchpad"},
@@ -611,10 +618,10 @@ const _COMPUTER_INPUT: Array = [
 	{"kind": "peripheral", "label": "Mouse", "spawn": "retro_mouse"},
 ]
 
-## Computers whose case IS the keyboard (the C64's and the VIC-20's wedges, the C128) and that
-## take no PC mouse: _COMPUTER_INPUT is not on their cards.
+## Computers whose case IS the keyboard (the C64's and the VIC-20's wedges, the C128), or that have
+## one of their own on a lead (the PC-9801), and that take no PC mouse: _COMPUTER_INPUT is not on their cards.
 const _OWN_KEYBOARD: Array[String] = ["c64", "vic20", "commodore_c128", "amiga", "apple2",
-	"zx81", "zxspectrum", "atari800", "atarist", "msx", "amstradcpc"]
+	"zx81", "zxspectrum", "atari800", "atarist", "msx", "amstradcpc", "pc98"]
 
 ## How a computer's picture reaches its monitor. Listed for computers only: the
 ## sockets it fits are the PC tower's and the CRT monitor's, and a console has

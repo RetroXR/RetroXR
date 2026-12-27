@@ -1,0 +1,10 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/system_models/pc9801rx2_desktop_model.gd" id="1_rx2"]
+
+; The NEC PC-9801RX2 in primitives: everything is built by the script
+; (RetroSystemModelPc9801Rx2), in RetroXR-models' nec/pc98/console frame. Its keyboard is a
+; unit of its own on its lead (ExpansionCatalog "pc98_keyboard").
+
+[node name="Pc9801Rx2DesktopModel" type="Node3D"]
+script = ExtResource("1_rx2")

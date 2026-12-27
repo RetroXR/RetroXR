@@ -69,6 +69,10 @@ const LABELS := {
 	# The Amstrad CPC's MONITOR: its monitors' lead and the RGB SCART lead. The 5 V beside it is
 	# a barrel_5_5x2_1.
 	"amstrad_monitor_plug": "an Amstrad CPC monitor plug (6-pin DIN)",
+	# The PC-9801's: its ANALOG RGB (the Famicom's expansion connector is a DA-15 too, another
+	# pinout) and its keyboard's.
+	"pc98_rgb_plug": "a PC-9801 analog RGB plug (DA-15)",
+	"pc98_keyboard_plug": "a PC-9800 series keyboard plug (8-pin mini-DIN)",
 	"amstrad_ddi1_ribbon": "a DDI-1 disc drive ribbon plug (34-way)",
 	"amiga1000_keyboard_plug": "an Amiga 1000 keyboard plug (4P4C)",
 	# The MSX's own (the Sony HB-75P): its AUDIO/VIDEO and cassette DINs, and the HBD-50
@@ -404,6 +408,9 @@ const GAME_LEADS := {
 	# The CPC has none either: a set takes its picture by SCART (its sound is its own speaker's).
 	"amstrad_monitor_plug": {"spawn": "amstrad_scart_cable", "label": "RGB SCART Cable"},
 	"msx_av_plug": {"spawn": "msx_av_cable", "label": "A/V Cable"},
+	# The PC-9801 has neither composite nor SCART: a set takes its picture by VGA (its sound is its
+	# own speaker's), its own monitor by the lead on its card.
+	"pc98_rgb_plug": {"spawn": "pc98_vga_cable", "label": "Analog RGB to VGA Cable"},
 	# A console's DIGITAL OUT (OPTICAL) to the amplifier's OPTICAL IN. Not ROOM: only
 	# the amplifier has the socket, so a console naming it is offered the lead.
 	"toslink_plug": {"spawn": "toslink_cable", "label": "Optical Audio Cable"},

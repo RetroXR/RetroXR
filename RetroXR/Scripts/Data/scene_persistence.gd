@@ -344,6 +344,8 @@ const ATARI_ST_MONITOR_CABLE_SCENE := "res://Scenes/Objects/cables/atari_st_moni
 const ATARI_ST_SCART_CABLE_SCENE := "res://Scenes/Objects/cables/atari_st_scart_cable.tscn"
 const AMSTRAD_MONITOR_CABLE_SCENE := "res://Scenes/Objects/cables/amstrad_monitor_cable.tscn"
 const AMSTRAD_SCART_CABLE_SCENE := "res://Scenes/Objects/cables/amstrad_scart_cable.tscn"
+const PC98_RGB_CABLE_SCENE   := "res://Scenes/Objects/cables/pc98_rgb_cable.tscn"
+const PC98_VGA_CABLE_SCENE   := "res://Scenes/Objects/cables/pc98_vga_cable.tscn"
 const MSX_AV_CABLE_SCENE     := "res://Scenes/Objects/cables/msx_av_cable.tscn"
 const SCART_CABLE_SCENE      := "res://Scenes/Objects/cables/scart_cable.tscn"
 const HDMI_CABLE_SCENE       := "res://Scenes/Objects/cables/hdmi_cable.tscn"
@@ -560,6 +562,7 @@ const AMIGA500_MOUSE_SCENE   := "res://Scenes/Objects/peripherals/amiga500_mouse
 const AMIGA1000_MOUSE_SCENE  := "res://Scenes/Objects/peripherals/amiga1000_mouse.tscn"
 const ATARI_ST_MOUSE_SCENE   := "res://Scenes/Objects/peripherals/atari_st_mouse.tscn"
 const MSX_MOUSE_SCENE        := "res://Scenes/Objects/peripherals/msx_mouse.tscn"
+const PC98_MOUSE_SCENE       := "res://Scenes/Objects/peripherals/pc98_mouse.tscn"
 ## The CD-i's mice, trackball and roller, by save type.
 const CDI_MOUSE_SCENES := {
 	"cdi_mouse": "res://Scenes/Objects/peripherals/cdi_mouse.tscn",
@@ -671,6 +674,9 @@ const LEAD_SCENES := {
 	# The Amstrad CPC's to its monitor (the picture and the 5 V it runs on), and to a set's SCART.
 	"amstrad_monitor_cable": AMSTRAD_MONITOR_CABLE_SCENE,
 	"amstrad_scart_cable": AMSTRAD_SCART_CABLE_SCENE,
+	# The PC-9801's ANALOG RGB to its monitor, and to a set's VGA socket.
+	"pc98_rgb_cable": PC98_RGB_CABLE_SCENE,
+	"pc98_vga_cable": PC98_VGA_CABLE_SCENE,
 	# The MSX's VIDEO AUDIO to a set's phonos, and SCART to SCART (its RGB).
 	"msx_av_cable": MSX_AV_CABLE_SCENE,
 	"scart_cable": SCART_CABLE_SCENE,
@@ -2486,7 +2492,7 @@ const _KIND_SCENES := {
 	"ps2_multitap": [PS2_MULTITAP_SCENE], "nes_satellite_receiver": [NES_SATELLITE_RX_SCENE],
 	"retro_mouse": [RETRO_MOUSE_SCENE], "snes_mouse": [SNES_MOUSE_SCENE], "n64_mouse": [N64_MOUSE_SCENE], "c1351_mouse": [C1351_MOUSE_SCENE],
 	"amiga500_mouse": [AMIGA500_MOUSE_SCENE], "amiga1000_mouse": [AMIGA1000_MOUSE_SCENE],
-	"atari_st_mouse": [ATARI_ST_MOUSE_SCENE], "sony_mos1": [MSX_MOUSE_SCENE],
+	"atari_st_mouse": [ATARI_ST_MOUSE_SCENE], "sony_mos1": [MSX_MOUSE_SCENE], "pc98_mouse": [PC98_MOUSE_SCENE],
 	"cdi_mouse": ["res://Scenes/Objects/peripherals/cdi_mouse.tscn"], "cdi_sony_mouse": ["res://Scenes/Objects/peripherals/cdi_sony_mouse.tscn"], "cdi_trackball": ["res://Scenes/Objects/peripherals/cdi_trackball.tscn"], "cdi_roller": ["res://Scenes/Objects/peripherals/cdi_roller.tscn"],
 	"pad_receiver": [PAD_RECEIVER_SCENE], "keyboard_receiver": [KEYBOARD_RECEIVER_SCENE],
 	"mouse_receiver": [MOUSE_RECEIVER_SCENE], "vcr_tape": [TAPE_SCENE], "dvd_disc": [DVD_DISC_SCENE],
@@ -4649,6 +4655,9 @@ func _serialize_peripheral(node: Node, id: int, n3d: Node3D, node_to_id: Diction
 	elif node is MsxMouse:
 		# Before the 1351's arm too.
 		obj_type = "sony_mos1"
+	elif node is Pc98Mouse:
+		# Before the 1351's arm too.
+		obj_type = "pc98_mouse"
 	elif node is CdiMouse:
 		# Before the 1351's arm too. CdiBall is one.
 		obj_type = "cdi_" + (node as CdiMouse).kind
@@ -5453,6 +5462,7 @@ const _LOAD_KINDS := {
 	"amiga1000_mouse": &"_load_amiga_mouse",
 	"atari_st_mouse": &"_load_atari_st_mouse",
 	"sony_mos1": &"_load_msx_mouse",
+	"pc98_mouse": &"_load_pc98_mouse",
 	"cdi_mouse": &"_load_cdi_mouse",
 	"cdi_sony_mouse": &"_load_cdi_mouse",
 	"cdi_trackball": &"_load_cdi_mouse",
@@ -5742,6 +5752,13 @@ func _load_atari_st_mouse(data: Dictionary) -> Node3D:
 
 func _load_msx_mouse(data: Dictionary) -> Node3D:
 	var mouse := load_scene(MSX_MOUSE_SCENE).instantiate() as MsxMouse
+	mouse.sensitivity = data.get("sensitivity", 2400.0)
+	mouse.stick_distance = data.get("stick_distance", 0.035)
+	return mouse
+
+
+func _load_pc98_mouse(data: Dictionary) -> Node3D:
+	var mouse := load_scene(PC98_MOUSE_SCENE).instantiate() as Pc98Mouse
 	mouse.sensitivity = data.get("sensitivity", 2400.0)
 	mouse.stick_distance = data.get("stick_distance", 0.035)
 	return mouse

@@ -3559,6 +3559,7 @@ func all_forced_options(core: String) -> Dictionary:
 	out.merge(ForcedCoreOptions.atari800_ports(core, systemid, _has_paddles()), true)
 	out.merge(ForcedCoreOptions.atari800_sio(core, systemid, _one_drive_medium()), true)
 	out.merge(ForcedCoreOptions.hatari_machine(core, systemid, atari_st_monitor(), _atari_st_joystick0()), true)
+	out.merge(ForcedCoreOptions.np2kai_machine(core, systemid), true)
 	out.merge(ForcedCoreOptions.ps_multitap(core, systemid,
 		_ports.ps_multitap_sockets(ForcedCoreOptions.multitap_group(systemid))), true)
 	out.merge(ForcedCoreOptions.pocketstation_slots(core, systemid, _seated_pocketstations()), true)
@@ -4928,6 +4929,9 @@ var _in_chord := false
 ## (SystemPorts.libretro_port_for), through the netplay schedule as a seated mouse's are.
 func _core_mouse(socket: int, dx: int, dy: int, buttons: int) -> void:
 	var port := _ports.libretro_port_for(RETRO_DEVICE_MOUSE, socket) if _ports != null else 0
+	if _expansion_launch.is_pc98():
+		# Its mouse has two buttons, and np2kai opens its own menu on a third.
+		buttons &= ~RetroMouse.MOUSE_BTN_MIDDLE
 	if core_mouse_sink.is_valid():
 		core_mouse_sink.call(port, dx, dy, buttons)
 		return

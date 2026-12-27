@@ -1271,3 +1271,25 @@ option off.
 - Tests: `cpc_tests`; on the real core `DevTools/cores/cpc_probe`, one leg a run, with
   `DevTools/cores/cpc_test_media.py`'s own discs and tapes. All seven legs passed 2026-12-26. A commercial
   game, a headset, a Quest and netplay are OWED (cap32 is not in the netplay cores' list).
+
+## The NEC PC-9801RX2 (2026-12-27)
+
+- `pc9801rx2_desktop` (`RetroSystemModelPc9801Rx2`) is the PC-98's only shipped model (`yields`; the PC
+  tower is retired for it). Sizes and sockets are the models repo's `nec/pc98`. np2kai is its core.
+- **Drive 1 is the machine's slot**, a 5.25-inch one (`FLOPPY_525_SYSTEMS`). Its lever is EJECT: level, it
+  lets the disk out; it turns down behind one. **Drive 2 is drawn only**, and neither drive's lamp nor the
+  DISK lamp lights: the core reports no access.
+- **Disks are changed while it runs** by `AttachUnitImage` on the core's disk control, which its
+  `np2kai_drive` option points at FDD1 (`ForcedCoreOptions.np2kai_machine`). The core's own eject only sets
+  a flag, so a disk taken out is a path where nothing is put in (`Pc98Machine.no_disk_path`). A hard disk
+  image waits for the next start.
+- **The keyboard is a unit on a lead** (`pc98_keyboard`, `UnitKeyboard`): 106 keys, codes from np2kai's
+  106-key table. **CAPS stays down until pressed again and is sent as held** (`UnitKeyboard.LOCKING`), with
+  its lamp. vf1 to vf5, KANA and the keypad's comma have no code in the core: they move and send nothing.
+- **F12 and a third mouse button open np2kai's own menu, so neither reaches it**, from any keyboard or
+  mouse (`core_key_code`, `RetroSystem._core_mouse`). A PC keyboard's ` types @.
+- **The mouse** (`Pc98Mouse`, `pc98_controller`) is the one thing MOUSE takes: `native_ports` is 1.
+- **Drawn and not wired**: DIGITAL RGB, RS-232C, PRINTER, 1MB FLOPPY DISK, the two AC outlets, the CLOCK
+  slide. Where the loudspeaker is was not found; it is put behind the front's grooves.
+- Tests: `pc98_tests`; pictures by `DevTools/models/pc98_model_probe`. **Everything about the core is read
+  from its source, not run.** The core itself, a disk, a headset, a Quest and netplay are OWED.

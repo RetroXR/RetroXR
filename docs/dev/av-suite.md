@@ -1385,3 +1385,13 @@ card. Each has one input, `atari_st` (Source `ATARI_ST` 18, OSD MONITOR), declar
   needed. With power simulation off, or no outlet in the room, the CPC runs regardless.
 - The green is the core's (`cap32_scr_tube`), set as the lead moves (`RetroSystem.refresh_cpc_monitor`).
 - Not known: which of the CTM644's two holes is which. Its socket is where the lead leaves the real one.
+
+### The NEC PC-KD854n, the PC-9801's monitor (2026-12-27)
+
+- `tv:nec_kd854n`, `NecKd854nShell`: one input, source 20 `PC98_RGB` (kind `pc98_rgb`, socket `Pc98RgbIn`,
+  a female DA-15). It has no loudspeaker input; the PC-9801RX2 speaks for itself.
+- `pc98_rgb_cable` is the DA-15 at both ends. `pc98_vga_cable` is a DA-15 to a DE-15 and puts the computer
+  on any set with a VGA jack.
+- The real monitor's picture lead is captive. Here the lead is loose, so the cabinet draws a socket where
+  that lead comes out, on a mod's cabinet too (`MonitorSocket`).
+- Assumed: which of the two wheels is brightness, and that the lamp is green.

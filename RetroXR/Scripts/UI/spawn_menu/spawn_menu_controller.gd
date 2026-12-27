@@ -34,6 +34,7 @@ const AMIGA500_MOUSE_SCENE  := preload("res://Scenes/Objects/peripherals/amiga50
 const AMIGA1000_MOUSE_SCENE := preload("res://Scenes/Objects/peripherals/amiga1000_mouse.tscn")
 const ATARI_ST_MOUSE_SCENE  := preload("res://Scenes/Objects/peripherals/atari_st_mouse.tscn")
 const MSX_MOUSE_SCENE       := preload("res://Scenes/Objects/peripherals/msx_mouse.tscn")
+const PC98_MOUSE_SCENE      := preload("res://Scenes/Objects/peripherals/pc98_mouse.tscn")
 const SONY_JS55_SCENE       := preload("res://Scenes/Objects/controllers/sony/sony_js55.tscn")
 const AMSOFT_JY2_SCENE      := preload("res://Scenes/Objects/controllers/amstrad/amsoft_jy2.tscn")
 const HYPERSCAN_PAD_SCENE   := preload("res://Scenes/Objects/controllers/mattel/hyperscan_controller.tscn")
@@ -1941,6 +1942,8 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 			obj = ATARI_ST_MOUSE_SCENE.instantiate() as Node3D
 		"sony_mos1":
 			obj = MSX_MOUSE_SCENE.instantiate() as Node3D
+		"pc98_mouse":
+			obj = PC98_MOUSE_SCENE.instantiate() as Node3D
 		"sony_js55":
 			obj = SONY_JS55_SCENE.instantiate() as Node3D
 		"amsoft_jy2":

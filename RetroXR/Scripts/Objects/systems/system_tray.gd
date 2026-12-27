@@ -422,6 +422,7 @@ func on_core_stopped() -> void:
 	disc_ejected = false
 	started_without_content = false
 	bios_run = false
+	pc98_drive_empty = false
 
 
 ## A disc went into a powered drive that has no lid, while the core holds its
@@ -493,7 +494,8 @@ func media_left_running() -> void:
 func on_disk_control_ready(has_control: bool, count: int, current_index: int,
 		ejected: bool) -> void:
 	# blueMSX calls a drive holding no disk's path shut: it is open to the room (_msx_disk_op).
-	ejected = ejected or msx_drive_empty
+	# np2kai the same (_pc98_disk_op).
+	ejected = ejected or msx_drive_empty or pc98_drive_empty
 	# Log state changes (not every echo) — the boot answer and each op's result.
 	if has_control != has_disk_control or current_index != disc_index \
 			or ejected != disc_ejected:
@@ -527,6 +529,9 @@ func request_disk_op(op: int, path: String) -> void:
 		return
 	if _host.expansion_launch().is_msx():
 		_msx_disk_op(op, path)
+		return
+	if _host.expansion_launch().is_pc98():
+		_pc98_disk_op(op, path)
 		return
 	if op == RetroSystem.DISK_OP_EJECT:
 		_disk_call("SetDiskEjectState", [true])
@@ -575,6 +580,25 @@ func _msx_disk_op(op: int, path: String) -> void:
 
 ## The name the core's drive goes by among AttachUnitImage's units.
 const MSX_DRIVE := "msx_drive"
+
+
+## True while the PC-9801's drive has nothing in it, as msx_drive_empty.
+var pc98_drive_empty := false
+
+## The same on np2kai, whose eject sets a flag and whose replace call only notes a path (Pc98Machine).
+func _pc98_disk_op(op: int, path: String) -> void:
+	var into := op != RetroSystem.DISK_OP_EJECT
+	var image := Pc98Machine.disk_to_insert(path) if into else Pc98Machine.no_disk_path()
+	if not RetroSystem.can_attach_unit_images() or (into and not Pc98Machine.is_floppy(image)):
+		print("[PC98] %s: %s %s while running counts at the next power-on" % [_host.name, path.get_file(), "in" if into else "out"])
+		if into:
+			_host.machine_toast().show_notice(_host.display_name_for_toast(), "A disk is in the drive",
+				"Switch the computer off and on again for it to be read.", AchievementToast.ACCENT_WAITING)
+		return
+	print("[PC98] %s: %s into FDD1" % [_host.name, image.get_file() if into else "no disk"])
+	pc98_drive_empty = not into
+	disc_ejected = not into
+	_disk_call("AttachUnitImage", [Pc98Machine.DRIVE, image])
 
 
 ## Put `path` into the drive that is the core's image `index`, or take its disk out

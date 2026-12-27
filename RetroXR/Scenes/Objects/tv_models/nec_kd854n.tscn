@@ -1,0 +1,13 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/tv/nec_kd854n_shell.gd" id="1_shell"]
+
+; NEC's PC-KD854n, the 14-inch analog RGB monitor of the PC-9801s (RetroXR-models nec/pc98/monitor),
+; the primitive stand-in (NecKd854nShell builds it, in the GLB's frame and names). A mod gives it its
+; model by a scene of this script with model_levels set (ModApi.override_tv_shell "nec_kd854n").
+[node name="NecKd854n" type="Node3D"]
+script = ExtResource("1_shell")
+body_size = Vector3(0.35, 0.337, 0.393)
+show_button_row = false
+has_aerial = false
+print_legends = false

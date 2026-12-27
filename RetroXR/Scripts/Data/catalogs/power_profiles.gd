@@ -98,6 +98,8 @@ const _ROWS := {
 	# The Amstrad CPC 464: 5 V out of its monitor (AmstradMonitorOutlet), up the monitor's lead.
 	"amstrad_cpc464_primitive": {"inlet": "dc", "plug": "barrel_5_5x2_1",
 		"remedy": "Its 5 V comes from the monitor, by the monitor's lead, while the monitor is on."},
+	# The PC-9801RX2's supply is inside it: a C14 inlet on its back.
+	"pc9801rx2_desktop":    {"inlet": "c14"},
 	# The HyperScan's 7.5 V on an EIAJ-02, the Arcadia 2001's 12 V on a 5.5 x 2.1 barrel.
 	"hyperscan_primitive":   {"inlet": "dc", "plug": "eiaj_02", "brick": "hyperscan_ac_adapter"},
 	"arcadia2001_primitive": {"inlet": "dc", "plug": "barrel_5_5x2_1", "brick": "arcadia2001_ac_adapter"},

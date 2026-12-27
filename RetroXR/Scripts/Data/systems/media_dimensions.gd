@@ -166,8 +166,8 @@ const FLOPPY_3_SIZE := Vector3(0.080, 0.100, 0.005)
 ## 1571 images filed under the C64.
 ##
 ## Left on the 3.5-inch disk, and why: DOS is mixed (11 titles on 5.25, 7 on 3.5,
-## and CDs), the PC-98 is mostly 3.5 (13 of 18), the X1 has no disk art there at
-## all. The VIC-20 is here for its 1540/1541's disks; its cartridges and tapes are
+## and CDs), the X1 has no disk art there at all. The PC-98 is mostly 3.5 there (13
+## of 18), and is here for its machine: the PC-9801RX2's two drives are 5.25-inch. The VIC-20 is here for its 1540/1541's disks; its cartridges and tapes are
 ## MediaForm.EXTENSIONS' own rows.
 const FLOPPY_525_SYSTEMS: Dictionary = {
 	"apple2": true,
@@ -176,6 +176,7 @@ const FLOPPY_525_SYSTEMS: Dictionary = {
 	"commodore_c128": true,
 	"vic20": true,
 	"pc88": true,
+	"pc98": true,
 	"x68000": true,
 }
 
@@ -186,7 +187,7 @@ const FLOPPY_525_SYSTEMS: Dictionary = {
 ## This is every platform the PC tower is hardware for (SystemModelRegistry's
 ## _SHARED_TOWER_PLATFORMS) except scummvm, win, win9x and fmtowns, whose games shipped on CD and
 ## which appear in DISC_DIAMETERS above, plus the C64, the VIC-20, the C128, the Atari 800XL,
-## the 520ST and the MSX, whose disks go in drives of their own. Listed rather than derived for the reason the registry
+## the 520ST, the MSX and the PC-9801, whose disks go in drives of their own. Listed rather than derived for the reason the registry
 ## lists them too: this is a const table and SystemInfo is a loaded resource, so a
 ## new computer system has to be added here as well as given its .tres.
 ##

@@ -632,7 +632,7 @@ func _group_registry() -> void:
 	_eq(str(SystemModelRegistry.resolve("pc_tower", "dos").get("id", "")), "pc_modular", "registry/a saved PC uses the modular tower")
 	_eq(SystemModelRegistry.row_for("pc_modular").get("label"), "PC Tower", "registry/and the tower is called the PC Tower")
 	_eq(SystemModelRegistry.row_for("pc_modular").get("card_label"), "Empty PC Tower", "registry/and the card calls its row the Empty PC Tower")
-	_ok(SystemModelRegistry.rows_for("pc98").any(func(r: Dictionary) -> bool: return r.get("id") == "pc_tower"), "registry/the other computers keep the shared tower")
+	_ok(SystemModelRegistry.rows_for("x1").any(func(r: Dictionary) -> bool: return r.get("id") == "pc_tower"), "registry/the other computers keep the shared tower")
 	_ok(not SystemModelRegistry.rows_for("amiga").any(func(r: Dictionary) -> bool: return r.get("id") == "pc_tower"), "registry/Amiga uses its own models")
 	var t := SpawnCatalog.parse_token("pc_part:cpu_486dx33")
 	_eq(t.get("kind"), SpawnCatalog.TokenKind.PC_PART, "registry/pc_part token parses as a PC part")

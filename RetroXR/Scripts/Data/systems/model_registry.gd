@@ -50,12 +50,12 @@ const _SCENES := "res://Scenes/Objects/system_models/"
 ## procedural box was, just a far better one: it has the sockets their keyboard,
 ## mouse, monitor and speakers actually plug into.
 ##
-## Not the C64, the VIC-20, the C128, the Apple II, the Amiga, the two Sinclairs, the two Ataris, the MSX and the Amstrad CPC: each has its own body (c64_wedge,
+## Not the C64, the VIC-20, the C128, the Apple II, the Amiga, the two Sinclairs, the two Ataris, the MSX, the Amstrad CPC and the PC-9801: each has its own body (c64_wedge,
 ## vic20_wedge, c128_flat, apple2e_primitive, amiga500_wedge, amiga1000_desktop,
 ## zx81_primitive, zxspectrum_primitive, atari800xl_primitive, atari520st_primitive,
-## sony_hb75p_primitive and amstrad_cpc464_primitive), and the tower is not offered for them. A room saved with a tower for one becomes its own (RETIRED_ON).
+## sony_hb75p_primitive, amstrad_cpc464_primitive and pc9801rx2_desktop), and the tower is not offered for them. A room saved with a tower for one becomes its own (RETIRED_ON).
 const _SHARED_TOWER_PLATFORMS: Array[String] = [
-	"pc88", "pc98", "x1", "x68000", "spectravideo",
+	"pc88", "x1", "x68000", "spectravideo",
 	"fmtowns", "amstrad_pcw", "commander_x16", "rp6502",
 ]
 
@@ -182,6 +182,11 @@ const _ROWS: Dictionary = {
 	# back. Its 5 V comes from its monitor. The CPC's only body.
 	"amstrad_cpc464_primitive": {"platform": "amstradcpc", "label": "Amstrad CPC 464", "yields": true,
 		"scene": _SCENES + "amstrad_cpc464_primitive.tscn", "sockets": ["amstrad_monitor_plug"]},
+	# The NEC PC-9801RX2 (RetroSystemModelPc9801Rx2) at the sizes of RetroXR-models' nec/pc98/console:
+	# two 5.25-inch drives (FDD1 works), the keyboard's and the mouse's jacks in front, ANALOG RGB on
+	# the back. Its keyboard is a unit of its own (pc98_keyboard). The PC-98's only body.
+	"pc9801rx2_desktop":    {"platform": "pc98", "label": "NEC PC-9801RX2", "yields": true,
+		"scene": _SCENES + "pc9801rx2_desktop.tscn", "sockets": ["pc98_rgb_plug"]},
 	# Mattel's HyperScan (RetroSystemModelHyperscan): a disc console whose right half is a card plate
 	# that folds over it. No sockets: its composite lead is wired on.
 	"hyperscan_primitive":  {"platform": "hyperscan", "label": "Mattel HyperScan", "yields": true,
@@ -713,8 +718,9 @@ const RETIRED_ON := {
 	# 2026-12-24: nor for the Atari 8-bits and the ST.
 	# 2026-12-25: nor for the MSX (sony_hb75p_primitive).
 	# 2026-12-26: nor for the Amstrad CPC (amstrad_cpc464_primitive).
+	# 2026-12-27: nor for the PC-98 (pc9801rx2_desktop).
 	"pc_tower": ["c64", "vic20", "commodore_c128", "amiga", "apple2", "zx81", "zxspectrum",
-		"atari800", "atarist", "msx", "amstradcpc"] + SystemIds.PC_MEDIA,
+		"atari800", "atarist", "msx", "amstradcpc", "pc98"] + SystemIds.PC_MEDIA,
 }
 
 

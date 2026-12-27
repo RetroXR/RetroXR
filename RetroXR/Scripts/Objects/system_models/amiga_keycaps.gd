@@ -65,7 +65,7 @@ static func cap_mesh(width_u: float, depth_u: float, upper_u := 0.0) -> ArrayMes
 ## RETURN's inverted L as ONE cap (commodore/common/keycaps.py: an orthogonal outline, its
 ## top that outline inset by TOP_IN, the inner corner filleted): the lower row `width_u`
 ## wide at the front (+Z), the upper `upper_u` wide against the right edge reaching the row
-## behind; its footprint is the two caps it replaces, the gap between them closed.
+## behind (wider than the lower one on the PC-9800's keyboard); its footprint is the two caps it replaces, the gap between them closed.
 static func _l_cap(st: SurfaceTool, width_u: float, depth_u: float, upper_u: float) -> void:
 	var base := _l_outline(width_u, depth_u, upper_u, Vector2.ZERO)
 	var top := _l_outline(width_u, depth_u, upper_u, TOP_IN * 0.5)
@@ -107,6 +107,16 @@ static func _l_outline(width_u: float, depth_u: float, upper_u: float, inset: Ve
 	# The lower row's back edge, where the key behind it in that row stops (PITCH - BASE apart).
 	var z_step := full * 0.5 - BASE + inset.y
 	var r := 0.0012 + inset.x
+	if upper_u > width_u:
+		# The other L (the PC-9800's): the upper row runs out past the lower one on the left.
+		var z_under := -full * 0.5 + BASE - inset.y
+		var turned: Array[Vector2] = [Vector2(x0, z_front)]
+		var at := Vector2(x0 - r, z_under + r)
+		for k in 5:
+			var a := PI * 0.5 * float(k) / 4.0
+			turned.append(at + Vector2(cos(a), -sin(a)) * r)
+		turned.append_array([Vector2(xu, z_under), Vector2(xu, z_back), Vector2(x1, z_back), Vector2(x1, z_front)])
+		return turned
 	var out: Array[Vector2] = [Vector2(x0, z_front), Vector2(x0, z_step)]
 	# The inner corner (xu, z_step), filleted: from along the step to up the upper's edge.
 	var c := Vector2(xu - r, z_step - r)

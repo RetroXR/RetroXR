@@ -493,6 +493,15 @@ const _ROWS := {
 		"no_content": true,
 		"why": "Starts to BASIC: the core has the CPC's firmware inside",
 	},
+	# np2kai has a BIOS of its own for every file its .info lists (all optional), though without
+	# font.bmp or FONT.ROM the machine's own text does not show. READ in its source (it declares
+	# SET_SUPPORT_NO_GAME and starts with a null game), NOT measured: no build of it was at hand.
+	"np2kai/pc98": {
+		"rom_in_core": true,
+		"empty_media": "",
+		"no_content": true,
+		"why": "Starts with nothing in the drive and waits for a disk",
+	},
 }
 
 

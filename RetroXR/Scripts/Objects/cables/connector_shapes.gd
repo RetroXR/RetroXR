@@ -482,6 +482,31 @@ static func din_socket(s: Sink, layout: String, proud: float, core_back := DIN_C
 		dot(s, "pin", c, DIN_HOLE * 0.22, -core_back + 0.07, 6)
 
 
+# ── the 8-pin mini-DIN ──────────────────────────────────────────────────────────
+
+## common/minidin.py: the contacts as a SOCKET's face is seen, key up (a plug's face is the mirror);
+## the socket's shield bore and insert, the plug's skirt [across, wall, length].
+const MINI_DIN_8 := [Vector2(-1.93, 1.62), Vector2(0.0, 1.62), Vector2(1.93, 1.62), Vector2(-2.48, -0.32),
+	Vector2(0.3, -0.32), Vector2(2.48, -0.32), Vector2(-1.0, -2.25), Vector2(1.0, -2.25)]
+const MINI_DIN_BORE := 9.4
+const MINI_DIN_CORE := 7.7
+const MINI_DIN_SKIRT := [9.0, 0.3, 6.3]
+
+
+## The socket at the bottom of a round hole of radius `hole`: its face at z 0, the skirt's ring cut
+## in it, the insert with its holes.
+static func mini_din_socket(s: Sink, hole: float) -> void:
+	var bore := circle(MINI_DIN_BORE * 0.5, 24)
+	band(s, "core", circle(hole, 24), circle(MINI_DIN_BORE * 0.5 + 0.4, 24), -0.3)
+	band(s, "metal", circle(MINI_DIN_BORE * 0.5 + 0.4, 24), bore, 0.0)
+	walls(s, "metal", bore, -5.0, 0.0, true)
+	face(s, "cavity", bore, -5.0)
+	slab(s, "core", circle(MINI_DIN_CORE * 0.5, 20), -5.0, -1.2)
+	box(s, "cavity", Vector3(-0.72, 2.9, -1.3), Vector3(0.72, 3.8, -1.17), ["-z"])
+	for c: Vector2 in MINI_DIN_8:
+		dot(s, "cavity", c, 0.5, -1.16, 8)
+
+
 # ── Atari's SIO ────────────────────────────────────────────────────────────────
 
 ## Atari's 13-pin serial connector, by its own drawing (RetroXR-models atari/800xl/common/sio.py):
@@ -1276,13 +1301,94 @@ static func edge_plug(s: Sink, width: float, contacts: int, opts := {}) -> Dicti
 	return {"exit": Transform3D(Basis.IDENTITY, Vector3(0, 0, end) * MM), "size": Vector3(hw, hh, -end) * MM, "tris": s.tris - t0}
 
 
+## The PC-KD854n's lead at the computer (nec/pc98/rgb-plug): a male DA-15 in a gray hood, its frame
+## 41.8 x 15, the body drawing in from 30.3 to 17, two ribbed thumbscrews.
+static func _pc98_rgb_plug(s: Sink) -> Dictionary:
+	var out := dsub_plug(s, "A", true, {"pin_role": "gold", "hood": "straight", "hood_size": [30.3, 17.0, 13.0, 28.0, 2.4],
+		"ribs": [0, 0.0, 0.0, 0.0], "relief": [[6.0, 4.8, 13.5]], "exit_in": 0.6})
+	slab(s, "body", rrect(41.8, 15.0, 2.5, 3), -3.6, -0.45, false)
+	for sx: float in [-1.0, 1.0]:
+		var at := Vector2(sx * 16.66, 0.0)
+		post(s, "body", at, 3.9, -5.4, -22.1, 16)
+		face(s, "body", circle(3.9, 16, at), -5.4)
+		for i in 8:
+			var a := at + Vector2.from_angle(TAU * float(i) / 8.0) * 3.85
+			box(s, "groove", Vector3(a.x - 0.35, a.y - 0.35, -21.6), Vector3(a.x + 0.35, a.y + 0.35, -5.9))
+	_rings(s, "groove", 5.8, 5.1, -31.0, -40.5, 4, 1.0, 0.05)
+	out["size"] = Vector3(41.8, 15.0, 42.0) * MM
+	out["tris"] = s.tris
+	var gray := Color8(176, 176, 170)
+	out["paint"] = {"body": gray, "groove": gray.darkened(0.35), "metal": Color8(200, 200, 204), "gold": Color8(214, 178, 98)}
+	return out
+
+
+## The PC-9800 keyboard's plug (nec/pc98/keyboard-plug): an 8-pin mini-DIN on a gray barrel 12.3
+## across and 17 long, a flat body across its end. Which way the cord leaves against the key is not
+## known (the item's README): it is drawn leaving to the side (+X), key up, as straight down would run
+## into the table under the PC-9801RX2's socket.
+static func _pc98_keyboard_plug(s: Sink) -> Dictionary:
+	var rs := float(MINI_DIN_SKIRT[0]) * 0.5
+	var rin := rs - float(MINI_DIN_SKIRT[1])
+	var sl := float(MINI_DIN_SKIRT[2])
+	walls(s, "metal", circle(rs, 20), 0.0, sl)
+	band(s, "metal", circle(rs, 20), circle(rin, 20), sl)
+	walls(s, "metal", circle(rin, 20), 1.7, sl, true)
+	face(s, "core", circle(rin, 20), 1.7)
+	box(s, "core", Vector3(-0.6, 3.0, 1.7), Vector3(0.6, rin, sl - 0.6), ["-z"])
+	for c: Vector2 in MINI_DIN_8:
+		post(s, "pin", Vector2(-c.x, c.y), 0.4, 1.7, sl - 0.4, 6)
+	face(s, "body", circle(6.05, 20), 0.0)
+	post(s, "body", Vector2.ZERO, 6.05, 0.0, -17.0, 20, 6.25, false)
+	# The body: round about the barrel's axis, drawing in to 8.6 at the cord's end.
+	var plan := PackedVector2Array()
+	for i in 13:
+		plan.append(Vector2.from_angle(PI * 0.5 + PI * float(i) / 12.0) * 6.25)
+	plan.append(Vector2(21.75, -4.3))
+	plan.append(Vector2(21.75, 4.3))
+	slab(s, "body", plan, -26.5, -17.0, false)
+	var side := Sink.new(s.sts, s.xf * Transform3D(Basis(Vector3(0, 0, 1), Vector3.UP, Vector3(-1, 0, 0)), Vector3(21.75, 0.0, -21.75) * MM), s.colors)
+	post(side, "body", Vector2.ZERO, 4.15, 0.0, -8.5, 16, 3.6)
+	_rings(side, "groove", 4.1, 3.65, -1.0, -8.0, 5, 0.8, 0.05)
+	s.tris += side.tris
+	var gray := Color8(153, 155, 155)
+	return {"exit": Transform3D(Basis(Vector3(0, 0, 1), Vector3.UP, Vector3(-1, 0, 0)), Vector3(30.25, 0.0, -21.75) * MM),
+		"size": Vector3(12.5, 12.5, 26.5) * MM, "tris": s.tris,
+		"paint": {"body": gray, "groove": gray.darkened(0.35), "metal": Color8(190, 190, 188), "pin": Color8(196, 194, 188)}}
+
+
+## The PC-9871 mouse's plug (nec/pc98/mouse-plug): a male DE-9 in a cream block 30.5 x 18.2, an open
+## channel down each side, a raised grip behind it. The cord comes out of the back with no relief.
+static func pc98_mouse_plug() -> Dictionary:
+	if _plugs.has("pc98_mouse"):
+		return _plugs["pc98_mouse"]
+	var cream := Color8(219, 210, 186)
+	var paint := {"body": cream, "groove": cream.darkened(0.45), "metal": Color8(206, 176, 104), "gold": Color8(214, 178, 98)}
+	var draw := func(s: Sink) -> Dictionary:
+		var out := dsub_plug(s, "E", true, {"pin_role": "gold", "hood": "none"})
+		slab(s, "body", rrect(30.9, 18.2, 0.9, 2), -31.3, 1.8, false)
+		slab(s, "groove", rrect(29.0, 16.2, 0.5, 1), -32.3, -31.3)
+		slab(s, "body", rrect(30.9, 23.0, 1.2, 2), -38.0, -32.3, false)
+		_loft(s, "body", rrect(30.0, 11.4, 1.2, 2), -40.3, rrect(30.9, 23.0, 1.2, 2), -38.0)
+		face(s, "body", rrect(30.0, 11.4, 1.2, 2), -40.3, true)
+		for sx: float in [-1.0, 1.0]:
+			var x := 15.47 * sx
+			box(s, "groove", Vector3(minf(x, x - 0.2 * sx), -3.8, -31.0), Vector3(maxf(x, x - 0.2 * sx), 3.8, 1.5))
+		dot(s, "cavity", Vector2.ZERO, 2.15, -40.34, 12)
+		out["exit"] = Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, -39.5) * MM)
+		return out
+	var out := mesh_of(draw, paint)
+	_plugs["pc98_mouse"] = {"mesh": out["mesh"], "exit": out["exit"], "tris": out["tris"]}
+	print("[Connectors] built the PC-98 mouse's DE-9 plug: %d triangles" % int(out["tris"]))
+	return _plugs["pc98_mouse"]
+
+
 # ── plugs (the presets) ─────────────────────────────────────────────────────────
 
 ## Whether plug_mesh builds `connector`'s plug.
 static func has_plug(connector: String) -> bool:
 	return connector in ["amiga_disk_plug", "cbm_serial", "cbm_cassette", "amiga1000_keyboard_plug",
 		"atari_sio", "atari_st_floppy", "atari_st_monitor_plug", "msx_tape", "msx_av_plug",
-		"amstrad_monitor_plug", "amstrad_monitor_5v", "amstrad_ddi1_ribbon"]
+		"amstrad_monitor_plug", "amstrad_monitor_5v", "amstrad_ddi1_ribbon", "pc98_rgb_plug", "pc98_keyboard_plug"]
 
 
 ## A lead's plug in the game's plug frame (the mating stop at the origin, the connector on
@@ -1318,6 +1424,10 @@ static func plug_mesh(connector: String) -> Dictionary:
 				return _amstrad_5v_plug(s)
 			"amstrad_ddi1_ribbon":
 				return _amstrad_ribbon_plug(s)
+			"pc98_rgb_plug":
+				return _pc98_rgb_plug(s)
+			"pc98_keyboard_plug":
+				return _pc98_keyboard_plug(s)
 			_:
 				return modular_plug(s)
 	var out := mesh_of(draw, MODULAR_PAINT if connector == "amiga1000_keyboard_plug" else {})

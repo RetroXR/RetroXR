@@ -6,7 +6,7 @@
 script = ExtResource("1")
 systemid = "pc98"
 display_name = "NEC PC-9801"
-native_ports = 3
+native_ports = 1
 media_type = 0
 supports_multitap = false
 multitap_ports = 0

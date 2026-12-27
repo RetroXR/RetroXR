@@ -466,6 +466,14 @@ func _cpc_insert(unit: String, path: String) -> void:
 	_host.disc_tray().attach_cpc_image(unit, path)
 
 
+# ── the PC-9801 (Pc98Machine) ─────────────────────────────────────────────────
+
+## Whether this is a PC-9801 on np2kai (`core` when the caller has it).
+func is_pc98(core := "") -> bool:
+	return _host.systemid == Pc98Machine.SYSTEM \
+		and (core if not core.is_empty() else _host.resolve_core_name()) == Pc98Machine.CORE
+
+
 # ── the MSX (MsxMachine) ──────────────────────────────────────────────────────
 
 ## Whether this is an MSX on blueMSX (`core` when the caller has it).
