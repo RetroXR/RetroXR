@@ -387,6 +387,12 @@ a save keeps): the other seated one is `_drive_extra`, known to the core only th
 gates are gone for this model (the media gate, `_accepts_secondary`). Only one medium is saved in the room, as before.
 Taking the BOOT medium out tells the core nothing (the PC keeps running on it; there is no slot of that drive to open).
 
+**DOSBox Pure only** (`drive_slots_active()` compares with `PcDiskStorage.CORE`, 2026-12-26). The buildbot's `dosbox` core is DOSBox-X now
+(libretro/dosbox-libretro), and its disk control (`libretro/libretro.cpp`, read, not run) answers false to `add_image_index` and
+`replace_image_index`, only records an eject, and has ONE drive: it switches between the images an `.m3u` listed at load. So with it, or
+any other core, a medium changed while the PC runs is logged (`[PcDrives] ... takes no disk while it runs`) and not sent. DOSBox-X itself
+can change a mounted image (`DriveManager::ChangeDisk`, which re-attaches the IDE CD-ROM), so a core that did it is possible.
+
 **`replace_image_index` unmounts the CURRENT index's drive** (dosbox_pure), so `AttachUnitImage` (the C64's units: replace first,
 then select) would take out the CD when the floppy is attached. The extension grew `Libretro.AttachDriveImage` (libretro-godot
 `feat/drive-slots`, 784bf95: the slot selected BEFORE its image is replaced, no tray normalising); `PcDrives` calls it and falls back

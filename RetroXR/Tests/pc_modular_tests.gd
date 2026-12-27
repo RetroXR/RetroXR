@@ -15,7 +15,7 @@
 ##   "$godot" --headless --path RetroXR res://Tests/pc_modular_tests.tscn [-- --only=<group>]
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 861
+const EXPECTED_CASES := 864
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const RockerChecks := preload("res://Tests/power_rocker_checks.gd")
 const PART_SCENE := preload("res://Scenes/Objects/pc/pc_part.tscn")
@@ -339,6 +339,10 @@ func _group_drives() -> void:
 	sys.is_powered_on = true
 	sys.disc_tray().has_disk_control = true
 	_ok(m.drive_slots() and sys.drive_slots_active(), "drives/a running PC on dosbox_pure with a disk control uses a slot per drive")
+	for other: String in ["dosbox", "dosbox_staging", "dosbox_core"]:
+		sys.core_name = other
+		_ok(not sys.drive_slots_active(), "drives/%s is sent no drive slot calls" % other)
+	sys.core_name = "dosbox_pure"
 	var zone := m.floppy_zone()
 	var tray := sys.disc_tray()
 	tray.press_eject()

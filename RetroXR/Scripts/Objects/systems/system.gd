@@ -4232,10 +4232,22 @@ func drive_slots_model() -> bool:
 	return _model != null and _model.drive_slots()
 
 
-## True while those slots are in use: the model asks for them and a core that has a disk control runs.
+## True while those slots are in use: the model asks for them and DOSBox Pure runs with its disk control. No other core: DOSBox-X's
+## libretro port has a disk control too, but refuses a new slot and a new image (docs/dev/pc.md, "One slot per drive").
 func drive_slots_active() -> bool:
 	return drive_slots_model() and is_powered_on and _disc_tray != null and _disc_tray.supports_disk_control() \
-		and resolve_core_name().contains("dosbox")
+		and resolve_core_name() == PcDiskStorage.CORE
+
+
+## Said once per change, so a swap the core never hears of can be read in a log.
+func _log_no_drive_slots(what: String) -> void:
+	if not drive_slots_model() or not is_powered_on:
+		return
+	var core := resolve_core_name()
+	if core != PcDiskStorage.CORE:
+		print("[PcDrives] %s: %s takes no disk while it runs (only %s does): it reads the drives at power-on" % [what, core, PcDiskStorage.CORE])
+	else:
+		print("[PcDrives] %s: %s has no disk control in this run, so it is not told" % [what, core])
 
 
 ## The path of the medium in `unit`'s drive: "" with none, and "" for a CD whose tray is open (a lid up reads nothing).
@@ -4297,6 +4309,8 @@ func _dosbox_drive_path(unit: String) -> String:
 ## The power-on: the media not booted from go into their drives' slots.
 func _attach_pc_drives() -> void:
 	if not drive_slots_active():
+		if is_instance_valid(_drive_extra):
+			_log_no_drive_slots("the second medium")
 		return
 	var paths := {}
 	for unit in PcDrives.UNITS:
@@ -4311,7 +4325,10 @@ func _attach_pc_drives() -> void:
 
 ## A drive's medium changed while the PC runs: its slot in the core follows.
 func pc_drive_changed(unit: String) -> void:
-	if not drive_slots_active() or NetworkManager.is_event_applying():
+	if NetworkManager.is_event_applying():
+		return
+	if not drive_slots_active():
+		_log_no_drive_slots(unit)
 		return
 	var path := _dosbox_drive_path(unit)
 	_pc_drives.stage_dir = _floppy_stage_dir()
