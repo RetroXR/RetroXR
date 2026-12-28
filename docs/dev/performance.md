@@ -2855,3 +2855,40 @@ and a thread that moves between cores is spread over them, so a full main thread
   on all six cores, and 100% on both for a core kept busy. Read through `run-as`; the row in the running app is OWED.
 - Desktop Linux reads `/proc/stat`. Windows and macOS have neither, so the row is not built there.
 - The counters pass 32 bits within the hour: never a `Vector2i`.
+
+## Qualcomm's best practices, checked: half precision, transient buffers, the format list (Quest 3, 2026-12-28)
+
+Three things from Qualcomm's Adreno "Mobile Best Practices" page. Debug export, the bedroom at night, foveation on,
+2x MSAA, `gpuLevel`/`cpuLevel` 4, on the cable (which can raise the clock ceilings).
+
+**Half precision in the prop shader pays nothing.** 38 `mediump` qualifiers on its colors, light and masks (positions,
+directions and UVs stay full: a 16-bit direction is off by up to 152/255 on shiny metal). The driver does use them,
+and it is no cheaper (`ovrgpuprofiler -p`, the fragment stage; Clocks are one 6 m wall wearing it, two readings each):
+
+| | instructions | 32-bit ALU | 16-bit ALU | Clocks |
+|---|---:|---:|---:|---:|
+| full | 859 | 399 | 10 | 1,129,808 / 1,132,660 |
+| half | 870 | 331 | 82 | 1,125,462 / 1,138,281 |
+
+GPU ms with that wall in view: 4.93 full, 5.00 half (6 runs of 100 frames each). The TV glow gave the same answer the
+same day (5.33 full, 5.37 half, one screen). The wall shaders were NOT tested: the probe found none of the ones it knew
+to change on a headset, where the bedroom's walls wear `bedroom_lightmap.gdshader`.
+
+**The eye pass's buffers: ~293 MB of graphics memory for nothing (a patch exists, NOT in the engine yet).** Drawing
+straight into the headset's image with foveation, Godot still allocates a plain color, depth and MSAA depth buffer that
+the pass never reads; and the ones it does draw into are `TRANSIENT` (tile memory only) in name alone, because
+`texture_create` overwrites `VMA_MEMORY_USAGE_GPU_LAZILY_ALLOCATED` with `AUTO_PREFER_DEVICE`. The patch makes the first
+three only when something asks for them, gives the pass a transient depth buffer, and keeps the lazy usage. Two boots
+each, same APK with the library swapped, same room:
+
+| | Graphics | Total PSS | GPU ms, room | GPU ms, wall |
+|---|---:|---:|---:|---:|
+| engine `c33ae5853a` | 804 / 804 MB | 3,209 / 3,216 MB | 4.58 / 4.60 | 3.88 / 3.89 |
+| + the patch | 511 / 511 MB | 2,943 / 2,934 MB | 4.60 / 4.59 | 3.89 / 3.90 |
+
+Both transient buffers (71.5 MB each) land in memory type 8, lazily allocated, with 0 MB committed when made. A
+headset screenshot of the room looks the same on both. Not tried: MSAA off, foveation off, glow on, anything that reads
+the depth or color buffer (a `hint_screen_texture` material), a release build, desktop.
+
+**`XR_KHR_vulkan_swapchain_format_list` is not offered** by the Quest 3's runtime (101 extensions enumerated, it is not
+among them), so there is nothing to turn on.
