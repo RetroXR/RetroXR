@@ -194,7 +194,7 @@ func _process(delta: float) -> void:
 		return
 	# The shared world belongs to the host; a client saving it would write the
 	# host's room into the client's own slot.
-	if is_net_client():
+	if is_net_client() or ScenePersistence.swapping:
 		return
 	_autosave_accum += delta
 	if _autosave_accum < AppPrefs.autosave_interval:

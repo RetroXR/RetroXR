@@ -197,6 +197,9 @@ static func _instantiate_mod_object(type: String) -> Node3D:
 ## freed cable plugs. The older run checks this after each yield and stands down.
 static var _restore_generation := 0
 
+## The room's furnishings are being swapped (RoomFurnishings.apply): half of them are gone, so nothing writes the room.
+static var swapping := false
+
 ## Every object scene this file names is a PATH, built through load_scene(). They were preloads
 ## once: 246 scenes loaded the moment anything first named this class and held for the whole run,
 ## ~185 MiB of RAM and ~205 MB of VRAM in every room, spawned or not (performance.md "Memory
@@ -1138,7 +1141,7 @@ func save_slot(root: Node, slot_id: String) -> bool:
 ## payload is dropped rather than written: the point of the interval is to catch
 ## changes, not to keep rewriting a room nobody touched.
 func autosave_slot(root: Node, slot_id: String) -> bool:
-	if is_readonly_slot(slot_id):
+	if swapping or is_readonly_slot(slot_id):
 		return false
 	var path := _slot_file(slot_id)
 	var text := _encode(_snapshot(root))
@@ -1440,6 +1443,9 @@ func _save_manifest(manifest: Dictionary) -> bool:
 
 
 func _write_scene_to_file(root: Node, path: String) -> bool:
+	if swapping:
+		print("[ScenePersistence] not saved to '%s': the furnishings are being swapped" % path)
+		return false
 	var snapshot := _snapshot(root)
 	var objects: Array = snapshot["objects"]
 	var text := _encode(snapshot)
@@ -1885,6 +1891,21 @@ static func _prune_unknown_types(objects: Array, path: String) -> Array:
 	# this function exists to prevent.
 	if dropped_types.is_empty():
 		return objects
+	_forget_ids(kept, dropped_ids)
+	var summary := PackedStringArray()
+	var dropped_count := 0
+	for obj_type: String in dropped_types:
+		summary.append("%d %s" % [dropped_types[obj_type], obj_type])
+		dropped_count += int(dropped_types[obj_type])
+	# push_warning rather than push_error: the slot loaded, and the player is
+	# about to see the room. This is a report, not a failure.
+	push_warning("[ScenePersistence] slot '%s' skipped %s — the mod that provided %s is not loaded"
+		% [path, ", ".join(summary), "them" if dropped_count > 1 else "it"])
+	return kept
+
+
+## Empty every reference in `kept` to an entry that was left out of it.
+static func _forget_ids(kept: Array, dropped_ids: Dictionary) -> void:
 	for value: Variant in kept:
 		if not (value is Dictionary):
 			continue
@@ -1925,16 +1946,6 @@ static func _prune_unknown_types(objects: Array, path: String) -> Array:
 			var to: Variant = (attached as Dictionary).get("to")
 			if _is_integer(to) and dropped_ids.has(int(to)):
 				entry.erase("attached")
-	var summary := PackedStringArray()
-	var dropped_count := 0
-	for obj_type: String in dropped_types:
-		summary.append("%d %s" % [dropped_types[obj_type], obj_type])
-		dropped_count += int(dropped_types[obj_type])
-	# push_warning rather than push_error: the slot loaded, and the player is
-	# about to see the room. This is a report, not a failure.
-	push_warning("[ScenePersistence] slot '%s' skipped %s — the mod that provided %s is not loaded"
-		% [path, ", ".join(summary), "them" if dropped_count > 1 else "it"])
-	return kept
 
 
 static func _objects_validation_error(objects: Array) -> String:

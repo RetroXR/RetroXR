@@ -1099,6 +1099,10 @@ other value fails the registration, with the reason in the mod's log. Without
 one it is only on a console's card, when it is a pad, gun or lead for that console
 or a row you add with `add_peripherals`.
 
+A prop on the `"furniture"` tab is a **furnishing**: the player's saved furnishings (the
+Furnishings button on a room's card) hold it, and applying a layout takes it away or brings it.
+Anything else counts as gear, which a layout leaves alone.
+
 A prop that **does something when used** -- a figure that animates, a toy that
 squeaks -- does it from `XRToolsPickable`'s `action()` (or its `action_pressed` /
 `action_released` signals): in VR that is the **trigger** on the controller holding

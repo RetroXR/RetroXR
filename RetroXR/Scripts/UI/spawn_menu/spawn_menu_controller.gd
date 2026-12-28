@@ -2840,7 +2840,7 @@ func _on_slot_delete(slot_id: String, room_id: String) -> void:
 
 
 func _on_slot_create(room_id: String) -> void:
-	if not _in_room(room_id):
+	if not _in_room(room_id) or ScenePersistence.swapping:
 		return
 	var persistence := ScenePersistence.new(room_id)
 	var user_count := persistence.get_slots().filter(func(s: Dictionary) -> bool:

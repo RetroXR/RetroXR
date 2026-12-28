@@ -125,6 +125,30 @@ slot or a host cannot name a file outside it. **Another player has no such file 
 `--set=wall_far:brick_red,floor:boards_oak`, `--page`, `--room=chicago` or `arcade`, `--shell-unshaded` or `--baked` for the
 headset's). OWED: a headset, a Quest's time to read a big picture, a real session.
 
+## Furnishings kept apart from the saves (`RoomFurnishings`)
+
+The **Furnishings** button on a room's card (`FurnishingsPage`, for a room that keeps saves; another room's layouts can only
+be looked at, renamed and deleted) saves a room's furnishings as a layout
+of their own and puts one on whatever save the room stands in. Files: `user://furnishings/<room>/`, a slot's format,
+manifest and picture (the class extends `ScenePersistence`). The ready-made layouts and a mod's are listed first, read-only.
+
+- **What is a furnishing** (`is_furnishing` by class, `is_furnishing_type` for a file): everything on the Furniture tab, a
+  mod's object with `tab: "furniture"`, `BedroomDecor`, the shelf, basket and microwave, posters and rugs, the robot gamer,
+  the room's own movable pieces that are no television, and the room's style and finishes. A new piece of furniture on a
+  class of its own must be added to `is_furnishing`; `room_furnishings_tests kinds/` walks the whole tab. **Televisions and
+  boomboxes are gear**: a ready-made layout brings its own only to a room that has none. A poster stuck to gear is that gear's.
+- **A save never points at a layout.** Applying changes the room, and the save records the room as it always did.
+- **The gear is never rebuilt** by an apply, so a running console runs on. What stood on, in or in a socket of a piece goes to
+  the same place on the new piece of the SAME TYPE (nearest first, one for one), what stood on that with it; with no such
+  piece it is set down on clear floor within 3 m, never through a wall. Gear a new piece lands on is moved out of its way.
+- **Put Back**: the furnishings before the last apply are `_before.json`. Pressed twice it swaps the two. Gear goes back up
+  only in the same run and only if it is still where the apply put it.
+- `ScenePersistence.swapping` is true during an apply, and nothing writes the room then (half of it is gone).
+- Only the host applies in a session; new pieces go out through `on_local_spawn`, the style and finishes as `EV_ROOM_OPTIONS`.
+
+`room_furnishings_tests`; how it looks is `DevTools/room/room_furnishings_probe` (windowed, scratch home). OWED: a headset, a
+Quest's time for a swap, a real session.
+
 ## Making one
 
 Furnish the room in the game, save it, then:

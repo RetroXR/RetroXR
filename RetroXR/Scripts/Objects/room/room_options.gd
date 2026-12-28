@@ -138,6 +138,11 @@ func reset() -> void:
 	_pick({}, "")
 
 
+## A style and a set of values at once (RoomFurnishings), sent to everyone as a pick is.
+func put_on(want: Dictionary, to_style: String) -> void:
+	_pick(want, to_style)
+
+
 func _pick(want: Dictionary, to_style: String) -> void:
 	if not may_change(get_tree()):
 		print("[RoomOptions] not changed: in a session the room is the host's")

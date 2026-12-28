@@ -1,12 +1,13 @@
 ## SpawnMenuSceneView — the menu's SCENE tab: pick a room, or manage a room's
 ## save slots.
 ##
-## A ribbon of pages. ROOMS is two panels stacked in one Control, one visible
+## A ribbon of pages. ROOMS is three panels stacked in one Control, one visible
 ## at a time: the room picker, and the slot grid you reach through the card of any
 ## room RoomCatalog gives slots. OBJECTS (SceneObjectsPage) lists what is spawned
 ## in the room, nearest first, to find or delete. ROOM OPTIONS (RoomOptionsPage) is
 ## what the room being stood in lets the player change, and is there only for a
-## room that lets them change something.
+## room that lets them change something. The Furnishings button on a room's card opens a
+## third panel of ROOMS, that room's furnishing layouts (FurnishingsPage).
 ## Everything it wants done it asks for by signal — SpawnMenu2D relays these to
 ## its own, so the controller on the far side is unchanged.
 class_name SpawnMenuSceneView
@@ -51,6 +52,11 @@ var _save_bar:      Control         = null
 var _tabs:          TabContainer    = null
 var _objects_page:  SceneObjectsPage = null
 var _options_page:  RoomOptionsPage = null
+var _furnishings_page: FurnishingsPage = null
+var _furnishings_panel: Control     = null
+var _furnishings_title: Label       = null
+## room_id -> the Furnishings button on its card.
+var _furnishings_buttons: Dictionary = {}
 var _ribbon:        Control         = null
 
 const ROOM_CARD_MIN_HEIGHT := 190.0
@@ -76,6 +82,8 @@ func active_scroll() -> ScrollContainer:
 		return _objects_page.active_scroll()
 	if _tabs != null and _tabs.current_tab == OPTIONS_TAB:
 		return _options_page.active_scroll()
+	if _furnishings_panel != null and _furnishings_panel.visible:
+		return _furnishings_page.active_scroll()
 	return _states_scroll if _states_panel != null and _states_panel.visible else _rooms_scroll
 
 
@@ -155,29 +163,7 @@ func _build() -> void:
 	_states_panel = states_root
 	rooms_page.add_child(states_root)
 
-	# Back / title row
-	var back_row := MenuStyle.hbox(8)
-	back_row.custom_minimum_size = Vector2(0, 52)
-	states_root.add_child(back_row)
-
-	var back_btn := Button.new()
-	back_btn.add_theme_font_override("font", MenuIcons.symbols())
-	back_btn.text = "%s Back" % String.chr(MenuIcons.BACK)
-	back_btn.add_theme_font_size_override("font_size", 20)
-	back_btn.pressed.connect(show_rooms)
-	back_row.add_child(back_btn)
-
-	var title_lbl := MenuStyle.header(RoomCatalog.menu_title_of("bedroom"))
-	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	back_row.add_child(title_lbl)
-	_states_title = title_lbl
-
-	# Spacer so title stays centered despite back button width
-	var back_spacer := Control.new()
-	back_spacer.custom_minimum_size = back_btn.custom_minimum_size
-	back_spacer.size_flags_horizontal = Control.SIZE_SHRINK_END
-	back_row.add_child(back_spacer)
+	_states_title = _add_back_row(states_root)
 
 	# Slot scroll
 	_states_scroll = MenuStyle.vscroll()
@@ -203,6 +189,41 @@ func _build() -> void:
 	save_new_btn.pressed.connect(func(): slot_create_requested.emit(_slot_room))
 	bottom_bar.add_child(save_new_btn)
 
+	# ── Level 2: a room's furnishings ─────────────────────────────────────────
+	var furnishings_root := MenuStyle.vbox(0)
+	furnishings_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	furnishings_root.visible = false
+	_furnishings_panel = furnishings_root
+	rooms_page.add_child(furnishings_root)
+	_furnishings_title = _add_back_row(furnishings_root)
+	_furnishings_page = FurnishingsPage.create()
+	furnishings_root.add_child(_furnishings_page)
+
+
+## Back to the rooms, and the panel's title, which is returned.
+func _add_back_row(to: Control) -> Label:
+	var back_row := MenuStyle.hbox(8)
+	back_row.custom_minimum_size = Vector2(0, 52)
+	to.add_child(back_row)
+
+	var back_btn := Button.new()
+	back_btn.add_theme_font_override("font", MenuIcons.symbols())
+	back_btn.text = "%s Back" % String.chr(MenuIcons.BACK)
+	back_btn.add_theme_font_size_override("font_size", 20)
+	back_btn.pressed.connect(show_rooms)
+	back_row.add_child(back_btn)
+
+	var title_lbl := MenuStyle.header("")
+	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	back_row.add_child(title_lbl)
+	# Spacer so title stays centered despite back button width
+	var back_spacer := Control.new()
+	back_spacer.custom_minimum_size = back_btn.custom_minimum_size
+	back_spacer.size_flags_horizontal = Control.SIZE_SHRINK_END
+	back_row.add_child(back_spacer)
+	return title_lbl
+
 
 # ── Panel navigation ──────────────────────────────────────────────────────────
 
@@ -213,10 +234,7 @@ func show_rooms() -> void:
 	_sync_mod_room_cards()
 	_sync_room_pictures()
 	_sync_options_tab()
-	if _rooms_panel:
-		_rooms_panel.visible = true
-	if _states_panel:
-		_states_panel.visible = false
+	_show_panel(_rooms_panel)
 	scroll_changed.emit(active_scroll())
 	pictures_shown.emit()
 
@@ -230,6 +248,11 @@ func _sync_options_tab() -> void:
 ## The Room Options page, for tests and probes.
 func options_page() -> RoomOptionsPage:
 	return _options_page
+
+
+## The Furnishings page, for tests and probes.
+func furnishings_page() -> FurnishingsPage:
+	return _furnishings_page
 
 
 ## The Objects page, for tests and probes.
@@ -278,6 +301,7 @@ func _sync_mod_room_cards() -> void:
 			gone.queue_free()
 			_mod_room_cards.erase(room_id)
 			_room_pictures.erase(room_id)
+			_furnishings_buttons.erase(room_id)
 	for room_id: String in RoomCatalog.ids():
 		if not RoomCatalog.is_mod_room(room_id) or _mod_room_cards.has(room_id):
 			continue
@@ -310,13 +334,25 @@ func show_states(room_id: String = "bedroom") -> void:
 		_states_title.text = _room_title(room_id)
 	if _tabs != null:
 		_tabs.current_tab = ROOMS_TAB
-	if _rooms_panel:
-		_rooms_panel.visible = false
-	if _states_panel:
-		_states_panel.visible = true
+	_show_panel(_states_panel)
 	scroll_changed.emit(_states_scroll)
 	rebuild_states_grid()
 	pictures_shown.emit()
+
+
+## A room's furnishing layouts, from the button on its card.
+func show_furnishings(room_id: String) -> void:
+	_furnishings_title.text = "%s Furnishings" % _room_title(room_id)
+	_tabs.current_tab = ROOMS_TAB
+	_show_panel(_furnishings_panel)
+	_furnishings_page.open(room_id)
+	scroll_changed.emit(active_scroll())
+
+
+func _show_panel(panel: Control) -> void:
+	for p: Control in [_rooms_panel, _states_panel, _furnishings_panel]:
+		if p != null:
+			p.visible = p == panel
 
 
 ## A picture was taken while the cards were up: shown on them. A name being typed
@@ -371,7 +407,22 @@ func _make_room_card(label_text: String, thumb_color: Color, room_id: String,
 	card_vbox.add_child(lbl)
 
 	btn.pressed.connect(on_press)
+	if RoomCatalog.has_slots(room_id):
+		_add_furnishings_button(btn, room_id)
 	return btn
+
+
+## On the card's picture, in its corner over the name. A child of the card, so a press on it is not one on the card.
+func _add_furnishings_button(card: Button, room_id: String) -> void:
+	var btn := _make_action_btn("Furnishings", MenuStyle.COLOR_BTN_LOAD)
+	btn.custom_minimum_size = Vector2(132, 44)
+	card.add_child(btn)
+	btn.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE)
+	btn.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	btn.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	btn.position -= Vector2(14, 46)
+	btn.pressed.connect(show_furnishings.bind(room_id))
+	_furnishings_buttons[room_id] = btn
 
 
 ## The picture is 16:9 of the width the grid gives a card (half the menu, and the menu is resizable), so a card's height
