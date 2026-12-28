@@ -206,8 +206,8 @@ enum Device { UNKNOWN, QUEST_2, QUEST_3, QUEST_3S, DESKTOP }
 ## Per-device starting points.
 ## UNKNOWN takes the conservative row on purpose: an unrecognised headset is far
 ## likelier to be weak than strong, and guessing high is the bug this fixes.
-## An optional "msaa" (a Viewport.MSAA_*) overrides STARTS_HEADSET's. The Quest 3
-## and 3S keep MSAA at 2x. Their eye buffer was
+## An optional "msaa" (a Viewport.MSAA_*) overrides STARTS_HEADSET's 4x: every Quest named
+## here starts at 2x (the Quest 2 since 2026-12-27). The Quest 3 and 3S's eye buffer was
 ## 1.75x (2026-11-18) for the sake of the pictures across the room; those have headset
 ## layers of their own now (ScreenLayer), so the room itself is drawn at 1.25x, 2.0-2.3 ms
 ## of GPU a frame less (2026-12-24, performance.md "Screens on layers of their own").
@@ -215,7 +215,7 @@ enum Device { UNKNOWN, QUEST_2, QUEST_3, QUEST_3S, DESKTOP }
 ## the only full-frame post-process the mobile backend still runs. UNKNOWN is a
 ## headset too, as only a desktop build is DESKTOP.
 const DEVICE_DEFAULTS := {
-	Device.QUEST_2: {"eye_buffer_scale": 1.0, "glow": false},
+	Device.QUEST_2: {"eye_buffer_scale": 1.0, "msaa": Viewport.MSAA_2X, "glow": false},
 	Device.UNKNOWN: {"eye_buffer_scale": 1.0, "glow": false},
 	Device.QUEST_3: {"eye_buffer_scale": EYE_BUFFER_DEFAULT, "msaa": Viewport.MSAA_2X,
 			"glow": false},
@@ -1719,7 +1719,7 @@ static func screen_buffer_in_range(scale: float) -> float:
 ## That distinction is load-bearing and was measured, not assumed: on a Quest 2
 ## the headset-id extension returns a per-device UUID, a perfectly non-empty
 ## string naming no model. Stopping at the first non-empty answer therefore left
-## every headset UNKNOWN, which looks correct on a Quest 2 (it shares that row)
+## every headset UNKNOWN, which looks correct on a Quest 2 (the same eye buffer)
 ## and silently demotes a Quest 3 to the conservative eye buffer.
 ##
 ## OS.get_model_name() reports "Quest 2" here and is what actually resolves it;

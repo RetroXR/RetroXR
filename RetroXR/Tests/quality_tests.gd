@@ -463,8 +463,9 @@ func _group_device() -> void:
 		QM.Device.QUEST_3: 1.25, QM.Device.QUEST_3S: 1.25,
 		QM.Device.DESKTOP: 1.25,
 	}
-	# The Quest 3 and 3S move MSAA off the headset's 4x; everyone else keeps what is set.
-	var msaa_starts := {QM.Device.QUEST_3: Viewport.MSAA_2X, QM.Device.QUEST_3S: Viewport.MSAA_2X}
+	# Every Quest it knows moves MSAA off the headset's 4x; everyone else keeps what is set.
+	var msaa_starts := {QM.Device.QUEST_2: Viewport.MSAA_2X, QM.Device.QUEST_3: Viewport.MSAA_2X,
+		QM.Device.QUEST_3S: Viewport.MSAA_2X}
 	for dev: int in starts:
 		var qm := _fresh()
 		qm.eye_buffer_scale = 1.9
