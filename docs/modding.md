@@ -1174,6 +1174,11 @@ Jolt pools the points only for a body that reports none. The set's resize reads
 every enabled `CollisionShape3D` directly under it, so its base stays put whatever
 the pieces are.
 
+A handheld built of several pieces gets that setting from the game. It can still sink
+if its pieces are rounded: their facets are too small to hold it. Put flat supports
+inside them (`mods/tools/rest_boxes.py` in RetroXR-models makes them) and lay it on all
+six sides with `mods/probes/handheld_rest_probe`.
+
 #### A cabinet's inputs
 
 A set has exactly the inputs its cabinet declares, and the game builds their sockets.

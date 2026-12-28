@@ -1356,6 +1356,7 @@ func _world_aabb(shape: CollisionShape3D) -> AABB:
 func _group_cartdrop() -> void:
 	for row: Array in [["game_boy_primitive", "gb"], ["game_boy_advance", "gba"]]:
 		var sys := await _console(row[0], row[1])
+		var own_contacts := (sys as RigidBody3D).max_contacts_reported
 		var slot := sys.get("_cartridge_slot") as XRToolsSnapZone
 		var cart := await _cart(row[1])
 		slot.pick_up_object(cart)
@@ -1368,7 +1369,7 @@ func _group_cartdrop() -> void:
 		await _wait(4)
 		_ok(SeatedCollision.lent_shapes(sys, cart).is_empty(),
 			"cartdrop/%s gives the box back when the cartridge comes out" % row[0])
-		_ok((sys as RigidBody3D).max_contacts_reported == 0,
+		_ok((sys as RigidBody3D).max_contacts_reported == own_contacts,
 			"cartdrop/%s and its own contact reporting" % row[0])
 		await _clear()
 

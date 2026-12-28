@@ -1044,6 +1044,10 @@ func _build_handheld() -> void:
 		_reset_button.set_active(false)
 		if _model.has_method("configure_handheld_body"):
 			_model.configure_handheld_body(self)
+		# Jolt pools the contacts of a body that reports none and keeps four of them: of several pieces, the ones
+		# touching can lose theirs, and the body sinks (the GBA 18 mm on its back, mods/probes/handheld_rest_probe).
+		if find_children("*", "CollisionShape3D", false, false).size() > 1:
+			max_contacts_reported = maxi(max_contacts_reported, 1)
 		_model.configure_handheld_controls(self)
 		# Two-handed hold, like a game controller: HandheldInput already merges
 		# buttons/sticks from both hands (retro_controller pipeline) — the
