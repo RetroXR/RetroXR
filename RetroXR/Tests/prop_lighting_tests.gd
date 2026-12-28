@@ -4,7 +4,7 @@ extends "res://Tests/test_suite.gd"
 
 
 func _ready() -> void:
-	get_tree().create_timer(30.0).timeout.connect(func() -> void: get_tree().quit(1))
+	get_tree().create_timer(60.0).timeout.connect(func() -> void: get_tree().quit(1))
 	# The boot's own card is up in every process, and a RuntimePropVolume keeps one that is up for itself.
 	for id: StringName in LoadingOverlay.owners():
 		LoadingOverlay.end(id)
@@ -627,6 +627,7 @@ func _ready() -> void:
 		await _check_rendered_lights(volume)
 		await _check_rendered_override()
 		await _check_rendered_variants()
+		await _check_rendered_custom()
 	_finish()
 
 
@@ -672,6 +673,97 @@ func _check_rendered_lights(volume: Dictionary) -> void:
 	_ok(await _center_red(viewport) < 0.05, "renderer/toggle and late light leave shader dark")
 	lighting.free()
 	_ok(await _center_red(viewport) > 0.25, "renderer/teardown restores lighting")
+	viewport.free()
+
+
+## Every shader of BAKE_SHADERS, lit by the volume (windowed): dark in a dark room, bright in a bright one, with a
+## material given to it after it came in, its own parameters still arriving, and its own shader back at the end.
+func _check_rendered_custom() -> void:
+	var viewport := SubViewport.new()
+	viewport.own_world_3d = true
+	viewport.size = Vector2i(128, 128)
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(viewport)
+	var room := Node3D.new()
+	viewport.add_child(room)
+	var camera := Camera3D.new()
+	room.add_child(camera)
+	camera.position.z = 1
+	camera.current = true
+	camera.environment = Environment.new()
+	camera.environment.background_mode = Environment.BG_COLOR
+	camera.environment.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
+	camera.environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	var level := func(v: float) -> Dictionary: return {"irr": _flat_volume(Color(v, v, v)),
+		"dir": _flat_volume(Color(0.5, 0.5, 1.0, 0.0)), "min": -Vector3.ONE * 5.0, "size": Vector3.ONE * 10.0}
+	var white := Image.create(4, 4, false, Image.FORMAT_RGBA8)
+	white.fill(Color(0.8, 0.8, 0.8))
+	var picture := ImageTexture.create_from_image(white)
+	var lighting := PropLighting.new()
+	room.add_child(lighting)
+	lighting._start(room, load(PropLighting.PROP_SHADER), level.call(0.8))
+	# Painted white, with the attributes cable.gdshader and connector.gdshader read.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
+	for corner: Vector2 in [Vector2(0, 0), Vector2(1, 1), Vector2(0, 1), Vector2(0, 0), Vector2(1, 0), Vector2(1, 1)]:
+		st.set_normal(Vector3.BACK)
+		st.set_tangent(Plane(1, 0, 0, 1))
+		st.set_color(Color(0.8, 0.8, 0.8, 0.7))
+		st.set_custom(0, Color(0, 0, 1))
+		st.set_uv(corner)
+		st.set_uv2(Vector2.ZERO)
+		st.add_vertex(Vector3((corner.x - 0.5) * 0.18, (0.5 - corner.y) * 0.25, 0))
+	var card := MeshInstance3D.new()
+	card.mesh = st.commit()
+	card.position.z = 0.8
+	room.add_child(card)
+	await get_tree().process_frame
+	for path: String in PropLighting.BAKE_SHADERS:
+		var label := path.get_file().get_basename()
+		var mat := ShaderMaterial.new()
+		mat.shader = load(path)
+		for uniform: Dictionary in mat.shader.get_shader_uniform_list():
+			if uniform["name"] in ["front_texture", "back_texture", "source_tex", "texture_albedo"]:
+				mat.set_shader_parameter(uniform["name"], picture)
+			elif uniform["name"] in ["tint", "albedo", "cable_color", "poly_color"]:
+				mat.set_shader_parameter(uniform["name"], Vector3.ONE * 0.8 if uniform["type"] == TYPE_VECTOR3 else Color(0.8, 0.8, 0.8))
+		card.set_surface_override_material(0, mat)
+		PropLighting.material_changed(card)
+		lighting._on_volume_changed(level.call(0.8))
+		var lit := await _center_red(viewport)
+		lighting._on_volume_changed(level.call(0.0))
+		var dark := await _center_red(viewport)
+		print("[probe] %s: %.3f in the light, %.3f in the dark" % [label, lit, dark])
+		_ok(card.get_surface_override_material(0) == mat and mat.shader.resource_path == path,
+			"custom/%s keeps its own material and shader" % label)
+		_ok(lit > dark + 0.1, "custom/%s takes the room's light" % label, "%.3f, %.3f" % [lit, dark])
+	var page := ShaderMaterial.new()
+	page.shader = load("res://Shaders/paper.gdshader")
+	page.set_shader_parameter("front_texture", picture)
+	page.set_shader_parameter("back_texture", picture)
+	page.set_shader_parameter("fibre_strength", 0.0)   # no grain texture here, and black tilts the normal
+	card.set_surface_override_material(0, page)
+	PropLighting.material_changed(card)
+	# All the light comes from the camera's side: a page's back, turned to it, is as lit as its front.
+	var beam: Dictionary = level.call(0.8)
+	beam["dir"] = _flat_volume(Color(0.5, 0.5, 1.0, 1.0))
+	lighting._on_volume_changed(beam)
+	var front := await _center_red(viewport)
+	card.rotation.y = PI
+	var back := await _center_red(viewport)
+	_ok(front > 0.5 and absf(front - back) < 0.05, "custom/a page's two sides are lit alike", "%.3f, %.3f" % [front, back])
+	page.set_shader_parameter("paper_tint", Color(0, 0, 0))
+	_ok(await _center_red(viewport) < front * 0.5, "custom/a parameter set later reaches the picture")
+	page.set_shader_parameter("paper_tint", Color.WHITE)
+	lighting.free()
+	var lamp := OmniLight3D.new()
+	lamp.position.z = 1.5
+	lamp.light_energy = 5
+	room.add_child(lamp)
+	var with_lamp := await _center_red(viewport)
+	lamp.visible = false
+	_ok(with_lamp > 0.25 and await _center_red(viewport) < 0.05, "custom/teardown gives a page back to Godot's lights")
 	viewport.free()
 
 

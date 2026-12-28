@@ -11,6 +11,8 @@
 ##     FLAT_SHADERS, which become a flat colour. Any other ShaderMaterial is
 ##     somebody's authored effect — the CRT phosphor, the screen, the outline —
 ##     and replacing one would be replacing the thing it was written for.
+##   • The ones in BAKE_SHADERS keep their material and get the bake at the
+##     end of their own fragment() (_bake_custom): pages, cords, discs, LCDs.
 ##   • Opaque and plainly sampled only. A see-through surface, and one whose
 ##     texture is point-sampled or does not repeat, keeps its material and is
 ##     drawn as an override is (below).
@@ -49,6 +51,30 @@ const FLAT_SHADERS := {
 	"res://Shaders/tv_plastic.gdshader": "plastic_color",
 }
 const SURFACE_SHADER := "res://Shaders/pbr_surface.gdshader"
+
+## Lit shaders of our own that stay on their object. With the room's lights out of the renderer only the ambient
+## reached them, and a magazine stayed dark with the lamp on (0.20.0-beta.1).
+const BAKE_SHADERS: Array[String] = [
+	"res://Shaders/paper.gdshader",
+	"res://Shaders/page.gdshader",
+	"res://Shaders/page_edge.gdshader",
+	"res://Shaders/spine.gdshader",
+	"res://Shaders/cable.gdshader",
+	"res://Shaders/connector.gdshader",
+	"res://Shaders/disc.gdshader",
+	"res://Shaders/blind_slat.gdshader",
+	"res://Shaders/gb_printer_paper.gdshader",
+	"res://Shaders/case_clear_plastic.gdshader",
+	"res://Shaders/cassette_clear_plastic.gdshader",
+	"res://Shaders/cartridge_clear_plastic_surface.gdshader",
+	"res://Shaders/cartridge_flake_plastic.gdshader",
+	"res://Shaders/cartridge_frosted_interior.gdshader",
+	"res://Shaders/gameboy_lcd_lit.gdshader",
+	"res://Shaders/game_and_watch_lcd_lit.gdshader",
+	"res://Shaders/screen_area_lit.gdshader",
+	"res://Shaders/screen_pixel_aa_lit.gdshader",
+	"res://Shaders/segment_lcd_lit.gdshader",
+]
 
 ## On a node: nothing under it is a prop. The spawn menu's tile stage and its
 ## picture stage are, by the tree, inside the room (the player rig is a room's
@@ -102,6 +128,15 @@ static func mesh_changed(mi: MeshInstance3D) -> void:
 	if mi == null or active == null or not is_instance_valid(active):
 		return
 	active._remesh(mi)
+
+
+## Tell the bake that `g`, which may already be in a room, was given another material its owner keeps.
+static func material_changed(g: GeometryInstance3D) -> void:
+	var active := _active
+	if g == null or active == null or not is_instance_valid(active) or not is_instance_valid(active._room) \
+			or not g.is_inside_tree() or not active._room.is_ancestor_of(g) or skipped(g):
+		return
+	active._light_kept(g)
 
 
 func _remesh(mi: MeshInstance3D) -> void:
@@ -242,6 +277,11 @@ func _prepare_geometry(g: GeometryInstance3D) -> void:
 		return
 	if g is MeshInstance3D:
 		_convert(g)
+	_light_kept(g)
+
+
+func _light_kept(g: GeometryInstance3D) -> void:
+	_bake_worn(g)
 	# A script may keep its material, compare it or repaint it, so the object
 	# stays on the surface and only its light changes (_unlight).
 	if g.material_override != null:
@@ -252,6 +292,107 @@ func _prepare_geometry(g: GeometryInstance3D) -> void:
 	elif g is MultiMeshInstance3D and g.multimesh != null and g.multimesh.mesh != null:
 		for i in g.multimesh.mesh.get_surface_count():
 			_unlight(g, g.multimesh.mesh.surface_get_material(i))
+
+
+## Kept ShaderMaterials drawn by their shader's baked variant: instance id -> weakref.
+var _custom: Dictionary = {}
+## BAKE_SHADERS path -> its baked variant, or null where it could not be built.
+static var _bake_variants: Dictionary = {}
+
+
+func _bake_worn(g: GeometryInstance3D) -> void:
+	if g.material_override != null:
+		_bake_custom(g.material_override as ShaderMaterial)
+	elif g is MeshInstance3D and g.mesh != null:
+		for i in g.mesh.get_surface_count():
+			_bake_custom(g.get_active_material(i) as ShaderMaterial)
+	elif g is MultiMeshInstance3D and g.multimesh != null and g.multimesh.mesh != null:
+		for i in g.multimesh.mesh.get_surface_count():
+			_bake_custom(g.multimesh.mesh.surface_get_material(i) as ShaderMaterial)
+
+
+## Only the renderer's shader changes: the scripts go on holding, comparing and setting their own material.
+func _bake_custom(mat: ShaderMaterial) -> void:
+	if mat == null or mat.shader == null or _custom.has(mat.get_instance_id()):
+		return
+	var variant := _bake_variant(mat.shader)
+	if variant == null:
+		return
+	_custom[mat.get_instance_id()] = weakref(mat)
+	RenderingServer.material_set_shader(mat.get_rid(), variant.get_rid())
+	_set_live_volume(mat.get_rid(), _volume)
+
+
+## `shader` unshaded, with its own ALBEDO lit from the volume as the last thing fragment() does.
+static func _bake_variant(shader: Shader) -> Shader:
+	var path := shader.resource_path
+	if not BAKE_SHADERS.has(path):
+		return null
+	if not _bake_variants.has(path):
+		var code := baked_code(shader.code)
+		if code.is_empty():
+			push_warning("[PropLighting] no baked variant of %s: it stays dark on a headset" % path)
+			_bake_variants[path] = null
+		else:
+			var variant := Shader.new()
+			variant.code = code
+			_bake_variants[path] = variant
+	return _bake_variants[path]
+
+
+static func baked_code(code: String) -> String:
+	const TYPE := "shader_type spatial;"
+	var at := code.find("void fragment()")
+	if at < 0 or not code.contains(TYPE):
+		return ""
+	var end := _closing_brace(code, code.find("{", at))
+	if end < 0:
+		return ""
+	var normal := "NORMAL"
+	if code.contains("NORMAL_MAP ="):
+		normal = "rb_bumped"
+	var lit := NL + "	{" + NL
+	if normal == "rb_bumped":
+		lit += "		vec2 rb_xy = (NORMAL_MAP.xy * 2.0 - 1.0) * NORMAL_MAP_DEPTH;" + NL
+		lit += "		vec3 rb_bumped = normalize(TANGENT * rb_xy.x + BINORMAL * rb_xy.y + NORMAL * sqrt(max(1.0 - dot(rb_xy, rb_xy), 0.01)));" + NL
+	lit += "		ALBEDO = rb_lit(ALBEDO, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, normalize(mat3(INV_VIEW_MATRIX) * %s)," % normal + NL
+	lit += "			normalize(mat3(INV_VIEW_MATRIX) * VIEW), %s, ROUGHNESS, %s, %s)%s;" % [
+		"METALLIC" if code.contains("METALLIC =") else "0.0",
+		"SPECULAR" if code.contains("SPECULAR =") else "0.5",
+		"BACKLIGHT" if code.contains("BACKLIGHT =") else "vec3(0.0)",
+		" + EMISSION" if code.contains("EMISSION") else ""] + NL + "	}" + NL
+	var out := code.substr(0, at) + "#include \"res://Shaders/room_bake.gdshaderinc\"" + NL + NL \
+		+ code.substr(at, end - at) + lit + code.substr(end)
+	var mode := RegEx.create_from_string("(?m)^render_mode\\s+")
+	if mode.search(out) != null:
+		return mode.sub(out, "render_mode unshaded, ")
+	return out.replace(TYPE, TYPE + NL + "render_mode unshaded;")
+
+
+## Where the brace opened at `from` closes, comments passed over. -1 if it does not.
+static func _closing_brace(code: String, from: int) -> int:
+	var depth := 0
+	var i := from
+	while i >= 0 and i < code.length():
+		var c := code[i]
+		if c == "/" and code.substr(i, 2) == "//":
+			i = code.find(NL, i)
+			continue
+		if c == "{":
+			depth += 1
+		elif c == "}":
+			depth -= 1
+			if depth == 0:
+				return i
+		i += 1
+	return -1
+
+
+## A turned page's material goes with its leaf: forget it.
+func _prune_custom() -> void:
+	for key: int in _custom.keys():
+		if _custom[key].get_ref() == null:
+			_custom.erase(key)
 
 
 ## How a material its owner keeps is drawn now that no light reaches it.
@@ -388,6 +529,7 @@ func _process(delta: float) -> void:
 	var full := _recheck_in <= 0.0
 	if full:
 		_recheck_in = RECHECK_SECONDS
+		_prune_custom()
 	_recheck_native(full)
 
 
@@ -582,6 +724,11 @@ func _exit_tree() -> void:
 	_room_lights.clear()
 	for id in _unlit_users.keys():
 		_release_unlit(id)
+	for ref: WeakRef in _custom.values():
+		var mat := ref.get_ref() as ShaderMaterial
+		if mat != null and mat.shader != null:
+			RenderingServer.material_set_shader(mat.get_rid(), mat.shader.get_rid())
+	_custom.clear()
 	# The room is over: no next frame of this node's to wait for.
 	_settle_leaving()
 	_pending.clear()
@@ -603,6 +750,10 @@ func _on_volume_changed(volume: Dictionary) -> void:
 		var base := entry.source.get_ref() as BaseMaterial3D
 		if base != null and entry.state == LIVE:
 			_set_live_volume(base.get_rid(), volume)
+	for ref: WeakRef in _custom.values():
+		var mat := ref.get_ref() as ShaderMaterial
+		if mat != null:
+			_set_live_volume(mat.get_rid(), volume)
 
 
 func _convert(mi: MeshInstance3D) -> void:

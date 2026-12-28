@@ -230,6 +230,7 @@ func _update_screen() -> void:
 			mat = _fed(panel, look, tex)
 		if mesh.get_surface_override_material(0) != mat:
 			mesh.set_surface_override_material(0, mat)
+			PropLighting.material_changed(mesh)
 
 
 func _fed(panel: Dictionary, look: String, tex: Texture2D) -> ShaderMaterial:

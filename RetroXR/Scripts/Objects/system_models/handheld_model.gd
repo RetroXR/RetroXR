@@ -302,15 +302,18 @@ func _update_screen() -> void:
 		var exact := _area_material_for(lit_itself, tex)
 		if _screen.get_surface_override_material(0) != exact:
 			_screen.set_surface_override_material(0, exact)
+			PropLighting.material_changed(_screen)
 		return
 	if _lcd_shader == null:
 		var pic := picture_material(tex) if lit_itself else picture_material_lit(tex)
 		if _screen.get_surface_override_material(0) != pic:
 			_screen.set_surface_override_material(0, pic)
+			PropLighting.material_changed(_screen)
 		return
 	var mat := _lcd_material_for(lit_itself, tex)
 	if _screen.get_surface_override_material(0) != mat:
 		_screen.set_surface_override_material(0, mat)
+		PropLighting.material_changed(_screen)
 
 
 ## A raw picture's material while the panel is on a layer of its own (ScreenLayer).

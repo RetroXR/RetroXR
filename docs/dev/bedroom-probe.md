@@ -274,6 +274,20 @@ Both arms used 1.75×, MSAA 2×, High foveation, governor off, 114 draws
 and 32,189 primitives. Compare within the run because absolute timings
 shifted between sessions.
 
+### Custom shaders on the bake
+
+A custom lit shader (a page, a cord, a disc, a reflective LCD) had only the ambient once the room's lights were
+detached, so in 0.20.0-beta.1 a magazine stayed dark with the lamp on. The ones in `PropLighting.BAKE_SHADERS` are now
+drawn by a variant: the same code, unshaded, with a call to `room_bake.gdshaderinc` at the end of `fragment()`. The
+object keeps its own ShaderMaterial and only the renderer's shader under it changes, so scripts can go on comparing and
+setting it. Shadows and a custom `light()` (a disc's rainbow from a lamp) are not drawn.
+
+- A new lit shader for something in a room goes in `BAKE_SHADERS`. A mod's own shader is not touched.
+- A script that swaps a kept material on an object already in the room calls `PropLighting.material_changed(mesh)`.
+- `room_bake.gdshaderinc` prefixes every name with `rb_`: a parameter may not shadow a uniform of the shader it joins.
+
+`prop_lighting_tests` `custom/` renders each one lit and dark. It needs a window, so CI skips it.
+
 ### Historical trim comparison
 
 The following comparison predates the room-wide change. The probe step

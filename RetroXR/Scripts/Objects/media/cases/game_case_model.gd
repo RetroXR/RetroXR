@@ -307,7 +307,8 @@ func manual_size_m() -> Vector2:
 ## null for the plain paper the model ships.
 func set_booklet_back(mat: Material) -> void:
 	_each_surface("Jewel_BookletBack", func(mi: MeshInstance3D, s: int, _base: Material) -> void:
-		mi.set_surface_override_material(s, mat))
+		mi.set_surface_override_material(s, mat)
+		PropLighting.material_changed(mi))
 
 
 ## The booklet the case shows (the jewel case's printed front; the keep case has none of its own).
@@ -449,6 +450,7 @@ func _clear_plastic(level: Node3D) -> void:
 				m = molded_plastic(Color(base.albedo_color, base.albedo_color.a), base.roughness)
 				m.resource_name = clear_name
 			mi.set_surface_override_material(s, m)
+			PropLighting.material_changed(mi)
 
 
 ## The tray (jewel) or the whole shell (keep): a preset name or a Color (sRGB); alpha below 1 is clear or smoked.
@@ -462,12 +464,14 @@ func set_color(color: Variant) -> void:
 			# A see-through tray or shell (clear, smoke, the PS3 blue, the Xbox 360 green) is molded plastic.
 			if c.a < 1.0:
 				mi.set_surface_override_material(s, molded_plastic(c, (base as StandardMaterial3D).roughness))
+				PropLighting.material_changed(mi)
 				return
 			var m := (base as StandardMaterial3D).duplicate() as StandardMaterial3D
 			m.resource_local_to_scene = true
 			m.albedo_color = c
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if c.a < 1.0 else BaseMaterial3D.TRANSPARENCY_DISABLED
-			mi.set_surface_override_material(s, m))
+			mi.set_surface_override_material(s, m)
+			PropLighting.material_changed(mi))
 
 
 ## A ScreenScraper "box-texture" (back | spine | front, full height) on the case's paper. Jewel: the back inlay

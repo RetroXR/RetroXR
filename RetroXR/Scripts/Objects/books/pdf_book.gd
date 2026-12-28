@@ -1898,6 +1898,7 @@ func _ensure_paper_material(mesh_node: MeshInstance3D, is_cover: bool) -> Shader
 		mat = ShaderMaterial.new()
 		mat.shader = PAPER_SHADER
 		mesh_node.set_surface_override_material(0, mat)
+		PropLighting.material_changed(mesh_node)
 	mat.set_shader_parameter("page_size", Vector2(_book_width, book_height))
 	mat.set_shader_parameter("grain_texture", _paper_grain())
 	if is_cover:
@@ -1984,6 +1985,7 @@ func _ensure_edge_material(mesh_node: MeshInstance3D, leaves: int) -> void:
 		mat = ShaderMaterial.new()
 		mat.shader = EDGE_SHADER
 		mesh_node.set_surface_override_material(0, mat)
+		PropLighting.material_changed(mesh_node)
 	mat.set_shader_parameter("stack_depth", STACK_BASE_DEPTH)
 	mat.set_shader_parameter("leaf_count", float(maxi(leaves, 1)))
 	# Flat by default; only an OPEN spread digs a gutter, and _update_gutter_depth
@@ -2344,6 +2346,7 @@ func _ensure_spine_material() -> void:
 		mat = ShaderMaterial.new()
 		mat.shader = SPINE_SHADER
 		_spine_mesh.set_surface_override_material(0, mat)
+		PropLighting.material_changed(_spine_mesh)
 	mat.set_shader_parameter("spine_height", book_height)
 	mat.set_shader_parameter("spine_width", _spine_width())
 
@@ -2866,6 +2869,8 @@ func _new_leaf(dir: int, front: int, back_idx: int) -> MeshInstance3D:
 	var stack_x := _book_width / 2.0 + _spine_width() / 2.0
 	leaf.position = Vector3(dir * stack_x, 0.0, _page_plane_z(dir) + LEAF_LIFT)
 	_active_leaf_container.add_child(leaf)
+	# Now, not with the next flush: a turned page would be dark for its first frame.
+	PropLighting.material_changed(leaf)
 	return leaf
 
 

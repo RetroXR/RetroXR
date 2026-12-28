@@ -215,6 +215,7 @@ func _clear_plastic(level: Node3D) -> void:
 			m.set_shader_parameter("tint", Color(base.albedo_color, base.albedo_color.a))
 			m.set_shader_parameter("roughness", base.roughness)
 			mi.set_surface_override_material(s, m)
+			PropLighting.material_changed(mi)
 
 
 ## One label ("LabelA" or "LabelB") on every level: the picture when there is one, fitted inside the label and not

@@ -308,6 +308,7 @@ static func _frost_interior(cartridge: Node, frost: float, parts: Array[String] 
 			fm.set_shader_parameter("blur", frost * FROST_BLUR)
 			fm.set_shader_parameter("flatten", frost * FROST_FLATTEN)
 			mi.set_surface_override_material(i, fm)
+			PropLighting.material_changed(mi)
 
 
 static func _paint_surface(mi: MeshInstance3D, i: int, finish: Variant) -> void:
@@ -327,6 +328,7 @@ static func _paint_surface(mi: MeshInstance3D, i: int, finish: Variant) -> void:
 		if own_roughness:
 			sm.set_shader_parameter("roughness", source.roughness)
 		mi.set_surface_override_material(i, sm)
+		PropLighting.material_changed(mi)
 		return
 	var color: Color = finish.color if finish is CartridgeShellPreset else finish
 	var opacity: float = finish.opacity if finish is CartridgeShellPreset else color.a
@@ -339,6 +341,7 @@ static func _paint_surface(mi: MeshInstance3D, i: int, finish: Variant) -> void:
 		_set_clear(cm, _shaded(color, shade), opacity, gloss, _frost_of(finish))
 		_set_clear_flake(cm, finish if _is_clear_flake(finish) else null)
 		mi.set_surface_override_material(i, cm)
+		PropLighting.material_changed(mi)
 		return
 	var pm := slot.get("plain") as BaseMaterial3D
 	if pm == null:
