@@ -50,3 +50,5 @@ godot-4.8-net-socket-http-shutdown.patch
 godot-4.8-http-threaded-wait-on-socket.patch
 godot-4.8-winsock-shutdown-wakes-wait.patch
 godot-4.8-gdscript-cast-freed-object.patch
+godot-4.8-resource-loader-pool-run-no-lock.patch
+godot-4.8-gdscript-lent-compile-lock.patch

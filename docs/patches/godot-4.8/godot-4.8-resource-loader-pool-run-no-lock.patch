@@ -1,0 +1,90 @@
+From f5b7aa59cc78324b7c959a44fbd6a7efabc3f1c9 Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Sun, 27 Dec 2026 20:47:34 -0500
+Subject: [PATCH] ResourceLoader: a pool run ends without the loader's lock
+
+The last thing a load's run in the WorkerThreadPool did was to count itself out
+under thread_load_mutex, after it had given up its reference to the load token.
+load_threaded_get() could then be the one to delete the token, which waits for
+that run with the lock held: both slept for good. The count is atomic now.
+
+It came with "a load's leftover pool run does nothing and is waited for"
+(63c9c599d8, 2026-12-21).
+
+4 workers, a file asked for and taken the moment it is loaded, again and again:
+12 of 12 runs hung within 500 loads, none of 18 since (4,000 loads each). Looked
+at once a frame, 500 files: 5 of 24 runs hung, 0 of 24 since.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ core/io/resource_loader.cpp | 11 ++++++-----
+ core/io/resource_loader.h   |  3 ++-
+ 2 files changed, 8 insertions(+), 6 deletions(-)
+
+diff --git a/core/io/resource_loader.cpp b/core/io/resource_loader.cpp
+index ede6b4a007..b3ffcfd313 100644
+--- a/core/io/resource_loader.cpp
++++ b/core/io/resource_loader.cpp
+@@ -724,8 +724,9 @@ void ResourceLoader::_run_load_task_from_pool(void *p_userdata) {
+ 		memdelete(load_token);
+ 	}
+ 
+-	MutexLock thread_load_lock(thread_load_mutex);
+-	pool_runs_pending--;
++	// Without the loader's lock: this run holds no reference to the token any more, so load_threaded_get() may be deleting
++	// it, and that waits for this run with the lock held. Taking it here hung both for good (v0.20.0-beta.1).
++	pool_runs_pending.decrement();
+ }
+ 
+ String ResourceLoader::_validate_local_path(const String &p_path) {
+@@ -884,7 +885,7 @@ Ref<ResourceLoader::LoadToken> ResourceLoader::_load_start(const String &p_path,
+ 				load_task_ptr->thread_id = Thread::get_caller_id();
+ 			}
+ 		} else {
+-			pool_runs_pending++;
++			pool_runs_pending.increment();
+ 			load_task_ptr->task_id = WorkerThreadPool::get_singleton()->add_native_task(&ResourceLoader::_run_load_task_from_pool, load_task_ptr);
+ 		}
+ 	} // MutexLock(thread_load_mutex).
+@@ -1633,7 +1634,7 @@ void ResourceLoader::clear_thread_load_tasks() {
+ 
+ 	while (true) {
+ 		// RetroXR: a run still queued in the pool points at its task even when the load itself is long done.
+-		bool none_running = pool_runs_pending == 0;
++		bool none_running = pool_runs_pending.get() == 0;
+ 		for (int tid : yielders) {
+ 			WorkerThreadPool::get_singleton()->notify_yield_over(tid);
+ 		}
+@@ -1840,7 +1841,7 @@ HashMap<int, String> ResourceLoader::thread_waiting_on;
+ LocalVector<int> ResourceLoader::yielders;
+ 
+ bool ResourceLoader::cleaning_tasks = false;
+-uint32_t ResourceLoader::pool_runs_pending = 0;
++SafeNumeric<uint32_t> ResourceLoader::pool_runs_pending;
+ 
+ HashMap<String, ResourceLoader::LoadToken *> ResourceLoader::user_load_tokens;
+ 
+diff --git a/core/io/resource_loader.h b/core/io/resource_loader.h
+index 37825758dd..2d71f3e7af 100644
+--- a/core/io/resource_loader.h
++++ b/core/io/resource_loader.h
+@@ -35,6 +35,7 @@
+ #include "core/object/gdvirtual.gen.h"
+ #include "core/object/worker_thread_pool.h"
+ #include "core/os/thread.h"
++#include "core/templates/safe_refcount.h"
+ 
+ namespace CoreBind {
+ class ResourceLoader;
+@@ -237,7 +238,7 @@ private:
+ 	static HashMap<int, String> thread_waiting_on;
+ 	static LocalVector<int> yielders;
+ 	static bool cleaning_tasks;
+-	static uint32_t pool_runs_pending; // Load tasks handed to the WorkerThreadPool that have not returned yet.
++	static SafeNumeric<uint32_t> pool_runs_pending; // Load tasks handed to the WorkerThreadPool that have not returned yet.
+ 
+ 	static HashMap<String, LoadToken *> user_load_tokens;
+ 
+-- 
+2.55.0.windows.3
+

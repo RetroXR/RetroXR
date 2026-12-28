@@ -1,0 +1,1085 @@
+From dcca9a3f143b7dc2d387412b767e3628f60cc7e5 Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Sun, 27 Dec 2026 20:47:36 -0500
+Subject: [PATCH] GDScript: a compile lends its lock to the thread it waits for
+
+Compiling a script holds the script cache's lock. A preload() in it that waits
+for a load on another thread never ended when that load needed a script: that
+thread stood at the lock, and the holder waited for it. Upstream lets go of the
+lock in the WorkerThreadPool's waits only, where any thread can then find the
+script half compiled.
+
+LendableMutex takes its place. It is lent to the one thread whose work the
+holder waits for, however many others stand between them, and comes back as that
+thread lets go of it. Who waits for what is known from ThreadWork and ThreadWait,
+which the pool's tasks and the loader's loads and waits now note.
+
+With it:
+- a thread in the middle of a load, or holding that lock, runs nothing in the
+  pool but what it waits for, and runs that itself if it is still queued;
+- loads that wait for each other in a ring are broken for any thread and not
+  only for the pool's: the lowest thread that can loads the file itself;
+- a wait of 15 s or more is logged once, with what every thread waits for.
+
+4 workers, 60 scripts and scenes that preload each other, loaded from several
+threads: 12 of 15 runs hung, 0 of 260 since. With rings: 11 of 15, 0 of 120 since.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ core/io/resource_loader.cpp         |  74 +++++--
+ core/io/resource_loader.h           |   6 +-
+ core/object/worker_thread_pool.cpp  |  87 ++++++--
+ core/object/worker_thread_pool.h    |   6 +-
+ core/os/lendable_mutex.cpp          | 329 ++++++++++++++++++++++++++++
+ core/os/lendable_mutex.h            | 216 ++++++++++++++++++
+ modules/gdscript/gdscript_cache.cpp |  18 +-
+ modules/gdscript/gdscript_cache.h   |   9 +-
+ 8 files changed, 685 insertions(+), 60 deletions(-)
+ create mode 100644 core/os/lendable_mutex.cpp
+ create mode 100644 core/os/lendable_mutex.h
+
+diff --git a/core/io/resource_loader.cpp b/core/io/resource_loader.cpp
+index b3ffcfd313..823ae509f9 100644
+--- a/core/io/resource_loader.cpp
++++ b/core/io/resource_loader.cpp
+@@ -40,7 +40,7 @@
+ #include "core/object/class_db.h"
+ #include "core/object/message_queue.h"
+ #include "core/object/script_language.h"
+-#include "core/os/condition_variable.h"
++#include "core/os/lendable_mutex.h"
+ #include "core/os/os.h"
+ #include "core/os/safe_binary_mutex.h"
+ #include "core/string/print_string.h"
+@@ -332,6 +332,15 @@ Ref<Resource> ResourceLoader::_load(const String &p_path, const String &p_origin
+ 	ERR_FAIL_V_MSG(Ref<Resource>(), vformat("No loader found for resource: %s (expected type: %s)", p_path, !p_type_hint.is_empty() ? p_type_hint : "unknown"));
+ }
+ 
++// RetroXR: a load that waits for good leaves nothing in the log to tell why. Said once a wait.
++void ResourceLoader::_log_long_wait(const String &p_local_path, uint64_t &r_waiting_since) {
++	const uint64_t now = OS::get_singleton()->get_ticks_msec();
++	if (r_waiting_since != 0 && now > r_waiting_since + ThreadWait::LONG_WAIT_MSEC) {
++		print_line(vformat("[ResourceLoader] thread %d has waited %d s for '%s'.%s", Thread::get_caller_id(), ThreadWait::LONG_WAIT_MSEC / 1000, p_local_path, ThreadWait::describe_all()));
++		r_waiting_since = 0;
++	}
++}
++
+ // This implementation must allow re-entrancy for a task that started awaiting in a deeper stack frame.
+ // The load task token must be manually re-referenced before this is called, which includes threaded runs.
+ void ResourceLoader::_run_load_task(void *p_userdata) {
+@@ -374,6 +383,8 @@ void ResourceLoader::_run_load_task(void *p_userdata) {
+ 
+ 		ThreadLoadStatus status;
+ 		LocalVector<int> chain;
++		ThreadWait thread_wait(&load_task, true);
++		uint64_t waiting_since = OS::get_singleton()->get_ticks_msec();
+ 
+ 		do {
+ 			chain.clear();
+@@ -453,12 +464,23 @@ void ResourceLoader::_run_load_task(void *p_userdata) {
+ 						wait = false;
+ 					}
+ 				}
++
++				// RetroXR: the chain above knows the pool's threads apart and no other, so a ring that the main thread is in
++				// was found by nobody, or left to it (-1 is the lowest), and it does not look.
++				if (wait && (!cycle_detected || chain.has(-1)) && thread_wait.is_to_break_ring()) {
++					print_verbose(vformat("CYCLE: Loading '%s' on thread %d too, the one that has it waits for this one", load_task.local_path, thread_index));
++					load_task.thread_index = thread_index;
++					thread_waiting_on.erase(thread_index);
++					wait = false;
++				}
+ 			} else {
+ 				wait = false;
+ 			}
+ 
+ 			// Only yield if we ultimately found a task that we are waiting on.
+-			bool should_yield = progress_blocked && wait && waiting_on_task && thread_index != -1;
++			// RetroXR: and never in the middle of a load, which takes no other task meanwhile (WorkerThreadPool's
++			// _caller_must_not_nest()): asleep in the pool it would not notice that it has become part of a ring.
++			bool should_yield = progress_blocked && wait && waiting_on_task && thread_index != -1 && !ThreadWork::caller_is_loading() && !LendableMutex::caller_holds_any();
+ 
+ 			if (should_yield) {
+ 				// We need to make sure we yield on our actual current task. If we are
+@@ -490,9 +512,12 @@ void ResourceLoader::_run_load_task(void *p_userdata) {
+ 				// dependency will complete soon, or will block soon when we can safely
+ 				// yield.
+ 				OS::get_singleton()->delay_usec(1000);
++				_log_long_wait(load_task.local_path, waiting_since);
+ 			}
+ 		} while (wait && status == THREAD_LOAD_IN_PROGRESS && !cleaning_tasks);
+ 
++		thread_wait.end();
++
+ 		if (cleaning_tasks || status != THREAD_LOAD_IN_PROGRESS) {
+ 			curr_load_task = curr_load_task_backup;
+ 		}
+@@ -520,6 +545,8 @@ void ResourceLoader::_run_load_task(void *p_userdata) {
+ 		// do it ourselves anyway
+ 	}
+ 
++	ThreadWork thread_work(&load_task, &load_task.local_path);
++
+ 	// Thread-safe either if it's the current thread or a brand new one.
+ 	CallQueue *own_mq_override = nullptr;
+ 	if (load_nesting == 0) {
+@@ -546,6 +573,7 @@ void ResourceLoader::_run_load_task(void *p_userdata) {
+ 	thread_load_mutex.lock();
+ 	bool thread_load_mutex_held = true;
+ 
++	const Ref<Resource> finished_by_another = load_task.resource; // RetroXR: the wait below is for good if it dies meanwhile.
+ 	bool was_finished = load_task.finished_load;
+ 	if (load_task.resource.is_valid()) {
+ 		load_task.finished_load = true;
+@@ -572,9 +600,11 @@ void ResourceLoader::_run_load_task(void *p_userdata) {
+ 			if (was_finished) {
+ 				// If another thread already finished the entire load wait for it to complete
+ 				// cache registration, then use their instance.
++				uint64_t waiting_since = OS::get_singleton()->get_ticks_msec();
+ 				while (!old_res.is_valid()) {
+ 					ResourceCache::lock.unlock();
+ 					OS::get_singleton()->delay_usec(1000);
++					_log_long_wait(load_task.local_path, waiting_since);
+ 					ResourceCache::lock.lock();
+ 					old_res = ResourceCache::get_ref(load_task.local_path);
+ 				}
+@@ -663,9 +693,6 @@ void ResourceLoader::_run_load_task(void *p_userdata) {
+ 		load_task.status = THREAD_LOAD_LOADED;
+ 	}
+ 
+-	if (load_task.cond_var && load_task.need_wait) {
+-		load_task.cond_var->notify_all();
+-	}
+ 	load_task.need_wait = false;
+ 
+ 	if (!thread_waiting_on_backup.is_empty()) {
+@@ -1011,8 +1038,11 @@ Ref<Resource> ResourceLoader::load_threaded_get(const String &p_path, Error *r_e
+ 				load_task_ptr = &thread_load_tasks[load_token->local_path];
+ 			}
+ 
++			ThreadWait thread_wait(load_task_ptr);
++			uint64_t waiting_since = OS::get_singleton()->get_ticks_msec();
+ 			while (load_task_ptr->status == THREAD_LOAD_IN_PROGRESS) {
+ 				thread_load_lock.temp_unlock();
++				_log_long_wait(load_token->local_path, waiting_since);
+ 				bool exit = !_ensure_load_progress();
+ 				OS::get_singleton()->delay_usec(1000);
+ 				if (MessageQueue::get_singleton()) {
+@@ -1024,6 +1054,9 @@ Ref<Resource> ResourceLoader::load_threaded_get(const String &p_path, Error *r_e
+ 					break;
+ 				}
+ 			}
++			thread_load_lock.temp_unlock();
++			thread_wait.end();
++			thread_load_lock.temp_relock();
+ 		}
+ 
+ 		res = _load_complete_inner(*load_token, r_error, thread_load_lock);
+@@ -1122,19 +1155,29 @@ Ref<Resource> ResourceLoader::_load_complete_inner(LoadToken &p_load_token, Erro
+ 				DEV_ASSERT(load_task.status == THREAD_LOAD_FAILED || load_task.status == THREAD_LOAD_LOADED);
+ 			} else if (load_task.need_wait) {
+ 				// Loading thread is main or user thread.
+-				if (!load_task.cond_var) {
+-					load_task.cond_var = memnew(ConditionVariable);
+-				}
+-				load_task.awaiters_count++;
++				ThreadWait thread_wait(&load_task, true);
++				bool take_over = false;
++				uint64_t waiting_since = OS::get_singleton()->get_ticks_msec();
+ 				do {
+-					load_task.cond_var->wait(p_thread_load_lock);
++					// RetroXR: this used to sleep until told. The thread that has it may come to wait for this one, which
++					// nobody tells, so it looks, as _run_load_task() does.
++					p_thread_load_lock.temp_unlock();
++					OS::get_singleton()->delay_usec(1000);
++					_log_long_wait(load_task.local_path, waiting_since);
++					p_thread_load_lock.temp_relock();
++					take_over = load_task.need_wait && thread_wait.is_to_break_ring();
++					if (take_over) {
++						break;
++					}
+ 					DEV_ASSERT(thread_load_tasks.has(p_load_token.local_path) && p_load_token.get_reference_count());
+ 				} while (load_task.need_wait);
+-				load_task.awaiters_count--;
+-				if (load_task.awaiters_count == 0) {
+-					memdelete(load_task.cond_var);
+-					load_task.cond_var = nullptr;
++				p_thread_load_lock.temp_unlock();
++				thread_wait.end();
++				if (take_over) {
++					load_task.load_token->reference();
++					_run_load_task(&load_task);
+ 				}
++				p_thread_load_lock.temp_relock();
+ 
+ 				DEV_ASSERT(load_task.status == THREAD_LOAD_FAILED || load_task.status == THREAD_LOAD_LOADED);
+ 			}
+@@ -1641,9 +1684,6 @@ void ResourceLoader::clear_thread_load_tasks() {
+ 		if (thread_load_tasks.size()) {
+ 			for (KeyValue<String, ResourceLoader::ThreadLoadTask> &E : thread_load_tasks) {
+ 				if (E.value.status == THREAD_LOAD_IN_PROGRESS) {
+-					if (E.value.cond_var && E.value.need_wait) {
+-						E.value.cond_var->notify_all();
+-					}
+ 					E.value.need_wait = false;
+ 					none_running = false;
+ 				}
+diff --git a/core/io/resource_loader.h b/core/io/resource_loader.h
+index 2d71f3e7af..fb6d098e33 100644
+--- a/core/io/resource_loader.h
++++ b/core/io/resource_loader.h
+@@ -41,8 +41,6 @@ namespace CoreBind {
+ class ResourceLoader;
+ }
+ 
+-class ConditionVariable;
+-
+ template <int Tag>
+ class SafeBinaryMutex;
+ 
+@@ -183,8 +181,6 @@ private:
+ 		WorkerThreadPool::TaskID task_id = 0; // Used if run on a worker thread from the pool.
+ 		Thread::ID thread_id = 0; // Used if running on an user thread (e.g., simple non-threaded load).
+ 		int thread_index = -1;
+-		ConditionVariable *cond_var = nullptr; // In not in the worker pool or already awaiting, this is used as a secondary awaiting mechanism.
+-		uint32_t awaiters_count = 0;
+ 		LoadToken *load_token = nullptr;
+ 		String local_path;
+ 		String type_hint;
+@@ -242,6 +238,8 @@ private:
+ 
+ 	static HashMap<String, LoadToken *> user_load_tokens;
+ 
++	static void _log_long_wait(const String &p_local_path, uint64_t &r_waiting_since);
++
+ 	static float _dependency_get_progress(const String &p_path);
+ 
+ 	static bool _ensure_load_progress();
+diff --git a/core/object/worker_thread_pool.cpp b/core/object/worker_thread_pool.cpp
+index 61ac6ee79d..f4213a0988 100644
+--- a/core/object/worker_thread_pool.cpp
++++ b/core/object/worker_thread_pool.cpp
+@@ -33,6 +33,7 @@
+ #include "core/object/class_db.h"
+ #include "core/object/message_queue.h"
+ #include "core/object/script_language.h"
++#include "core/os/lendable_mutex.h"
+ #include "core/os/os.h"
+ #include "core/os/safe_binary_mutex.h"
+ #include "core/os/thread_safe.h"
+@@ -55,9 +56,12 @@ thread_local WorkerThreadPool::UnlockableLocks WorkerThreadPool::unlockable_lock
+ #endif
+ 
+ void WorkerThreadPool::_process_task(Task *p_task) {
++	ThreadWork thread_work(p_task->group ? (const void *)p_task->group : (const void *)p_task);
+ #ifdef THREADS_ENABLED
+-	int pool_thread_index = thread_ids[Thread::get_caller_id()];
+-	ThreadData &curr_thread = threads[pool_thread_index];
++	// RetroXR: none when a thread that is not the pool's runs what it waits for (_caller_must_not_nest()).
++	const int *caller_index = thread_ids.getptr(Thread::get_caller_id());
++	const int pool_thread_index = caller_index ? *caller_index : -1;
++	ThreadData *curr_thread = caller_index ? &threads[pool_thread_index] : nullptr;
+ 	Task *prev_task = nullptr; // In case this is recursively called.
+ 	bool prev_has_pump_task = false;
+ 
+@@ -77,13 +81,15 @@ void WorkerThreadPool::_process_task(Task *p_task) {
+ 
+ 		task_mutex.lock();
+ 		p_task->pool_thread_index = pool_thread_index;
+-		prev_task = curr_thread.current_task;
+-		curr_thread.current_task = p_task;
+-		// RetroXR: a task run from inside the pump task's wait leaves the thread a pump thread, during it and after.
+-		prev_has_pump_task = curr_thread.has_pump_task;
+-		curr_thread.has_pump_task = p_task->is_pump_task || (prev_task && prev_has_pump_task);
+-		if (p_task->pending_notify_yield_over) {
+-			curr_thread.yield_is_over = true;
++		if (curr_thread) {
++			prev_task = curr_thread->current_task;
++			curr_thread->current_task = p_task;
++			// RetroXR: a task run from inside the pump task's wait leaves the thread a pump thread, during it and after.
++			prev_has_pump_task = curr_thread->has_pump_task;
++			curr_thread->has_pump_task = p_task->is_pump_task || (prev_task && prev_has_pump_task);
++			if (p_task->pending_notify_yield_over) {
++				curr_thread->yield_is_over = true;
++			}
+ 		}
+ 		task_mutex.unlock();
+ 	}
+@@ -167,14 +173,16 @@ void WorkerThreadPool::_process_task(Task *p_task) {
+ 
+ #ifdef THREADS_ENABLED
+ 	{
+-		curr_thread.current_task = prev_task;
+-		curr_thread.has_pump_task = prev_task && prev_has_pump_task;
++		if (curr_thread) {
++			curr_thread->current_task = prev_task;
++			curr_thread->has_pump_task = prev_task && prev_has_pump_task;
++		}
+ 		if (low_priority) {
+ 			low_priority_threads_used--;
+ 
+ 			if (_try_promote_low_priority_task()) {
+-				if (prev_task) { // Otherwise, this thread will catch it.
+-					_notify_threads(&curr_thread, 1, 0);
++				if (prev_task || !curr_thread) { // Otherwise, this thread will catch it.
++					_notify_threads(curr_thread, 1, 0);
+ 				}
+ 			}
+ 		}
+@@ -340,7 +348,7 @@ void WorkerThreadPool::_notify_threads(const ThreadData *p_current_thread_data,
+ 		if (th.signaled) {
+ 			continue;
+ 		}
+-		if (th.awaited_task) {
++		if (th.awaited_task && !th.takes_only_awaited) {
+ 			if (likely(&th != p_current_thread_data)) {
+ 				th.cond_var.notify_one();
+ 			}
+@@ -440,6 +448,24 @@ bool WorkerThreadPool::is_task_completed(TaskID p_task_id) const {
+ 	return (*taskp)->completed;
+ }
+ 
++WorkerThreadPool::Task *WorkerThreadPool::_find_queued_task_of(const Group *p_group) {
++	for (SelfList<Task>::List *queue : { &task_queue, &low_priority_task_queue }) {
++		for (SelfList<Task> *E = queue->first(); E; E = E->next()) {
++			if (E->self()->group == p_group) {
++				return E->self();
++			}
++		}
++	}
++	return nullptr;
++}
++
++// RetroXR: a thread in the middle of a load, or holding the script cache's lock, runs nothing but what it waits for, and
++// runs that itself if no worker has it yet. Another load on top of its own could need what it has only half done (a script
++// being compiled), and with every worker in a load that waits for it, nobody else is left to run the task.
++bool WorkerThreadPool::_caller_must_not_nest() {
++	return ThreadWork::caller_is_loading() || LendableMutex::caller_holds_any();
++}
++
+ Error WorkerThreadPool::wait_for_task_completion(TaskID p_task_id) {
+ 	task_mutex.lock();
+ 	Task **taskp = tasks.getptr(p_task_id);
+@@ -483,7 +509,10 @@ Error WorkerThreadPool::wait_for_task_completion(TaskID p_task_id) {
+ 
+ 	if (caller_pool_thread) {
+ 		task_mutex.unlock();
+-		_wait_collaboratively(caller_pool_thread, task);
++		{
++			ThreadWait thread_wait(task);
++			_wait_collaboratively(caller_pool_thread, task);
++		}
+ 		task_mutex.lock();
+ 		task->waiting_pool--;
+ 		if (task->waiting_pool == 0 && task->waiting_user == 0) {
+@@ -491,8 +520,15 @@ Error WorkerThreadPool::wait_for_task_completion(TaskID p_task_id) {
+ 			task_allocator.free(task);
+ 		}
+ 	} else {
++		const bool run_here = this == singleton && !task->is_pump_task && _caller_must_not_nest() && _take_queued_task(task);
+ 		task_mutex.unlock();
+-		task->done_semaphore.wait();
++		if (run_here) {
++			_process_task(task);
++		}
++		{
++			ThreadWait thread_wait(task);
++			task->done_semaphore.wait();
++		}
+ 		task_mutex.lock();
+ 		task->waiting_user--;
+ 		if (task->waiting_pool == 0 && task->waiting_user == 0) {
+@@ -585,7 +621,8 @@ void WorkerThreadPool::_wait_collaboratively(ThreadData *p_caller_pool_thread, T
+ 			// The one task it does run is the one it waits for, if that is still queued: the other workers can all be
+ 			// inside loads that wait for each other and for the main thread, itself waiting for this one (a Quest 3 on
+ 			// v0.19.1, 2026-12-22: a canvas pipeline's compile that nobody was left to run).
+-			if (p_caller_pool_thread->has_pump_task) {
++			p_caller_pool_thread->takes_only_awaited = p_caller_pool_thread->has_pump_task || _caller_must_not_nest();
++			if (p_caller_pool_thread->takes_only_awaited) {
+ 				if (p_task != ThreadData::YIELDING && !p_task->is_pump_task && _take_queued_task(p_task)) {
+ 					task_to_process = p_task;
+ 				}
+@@ -799,6 +836,21 @@ void WorkerThreadPool::wait_for_group_task_completion(GroupID p_group) {
+ 	{
+ 		Group *group = *groupp;
+ 
++		// RetroXR: see _caller_must_not_nest().
++		while (this == singleton && _caller_must_not_nest()) {
++			task_mutex.lock();
++			Task *task = _find_queued_task_of(group);
++			if (task) {
++				_take_queued_task(task);
++			}
++			task_mutex.unlock();
++			if (!task) {
++				break;
++			}
++			_process_task(task);
++		}
++
++		ThreadWait thread_wait(group);
+ 		if (this == singleton) {
+ 			_unlock_unlockable_mutexes();
+ 		}
+@@ -806,6 +858,7 @@ void WorkerThreadPool::wait_for_group_task_completion(GroupID p_group) {
+ 		if (this == singleton) {
+ 			_lock_unlockable_mutexes();
+ 		}
++		thread_wait.end();
+ 
+ 		uint32_t max_users = group->tasks_used + 1; // Add 1 because the thread waiting for it is also user. Read before to avoid another thread freeing task after increment.
+ 		uint32_t finished_users = group->finished.increment(); // fetch happens before inc, so increment later.
+diff --git a/core/object/worker_thread_pool.h b/core/object/worker_thread_pool.h
+index 10a5d1f074..a436b6db9c 100644
+--- a/core/object/worker_thread_pool.h
++++ b/core/object/worker_thread_pool.h
+@@ -119,6 +119,7 @@ private:
+ 		bool pre_exited_languages : 1;
+ 		bool exited_languages : 1;
+ 		bool has_pump_task : 1; // Threads can only have one pump task.
++		bool takes_only_awaited : 1; // RetroXR: while it waits. See _wait_collaboratively().
+ 		Task *current_task = nullptr;
+ 		Task *awaited_task = nullptr; // Null if not awaiting the condition variable, or special value (YIELDING).
+ 		ConditionVariable cond_var;
+@@ -129,7 +130,8 @@ private:
+ 				yield_is_over(false),
+ 				pre_exited_languages(false),
+ 				exited_languages(false),
+-				has_pump_task(false) {}
++				has_pump_task(false),
++				takes_only_awaited(false) {}
+ 	};
+ 
+ 	TightLocalVector<ThreadData> threads;
+@@ -183,6 +185,8 @@ private:
+ 
+ 	bool _try_promote_low_priority_task();
+ 	bool _take_queued_task(Task *p_task);
++	Task *_find_queued_task_of(const Group *p_group);
++	static bool _caller_must_not_nest();
+ 
+ 	static WorkerThreadPool *singleton;
+ 
+diff --git a/core/os/lendable_mutex.cpp b/core/os/lendable_mutex.cpp
+new file mode 100644
+index 0000000000..d75c48dbf6
+--- /dev/null
++++ b/core/os/lendable_mutex.cpp
+@@ -0,0 +1,329 @@
++/**************************************************************************/
++/*  lendable_mutex.cpp                                                    */
++/**************************************************************************/
++/*                         This file is part of:                          */
++/*                             GODOT ENGINE                               */
++/*                        https://godotengine.org                         */
++/**************************************************************************/
++/* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
++/* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
++/*                                                                        */
++/* Permission is hereby granted, free of charge, to any person obtaining  */
++/* a copy of this software and associated documentation files (the        */
++/* "Software"), to deal in the Software without restriction, including    */
++/* without limitation the rights to use, copy, modify, merge, publish,    */
++/* distribute, sublicense, and/or sell copies of the Software, and to     */
++/* permit persons to whom the Software is furnished to do so, subject to  */
++/* the following conditions:                                              */
++/*                                                                        */
++/* The above copyright notice and this permission notice shall be         */
++/* included in all copies or substantial portions of the Software.        */
++/*                                                                        */
++/* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,        */
++/* EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF     */
++/* MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. */
++/* IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY   */
++/* CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,   */
++/* TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE      */
++/* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
++/**************************************************************************/
++
++#include "lendable_mutex.h"
++
++#include "core/os/os.h"
++#include "core/string/print_string.h"
++#include "core/variant/variant.h"
++
++#ifdef THREADS_ENABLED
++
++#include <chrono>
++
++thread_local const ThreadWork *ThreadWork::current = nullptr;
++thread_local uint32_t ThreadWork::loads = 0;
++
++BinaryMutex ThreadWait::list_mutex;
++ThreadWait *ThreadWait::first = nullptr;
++uint64_t ThreadWait::last_pass = 0;
++thread_local uint32_t ThreadWait::caller_level = 0;
++
++thread_local uint32_t LendableMutex::held_by_caller = 0;
++
++bool ThreadWork::_includes(const ThreadWork *p_innermost, const void *p_work) {
++	for (const ThreadWork *E = p_innermost; E; E = E->outer) {
++		if (E->work == p_work) {
++			return true;
++		}
++	}
++	return false;
++}
++
++ThreadWork::ThreadWork(const void *p_work, const String *p_load_path) {
++	work = p_work;
++	load_path = p_load_path;
++	outer = current;
++	current = this;
++	if (load_path) {
++		loads++;
++	}
++}
++
++ThreadWork::~ThreadWork() {
++	current = outer;
++	if (load_path) {
++		loads--;
++	}
++}
++
++ThreadWait::ThreadWait(const void *p_work, bool p_can_take_over) {
++	awaited = p_work;
++	can_take_over = p_can_take_over;
++	thread_id = Thread::get_caller_id();
++	performing = ThreadWork::current;
++	level = ++caller_level;
++	active = true;
++
++	MutexLock lock(list_mutex);
++	next = first;
++	if (first) {
++		first->prev = this;
++	}
++	first = this;
++}
++
++void ThreadWait::end() {
++	if (!active) {
++		return;
++	}
++	active = false;
++	caller_level--;
++
++	{
++		MutexLock lock(list_mutex);
++		if (prev) {
++			prev->next = next;
++		} else {
++			first = next;
++		}
++		if (next) {
++			next->prev = prev;
++		}
++	}
++
++	// Nobody borrows through this wait from here on, or changes these.
++	if (lent) {
++		lent->_take_back(loan_id);
++	}
++}
++
++// Whether the awaited work cannot be over before a thread that is in the middle of `p_performing` goes on.
++bool ThreadWait::_leads_to(const ThreadWork *p_performing) {
++	if (ThreadWork::_includes(p_performing, awaited)) {
++		return true;
++	}
++	pass = last_pass; // Been here: threads waiting for each other in a ring end the search too.
++	for (ThreadWait *E = first; E; E = E->next) {
++		if (E->pass != last_pass && ThreadWork::_includes(E->performing, awaited) && E->_leads_to(p_performing)) {
++			return true;
++		}
++	}
++	return false;
++}
++
++String ThreadWait::describe_all() {
++	MutexLock lock(list_mutex);
++
++	String text;
++	for (const ThreadWait *E = first; E; E = E->next) {
++		String waits_for = "a task";
++		for (const ThreadWait *F = first; F; F = F->next) {
++			for (const ThreadWork *W = F->performing; W; W = W->outer) {
++				if (W->work == E->awaited && W->load_path) {
++					waits_for = vformat("'%s' (thread %d)", *W->load_path, F->thread_id);
++				}
++			}
++		}
++		text += vformat("\n  thread %d%s waits for %s%s, in the middle of:", E->thread_id, E->thread_id == Thread::get_main_id() ? " (main)" : "", waits_for, E->lent ? ", its lock lent" : "");
++		for (const ThreadWork *W = E->performing; W; W = W->outer) {
++			text += W->load_path ? vformat(" '%s'", *W->load_path) : String(" a task");
++		}
++	}
++	return text;
++}
++
++// The one whose lock is lent stays out of it: to go on it needs the lock back, and the borrower may be in the same ring.
++bool ThreadWait::is_to_break_ring() {
++	MutexLock lock(list_mutex);
++
++	if (lent) {
++		return false;
++	}
++	last_pass++;
++	if (!_leads_to(performing)) {
++		return false;
++	}
++	for (ThreadWait *E = first; E; E = E->next) {
++		if (!E->can_take_over || E->lent || E->thread_id >= thread_id) {
++			continue;
++		}
++		last_pass++;
++		if (!_leads_to(E->performing)) {
++			continue;
++		}
++		last_pass++;
++		if (E->_leads_to(performing)) {
++			return false; // In the same ring, and it comes first.
++		}
++	}
++	return true;
++}
++
++void ThreadWait::_loan_is_back(uint64_t p_loan_id) {
++	MutexLock lock(list_mutex);
++	for (ThreadWait *E = first; E; E = E->next) {
++		if (E->lent && E->loan_id == p_loan_id) {
++			E->lent = nullptr;
++			break;
++		}
++	}
++}
++
++bool ThreadWait::_lend_to_caller(Thread::ID p_holder, uint32_t p_holder_level, const LendableMutex *p_mutex, uint64_t p_loan_id) {
++	MutexLock lock(list_mutex);
++
++	// The wait the holder came to right after it took the lock. With none, it is at work on what the lock guards.
++	ThreadWait *outermost = nullptr;
++	for (ThreadWait *E = first; E; E = E->next) {
++		if (E->thread_id == p_holder && E->level == p_holder_level + 1) {
++			outermost = E;
++			break;
++		}
++	}
++	if (!outermost) {
++		return false;
++	}
++
++	last_pass++;
++	for (ThreadWait *E = first; E; E = E->next) {
++		if (E->thread_id == p_holder && E->level > p_holder_level && E->pass != last_pass && E->_leads_to(ThreadWork::current)) {
++			outermost->lent = p_mutex;
++			outermost->loan_id = p_loan_id;
++			return true;
++		}
++	}
++	return false;
++}
++
++void LendableMutex::_wait_for_change(Guard &p_guard) const {
++	// Nothing tells a thread that the holder has come to wait for it, so it looks.
++	threads_waiting++;
++	changed.wait_for(p_guard, std::chrono::milliseconds(1));
++	threads_waiting--;
++}
++
++bool LendableMutex::_borrow(Thread::ID p_caller) const {
++	const uint64_t id = last_loan_id + 1;
++	if (!ThreadWait::_lend_to_caller(holder, levels[levels.size() - 1], this, id)) {
++		return false;
++	}
++	last_loan_id = id;
++
++	Loan loan;
++	loan.id = id;
++	loan.lender = holder;
++	loan.borrower = p_caller;
++	loan.levels = levels;
++	loans.push_back(loan);
++
++	holder = p_caller;
++	levels.clear();
++	return true;
++}
++
++void LendableMutex::_take_back(uint64_t p_loan_id) const {
++	uint64_t waiting_since = OS::get_singleton()->get_ticks_msec();
++	Guard guard(state);
++	while (true) {
++		bool is_out = false;
++		for (const Loan &loan : loans) {
++			is_out = is_out || loan.id == p_loan_id;
++		}
++		if (!is_out) {
++			return;
++		}
++		_wait_for_change(guard);
++
++		if (waiting_since != 0 && OS::get_singleton()->get_ticks_msec() > waiting_since + ThreadWait::LONG_WAIT_MSEC) {
++			waiting_since = 0; // Said once.
++			const Thread::ID held_by = holder;
++			guard.unlock();
++			print_line(vformat("[ScriptLock] thread %d has waited %d s for thread %d to give the script lock back.%s", Thread::get_caller_id(), ThreadWait::LONG_WAIT_MSEC / 1000, held_by, ThreadWait::describe_all()));
++			guard.lock();
++		}
++	}
++}
++
++void LendableMutex::lock() const {
++	const Thread::ID caller = Thread::get_caller_id();
++	uint64_t borrowed = 0;
++	uint64_t waiting_since = 0;
++	bool said = false;
++	{
++		Guard guard(state);
++		while (holder != caller) {
++			if (holder == Thread::UNASSIGNED_ID) {
++				holder = caller;
++			} else if (_borrow(caller)) {
++				borrowed = last_loan_id;
++			} else {
++				_wait_for_change(guard);
++
++				const uint64_t now = OS::get_singleton()->get_ticks_msec();
++				if (waiting_since == 0) {
++					waiting_since = now;
++				} else if (!said && now - waiting_since > ThreadWait::LONG_WAIT_MSEC) {
++					said = true;
++					const Thread::ID held_by = holder;
++					guard.unlock();
++					print_line(vformat("[ScriptLock] thread %d has waited %d s for thread %d to let go of the script lock.%s", caller, ThreadWait::LONG_WAIT_MSEC / 1000, held_by, ThreadWait::describe_all()));
++					guard.lock();
++				}
++			}
++		}
++		levels.push_back(ThreadWait::caller_level);
++	}
++	held_by_caller++;
++
++	if (borrowed == 1) {
++		print_line("[ScriptLock] lent to the thread its holder was waiting for: without that both would have hung. Said once a run.");
++	} else if (borrowed) {
++		print_verbose(vformat("[ScriptLock] lent to the thread its holder was waiting for (%d times now).", borrowed));
++	}
++}
++
++void LendableMutex::unlock() const {
++	held_by_caller--;
++
++	Guard guard(state);
++	DEV_ASSERT(holder == Thread::get_caller_id() && !levels.is_empty());
++	levels.resize(levels.size() - 1);
++	if (!levels.is_empty()) {
++		return;
++	}
++
++	const Thread::ID caller = holder;
++	holder = Thread::UNASSIGNED_ID;
++	for (int64_t i = (int64_t)loans.size() - 1; i >= 0; i--) {
++		if (loans[i].borrower == caller) {
++			holder = loans[i].lender;
++			levels = loans[i].levels;
++			ThreadWait::_loan_is_back(loans[i].id);
++			loans.remove_at(i);
++			break;
++		}
++	}
++	if (threads_waiting) {
++		changed.notify_all();
++	}
++}
++
++#endif // THREADS_ENABLED
+diff --git a/core/os/lendable_mutex.h b/core/os/lendable_mutex.h
+new file mode 100644
+index 0000000000..bbf28bed58
+--- /dev/null
++++ b/core/os/lendable_mutex.h
+@@ -0,0 +1,216 @@
++/**************************************************************************/
++/*  lendable_mutex.h                                                      */
++/**************************************************************************/
++/*                         This file is part of:                          */
++/*                             GODOT ENGINE                               */
++/*                        https://godotengine.org                         */
++/**************************************************************************/
++/* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
++/* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
++/*                                                                        */
++/* Permission is hereby granted, free of charge, to any person obtaining  */
++/* a copy of this software and associated documentation files (the        */
++/* "Software"), to deal in the Software without restriction, including    */
++/* without limitation the rights to use, copy, modify, merge, publish,    */
++/* distribute, sublicense, and/or sell copies of the Software, and to     */
++/* permit persons to whom the Software is furnished to do so, subject to  */
++/* the following conditions:                                              */
++/*                                                                        */
++/* The above copyright notice and this permission notice shall be         */
++/* included in all copies or substantial portions of the Software.        */
++/*                                                                        */
++/* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,        */
++/* EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF     */
++/* MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. */
++/* IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY   */
++/* CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,   */
++/* TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE      */
++/* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
++/**************************************************************************/
++
++#pragma once
++
++#include "core/os/mutex.h"
++#include "core/os/thread.h"
++#include "core/string/ustring.h"
++#include "core/templates/local_vector.h"
++
++// RetroXR: a lock its holder can go on waiting under.
++//
++// Compiling a script holds the script cache's lock, and a preload() in it can wait for a load that another thread does.
++// That thread stops at the same lock as soon as its file names a script, and each waited for the other for good: the
++// room's restore, stuck on its first objects. Letting go of the lock for the length of the wait ends that, but shows any
++// other thread that asks a script that is half compiled.
++//
++// So the lock goes to nobody but the thread the holder is waiting for, however many others stand between the two, and it
++// comes back as that thread lets go of it. Such a thread does what the holder would have done itself had it run the load,
++// so it may see what the holder sees.
++//
++// - ThreadWork: the calling thread performs a piece of work (a load, a pool task) for as long as the object lives. A load
++//   gives its path, which has to stay where it is until then.
++// - ThreadWait: the calling thread waits for one.
++// - LendableMutex: the lock. Recursive.
++
++#ifdef THREADS_ENABLED
++
++#ifdef MINGW_ENABLED
++#define MINGW_STDTHREAD_REDUNDANCY_WARNING
++#include <thirdparty/mingw-std-threads/mingw.condition_variable.h>
++#else
++#include <condition_variable>
++#endif
++
++class LendableMutex;
++
++class ThreadWork {
++	friend class ThreadWait;
++
++	static thread_local const ThreadWork *current;
++	static thread_local uint32_t loads;
++
++	const void *work = nullptr;
++	const ThreadWork *outer = nullptr;
++	const String *load_path = nullptr;
++
++	static bool _includes(const ThreadWork *p_innermost, const void *p_work);
++
++public:
++	static bool caller_is_loading() { return loads > 0; }
++
++	ThreadWork(const void *p_work, const String *p_load_path = nullptr);
++	~ThreadWork();
++	ThreadWork(const ThreadWork &) = delete;
++	void operator=(const ThreadWork &) = delete;
++};
++
++class ThreadWait {
++	friend class LendableMutex;
++
++	static BinaryMutex list_mutex; // Taken last, after any other.
++	static ThreadWait *first;
++	static uint64_t last_pass;
++	static thread_local uint32_t caller_level;
++
++	ThreadWait *next = nullptr;
++	ThreadWait *prev = nullptr;
++	Thread::ID thread_id = Thread::UNASSIGNED_ID;
++	uint32_t level = 0; // How many waits deep the thread is, this one included.
++	const void *awaited = nullptr;
++	const ThreadWork *performing = nullptr; // What the thread is in the middle of. It stays as it is until the wait is over.
++	uint64_t pass = 0;
++	bool active = false;
++	bool can_take_over = false;
++
++	const LendableMutex *lent = nullptr; // Until it is back.
++	uint64_t loan_id = 0;
++
++	bool _leads_to(const ThreadWork *p_performing);
++	static void _loan_is_back(uint64_t p_loan_id);
++	static bool _lend_to_caller(Thread::ID p_holder, uint32_t p_holder_level, const LendableMutex *p_mutex, uint64_t p_loan_id);
++
++public:
++	static const uint64_t LONG_WAIT_MSEC = 15000;
++
++	// What every waiting thread waits for and is in the middle of, for the log.
++	static String describe_all();
++
++	// Whether threads wait for each other in a ring and the caller, of those that can do the awaited work themselves, is
++	// the one to do so.
++	bool is_to_break_ring();
++
++	// Returns once whatever was lent meanwhile is back. Call it with no lock held that the borrower could need.
++	void end();
++
++	ThreadWait(const void *p_work, bool p_can_take_over = false);
++	~ThreadWait() { end(); }
++	ThreadWait(const ThreadWait &) = delete;
++	void operator=(const ThreadWait &) = delete;
++};
++
++class LendableMutex {
++	friend class ThreadWait;
++
++	using Guard = THREADING_NAMESPACE::unique_lock<THREADING_NAMESPACE::mutex>;
++
++	struct Loan {
++		uint64_t id = 0;
++		Thread::ID lender = Thread::UNASSIGNED_ID;
++		Thread::ID borrower = Thread::UNASSIGNED_ID;
++		LocalVector<uint32_t> levels;
++	};
++
++	mutable THREADING_NAMESPACE::mutex state;
++	mutable THREADING_NAMESPACE::condition_variable changed;
++	mutable Thread::ID holder = Thread::UNASSIGNED_ID;
++	mutable LocalVector<uint32_t> levels; // One for each lock() of the holder's: how many waits deep it was then.
++	mutable LocalVector<Loan> loans;
++	mutable uint64_t last_loan_id = 0;
++	mutable uint32_t threads_waiting = 0;
++
++	static thread_local uint32_t held_by_caller;
++
++	void _wait_for_change(Guard &p_guard) const;
++	bool _borrow(Thread::ID p_caller) const;
++	void _take_back(uint64_t p_loan_id) const;
++
++public:
++	static bool caller_holds_any() { return held_by_caller > 0; }
++
++	void lock() const;
++	void unlock() const;
++};
++
++template <>
++class [[nodiscard]] MutexLock<LendableMutex> {
++	const LendableMutex &mutex;
++
++public:
++	explicit MutexLock(const LendableMutex &p_mutex) :
++			mutex(p_mutex) {
++		mutex.lock();
++	}
++	~MutexLock() { mutex.unlock(); }
++
++	_ALWAYS_INLINE_ void temp_relock() const { mutex.lock(); }
++	_ALWAYS_INLINE_ void temp_unlock() const { mutex.unlock(); }
++};
++
++#else // No threads.
++
++class ThreadWork {
++public:
++	static bool caller_is_loading() { return false; }
++
++	ThreadWork(const void *p_work, const String *p_load_path = nullptr) {}
++};
++
++class ThreadWait {
++public:
++	static const uint64_t LONG_WAIT_MSEC = 15000;
++
++	static String describe_all() { return String(); }
++
++	bool is_to_break_ring() { return false; }
++	void end() {}
++
++	ThreadWait(const void *p_work, bool p_can_take_over = false) {}
++};
++
++class LendableMutex {
++public:
++	static bool caller_holds_any() { return false; }
++
++	void lock() const {}
++	void unlock() const {}
++};
++
++template <>
++class [[nodiscard]] MutexLock<LendableMutex> {
++public:
++	explicit MutexLock(const LendableMutex &p_mutex) {}
++
++	void temp_relock() const {}
++	void temp_unlock() const {}
++};
++
++#endif // THREADS_ENABLED
+diff --git a/modules/gdscript/gdscript_cache.cpp b/modules/gdscript/gdscript_cache.cpp
+index 9d8d650d1d..57fbaff8c2 100644
+--- a/modules/gdscript/gdscript_cache.cpp
++++ b/modules/gdscript/gdscript_cache.cpp
+@@ -145,13 +145,7 @@ GDScriptParserRef::~GDScriptParserRef() {
+ 
+ GDScriptCache *GDScriptCache::singleton = nullptr;
+ 
+-SafeBinaryMutex<GDScriptCache::BINARY_MUTEX_TAG> &_get_gdscript_cache_mutex() {
+-	return GDScriptCache::mutex;
+-}
+-
+-template <>
+-thread_local SafeBinaryMutex<GDScriptCache::BINARY_MUTEX_TAG>::TLSData SafeBinaryMutex<GDScriptCache::BINARY_MUTEX_TAG>::tls_data(_get_gdscript_cache_mutex());
+-SafeBinaryMutex<GDScriptCache::BINARY_MUTEX_TAG> GDScriptCache::mutex;
++LendableMutex GDScriptCache::mutex;
+ 
+ void GDScriptCache::move_script(const String &p_from, const String &p_to) {
+ 	if (singleton == nullptr || p_from == p_to || p_from.is_empty()) {
+@@ -381,13 +375,9 @@ Ref<GDScript> GDScriptCache::get_full_script(const String &p_path, Error &r_erro
+ 		}
+ 	}
+ 
+-	// Allowing lifting the lock might cause a script to be reloaded multiple times,
+-	// which, as a last resort deadlock prevention strategy, is a good tradeoff.
+-	{
+-		uint32_t allowance_id = WorkerThreadPool::thread_enter_unlock_allowance_zone(singleton->mutex);
+-		r_error = script->reload(true);
+-		WorkerThreadPool::thread_exit_unlock_allowance_zone(allowance_id);
+-	}
++	// RetroXR: this used to let the lock go in the WorkerThreadPool's waits, where any thread could then find the script
++	// half compiled, and in no other wait. See LendableMutex.
++	r_error = script->reload(true);
+ 
+ finish:
+ 	singleton->full_gdscript_cache[p_path] = script;
+diff --git a/modules/gdscript/gdscript_cache.h b/modules/gdscript/gdscript_cache.h
+index 7a96442341..82d1af5d39 100644
+--- a/modules/gdscript/gdscript_cache.h
++++ b/modules/gdscript/gdscript_cache.h
+@@ -33,7 +33,7 @@
+ #include "gdscript.h"
+ 
+ #include "core/object/ref_counted.h"
+-#include "core/os/safe_binary_mutex.h"
++#include "core/os/lendable_mutex.h"
+ #include "core/templates/hash_map.h"
+ #include "core/templates/hash_set.h"
+ 
+@@ -101,12 +101,7 @@ class GDScriptCache {
+ 
+ 	bool cleared = false;
+ 
+-public:
+-	static const int BINARY_MUTEX_TAG = 2;
+-
+-private:
+-	static SafeBinaryMutex<BINARY_MUTEX_TAG> mutex;
+-	friend SafeBinaryMutex<BINARY_MUTEX_TAG> &_get_gdscript_cache_mutex();
++	static LendableMutex mutex;
+ 
+ public:
+ 	static void move_script(const String &p_from, const String &p_to);
+-- 
+2.55.0.windows.3
+

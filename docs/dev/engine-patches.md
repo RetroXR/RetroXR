@@ -5,8 +5,8 @@ Moved verbatim out of `CLAUDE.md` on 2026-09-18; `CLAUDE.md` keeps the summary a
 ### Godot 4.8 (2026-12-04): the engine every build ships now
 
 The project moved to 4.8 on 2026-12-04. The engine is upstream 4.8-stable (`6b1d9928da`, merged 2026-12-11; RC 3,
-`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 52 commits in `docs/patches/godot-4.8/series`, on
-branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`9ed773b4ce`, the 52nd patch on the 4.8-stable merge `a76bd8e473`; `1ff9cf4aac` and its revert `8f40a583c7` before it come to nothing). Everything
+`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 54 commits in `docs/patches/godot-4.8/series`, on
+branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`dcca9a3f14`, the 54th patch on the 4.8-stable merge `a76bd8e473`; `1ff9cf4aac` and its revert `8f40a583c7` before it come to nothing). Everything
 below about the 4.7.2 patches still describes what each one does; how the 4.8 set differs:
 
 - **Carried over unchanged** (12): the discardable scene buffers and their subsampled twins, every clear
@@ -226,6 +226,33 @@ on a Quest.
 Looked at and NOT changed: a layer's picture is waited for inside the frame (`xrWaitSwapchainImage`), which reads like late
 frames for every screen on a layer. Measured on a Quest 3 with three layers: 0.007-0.01 ms a frame, the same before
 the frame begins, and the same with the GPU at 100% (46 fps).
+
+### Two ways a load hung the game for good (2026-12-27)
+
+Read out of the code after Quest 2 players of v0.20.0-beta.1 were stuck on "RESTORING OBJECTS 0 / 125". **That this is what
+they hit is NOT proven**: no log of theirs, no Quest run, and the old engine restored the 90s bedroom 50 of 50 times here.
+All tests: Windows editor, 4 workers.
+
+- `resource-loader-pool-run-no-lock` (`f5b7aa59cc`): **ours**, from the leftover-run patch below, so in v0.20.0-beta.1 and
+  not in v0.19.1. A pool run counted itself out under `thread_load_mutex`, after giving up its reference to the token;
+  `load_threaded_get()` could then be the one to delete the token, which waits for that run with the lock held. The count
+  is atomic now. It hits the way `ModelWarmer` loads (ask once a frame, take it when loaded): 5 of 24 runs of 500 files
+  hung, 0 of 24 since; in a tight loop 12 of 12, 0 of 18 since.
+- `gdscript-lent-compile-lock` (`dcca9a3f14`): Godot's own, in v0.19.1 too. A script's compile holds the script cache's
+  lock; a `preload()` in it that waited for a load on another thread never ended when that load needed a script.
+  `LendableMutex` (`core/os/lendable_mutex.h`) lends the lock to the one thread whose work the holder waits for. 60 scripts
+  and scenes that preload each other, from several threads: 12 of 15 runs hung, 0 of 260 since; with rings 11 of 15, 0 of
+  120 since.
+
+**What the second one changed for the game: a thread in the middle of a load runs nothing in the pool but what it waits
+for.** It used to pick up other low-priority jobs while it waited, past the pool's limit for them (one slot with 4 workers),
+and that had hidden a queue: the 90s bedroom waited 534 ms for its TV and not 184. Letting it do so again hung 1 ring run of
+120, so the restore asks for its TV models up front (performance.md, "Restoring a room").
+
+A scene and a script that preload each other still give a parse error when the script is loaded first, on one thread too:
+Godot's own limit, left alone. The log says when it happens again: `[ResourceLoader] thread N has waited 15 s for '...'`
+and `[ScriptLock] ... waited ...`, each with what every thread waits for. `[ScriptLock] lent to the thread its holder was
+waiting for`, once a run, is the fix at work and no fault.
 
 ### A load's leftover pool run (2026-12-21): `godot-4.8-resource-loader-leftover-run.patch`
 
