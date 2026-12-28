@@ -301,7 +301,8 @@ static func default_size(systemid: String) -> Vector3:
 ##
 ## It is handed what the game already knows -- the system, the ROM's path and
 ## file name, the region the scraper wrote, and the market that region (or, for
-## an N64 ROM, its header) puts it in: "us", "eu", "au", "jp" or "". Anything
+## an N64 ROM, its header) puts it in: "us", "eu", "au", "jp" or "". A satellaview
+## file also has `bsx_kind`, "pack", "bsx_cart" or "game" (BsxPack.kind_of). Anything
 ## else, a header title say, it reads from the ROM itself.
 static func choice(systemid: String, rom_path: String) -> Dictionary:
 	if not _shells.has(systemid):
@@ -322,8 +323,11 @@ static func _ask(choose: Callable, systemid: String, rom_path: String) -> Dictio
 	var region := N64CartShell.scraped_region(systemid, rom_path)
 	var market := N64CartShell.market(systemid, rom_path) if systemid == "n64" \
 		else N64CartShell.market_of_region(region)
-	var said: Variant = choose.call({"systemid": systemid, "rom_path": rom_path,
-		"file": rom_path.get_file(), "region": region, "market": market})
+	var info := {"systemid": systemid, "rom_path": rom_path,
+		"file": rom_path.get_file(), "region": region, "market": market}
+	if systemid == "satellaview":
+		info["bsx_kind"] = BsxPack.kind_of(rom_path)
+	var said: Variant = choose.call(info)
 	return (said as Dictionary) if said is Dictionary else {}
 
 

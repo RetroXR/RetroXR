@@ -340,6 +340,7 @@ func _facts(index: int) -> Dictionary:
 		local_disc = ArcadeDiscs.disc_for(local_path)
 	var is_pack: bool = systemid == "satellaview" and not local_path.is_empty() \
 		and BsxPack.is_pack_path(local_path)
+	var is_medium := is_pack and BsxPack.is_medium_path(local_path)
 	var meta := _view._romm_row_meta(systemid, local_path)
 	var label := str(model["label"])
 	var current_dl := _view.romm_downloader.current_rom_id()
@@ -347,10 +348,10 @@ func _facts(index: int) -> Dictionary:
 	return {
 		"index": index, "systemid": systemid, "cat_index": cat_index, "entry": entry,
 		"rom_id": rom_id, "local_path": local_path, "source": str(model["source"]),
-		"label": BsxPack.display_name(local_path) if is_pack else label,
+		"label": BsxPack.display_name(local_path) if is_medium else label,
 		"disc_entry": disc_entry, "disc_id": disc_id, "local_disc": local_disc,
 		"disc_missing": disc_id > 0 and local_disc.is_empty(),
-		"is_pack": is_pack, "game": meta["game"], "has_manual": meta["has_manual"],
+		"is_pack": is_pack, "is_medium": is_medium, "game": meta["game"], "has_manual": meta["has_manual"],
 		"manual_path": meta["manual_path"],
 		"variants": int(model.get("variants", 0)),
 		"downloading": current_dl != 0 and (current_dl == rom_id or current_dl == disc_id),
@@ -719,7 +720,7 @@ func _bind_tile(tile: Control, index: int) -> void:
 				_view.romm_downloader.enqueue(f["disc_entry"], systemid))
 
 	# Offered on the tile only until it has been done: after that it is on the page.
-	var can_scrape := local and not bool(f["is_pack"])
+	var can_scrape := local and not bool(f["is_medium"])
 	var queued := can_scrape and _view.scrape_queue != null and _view.scrape_queue.is_queued(local_path)
 	scrape.visible = can_scrape and (queued or not ScrapeQueue.is_scraped(f["game"]))
 	scrape.disabled = queued
@@ -775,7 +776,7 @@ func _actions(f: Dictionary) -> Array:
 	if bool(f["disc_missing"]) and bool(f["reachable"]):
 		add.call(MenuIcons.DOWNLOAD, "Download its disc", "disc", &"InfoButton")
 	var game: Dictionary = f["game"]
-	if not game.is_empty() and not bool(f["is_pack"]):
+	if not game.is_empty() and not bool(f["is_medium"]):
 		add.call(MenuIcons.GAMEPAD, "About this game", "about")
 	add.call(MenuIcons.CARD_SAVES, "Saves and achievements", "saves")
 	if bool(f["has_manual"]):
@@ -786,7 +787,7 @@ func _actions(f: Dictionary) -> Array:
 		add.call(MenuIcons.REGION, "Other versions (%d)" % int(f["variants"]), "variants")
 	if bool(f["is_pack"]):
 		add.call(MenuIcons.BSX_PACK_CONTENTS, "What is on this pack", "pack")
-	else:
+	if not bool(f["is_medium"]):
 		var queued := _view.scrape_queue != null and _view.scrape_queue.is_queued(local_path)
 		if not queued:
 			var scraped := ScrapeQueue.is_scraped(game)
@@ -1019,7 +1020,7 @@ func show_page(index: int) -> void:
 	actions.add_theme_constant_override("v_separation", 10)
 	vbox.add_child(actions)
 	var game: Dictionary = f["game"]
-	if not game.is_empty() and not bool(f["is_pack"]):
+	if not game.is_empty() and not bool(f["is_medium"]):
 		_action(actions, MenuIcons.GAMEPAD, "About this game",
 			_view._show_game_detail_panel.bind(game, systemid, local_path))
 	_action(actions, MenuIcons.CARD_SAVES, "Saves and achievements",
@@ -1037,7 +1038,7 @@ func show_page(index: int) -> void:
 	if bool(f["is_pack"]):
 		_action(actions, MenuIcons.BSX_PACK_CONTENTS, "What is on this pack",
 			_view._show_pack_contents_panel.bind(local_path))
-	else:
+	if not bool(f["is_medium"]):
 		var queued := _view.scrape_queue != null and _view.scrape_queue.is_queued(local_path)
 		var scraped := ScrapeQueue.is_scraped(game)
 		var scrape := _action(actions, MenuIcons.RESCRAPE if scraped else MenuIcons.SCRAPE,

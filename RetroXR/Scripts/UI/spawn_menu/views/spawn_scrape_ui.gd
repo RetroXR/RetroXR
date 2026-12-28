@@ -65,7 +65,7 @@ func on_scrape_all_pressed(systemid: String) -> void:
 		var local_path := str(model.get("path", ""))
 		if local_path.is_empty():
 			continue
-		if systemid == "satellaview" and BsxPack.is_pack_path(local_path):
+		if systemid == "satellaview" and BsxPack.is_medium_path(local_path):
 			continue
 		candidates.append(local_path)
 	var pick := queue.select_unscraped(systemid, candidates)

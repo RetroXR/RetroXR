@@ -236,9 +236,10 @@ static func title_of_file(path: String) -> String:
 ## (bsx.cpp, Fix Block Allocation Flags).
 static func programmes_of(data: PackedByteArray) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	var skip := copier_header(data.size())
 	for blk in BLOCK_COUNT:
 		for sub: int in HEADER_OFFSETS:
-			var off: int = blk * BLOCK_SIZE + sub
+			var off: int = blk * BLOCK_SIZE + sub + skip
 			if data.size() < off + 32 or not _header_is_bsx(data, off):
 				continue
 			out.append(_programme_at(data.slice(off, off + 32), blk, off, sub == HEADER))
@@ -254,9 +255,10 @@ static func programmes_of_file(path: String) -> Array[Dictionary]:
 		return [] as Array[Dictionary]
 	var out: Array[Dictionary] = []
 	var length := f.get_length()
+	var skip := copier_header(length)
 	for blk in BLOCK_COUNT:
 		for sub: int in HEADER_OFFSETS:
-			var off: int = blk * BLOCK_SIZE + sub
+			var off: int = blk * BLOCK_SIZE + sub + skip
 			if length < off + 32:
 				continue
 			f.seek(off)
@@ -360,10 +362,80 @@ static func _clean_title(raw: PackedByteArray) -> String:
 	clean = clean.strip_edges()
 	return clean if clean.length() >= 3 else ""
 
-## True when `path` is a pack rather than the BS-X shell that reads one. Both live
-## in the satellaview folder and only the extension separates them, which is the
-## same rule MediaDimensions.cart_size uses to size them.
+## What a file in the satellaview folder is. A `.bs` is always a pack. A `.sfc` or
+## `.smc` can be any of the three, so its header is read.
+const KIND_PACK := "pack"
+const KIND_SHELL := "bsx_cart"
+## A broadcast game converted to run as an ordinary Super Famicom ROM.
+const KIND_GAME := "game"
+
+const SHELL_TITLE := "Satellaview BS-X"
+## The SNES header's cartridge type for the BS-X cartridge, for a renamed translation.
+const SHELL_CART_TYPE := 0xE5
+
+## path -> [modified time, kind]. Menu rows ask on every bind.
+static var _kinds: Dictionary = {}
+
+
+static func kind_of(path: String) -> String:
+	if not path.get_extension().to_lower() in ["sfc", "smc"]:
+		return KIND_PACK
+	var stamp := FileAccess.get_modified_time(path) if FileAccess.file_exists(path) else 0
+	var known: Array = _kinds.get(path, [])
+	if not known.is_empty() and known[0] == stamp:
+		return known[1]
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return KIND_SHELL
+	var length := f.get_length()
+	var heads: Array[PackedByteArray] = []
+	for off: int in HEADER_OFFSETS:
+		var at := off + copier_header(length)
+		if length >= at + 32:
+			f.seek(at)
+			heads.append(f.get_buffer(32))
+	f.close()
+	var kind := _kind_of_headers(heads)
+	_kinds[path] = [stamp, kind]
+	return kind
+
+
+## A dump with no header that can be read is a pack: a broadcast image often has a
+## damaged one, and the other two kinds never do.
+static func _kind_of_headers(heads: Array[PackedByteArray]) -> String:
+	for head: PackedByteArray in heads:
+		if head.slice(0, SHELL_TITLE.length()) == SHELL_TITLE.to_ascii_buffer():
+			return KIND_SHELL
+	for head: PackedByteArray in heads:
+		if _header_is_bsx(head, 0):
+			return KIND_PACK
+	for head: PackedByteArray in heads:
+		if _header_is_snes(head):
+			return KIND_SHELL if head[0x16] == SHELL_CART_TYPE else KIND_GAME
+	return KIND_PACK
+
+
+## An ordinary SNES header: a map mode of 0x20-0x3F, which no BS header has, and a
+## checksum that agrees with its complement.
+static func _header_is_snes(head: PackedByteArray) -> bool:
+	return (head[0x15] & 0xE0) == 0x20 \
+		and (head.decode_u16(0x1C) ^ head.decode_u16(0x1E)) == 0xFFFF
+
+
+## The 512 bytes some copiers put in front of a dump.
+static func copier_header(length: int) -> int:
+	return 512 if length % 1024 == 512 else 0
+
+
+## True when `path`, a file in the satellaview folder, is a memory pack.
 static func is_pack_path(path: String) -> bool:
+	return path.get_extension().to_lower() in ["bs", "sfc", "smc"] and kind_of(path) == KIND_PACK
+
+
+## True when a pack is shown as a medium, named by what is written on it. A `.sfc`
+## or `.smc` pack is a dump of one game: it keeps that game's name, page and
+## artwork, and ScreenScraper has it by hash.
+static func is_medium_path(path: String) -> bool:
 	return path.get_extension().to_lower() == "bs"
 
 
@@ -387,7 +459,7 @@ static func is_pack_path(path: String) -> bool:
 ## telling us it is no longer that, which is the right answer for a label whose
 ## only job is to say "this one is yours to write to".
 static func is_own_pack_path(path: String) -> bool:
-	if not is_pack_path(path):
+	if not is_medium_path(path):
 		return false
 	return path.get_file().get_basename().to_upper().contains(BLANK_TITLE)
 

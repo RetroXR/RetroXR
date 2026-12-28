@@ -3085,13 +3085,16 @@ func _build(job: Dictionary) -> Node3D:
 		return await _build_case(systemid, rom_path, label)
 	# What a press spawns, by the rules SpawnMenuController spawns by
 	# (_on_spawn_cartridge_requested). A dump that is an ADAPTER (a Super Game
-	# Boy, told by its header) is that unit, and under satellaview a .sfc is
-	# the BS-X cartridge: neither is a plain cartridge with a label, which is
+	# Boy, told by its header) is that unit, and under satellaview the BS-X's
+	# own ROM is the BS-X cartridge: neither is a plain cartridge with a label, which is
 	# what each was pictured as while a press gave the real thing.
 	var adapter := ExpansionCatalog.adapter_for_rom(rom_path)
-	if adapter.is_empty() and systemid == "satellaview" \
-			and rom_path.get_extension().to_lower() in ["sfc", "smc"]:
-		adapter = "bsx_cart"
+	if adapter.is_empty() and systemid == "satellaview":
+		match BsxPack.kind_of(rom_path):
+			BsxPack.KIND_SHELL:
+				adapter = "bsx_cart"
+			BsxPack.KIND_GAME:
+				systemid = "snes"
 	if not adapter.is_empty():
 		var unit := (load(EXPANSION_SCENE) as PackedScene).instantiate() as RetroExpansion
 		unit.expansion_id = adapter

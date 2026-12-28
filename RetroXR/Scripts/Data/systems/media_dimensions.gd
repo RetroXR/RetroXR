@@ -481,10 +481,9 @@ static func cart_size(systemid: String, rom_path := "", body_model := "") -> Vec
 		return CART_SIZE_SFC
 	if GbCartShell.is_shell(systemid) and GbcCartShell.is_body(body_model):
 		return CART_SIZE_GBC
-	if systemid == "satellaview" and not rom_path.is_empty():
-		var ext := rom_path.get_extension().to_lower()
-		if ext == "sfc" or ext == "smc":
-			return CART_SIZES["snes"]
+	if systemid == "satellaview" and not rom_path.is_empty() \
+			and BsxPack.kind_of(rom_path) != BsxPack.KIND_PACK:
+		return CART_SIZES["snes"]
 	if not CART_SIZES.has(systemid) and ModCartShells.has(systemid):
 		return ModCartShells.default_size(systemid)
 	return CART_SIZES.get(systemid, CART_SIZE_DEFAULT)

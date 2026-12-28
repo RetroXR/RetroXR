@@ -25,7 +25,7 @@ extends "res://Tests/test_suite.gd"
 ## after it simply never prints, leaving a green run that checked less than
 ## it claims. card_tests records finding this the hard way; mutation-testing
 ## cores_data_tests found it again.
-const EXPECTED_CASES := 62
+const EXPECTED_CASES := 83
 
 
 func _ready() -> void:
@@ -39,6 +39,7 @@ func _ready() -> void:
 	_group_title()
 	_group_patch()
 	_group_format()
+	_group_kind()
 
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
 
@@ -309,3 +310,88 @@ func _group_format() -> void:
 	_ok(fmt.insert_save(pack, PackedByteArray([1, 2, 3])).is_empty(),
 		"format/nor is insert")
 	_ok(fmt.delete_save(pack, 0).is_empty(), "format/nor delete")
+
+
+# ── kind/ ─────────────────────────────────────────────────────────────────────
+
+const KIND_DIR := "user://bsx_pack_tests"
+
+
+func _kind_file(file: String, data: PackedByteArray) -> String:
+	var path := KIND_DIR.path_join(file)
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_buffer(data)
+	f.close()
+	return path
+
+
+## An ordinary SNES image: title, map mode, cartridge type, checksum pair.
+func _snes_image(title: String, cart_type := 0x02) -> PackedByteArray:
+	var d := PackedByteArray()
+	d.resize(BsxPack.SIZE)
+	var name := title.rpad(21).to_ascii_buffer()
+	for i in name.size():
+		d[BsxPack.HEADER + i] = name[i]
+	d[BsxPack.HEADER + 0x15] = 0x30
+	d[BsxPack.HEADER + 0x16] = cart_type
+	d[BsxPack.HEADER + 0x1A] = 0x33
+	d.encode_u16(BsxPack.HEADER + 0x1C, 0x7134)
+	d.encode_u16(BsxPack.HEADER + 0x1E, 0x8ECB)
+	return d
+
+
+## The three things a satellaview .sfc can be. Told by the extension, every game
+## dumped as .sfc came out as a BS-X cartridge.
+func _group_kind() -> void:
+	DirAccess.make_dir_recursive_absolute(KIND_DIR)
+	var pack := BsxPack.blank_image()
+	var copier := PackedByteArray()
+	copier.resize(512)
+	var game := _kind_file("game.sfc", pack)
+	var headered := _kind_file("headered.smc", copier + pack)
+	var shell := _kind_file("shell.sfc", _snes_image("Satellaview BS-X"))
+	var shell_smc := _kind_file("shell.smc", copier + _snes_image("Satellaview BS-X"))
+	var translated := _kind_file("translated.sfc", _snes_image("BS-X ENGLISH", 0xE5))
+	var plain := _kind_file("plain.sfc", _snes_image("CONVERTED GAME"))
+	var damaged := pack.duplicate()
+	damaged[BsxPack.HEADER + BsxPack.OFF_FIXED] = 0
+	var broken := _kind_file("broken.sfc", damaged)
+
+	_eq(BsxPack.kind_of(game), BsxPack.KIND_PACK, "kind/a .sfc with a BS header is a pack")
+	_eq(BsxPack.kind_of(headered), BsxPack.KIND_PACK, "kind/and so is one behind a copier header")
+	_eq(BsxPack.kind_of(shell), BsxPack.KIND_SHELL, "kind/the BS-X's own ROM is the cartridge")
+	_eq(BsxPack.kind_of(shell_smc), BsxPack.KIND_SHELL, "kind/behind a copier header too")
+	_eq(BsxPack.kind_of(translated), BsxPack.KIND_SHELL, "kind/and retitled, by its cartridge type")
+	_eq(BsxPack.kind_of(plain), BsxPack.KIND_GAME, "kind/a converted game is an ordinary cartridge")
+	_eq(BsxPack.kind_of(broken), BsxPack.KIND_PACK, "kind/a damaged BS header is still a pack")
+	_eq(BsxPack.kind_of("user://none/x.bs"), BsxPack.KIND_PACK, "kind/a .bs is a pack unread")
+	_eq(BsxPack.kind_of("user://none/x.sfc"), BsxPack.KIND_SHELL, "kind/an unreadable .sfc is the cartridge")
+
+	_ok(BsxPack.is_pack_path(game), "kind/is_pack_path takes a .sfc pack")
+	_ok(not BsxPack.is_pack_path(shell), "kind/and not the BS-X")
+	_ok(not BsxPack.is_pack_path("user://none/x.zip"), "kind/nor an archive")
+	_ok(not BsxPack.is_medium_path(game), "kind/a .sfc pack is scraped as its game")
+	_ok(BsxPack.is_medium_path("x.bs"), "kind/a .bs is not")
+	_eq(BsxPack.programmes_of_file(headered).size(), 1, "kind/programmes are found past a copier header")
+	_eq(BsxPack.programmes_of(copier + pack).size(), 1, "kind/in memory as well")
+
+	_eq(MediaDimensions.cart_size("satellaview", game), MediaDimensions.CART_SIZES["satellaview"],
+		"kind/a .sfc pack is pack sized")
+	_eq(MediaDimensions.cart_size("satellaview", shell), MediaDimensions.CART_SIZES["snes"],
+		"kind/the BS-X is cartridge sized")
+
+	# What a mod's shell function is told.
+	var told: Array = []
+	var ask := func(info: Dictionary) -> Dictionary:
+		told.append(info.get("bsx_kind", ""))
+		return {}
+	ModCartShells._ask(ask, "satellaview", game)
+	ModCartShells._ask(ask, "satellaview", shell)
+	ModCartShells._ask(ask, "snes", plain)
+	_eq(told[0], BsxPack.KIND_PACK, "kind/a mod is told a pack")
+	_eq(told[1], BsxPack.KIND_SHELL, "kind/and the BS-X")
+	_eq(told[2], "", "kind/and nothing for another system")
+
+	for path: String in [game, headered, shell, shell_smc, translated, plain, broken]:
+		DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(KIND_DIR)

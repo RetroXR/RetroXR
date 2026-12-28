@@ -2105,12 +2105,10 @@ func _on_spawn_cartridge_requested(rom_path: String, game_label: String, systemi
 	# cart gave a slab with nowhere to put a pack, so the one object the whole
 	# Satellaview stack is built around could not be assembled from the library.
 	#
-	# Keyed on the extension, the same rule MediaDimensions.cart_size uses: under
-	# this systemid a .bs is a pack and a .sfc is the shell.
-	# A Super Game Boy is the same shape of problem and gets the same answer, but
-	# it cannot be keyed on the extension: its dump is an ordinary Super Famicom
-	# .sfc filed in the snes folder among hundreds of games, so what separates it
-	# from them is its internal header. ExpansionCatalog reads that, which also
+	# Told by the file's header (BsxPack.kind_of): a pack can be a .sfc too.
+	# A Super Game Boy is the same shape of problem and gets the same answer: its
+	# dump is an ordinary Super Famicom .sfc filed in the snes folder among hundreds
+	# of games, so what separates it from them is its internal header. ExpansionCatalog reads that, which also
 	# settles which of the two adapters it is -- both Rev 1 and Rev 2 are an SGB1,
 	# and only the 1998 cartridge is the other machine.
 	#
@@ -2134,7 +2132,11 @@ func _on_spawn_cartridge_requested(rom_path: String, game_label: String, systemi
 				market_shell if not market_shell.is_empty() else "as it comes"])
 			_place_spawned(unit, "expansion:%s" % adapter)
 			return
-	if systemid == "satellaview" and rom_path.get_extension().to_lower() in ["sfc", "smc"]:
+	var bsx_kind := BsxPack.kind_of(rom_path) if systemid == "satellaview" else ""
+	# Converted to run without the BS-X, so it is a Super Famicom cartridge.
+	if bsx_kind == BsxPack.KIND_GAME:
+		systemid = "snes"
+	if bsx_kind == BsxPack.KIND_SHELL:
 		await SpawnAssets.acquire(SpawnAssets.of_expansion("bsx_cart"), "bsx_cart")
 		if not is_inside_tree():
 			return

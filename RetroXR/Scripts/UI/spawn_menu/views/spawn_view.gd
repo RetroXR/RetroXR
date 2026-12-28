@@ -3145,6 +3145,7 @@ func _bind_rom_row(row: Control, index: int) -> void:
 	# because more than one of them asks.
 	var is_pack: bool = systemid == "satellaview" and not local_path.is_empty() \
 			and BsxPack.is_pack_path(local_path)
+	var is_medium := is_pack and BsxPack.is_medium_path(local_path)
 
 	var meta := _romm_row_meta(systemid, local_path)
 	var game: Dictionary = meta["game"]
@@ -3152,7 +3153,7 @@ func _bind_rom_row(row: Control, index: int) -> void:
 	# Not for a pack: there is no game to describe. A pack whose filename happens
 	# to match a catalog entry would otherwise offer that game's page, which is a
 	# different thing than the medium in front of you.
-	detail.visible = not game.is_empty() and not is_pack
+	detail.visible = not game.is_empty() and not is_medium
 	if detail.visible:
 		detail.pressed.connect(_show_game_detail_panel.bind(game, systemid, local_path))
 
@@ -3175,7 +3176,7 @@ func _bind_rom_row(row: Control, index: int) -> void:
 	# the placeholder title a blank carries.
 	# A pack is named by EVERY programme written on it, not by the first: several
 	# live on one medium, and naming it after block 0 leaves the rest invisible.
-	if is_pack:
+	if is_medium:
 		main.set_marquee_text("  " + BsxPack.display_name(local_path))
 	# Set on every bind, not only when true: rows are pooled, and a pack's button
 	# left visible would offer a pack's contents for whatever title recycles here.
@@ -3192,12 +3193,12 @@ func _bind_rom_row(row: Control, index: int) -> void:
 	if has_manual:
 		manual.pressed.connect(spawn_manual_requested.emit.bind(manual_path))
 
-	# Scraping hashes the local file, so it needs one on disk. Not for a pack:
+	# Scraping hashes the local file, so it needs one on disk. Not for a .bs pack:
 	# ScreenScraper has no entry for a medium, and a pack's hash changes every
 	# time the player downloads onto it, so there is nothing stable to match.
 	# disabled is reset here or a mid-scrape scroll leaves it stuck on whichever
 	# row later reuses this pooled button.
-	scrape.visible = not local_path.is_empty() and not is_pack
+	scrape.visible = not local_path.is_empty() and not is_medium
 	var queued := scrape.visible and scrape_queue != null and scrape_queue.is_queued(local_path)
 	if queued:
 		scrape.text = "⏳"
