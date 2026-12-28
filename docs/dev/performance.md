@@ -701,6 +701,11 @@ What it was, and what changed:
   system's model SCENE is in the list too (`SystemModelRegistry.packed_scene` load()ed 13 of them on the main
   thread, 1.06 s). A model row's `requires` names EVERY regional GLB (a Genesis waits for eight); with the
   prefetch they load side by side rather than in series.
+- **A TV's model files were asked for only as the loop reached the TV** (2026-12-27), as nothing but its cabinet's scene
+  names them. They stood in the pool's line behind what the objects before it had posted, eight seats' lights in the 90s
+  bedroom: 534 ms of waiting, 4 workers, for three files that load in 9. `ScenePersistence.request_tv_levels` waits for the
+  cabinets' scenes alone and asks for the files before the first object is spawned. Restore to settled 1.21 s on the old
+  engine, 1.48 s on the new one, 1.11-1.17 s with this (`restore_speed_tests` `tvlevels/`).
 - **Threaded loads are low-priority pool tasks**: `low_priority_thread_ratio` 0.3 of the pool, so ~6 loader threads
   on a 20-thread desktop and ONE on the Quest (`max_threads.android=4`, which is deliberate: the app is confined to
   three cores, commits `341ced9d` / `d33e46a8`). That is why the boot's shell warm now waits:

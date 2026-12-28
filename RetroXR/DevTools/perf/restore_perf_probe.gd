@@ -103,6 +103,7 @@ func _ready() -> void:
 		ModelWarmer.warm_shells(self)
 	if _prefetch:
 		sp.prefetch_assets(objects as Array)
+		await sp.request_tv_levels(objects as Array)
 	print("[probe] leg prefetch=%s boot=%s" % [_prefetch, _boot])
 	var acquire_total := 0
 	var spawn_total := 0

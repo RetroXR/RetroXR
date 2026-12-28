@@ -2379,6 +2379,10 @@ func instantiate_objects_async(root: Node, objects: Array) -> Dictionary:
 	var done := 0
 	restore_progress.emit(0, total)
 	prefetch_assets(objects)
+	await request_tv_levels(objects)
+	if not _still_ours(root, generation):
+		_let_go(held)
+		return spawned
 	for entry: Variant in objects:
 		# Await this entry's models into the cache (prefetch_assets started them all);
 		# spawning first would load() them synchronously inside _ready.
@@ -2433,6 +2437,25 @@ func prefetch_assets(objects: Array) -> int:
 	return wanted.size()
 
 
+## Coroutine. Asks for the model files of every TV in the restore, which only the cabinet's own scene names: waits for
+## those scenes and for nothing else. Asked for when the loop reached the TV, they stood in line behind what the
+## objects before it had put on the pool, where a Quest has one slot for low-priority jobs: eight seats' lights, 540 ms
+## of a desktop limited to a Quest's four workers, for three files that load in 9 (2026-12-27).
+func request_tv_levels(objects: Array) -> void:
+	var asked := {}
+	for entry: Variant in objects:
+		if not entry is Dictionary or str((entry as Dictionary).get("type", "")) != "tv":
+			continue
+		var cabinet := RetroTV.shell_scene_path(str((entry as Dictionary).get("tv_model", "")))
+		if cabinet.is_empty() or asked.has(cabinet) or not ResourceLoader.exists(cabinet):
+			continue
+		asked[cabinet] = true
+		await ModelWarmer.acquire(cabinet)
+		ModelWarmer.prefetch(Array(SpawnAssets.tv_levels(cabinet)))
+	if not asked.is_empty():
+		print("[ScenePersistence] prefetch: the models of %d TV cabinet(s) asked for" % asked.size())
+
+
 ## The external model assets an entry's spawn loads: a system's model row's
 ## `requires`, a cartridge's body and its rear sticker, a game case's model files.
 ## Empty for everything else.
@@ -2464,7 +2487,7 @@ func _entry_asset_paths(entry: Variant) -> Array:
 				if ResourceLoader.exists(path):
 					out.append(path)
 		"tv":
-			# The cabinet's scene; the levels it names are read once that is in (_acquire_entry_assets).
+			# The cabinet's scene; the levels it names are asked for once that is in (request_tv_levels).
 			var cabinet := RetroTV.shell_scene_path(str(rec.get("tv_model", "")))
 			if not cabinet.is_empty() and ResourceLoader.exists(cabinet):
 				out.append(cabinet)

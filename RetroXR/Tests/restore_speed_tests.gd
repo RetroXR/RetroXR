@@ -23,6 +23,8 @@ func _ready() -> void:
 		_materials()
 	if _wanted("prefetch/"):
 		_prefetch()
+	if _wanted("tvlevels/"):
+		await _tv_levels()
 	_finish()
 
 
@@ -273,3 +275,21 @@ func _prefetch() -> void:
 		"prefetch/an entry with no external model asks for nothing")
 	var objects: Array = [{"type": "system", "model_id": picked}, {"type": "system", "model_id": picked}]
 	_eq(sp.prefetch_assets(objects), paths.size(), "prefetch/two of the same model ask for its assets once")
+
+
+# A TV's model files are named by its cabinet's scene alone. Asked for as the loop reached the TV, they waited behind
+# every job the objects before it had put on the pool (eight seats' lights, 540 ms on four workers).
+func _tv_levels() -> void:
+	var cabinet := RetroTV.shell_scene_path("retroxr_crt27")
+	SpawnAssets.forget()
+	var root := Node3D.new()
+	add_child(root)
+	var known: Array[bool] = []
+	root.child_entered_tree.connect(func(_n: Node) -> void: known.append(SpawnAssets._tv_levels.has(cabinet)))
+	var sp := ScenePersistence.new("restore_speed_tests")
+	var spawned: Dictionary = await sp.instantiate_objects_async(root, [
+		{"type": "battery_aa", "id": 1}, {"type": "tv", "id": 2, "tv_model": "retroxr_crt27"}, "not an entry"])
+	_eq(spawned.size(), 2, "tvlevels/both objects are restored")
+	_ok(not known.is_empty() and known[0], "tvlevels/the TV's models are known before the first object stands in the room")
+	_eq(SpawnAssets.tv_levels(cabinet).size(), 3, "tvlevels/...all three of them")
+	root.free()
