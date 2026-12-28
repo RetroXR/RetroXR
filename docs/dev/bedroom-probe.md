@@ -315,7 +315,17 @@ Tried and taken out, 2026-12-28: `mediump` from the offset on in `screen_glow.gd
 frames, full against half: one screen 5.33 and 5.37 ms, two 6.31 and 6.51, the ranges overlapping. The compiled shader
 was not looked at, so whether the driver used 16-bit registers is not known.
 
-The Chicago High-Rise's and the Starlight Arcade's own walls do not take it yet; what stands in them does.
+The Chicago High-Rise's and the Starlight Arcade's own shells take it through `screen_glow_wall.gdshaderinc`, in the
+unshaded `baked_surface` only: a desktop's shadowed shell does not. In Chicago a screen past the wall between the two
+rooms does not count for a room's shell (`glow_side`); on doors and props it still does. The balcony's snow takes none.
+
+Quest 3, 2026-12-28, engine 82e1cd91a8, same setup but foveation 3, lights off, six runs of 100 frames, GPU ms:
+
+| Screens | Chicago, props only | and walls | Starlight, props only | and walls |
+|---|---:|---:|---:|---:|
+| off | 3.33 | | 2.40 | |
+| one | 3.37 | 4.20 | 2.47 | 3.45 |
+| two | 3.60 | 5.43 | 2.46 | 4.68 |
 
 ### Historical trim comparison
 

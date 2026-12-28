@@ -427,6 +427,8 @@ func _build_materials() -> void:
 			m.set_shader_parameter("cone_attenuation", RIG_CONE_ATTENUATION)
 			m.set_shader_parameter("room_tag", 2.0 * (BED_LIGHT_SPECULAR if part in BAKED_BED else ROOM_LIGHT_SPECULAR))
 		m.set_shader_parameter("spill_tex", _tex(data["bedroom"]["spill"]["bed" if part in BAKED_BED else "light"]))
+		if part != "concrete" and part != "snow":
+			m.set_shader_parameter("glow_side", _side_plane(part in BAKED_BED))
 		_mats[part] = m
 	# the snow: the same baked light, turned by a scanned surface's relief
 	var sn: Dictionary = data["snow"]
@@ -530,6 +532,12 @@ func _build_materials() -> void:
 
 ## A room's window: its frost, and the room reflected in it (`rf`: where the reflection was rendered from, and the box
 ## it stands on).
+## The wall between the two rooms as screen_glow_wall.gdshaderinc wants it, facing the bedroom or the living room.
+func _side_plane(bed: bool) -> Vector4:
+	var n := global_basis.x.normalized() * (1.0 if bed else -1.0)
+	return Vector4(n.x, n.y, n.z, n.dot(to_global(Vector3(_split_x, 0.0, 0.0))))
+
+
 func _glass_material(rf: Dictionary, world_to_local: Projection) -> ShaderMaterial:
 	var gl := ShaderMaterial.new()
 	gl.shader = _shader("glass_frost")

@@ -122,6 +122,15 @@ func _the_set() -> void:
 	var data: Dictionary = set_node.get("data")
 	_ok(not data.is_empty(), "set/it read its data")
 	_ok(not bool(set_node.get("dynamic")), "set/forced off it is the baked room")
+	var shell_mats: Dictionary = set_node.get("_mats")
+	var counts := func(part: String, at: Vector3) -> bool:
+		var plane: Vector4 = (shell_mats[part] as ShaderMaterial).get_shader_parameter("glow_side")
+		var p := set_node.to_global(at)
+		return Vector3(plane.x, plane.y, plane.z).dot(p) >= plane.w
+	var living := Vector3(0.0, 1.0, 0.0)
+	var bedroom := Vector3(5.65, 1.0, 0.0)
+	_ok(counts.call("wall", living) and not counts.call("wall", bedroom), "set/a screen in the living room lights its walls, one in the bedroom does not")
+	_ok(counts.call("bed_wall", bedroom) and not counts.call("bed_wall", living), "set/and the other way about")
 	# every surface of the room's own model on one of its shaders, every texture bound
 	var bare := 0
 	var unbound := 0
