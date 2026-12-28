@@ -131,12 +131,19 @@ func _render_thread_waits(loads: int) -> void:
 	Loader.steps["res://c.zz"] = func() -> void:
 		mark("c")
 		ResourceLoader.load("res://b.zz")
-	var jobs: Array[int] = [WorkerThreadPool.add_task(func() -> void: ResourceLoader.load("res://a.zz"), true)]
+	# Each job has its worker before the first one loads: a load from a job queues a task of its own, which on a slow machine
+	# took the last worker, and "a" waited for good for a job that had none.
+	var jobs: Array[int] = [WorkerThreadPool.add_task(func() -> void:
+		for i in range(2, loads + 1):
+			until("job %d" % i)
+		ResourceLoader.load("res://a.zz"), true)]
 	jobs.append(WorkerThreadPool.add_task(func() -> void:
+		mark("job 2")
 		until("a")
 		ResourceLoader.load("res://b.zz"), true))
 	if loads == 3:
 		jobs.append(WorkerThreadPool.add_task(func() -> void:
+			mark("job 3")
 			until("b")
 			ResourceLoader.load("res://c.zz"), true))
 	RenderingServer.call_on_render_thread(func() -> void:
