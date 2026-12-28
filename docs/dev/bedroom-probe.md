@@ -311,6 +311,10 @@ So the switch takes the code out: `ScreenCastLight.compile_glow` writes the defi
 and every shader that includes it recompiles. Flipping it holds a frame for 0.4 to 0.7 s, 1.3 s the first time. Focus
 Mode only darkens the screens and recompiles nothing. A room's own TV counts as a screen: leave it out when timing one.
 
+Tried and taken out, 2026-12-28: `mediump` from the offset on in `screen_glow.gdshaderinc`. Same setup, six runs of 120
+frames, full against half: one screen 5.33 and 5.37 ms, two 6.31 and 6.51, the ranges overlapping. The compiled shader
+was not looked at, so whether the driver used 16-bit registers is not known.
+
 The Chicago High-Rise's and the Starlight Arcade's own walls do not take it yet; what stands in them does.
 
 ### Historical trim comparison
