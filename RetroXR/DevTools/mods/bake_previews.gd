@@ -60,6 +60,24 @@ func _process(_delta: float) -> void:
 	_paced = Time.get_ticks_usec()
 
 
+## The running mods' machines of a platform the Systems page has no card for on this desk (a platform is
+## listed by what is known of its cores, and a scratch user:// may know nothing): the walk passes none of
+## them, and a headset would have to build each to show it.
+static func _models_off_the_page(walked: Array, running: PackedStringArray) -> Array:
+	var out: Array = []
+	for entry: String in running:
+		for row: Variant in SystemModelRegistry.rows_of_mod(entry.get_slice("@", 0)):
+			var id := str((row as Dictionary).get("id", "")) if row is Dictionary else str(row)
+			var platform := SystemModelRegistry.platform_of(id)
+			var head := "model:%s:" % platform
+			if platform.is_empty() or walked.any(func(t: Variant) -> bool: return str(t).begins_with(head)):
+				continue
+			out.append(head + id)
+	if not out.is_empty():
+		print("[bake] not on the page, added: %s" % [", ".join(PackedStringArray(out))])
+	return out
+
+
 func _ready() -> void:
 	for a: String in OS.get_cmdline_user_args():
 		if a.begins_with("--owner="):
@@ -121,6 +139,7 @@ func _ready() -> void:
 	var tokens: Array = []
 	if _tokens_arg == "walk":
 		tokens = await view.collect_page_tokens()
+		tokens.append_array(_models_off_the_page(tokens, running))
 	else:
 		var read: Variant = JSON.parse_string(FileAccess.get_file_as_string(_tokens_arg))
 		tokens = read if read is Array else []
