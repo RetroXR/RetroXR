@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="Resource" path="res://slow.zz" id="1"]
+[ext_resource type="Script" path="res://plain.gd" id="2"]
+
+[node name="Root" type="Node"]
+script = ExtResource("2")
+metadata/slow = ExtResource("1")

@@ -52,3 +52,4 @@ godot-4.8-winsock-shutdown-wakes-wait.patch
 godot-4.8-gdscript-cast-freed-object.patch
 godot-4.8-resource-loader-pool-run-no-lock.patch
 godot-4.8-gdscript-lent-compile-lock.patch
+godot-4.8-resource-loader-waits-never-stall.patch

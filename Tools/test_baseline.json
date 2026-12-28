@@ -70,6 +70,7 @@
     "door_tests": 115,
     "drum_side_tests": 19,
     "ds_cart_tests": 33,
+    "engine_load_tests": 16,
     "epub_tests": 33,
     "ereader_tests": 234,
     "ethernet_tests": 271,

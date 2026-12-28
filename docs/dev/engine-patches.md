@@ -5,8 +5,8 @@ Moved verbatim out of `CLAUDE.md` on 2026-09-18; `CLAUDE.md` keeps the summary a
 ### Godot 4.8 (2026-12-04): the engine every build ships now
 
 The project moved to 4.8 on 2026-12-04. The engine is upstream 4.8-stable (`6b1d9928da`, merged 2026-12-11; RC 3,
-`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 54 commits in `docs/patches/godot-4.8/series`, on
-branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`dcca9a3f14`, the 54th patch on the 4.8-stable merge `a76bd8e473`; `1ff9cf4aac` and its revert `8f40a583c7` before it come to nothing). Everything
+`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 55 commits in `docs/patches/godot-4.8/series`, on
+branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`31f3050f1c`, the 55th patch on the 4.8-stable merge `a76bd8e473`; `1ff9cf4aac` and its revert `8f40a583c7` before it come to nothing). Everything
 below about the 4.7.2 patches still describes what each one does; how the 4.8 set differs:
 
 - **Carried over unchanged** (12): the discardable scene buffers and their subsampled twins, every clear
@@ -243,6 +243,21 @@ All tests: Windows editor, 4 workers.
   `LendableMutex` (`core/os/lendable_mutex.h`) lends the lock to the one thread whose work the holder waits for. 60 scripts
   and scenes that preload each other, from several threads: 12 of 15 runs hung, 0 of 260 since; with rings 11 of 15, 0 of
   120 since.
+- `resource-loader-waits-never-stall` (`31f3050f1c`; from a review of the one above, 2026-12-27): three waits it left open, one of them new
+  with it. All three hung every run of a small project built to hit them, and none was ever seen in the game.
+  - **The render thread waits for a group of jobs while a load fills every worker.** New with the lent lock: a loading
+    thread takes no other job, so nobody was left to run the group. The render thread now runs what it waits for itself,
+    as the loading ones do, and so does the main thread, which is the render thread where there is no separate one
+    (Linux, macOS). Two loads and four workers hung before either patch too. A Quest does not come here: it culls on
+    one thread (`threaded_cull_minimum_instances.android`), and a pool thread compiles its shader group inline.
+  - **A ring that closes while one of its threads sleeps in the pool.** The thread with the lowest id breaks a ring,
+    and that one was not looking. It takes one job at a time now and looks again after each, and says so meanwhile.
+  - **A lent lock on its way back.** The lender left the list of waiting threads before it had its lock, so a borrower
+    that came to wait for it then saw no ring.
+
+`engine_load_tests` holds all of these: each case is a small project run by the engine under test and stopped when it
+hangs. On the engine before these patches 6 of its 7 cases hang, on the one with only the first two 4 of 7; the control
+passes on both.
 
 **What the second one changed for the game: a thread in the middle of a load runs nothing in the pool but what it waits
 for.** It used to pick up other low-priority jobs while it waited, past the pool's limit for them (one slot with 4 workers),
