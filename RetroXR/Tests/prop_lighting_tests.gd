@@ -80,6 +80,25 @@ func _ready() -> void:
 	_ok(not PropLighting.is_live(lens) and lens.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED,
 		"kept/one that adds its light, which the prop shader cannot, falls back to unshaded")
 	_check_kept_variants(lighting)
+	# A rug or a poster on the floor of a dark room: on the bake, not shining on its own. A print is two passes.
+	var sheet: Poster = load("res://Scenes/Objects/media/poster.tscn").instantiate()
+	sheet.image_path = "res://Textures/vr_splash.png"
+	mod.add_child(sheet)
+	var paper := (sheet.get_node("Surface/FlatMesh") as MeshInstance3D).get_surface_override_material(0) as StandardMaterial3D
+	sheet._apply_glow(false, true)
+	await get_tree().process_frame
+	lighting._recheck_native()
+	_ok(paper != null and PropLighting.is_live(paper), "kept/a poster is on the bake")
+	sheet._apply_glow(false, false)
+	lighting._recheck_native()
+	_ok(not PropLighting.is_live(paper), "kept/...with a trace of light of its own it is not (the control)")
+	paper.next_pass = Poster._bare_back(Color.WHITE)
+	sheet._apply_glow(false, true)
+	lighting._recheck_native()
+	_ok(paper.shading_mode == BaseMaterial3D.SHADING_MODE_PER_PIXEL and paper.emission_energy_multiplier == 0.0
+		and (paper.next_pass as StandardMaterial3D).emission_energy_multiplier == 0.0,
+		"kept/a print, which the bake cannot draw, is not left unshaded and gives off nothing")
+	sheet.free()
 	# A material that goes with its object is not given back first: that built a shader for each (4.7 s on a Quest).
 	var own := StandardMaterial3D.new()
 	own.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

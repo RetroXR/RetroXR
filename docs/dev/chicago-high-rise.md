@@ -156,6 +156,15 @@ path reads as the desktop's does (105 against 102 of 255 at the open closet door
 plate). `--shell-unshaded` alone does NOT show this on a desktop, where no run-time volume is made (`_desktop`): a
 probe has to add the `RuntimePropVolume` to the room itself.
 
+**In a dark room the night's light thins out from the glass** (2026-12-28, a Quest player: furniture stayed bright with the
+lights off). The volume knows no walls, so the `off` ambient and the night's directional were on everything alike: white
+furniture came out at 28 (away from the glass) to 44 (toward it) of 255 at the very back, beside walls baked at 23 in the
+middle and under 15 in their darkest quarter (`lightmap_off`; the bedroom's 19 and 11). A dark room's zone now carries `night`
+(`prop_volume_zones`, `_night`): both fall from the data's level at the glass to `NIGHT_FLOOR` (0.2) over `NIGHT_REACH`
+(1.5 m). A room with its lamps on, the living room with only the balcony's lamps on, and the balcony are as they were, and so
+is a desktop. The two numbers are set against the lightmaps' percentiles, not by eye: a headset look OWED.
+`chicago_room_tests` `night/`.
+
 **A room lit by directional lights alone has no edge** (2026-12-18). Passthrough's light is one sun and ambient, the
 same at every point, so `RuntimePropVolume.is_uniform` builds it 2x2x2 and marks it `unbounded`, and the prop shader
 (`gi_unbounded`) never fades it to `outside_light`. Fitted to bounds it was 1.2 m across (the origin, the light,

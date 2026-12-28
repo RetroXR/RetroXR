@@ -1527,6 +1527,11 @@ desktop's real lights the glass, the clips and the console are the same picture,
 `kept/`, and `variants/` in a windowed run. **The fragments that were a constant now read the volume: Quest cost and a
 headset look OWED.**
 
+**A poster or a rug gives off no light on a headset** (2026-12-28, `Poster._apply_glow`): its trace of emission (0.1) kept it
+off the bake, as anything that emits is, so it shone in a dark room, 3 to 7 times what stood beside it, and took no lamp's
+light. With emission off there it is on the bake. A Game Boy print has a second pass (its back), which the bake cannot draw:
+it keeps its own shader and the ambient, with its emission at 0. `prop_lighting_tests` `kept/`.
+
 **Shadows is not a setting on a standalone headset** (`QualityManager.supports_shadows`): with no light in the renderer a
 tier above Off drew no shadow and only held its atlas. A tier an old file holds is kept there and not used
 (`effective_shadow_quality`); PC VR keeps the row.

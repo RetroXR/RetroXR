@@ -72,6 +72,10 @@ const SHADOW_LAYER := 1 << 17
 ## Every light of the desktop's rig and its twin has this light_specular, and the shell's light() counts only a light
 ## that does (shadowed.gdshaderinc's ROOM_TAG is twice it): a TV's glow on the wall must not be read as a lamp.
 const ROOM_LIGHT_SPECULAR := 0.37
+## How the night's light on a headset's props thins out in a dark room: over this many metres from the glass, to this
+## share. Set against the dark lightmaps: at one level everywhere, a pale sofa at the back shone beside a black wall.
+const NIGHT_REACH := 1.5
+const NIGHT_FLOOR := 0.2
 ## The bedroom's lamps' tag: a lamp of one room, through the wall, is nothing to the other's shell.
 const BED_LIGHT_SPECULAR := 0.43
 ## The desktop's lamps, where the bake's hang (RetroXR-models rooms/chicago: params.py CANS, CAN_WATTS, BED_CANS, BALC_LIGHTS,
@@ -794,7 +798,7 @@ func _volume_states(clear: bool) -> Array:
 				else:
 					off.append(l)
 			var way := 1.0 if clear else 0.0
-			out.append({"on": on, "off": off, "ambient": _living_ambient(s, bed, way), "zones": _bed_zone(bed, bool(sw[0]), way),
+			out.append({"on": on, "off": off, "ambient": _living_ambient(s, bed, way), "zones": _zones_for(s, bed, bool(sw[0]), way),
 				"doorway": clear})
 	return out
 
@@ -826,9 +830,27 @@ static func _linear_ambient(amb: Array) -> Vector3:
 	return _v3(amb[0]) * float(amb[1])
 
 
-## The bedroom's own ambient, for RuntimePropVolume: what its switch gives it, whatever the living room's says.
+## For RuntimePropVolume: the bedroom's own ambient (what its switch gives it, whatever the living room's says), and
+## the living room's while it is dark.
 func prop_volume_zones() -> Array:
-	return _bed_zone(bed_on, room_on, _volume_way())
+	return _zones_for(state, bed_on, room_on, _volume_way())
+
+
+func _zones_for(s: String, bed: bool, room: bool, way: float) -> Array:
+	var out := _bed_zone(bed, room, way)
+	if s == "off":
+		var hi := Vector3(_split_x, 50.0, _glass_z)
+		var lo := Vector3(_split_x - 50.0, -50.0, -50.0)
+		out.append({"box": global_transform * AABB(lo, hi - lo), "ambient": _living_ambient(s, bed, way),
+			"night": _night(data["ambient"]["off"])})
+	return out
+
+
+## In a dark room the only light is the night's, and it thins out with the way from the glass (RuntimePropVolume's
+## `night`). The data's level is the one beside the glass.
+func _night(amb: Array) -> Dictionary:
+	var glass := Plane(-global_basis.z.normalized(), to_global(Vector3(0.0, 0.0, _glass_z)))
+	return {"ambient": _linear_ambient(amb), "glass": glass, "reach": NIGHT_REACH, "floor": NIGHT_FLOOR}
 
 
 ## The doorway as a headset's props know it: clear or not.
@@ -840,7 +862,10 @@ func _bed_zone(on: bool, room: bool, way: float) -> Array:
 	var b: Dictionary = data["bedroom"]
 	var lo := Vector3(_split_x, -1.0, _v3(b["min"]).z - 1.0)
 	var hi := Vector3(_v3(b["max"]).x + 1.0, _v3(b["max"]).y + 1.0, _glass_z)
-	return [{"box": global_transform * AABB(lo, hi - lo), "ambient": _bed_ambient(on, room, way)}]
+	var zone := {"box": global_transform * AABB(lo, hi - lo), "ambient": _bed_ambient(on, room, way)}
+	if not on:
+		zone["night"] = _night(b["ambient"]["off"])
+	return [zone]
 
 
 func _collider_body(body_name: String, layer: int, boxes: Array) -> StaticBody3D:

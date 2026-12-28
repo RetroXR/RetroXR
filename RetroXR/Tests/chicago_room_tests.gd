@@ -31,6 +31,7 @@ func _ready() -> void:
 	await _options()
 	await _rooms()
 	await _doorway()
+	await _night()
 	await _kitchen()
 	await _lit()
 	await _flat()
@@ -569,6 +570,50 @@ func _doorway() -> void:
 		_ok(is_equal_approx(_luma(set_node.call("prop_volume_zones")[0]["ambient"]), dark), "doorway/%s: ...and the bedroom as dark as it was" % mode)
 		room.queue_free()
 		await get_tree().process_frame
+
+
+# --- night/ ---------------------------------------------------------------------
+
+## A headset's props in a dark room: the night's light thins out from the glass. At one level everywhere, pale furniture at
+## the back shone beside walls baked nearly black.
+func _night() -> void:
+	if not _wanted("night/"):
+		return
+	var room := Node3D.new()
+	add_child(room)
+	var set_node: Node3D = load(SET_SCENE).instantiate()
+	set_node.set("force_dynamic", "off")
+	room.add_child(set_node)
+	await get_tree().process_frame
+	var ambient: Dictionary = (set_node.get("data") as Dictionary)["ambient"]
+	var at := func(p: Vector3) -> float:
+		var lights: Array[Light3D] = []
+		for l: Light3D in set_node.get("_lights"):
+			if l.visible and not l.light_negative:
+				lights.append(l)
+		var base: Vector3 = set_node.call("_living_ambient", set_node.get("state"), set_node.get("bed_on"), 0.0)
+		var out := RuntimePropVolume.compute(RuntimePropVolume._snapshot(lights), AABB(p - Vector3.ONE * 0.05, Vector3.ONE * 0.1),
+			Vector3i.ONE, base, set_node.call("prop_volume_zones"))
+		var irr: PackedByteArray = out[0]
+		return _luma(Vector3(irr.decode_half(0), irr.decode_half(2), irr.decode_half(4)))
+	var rooms := {"living": [Vector3(0, 0.5, 2.9), Vector3(0, 0.5, -2.0)], "bed": [Vector3(5.6, 0.5, 2.9), Vector3(5.6, 0.5, -2.0)]}
+	set_node.call("set_state_name", "off")
+	set_node.call("set_bedroom", false)
+	for which: String in rooms:
+		var near: float = at.call(rooms[which][0])
+		var far: float = at.call(rooms[which][1])
+		_ok(near > 0.03 and near < 0.04, "night/%s: by the glass, the data's night" % which, "%.4f" % near)
+		_ok(far > 0.0 and far < 0.0132, "night/%s: at the back no brighter than a middling wall there" % which, "%.4f" % far)
+	_ok(at.call(Vector3(0, 0.5, 4.0)) > 0.03, "night/on the balcony all of it")
+	# One room lit: the other's dark is its own, and the lit one has no falloff.
+	set_node.call("set_bedroom", true)
+	_ok(at.call(rooms["living"][1]) < 0.0132 and at.call(rooms["bed"][1]) > 0.1, "night/the bedroom lit, the living room dark")
+	_ok(not (set_node.call("prop_volume_zones")[0] as Dictionary).has("night"), "night/...and a lit room is as it was")
+	set_node.call("set_state_name", "room")
+	_eq((set_node.call("prop_volume_zones") as Array).size(), 1, "night/the living room lit: its ambient everywhere, as before")
+	_ok(at.call(rooms["living"][1]) > _luma(set_node.call("_linear_ambient", ambient["room"])), "night/...and its lamps")
+	room.queue_free()
+	await get_tree().process_frame
 
 
 ## A headset's props: the living room's lamps light what they see through the opening, and nothing beside it.

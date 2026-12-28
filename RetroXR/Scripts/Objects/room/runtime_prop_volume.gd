@@ -205,7 +205,8 @@ static func _key(lights: Array[Light3D], ambient: Vector3, zones: Array = [], do
 	parts.append("%d/%d/%d" % [roundi(ambient.x * 500.0), roundi(ambient.y * 500.0), roundi(ambient.z * 500.0)])
 	for z: Dictionary in zones:
 		var a: Vector3 = z["ambient"]
-		parts.append("zone %d/%d/%d" % [roundi(a.x * 500.0), roundi(a.y * 500.0), roundi(a.z * 500.0)])
+		parts.append("zone %d/%d/%d%s" % [roundi(a.x * 500.0), roundi(a.y * 500.0), roundi(a.z * 500.0),
+			" night" if z.has("night") else ""])
 	if RuntimePropVolume._comes_through(lights, doorway):
 		parts.append("doorway")
 	return ",".join(parts)
@@ -230,7 +231,10 @@ func _rebuild() -> void:
 
 
 ## Where in the room the ambient is another (a node of BOUNDS_GROUP answers `prop_volume_zones()`: for each, a world
-## `box` and its `ambient`, linear): the other rooms of a home, each with its own switch.
+## `box` and its `ambient`, linear): the other rooms of a home, each with its own switch. A dark one may add `night`,
+## what is left of the light outside deeper into the room: {`ambient`: the part of its ambient that comes in through the
+## glass, `glass`: a world Plane facing into the room, `reach`: metres, `floor`: the share left far from it}. The
+## directional lights in that box fade the same way.
 func _zones() -> Array:
 	var out: Array = []
 	for n: Node in get_tree().get_nodes_in_group(BOUNDS_GROUP):
@@ -291,7 +295,7 @@ static func _snapshot(lights: Array[Light3D], doorway := false) -> Array:
 ## built ahead).
 func _build(key: String, snap: Array, ambient: Vector3, show: bool, zones: Array = []) -> void:
 	var uniform := RuntimePropVolume.is_uniform(snap) and zones.all(func(z: Dictionary) -> bool:
-		return (z["ambient"] as Vector3).is_equal_approx(ambient))
+		return not z.has("night") and (z["ambient"] as Vector3).is_equal_approx(ambient))
 	var dims := Vector3i(2, 2, 2) if uniform else Vector3i((_bounds.size / TEXEL).ceil())
 	dims = dims.max(Vector3i(2, 2, 2))
 	if dims.x * dims.y * dims.z > MAX_TEXELS:
@@ -341,6 +345,12 @@ func _ambient() -> Vector3:
 	return Vector3(amb.r, amb.g, amb.b)
 
 
+## How much of the light outside is left at `p` in a dark room (a zone's `night`): all of it at the glass, `floor` deep in.
+static func night_share(night: Dictionary, p: Vector3) -> float:
+	var depth := maxf((night["glass"] as Plane).distance_to(p), 0.0)
+	return lerpf(float(night["floor"]), 1.0, exp(-depth / float(night["reach"])))
+
+
 ## Pure arithmetic, run on a worker: [irr bytes RGBAH, dir bytes RGBA8], z-major slices of y rows of x.
 static func compute(snap: Array, bounds: AABB, dims: Vector3i, ambient: Vector3, zones: Array = []) -> Array:
 	var step := bounds.size / Vector3(dims)
@@ -354,9 +364,15 @@ static func compute(snap: Array, bounds: AABB, dims: Vector3i, ambient: Vector3,
 			for x in dims.x:
 				var p := bounds.position + (Vector3(x, y, z) + Vector3(0.5, 0.5, 0.5)) * step
 				var sum := ambient
+				var outside := 1.0
 				for z_row: Dictionary in zones:
 					if (z_row["box"] as AABB).has_point(p):
 						sum = z_row["ambient"]
+						outside = 1.0
+						if z_row.has("night"):
+							var night: Dictionary = z_row["night"]
+							outside = night_share(night, p)
+							sum -= (night["ambient"] as Vector3) * (1.0 - outside)
 				var axis := Vector3.ZERO
 				for row: Dictionary in snap:
 					if row.has("box") and not (row["box"] as AABB).has_point(p):
@@ -367,6 +383,7 @@ static func compute(snap: Array, bounds: AABB, dims: Vector3i, ambient: Vector3,
 					var atten := 1.0
 					if kind == 2:
 						to_light = row["dir"]
+						atten = outside
 					else:
 						var d: Vector3 = (row["pos"] as Vector3) - p
 						var dist := d.length()

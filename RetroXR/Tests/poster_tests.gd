@@ -101,6 +101,10 @@ func _test_image() -> void:
 		p._apply_glow(traced)
 		_ok(absf(mat.emission_energy_multiplier - (0.0 if traced else 0.1)) < 0.001,
 			"image/path traced %s: the sheet's own trace of light" % traced, str(mat.emission_energy_multiplier))
+	p._apply_glow(false, true)
+	_ok(not mat.emission_enabled, "image/on a headset it gives off nothing, so the room's bake lights it")
+	p._apply_glow(false, false)
+	_ok(mat.emission_enabled and absf(mat.emission_energy_multiplier - 0.1) < 0.001, "image/...and at a desk it has its trace")
 	_ok(mat.cull_mode == BaseMaterial3D.CULL_DISABLED and mat.next_pass == null,
 		"image/a poster shows its picture from both sides")
 

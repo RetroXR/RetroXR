@@ -264,11 +264,15 @@ func _load_image() -> void:
 
 
 ## The sheet's own trace of light, and a print's back's, for how the room is drawn now. Its bent and its flat mesh wear
-## the one material.
-func _apply_glow(traced: bool) -> void:
+## the one material. None on a headset (`baked`): a material that emits is kept off the room's bake (PropLighting), so
+## rugs and posters took no lamp's light and shone in a dark room. With emission off the sheet is on the bake. A print's
+## two passes are not something the bake can draw, and unlit it would be white: it keeps its shader, with no light of its own.
+func _apply_glow(traced: bool, baked := ShellLighting.active()) -> void:
 	var mat := _flat_mesh.get_surface_override_material(0) as StandardMaterial3D
+	if mat != null:
+		mat.emission_enabled = not baked or mat.next_pass != null
 	while mat != null:
-		mat.emission_energy_multiplier = TRACED_EMISSION_ENERGY if traced else EMISSION_ENERGY
+		mat.emission_energy_multiplier = TRACED_EMISSION_ENERGY if traced or baked else EMISSION_ENERGY
 		mat = mat.next_pass as StandardMaterial3D
 
 
