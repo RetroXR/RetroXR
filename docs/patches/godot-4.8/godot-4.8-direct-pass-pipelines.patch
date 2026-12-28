@@ -1,0 +1,104 @@
+From d9d0b72711fc4cd793b04751f22e31b8594c527e Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Mon, 28 Dec 2026 16:48:19 -0500
+Subject: [PATCH] Forward Mobile: precompile pipelines for the direct pass's
+ own buffers again
+
+82e1cd91a8 gave the depth and MSAA color buffers of a pass that draws straight
+into the render target the usage flags of a transient attachment. A framebuffer
+format includes those flags, and the pipelines made ahead of time still assumed
+the old ones, so every one made for that pass missed and was compiled again as
+its surface was first drawn, with the frame waiting.
+
+RenderSceneBuffersRD says what the flags are in one place now, for the buffers
+and for the formats alike.
+
+Four new materials brought into view, desktop, compiled at draw time 4 -> 0:
+in a window with MSAA off and 2x, and for a stand-in XR interface with two views
+with MSAA off, 2x, and 2x with VRS. With 40 materials 40 -> 0.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../forward_mobile/render_forward_mobile.cpp       |  4 ++--
+ .../storage_rd/render_scene_buffers_rd.cpp         | 14 +++++++++++---
+ .../storage_rd/render_scene_buffers_rd.h           |  4 ++++
+ 3 files changed, 17 insertions(+), 5 deletions(-)
+
+diff --git a/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp b/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp
+index d38d4dc93a..004a142782 100644
+--- a/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp
++++ b/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp
+@@ -3486,14 +3486,14 @@ static RD::FramebufferFormatID _get_color_framebuffer_format_for_pipeline(RD::Da
+ 		attachment.usage_flags = p_direct_target->usage_flags;
+ 	} else {
+ 		attachment.format = p_direct_target ? p_direct_target->format : p_color_format; // A resolve needs both formats alike.
+-		attachment.usage_flags = RenderSceneBuffersRD::get_color_usage_bits(false, multisampling, p_can_be_storage);
++		attachment.usage_flags = p_direct_target ? RenderSceneBuffersRD::get_color_msaa_direct_usage_bits() : RenderSceneBuffersRD::get_color_usage_bits(false, multisampling, p_can_be_storage);
+ 	}
+ 	attachments.push_back(attachment);
+ 
+ 	// Depth attachment.
+ 	attachment.samples = p_samples;
+ 	attachment.format = RenderSceneBuffersRD::get_depth_format(false, multisampling, p_can_be_storage);
+-	attachment.usage_flags = RenderSceneBuffersRD::get_depth_usage_bits(false, multisampling, p_can_be_storage);
++	attachment.usage_flags = p_direct_target ? RenderSceneBuffersRD::get_depth_direct_usage_bits() : RenderSceneBuffersRD::get_depth_usage_bits(false, multisampling, p_can_be_storage);
+ 	attachments.push_back(attachment);
+ 
+ 	if (p_vrs) {
+diff --git a/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.cpp b/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.cpp
+index 8153f89a30..f9caee5ba6 100644
+--- a/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.cpp
++++ b/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.cpp
+@@ -697,8 +697,7 @@ RID RenderSceneBuffersRD::get_color_msaa_direct(RD::DataFormat p_target_format,
+ 	tf.height = internal_size.y;
+ 	tf.array_layers = view_count;
+ 	tf.samples = texture_samples;
+-	// Resolved within the pass and read by nothing after it.
+-	tf.usage_bits = RD::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT | RD::TEXTURE_USAGE_TRANSIENT_BIT;
++	tf.usage_bits = get_color_msaa_direct_usage_bits();
+ 	tf.is_discardable = true;
+ 	tf.is_subsampled = p_subsampled;
+ 
+@@ -719,7 +718,7 @@ RID RenderSceneBuffersRD::get_depth_direct(bool p_subsampled) {
+ 	tf.height = internal_size.y;
+ 	tf.array_layers = view_count;
+ 	tf.samples = texture_samples;
+-	tf.usage_bits = RD::TEXTURE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | RD::TEXTURE_USAGE_TRANSIENT_BIT;
++	tf.usage_bits = get_depth_direct_usage_bits();
+ 	tf.is_discardable = true;
+ 	tf.is_subsampled = p_subsampled;
+ 
+@@ -908,6 +907,15 @@ RD::DataFormat RenderSceneBuffersRD::get_depth_format(bool p_resolve, bool p_msa
+ 	}
+ }
+ 
++uint32_t RenderSceneBuffersRD::get_color_msaa_direct_usage_bits() {
++	// Resolved within the pass and read by nothing after it.
++	return RD::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT | RD::TEXTURE_USAGE_TRANSIENT_BIT;
++}
++
++uint32_t RenderSceneBuffersRD::get_depth_direct_usage_bits() {
++	return RD::TEXTURE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | RD::TEXTURE_USAGE_TRANSIENT_BIT;
++}
++
+ RSE::ViewportMSAA RenderSceneBuffersRD::get_nearest_supported_msaa(RSE::ViewportMSAA p_msaa, RD::DataFormat p_format, uint32_t p_usage_bits) {
+ 	if (p_msaa == RSE::VIEWPORT_MSAA_DISABLED) {
+ 		return p_msaa;
+diff --git a/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.h b/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.h
+index e312e704b8..f9c89d197d 100644
+--- a/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.h
++++ b/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.h
+@@ -385,6 +385,10 @@ public:
+ 	static RSE::ViewportMSAA get_nearest_supported_msaa(RSE::ViewportMSAA p_msaa, RD::DataFormat p_format, uint32_t p_usage_bits);
+ 	static RSE::ViewportMSAA get_nearest_supported_msaa_3d(RSE::ViewportMSAA p_msaa, bool p_storage);
+ 	static uint32_t get_depth_usage_bits(bool p_resolve, bool p_msaa, bool p_storage);
++	// The buffers of a pass that draws straight into the render target. A framebuffer format includes these flags, so the
++	// pipelines compiled ahead of time for that pass have to be made with the same ones.
++	static uint32_t get_color_msaa_direct_usage_bits();
++	static uint32_t get_depth_direct_usage_bits();
+ 	static RD::DataFormat get_velocity_format();
+ 	static uint32_t get_velocity_usage_bits(bool p_resolve, bool p_msaa, bool p_storage);
+ 	static RD::DataFormat get_vrs_format();
+-- 
+2.55.0.windows.3
+

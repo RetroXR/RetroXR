@@ -71,6 +71,7 @@
     "drum_side_tests": 19,
     "ds_cart_tests": 33,
     "engine_load_tests": 20,
+    "engine_pipeline_tests": 8,
     "epub_tests": 33,
     "ereader_tests": 234,
     "ethernet_tests": 271,

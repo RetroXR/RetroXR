@@ -5,8 +5,8 @@ Moved verbatim out of `CLAUDE.md` on 2026-09-18; `CLAUDE.md` keeps the summary a
 ### Godot 4.8 (2026-12-04): the engine every build ships now
 
 The project moved to 4.8 on 2026-12-04. The engine is upstream 4.8-stable (`6b1d9928da`, merged 2026-12-11; RC 3,
-`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 59 commits in `docs/patches/godot-4.8/series`, on
-branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`8fd75da332`, the 59th patch on the 4.8-stable merge `a76bd8e473`; `1ff9cf4aac` and its revert `8f40a583c7` before it come to nothing). Everything
+`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 60 commits in `docs/patches/godot-4.8/series`, on
+branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`d9d0b72711`, the 60th patch on the 4.8-stable merge `a76bd8e473`; `1ff9cf4aac` and its revert `8f40a583c7` before it come to nothing). Everything
 below about the 4.7.2 patches still describes what each one does; how the 4.8 set differs:
 
 - **Carried over unchanged** (12): the discardable scene buffers and their subsampled twins, every clear
@@ -226,6 +226,22 @@ on a Quest.
 Looked at and NOT changed: a layer's picture is waited for inside the frame (`xrWaitSwapchainImage`), which reads like late
 frames for every screen on a layer. Measured on a Quest 3 with three layers: 0.007-0.01 ms a frame, the same before
 the frame begins, and the same with the GPU at 100% (46 fps).
+
+### Pipelines made ahead of time (2026-12-28): `godot-4.8-direct-pass-pipelines.patch`
+
+A mesh's pipelines are made as it LOADS, for a description of the buffers its pass will draw into: format, samples **and the
+usage flags of every attachment**. One flag off and none of them fits; each is made again as the thing is first drawn, with
+the frame waiting. Nothing looks wrong when it happens, only `RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW` tells, and it has
+happened twice: with the headset's swapchain (`precompile-override-target-format`), and with `direct-pass-buffers`, which
+made the direct pass's depth and MSAA color `TRANSIENT` and left the description as it was. `RenderSceneBuffersRD` says
+those flags in one place now (`get_color_msaa_direct_usage_bits()`, `get_depth_direct_usage_bits()`), for the buffers and
+the description alike. **Whoever changes a scene buffer's format or usage changes
+`_get_color_framebuffer_format_for_pipeline()` with it.**
+
+PC, mobile renderer, made at draw time (`c33ae5853a` / `8fd75da332` / `d9d0b72711`): 40 boxes with a shader each 0 / 40 / 0;
+32 of the game's own objects 0 / 18 / 0; the frame that brings 8 never-seen shaders into view ~1 / 5-14 / ~1 ms. Not
+measured on a headset. `engine_pipeline_tests` holds it, for a window and for a stand-in headset with two eyes. A desktop
+game run says nothing about it unless post AA is OFF: SMAA, a desktop's default, rules the direct pass out.
 
 ### Two ways a load hung the game for good (2026-12-27)
 
