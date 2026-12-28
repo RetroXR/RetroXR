@@ -1160,6 +1160,30 @@ driver/threads/thread_model.android=2
 
 [shader_globals]
 
+screen_glow_at_a={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+screen_glow_axis_a={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+screen_glow_rgb_a={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+screen_glow_at_b={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+screen_glow_axis_b={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+screen_glow_rgb_b={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
 path_traced={
 "type": "bool",
 "value": false

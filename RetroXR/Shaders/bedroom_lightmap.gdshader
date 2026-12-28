@@ -5,6 +5,7 @@ render_mode unshaded;
 // Quest 3 (bedroom-probe.md, "A furnished bedroom").
 
 #include "res://Shaders/pbr_surface_common.gdshaderinc"
+#include "res://Shaders/screen_glow.gdshaderinc"
 uniform sampler2D lightmap : filter_linear, repeat_disable;
 uniform vec3 gi_tint = vec3(1.0);
 
@@ -17,5 +18,5 @@ void vertex() {
 
 void fragment() {
 	vec3 l = texture(lightmap, UV2).rgb * 2.0;
-	ALBEDO = shell_albedo(shell_uv()) * l * l * gi_tint;
+	ALBEDO = shell_albedo(shell_uv()) * (l * l * gi_tint + screen_glow(v_world_pos, normalize(v_world_normal)));
 }

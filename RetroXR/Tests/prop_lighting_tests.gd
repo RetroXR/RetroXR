@@ -750,12 +750,60 @@ func _check_rendered_custom() -> void:
 	beam["dir"] = _flat_volume(Color(0.5, 0.5, 1.0, 1.0))
 	lighting._on_volume_changed(beam)
 	var front := await _center_red(viewport)
+	# Interpolated, a turn is still under way eight frames on when the frames are fast.
 	card.rotation.y = PI
+	card.reset_physics_interpolation()
 	var back := await _center_red(viewport)
 	_ok(front > 0.5 and absf(front - back) < 0.05, "custom/a page's two sides are lit alike", "%.3f, %.3f" % [front, back])
 	page.set_shader_parameter("paper_tint", Color(0, 0, 0))
 	_ok(await _center_red(viewport) < front * 0.5, "custom/a parameter set later reaches the picture")
 	page.set_shader_parameter("paper_tint", Color.WHITE)
+	lighting._on_volume_changed(level.call(0.0))
+	var was: bool = QualityManager.screen_lights_enabled
+	QualityManager.screen_lights_enabled = true
+	QualityManager.apply_screen_lights()
+	var screen := ScreenCastLight.new()
+	screen.position.z = 1.4
+	room.add_child(screen)
+	screen.show_solid(Color.WHITE)
+	card.rotation.y = 0.0
+	card.reset_physics_interpolation()
+	var prop := StandardMaterial3D.new()
+	for look: Material in [page, prop]:
+		card.set_surface_override_material(0, look)
+		PropLighting.material_changed(card)
+		screen.rotation.y = 0.0
+		screen.reset_physics_interpolation()
+		var glowing := await _center_red(viewport)
+		screen.rotation.y = PI
+		screen.reset_physics_interpolation()
+		var turned := await _center_red(viewport)
+		_ok(glowing > 0.4 and turned < 0.02, "glow/a lit screen lights what it faces and nothing behind it", "%.3f, %.3f" % [glowing, turned])
+	screen.rotation.y = 0.0
+	screen.reset_physics_interpolation()
+	QualityManager.screen_lights_enabled = false
+	screen.refresh_output()
+	_ok(await _center_red(viewport) < 0.02, "glow/Screen Light off puts it out")
+	# Lit by hand, past the switch: only a shader without the glow in it stays dark.
+	lighting.set_process(false)
+	for slot: int in 3:
+		RenderingServer.global_shader_parameter_set(ScreenCastLight.GLOBALS[slot],
+			[Vector4(0, 0, 1.4, 5), Vector4(0, 0, -1, 0.2), Vector4(1, 1, 1, 0)][slot])
+	for look: Material in [page, prop]:
+		card.set_surface_override_material(0, look)
+		PropLighting.material_changed(card)
+		ScreenCastLight.compile_glow(true)
+		var built := await _center_red(viewport)
+		ScreenCastLight.compile_glow(false)
+		var bare := await _center_red(viewport)
+		_ok(built > 0.4 and bare < 0.02, "glow/taken out of the shader with the switch", "%.3f, %.3f" % [built, bare])
+	for slot: int in 3:
+		RenderingServer.global_shader_parameter_set(ScreenCastLight.GLOBALS[slot], ScreenCastLight._published[slot])
+	lighting.set_process(true)
+	ScreenCastLight.compile_glow(was)
+	QualityManager.screen_lights_enabled = was
+	screen.free()
+	card.set_surface_override_material(0, page)
 	lighting.free()
 	var lamp := OmniLight3D.new()
 	lamp.position.z = 1.5

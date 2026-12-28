@@ -362,6 +362,7 @@ func _ready() -> void:
 	load_prefs()
 	# load_prefs restores the saved foveation, which would undo a boot override.
 	_read_vrs_overrides()
+	ScreenCastLight.compile_glow(screen_lights_enabled)   # before a room loads the shaders
 	adjust_lights()
 	apply_render_scale()
 	RenderingServer.global_shader_parameter_set(&"path_traced", effective_path_tracing())
@@ -2394,6 +2395,7 @@ func set_glow_enabled(on: bool) -> void:
 
 func set_screen_lights_enabled(on: bool) -> void:
 	screen_lights_enabled = on
+	ScreenCastLight.compile_glow(on)
 	apply_screen_lights()
 	save_prefs()
 
@@ -2401,6 +2403,8 @@ func set_screen_lights_enabled(on: bool) -> void:
 ## Every live ScreenCastLight re-reads the switch; a light born later reads it
 ## on its own first output.
 func apply_screen_lights() -> void:
+	if screen_lights_enabled:
+		ScreenCastLight.compile_glow(true)
 	get_tree().call_group(ScreenCastLight.GROUP, "refresh_output")
 
 

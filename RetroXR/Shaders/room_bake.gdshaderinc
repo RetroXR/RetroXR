@@ -2,6 +2,8 @@
 // is drawn. PropLighting._bake_variant adds this and a call at the end of fragment(). The volume and the look of a
 // surface are pbr_prop_unshaded's.
 
+#include "res://Shaders/screen_glow.gdshaderinc"
+
 uniform sampler3D gi_irr : filter_linear, repeat_disable;
 uniform sampler3D gi_dir : filter_linear, repeat_disable;
 uniform vec3 gi_min = vec3(0.0);
@@ -30,7 +32,8 @@ vec3 rb_lit(vec3 rb_albedo, vec3 rb_world, vec3 rb_n, vec3 rb_v, float rb_metal,
 	float rb_ndl = clamp((rb_d + RB_WRAP) / (1.0 + RB_WRAP), 0.0, 1.0);
 	float rb_nb = clamp(-rb_d, 0.0, 1.0);
 	float rb_far_side = 1.0 - rb_dr.a * (1.0 - rb_nb) * smoothstep(0.0, 0.35, rb_nb);
-	vec3 rb_light = mix(RB_OUTSIDE, rb_irr * (mix(rb_far_side, rb_ndl, rb_dr.a) + rb_back * rb_nb * rb_dr.a), rb_inside);
+	vec3 rb_light = mix(RB_OUTSIDE, rb_irr * (mix(rb_far_side, rb_ndl, rb_dr.a) + rb_back * rb_nb * rb_dr.a), rb_inside)
+		+ screen_glow(rb_world, rb_n);
 	vec3 rb_room = mix(RB_OUTSIDE, rb_irr, rb_inside);
 
 	vec3 rb_r = reflect(-rb_v, rb_n);

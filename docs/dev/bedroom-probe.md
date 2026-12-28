@@ -288,6 +288,31 @@ setting it. Shadows and a custom `light()` (a disc's rainbow from a lamp) are no
 
 `prop_lighting_tests` `custom/` renders each one lit and dark. It needs a window, so CI skips it.
 
+### Screen Light on the bake
+
+A `ScreenCastLight` is a Light3D, so it reached nothing once the lights were detached. `ScreenCastLight.publish`
+now gives the two screens that light the most, as seen from the camera, to `screen_glow.gdshaderinc` as global
+uniforms, and the prop shader, the custom shaders' bake and the bedroom's shell add them. One cone a screen in the
+picture's mean color: no left and right, no highlight, no shadow. The Screen Light switch still starts off on a
+headset. Close to a set it is softer than the real lights were (`SG_SOFTEN`, and no nearer than half the picture's
+diagonal), or white paper burned out.
+
+Quest 3, 2026-12-27, bedroom, one pose, no core running, plugged in with the GPU level fixed at 4, eye buffer 1.0,
+2x MSAA, mean of four runs of 150 frames:
+
+| Screen Light | GPU ms |
+|---|---:|
+| off | 4.55 |
+| compiled in, no screen lit | 4.91 |
+| one screen | 5.34 |
+| two screens | 6.60 |
+
+So the switch takes the code out: `ScreenCastLight.compile_glow` writes the define in `screen_glow_switch.gdshaderinc`
+and every shader that includes it recompiles. Flipping it holds a frame for 0.4 to 0.7 s, 1.3 s the first time. Focus
+Mode only darkens the screens and recompiles nothing. A room's own TV counts as a screen: leave it out when timing one.
+
+The Chicago High-Rise's and the Starlight Arcade's own walls do not take it yet; what stands in them does.
+
 ### Historical trim comparison
 
 The following comparison predates the room-wide change. The probe step

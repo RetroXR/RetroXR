@@ -63,6 +63,69 @@ const SCREEN_LAYER := 1 << 9
 const GROUP := &"screen_cast_light"
 
 
+## What the headset's unshaded surfaces are lit with (screen_glow.gdshaderinc), as last set: [at, axis, rgb] twice.
+static var _published: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO]
+const GLOBALS: Array[StringName] = [&"screen_glow_at_a", &"screen_glow_axis_a", &"screen_glow_rgb_a",
+	&"screen_glow_at_b", &"screen_glow_axis_b", &"screen_glow_rgb_b"]
+
+
+static var _glow_switch: ShaderInclude = null
+
+
+## Build the glow into those surfaces' shaders, or take it out: compiled in and dark it still cost a Quest 3 0.23 ms.
+## Every shader that includes it recompiles, so only the player's own switch takes it out (Focus Mode only goes dark).
+static func compile_glow(on: bool) -> void:
+	if _glow_switch == null:
+		if not on:
+			return
+		_glow_switch = load("res://Shaders/screen_glow_switch.gdshaderinc")
+	var code := "#define SCREEN_GLOW\n" if on else "\n"
+	if _glow_switch.code != code:
+		_glow_switch.code = code
+
+
+## Give those surfaces the two screens in `room` that light the most as seen from `eye`; none without a room.
+static func publish(room: Node, eye := Vector3.ZERO) -> void:
+	var best: Array = []
+	if room != null and room.is_inside_tree():
+		for n: Node in room.get_tree().get_nodes_in_group(GROUP):
+			var light := n as ScreenCastLight
+			if light == null or not light.is_visible_in_tree() or not room.is_ancestor_of(light) or PropLighting.skipped(light):
+				continue
+			var rgb := light.emitted()
+			var weight := rgb.dot(Vector3(0.2126, 0.7152, 0.0722)) / maxf(light.global_position.distance_to(eye), 0.3)
+			if weight > 0.0:
+				best.append([weight, light, rgb])
+		best.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	for slot in 2:
+		var at := Vector4.ZERO
+		var axis := Vector4.ZERO
+		var color := Vector4.ZERO
+		if slot < best.size():
+			var light: ScreenCastLight = best[slot][1]
+			var p := light.global_position
+			var d := -light.global_basis.z.normalized()
+			var c: Vector3 = best[slot][2]
+			at = Vector4(p.x, p.y, p.z, light.spot_range)
+			axis = Vector4(d.x, d.y, d.z, light._screen_size_m.length() * 0.5)
+			color = Vector4(c.x, c.y, c.z, 0.0)
+		var values: Array[Vector4] = [at, axis, color]
+		for i in 3:
+			if _published[slot * 3 + i] != values[i]:
+				_published[slot * 3 + i] = values[i]
+				RenderingServer.global_shader_parameter_set(GLOBALS[slot * 3 + i], values[i])
+
+
+## Its three lights' color times energy together, linear.
+func emitted() -> Vector3:
+	var sum := Vector3.ZERO
+	for light: SpotLight3D in [self, _left_light, _right_light]:
+		if light != null and light.visible:
+			var c := light.light_color.srgb_to_linear()
+			sum += Vector3(c.r, c.g, c.b) * light.light_energy
+	return sum
+
+
 static func screens_on_own_layer() -> bool:
 	return RenderingServer.get_current_rendering_method() == "mobile"
 

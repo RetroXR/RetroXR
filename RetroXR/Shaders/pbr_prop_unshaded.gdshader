@@ -139,6 +139,8 @@ const float METAL_FLOOR = 0.3;
 const float DIELECTRIC_F0 = 0.04;
 const float METAL_CEILING = 1.6;
 
+#include "res://Shaders/screen_glow.gdshaderinc"
+
 varying vec3 v_world_pos;
 varying vec3 v_world_normal;
 // NO_NORMAL_MAP (PropLighting._without_normal_map, for every surface with no normal map: 87% of the prop
@@ -298,7 +300,7 @@ void fragment() {
 	float far_side = 1.0 - FAR_SIDE_DIP * dr.a * (1.0 - nb) * smoothstep(0.0, 0.35, nb);
 	vec3 lit = irr * mix(far_side, ndl, dr.a);
 
-	vec3 light = mix(outside_light, lit, inside);
+	vec3 light = mix(outside_light, lit, inside) + screen_glow(v_world_pos, n);
 	vec3 colour = base * light;
 	// What the surface mirrors, shared by a metal and by plastic. No probe or
 	// cube map here: the volume's dominant light direction stands in for the

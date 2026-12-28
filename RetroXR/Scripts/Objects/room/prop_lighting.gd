@@ -525,6 +525,9 @@ func _draw_native(base: BaseMaterial3D, entry: Dictionary) -> void:
 ## looks left its lens black.
 func _process(delta: float) -> void:
 	_settle_leaving()
+	if _active == self:
+		var camera := get_viewport().get_camera_3d()
+		ScreenCastLight.publish(_room, camera.global_position if camera != null else Vector3.ZERO)
 	_recheck_in -= delta
 	var full := _recheck_in <= 0.0
 	if full:
@@ -711,6 +714,7 @@ func _is_ours(shader: Shader) -> bool:
 func _exit_tree() -> void:
 	if _active == self:
 		_active = null
+		ScreenCastLight.publish(null)
 	if get_tree().node_added.is_connected(_on_node_added):
 		get_tree().node_added.disconnect(_on_node_added)
 	if get_tree().node_removed.is_connected(_on_node_removed):

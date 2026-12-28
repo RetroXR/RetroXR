@@ -27,6 +27,8 @@
 // array, whose alpha carries an energy and so cannot be a `source_color`
 // uniform. One converter in `shell_lighting.gd` handles them all rather than
 // half being converted by the engine and half not.
+#include "res://Shaders/screen_glow.gdshaderinc"
+
 uniform vec3 ambient_sky = vec3(0.35, 0.33, 0.30);
 uniform vec3 ambient_ground = vec3(0.16, 0.14, 0.13);
 uniform float ambient_energy : hint_range(0.0, 4.0) = 1.0;
@@ -74,7 +76,7 @@ vec3 shell_gi_irradiance(vec3 world_pos, vec3 n) {
 	vec3 uvw = clamp((world_pos - gi_min) / gi_size, vec3(0.0), vec3(1.0));
 	vec4 dr = texture(gi_dir, uvw);
 	vec3 l = normalize(dr.rgb * 2.0 - 1.0);
-	return texture(gi_irr, uvw).rgb * gi_tint * mix(1.0, shell_wrapped_ndl(n, l), dr.a);
+	return texture(gi_irr, uvw).rgb * gi_tint * mix(1.0, shell_wrapped_ndl(n, l), dr.a) + screen_glow(world_pos, n);
 }
 
 
