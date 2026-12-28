@@ -1,0 +1,95 @@
+From 383fb9baf14a3e35a8171980f771b0f8e36dab11 Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Mon, 28 Dec 2026 14:47:31 -0500
+Subject: [PATCH] 3D shaders: replacing one no longer frees its pipelines twice
+ or leaks it
+
+set_code() marked the version dirty before clear_pipelines(). A pipeline still
+queued then rebuilt the version, which freed the pipelines made with the old
+code, and clearing them freed them again: "Attempted to free invalid ID". They
+are cleared first now, as the canvas shaders do.
+
+The old variants were freed at the first use of the new code. On a loading
+thread that free is refused, and the shader leaked. version_free_replaced()
+frees them on the render thread, right after the code is set.
+---
+ .../scene_shader_forward_clustered.cpp               |  5 +++++
+ .../forward_mobile/scene_shader_forward_mobile.cpp   |  5 +++++
+ servers/rendering/renderer_rd/shader_rd.cpp          | 12 ++++++++++++
+ servers/rendering/renderer_rd/shader_rd.h            |  3 +++
+ 4 files changed, 25 insertions(+)
+
+diff --git a/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.cpp b/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.cpp
+index ab3a4a9f4b..e47bd4d52e 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.cpp
+@@ -231,7 +231,12 @@ void SceneShaderForwardClustered::ShaderData::set_code(const String &p_code) {
+ 	print_line("\n**vertex_globals:\n" + gen_code.stage_globals[ShaderCompiler::STAGE_VERTEX]);
+ 	print_line("\n**fragment_globals:\n" + gen_code.stage_globals[ShaderCompiler::STAGE_FRAGMENT]);
+ #endif
++	// Before the version is marked dirty: a pipeline still compiling would rebuild it, which frees the pipelines made with
++	// the old one, and clearing them below would free them a second time.
++	pipeline_hash_map.clear_pipelines();
++
+ 	SceneShaderForwardClustered::singleton->shader.version_set_code(version, gen_code.code, gen_code.uniforms, gen_code.stage_globals[ShaderCompiler::STAGE_VERTEX], gen_code.stage_globals[ShaderCompiler::STAGE_FRAGMENT], gen_code.defines);
++	SceneShaderForwardClustered::singleton->shader.version_free_replaced(version);
+ 
+ 	ubo_size = gen_code.uniform_total_size;
+ 	ubo_offsets = gen_code.uniform_offsets;
+diff --git a/servers/rendering/renderer_rd/forward_mobile/scene_shader_forward_mobile.cpp b/servers/rendering/renderer_rd/forward_mobile/scene_shader_forward_mobile.cpp
+index c6551a2c92..3715774c33 100644
+--- a/servers/rendering/renderer_rd/forward_mobile/scene_shader_forward_mobile.cpp
++++ b/servers/rendering/renderer_rd/forward_mobile/scene_shader_forward_mobile.cpp
+@@ -245,7 +245,12 @@ void SceneShaderForwardMobile::ShaderData::set_code(const String &p_code) {
+ 	print_line("\n**fragment_globals:\n" + gen_code.stage_globals[ShaderCompiler::STAGE_FRAGMENT]);
+ #endif
+ 
++	// Before the version is marked dirty: a pipeline still compiling would rebuild it, which frees the pipelines made with
++	// the old one, and clearing them below would free them a second time.
++	pipeline_hash_map.clear_pipelines();
++
+ 	SceneShaderForwardMobile::singleton->shader.version_set_code(version, gen_code.code, gen_code.uniforms, gen_code.stage_globals[ShaderCompiler::STAGE_VERTEX], gen_code.stage_globals[ShaderCompiler::STAGE_FRAGMENT], gen_code.defines);
++	SceneShaderForwardMobile::singleton->shader.version_free_replaced(version);
+ 
+ 	ubo_size = gen_code.uniform_total_size;
+ 	ubo_offsets = gen_code.uniform_offsets;
+diff --git a/servers/rendering/renderer_rd/shader_rd.cpp b/servers/rendering/renderer_rd/shader_rd.cpp
+index 71bcfc8daf..7d5cf926f1 100644
+--- a/servers/rendering/renderer_rd/shader_rd.cpp
++++ b/servers/rendering/renderer_rd/shader_rd.cpp
+@@ -996,6 +996,18 @@ bool ShaderRD::version_free(RID p_version) {
+ 	return true;
+ }
+ 
++void ShaderRD::version_free_replaced(RID p_version) {
++	Version *version = version_owner.get_or_null(p_version);
++	ERR_FAIL_NULL(version);
++
++	MutexLock lock(*version->mutex);
++
++	// Not dirty: the new code is in use already.
++	if (version->dirty) {
++		_clear_version(version);
++	}
++}
++
+ void ShaderRD::set_variant_enabled(int p_variant, bool p_enabled) {
+ 	ERR_FAIL_COND(version_owner.get_rid_count() > 0); //versions exist
+ 	ERR_FAIL_INDEX(p_variant, variants_enabled.size());
+diff --git a/servers/rendering/renderer_rd/shader_rd.h b/servers/rendering/renderer_rd/shader_rd.h
+index a8e620ffe7..fb7d1ac361 100644
+--- a/servers/rendering/renderer_rd/shader_rd.h
++++ b/servers/rendering/renderer_rd/shader_rd.h
+@@ -241,6 +241,9 @@ public:
+ 	bool version_is_valid(RID p_version);
+ 
+ 	bool version_free(RID p_version);
++	// Render thread only: frees what was compiled from the code version_set_code() has replaced. Left to the first use of
++	// the new code, a pool thread may get there first, and it cannot free.
++	void version_free_replaced(RID p_version);
+ 
+ 	// Enable/disable variants for things that you know won't be used at engine initialization time .
+ 	void set_variant_enabled(int p_variant, bool p_enabled);
+-- 
+2.55.0.windows.3
+

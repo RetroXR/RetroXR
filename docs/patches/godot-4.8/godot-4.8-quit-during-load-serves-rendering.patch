@@ -1,0 +1,35 @@
+From 8fd75da332bc6770b88f3de117891d675dba8163 Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Mon, 28 Dec 2026 15:07:52 -0500
+Subject: [PATCH] ResourceLoader: quitting during a load no longer hangs
+ without a render thread
+
+clear_thread_load_tasks() waits on the main thread for the loads in progress.
+With thread_model single-safe (Linux, macOS) the rendering server answers on
+that same thread, so a load that asked it something waited for good. It is
+synced in the loop now, as exit_languages_threads() does.
+
+engine_load_tests' render_thread_waits_3_loads with 3 workers on 4 cores: 8 of
+52 runs never closed before, 0 of 366 since.
+---
+ core/io/resource_loader.cpp | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/core/io/resource_loader.cpp b/core/io/resource_loader.cpp
+index b05e9d59f0..c99a96a0ca 100644
+--- a/core/io/resource_loader.cpp
++++ b/core/io/resource_loader.cpp
+@@ -1673,6 +1673,10 @@ void ResourceLoader::clear_thread_load_tasks() {
+ 		if (MessageQueue::get_singleton()) {
+ 			MessageQueue::get_singleton()->flush();
+ 		}
++		// RetroXR: a load may be waiting for the rendering server, which without a thread of its own answers on this one.
++		if (RenderingServer::get_singleton()) {
++			_ensure_load_progress();
++		}
+ 
+ 		OS::get_singleton()->delay_usec(1000);
+ 
+-- 
+2.55.0.windows.3
+

@@ -55,3 +55,5 @@ godot-4.8-gdscript-lent-compile-lock.patch
 godot-4.8-resource-loader-waits-never-stall.patch
 godot-4.8-lent-lock-waits-for-its-borrower.patch
 godot-4.8-direct-pass-buffers.patch
+godot-4.8-replaced-shader-freed-once.patch
+godot-4.8-quit-during-load-serves-rendering.patch

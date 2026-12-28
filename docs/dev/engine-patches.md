@@ -5,8 +5,8 @@ Moved verbatim out of `CLAUDE.md` on 2026-09-18; `CLAUDE.md` keeps the summary a
 ### Godot 4.8 (2026-12-04): the engine every build ships now
 
 The project moved to 4.8 on 2026-12-04. The engine is upstream 4.8-stable (`6b1d9928da`, merged 2026-12-11; RC 3,
-`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 57 commits in `docs/patches/godot-4.8/series`, on
-branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`82e1cd91a8`, the 57th patch on the 4.8-stable merge `a76bd8e473`; `1ff9cf4aac` and its revert `8f40a583c7` before it come to nothing). Everything
+`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 59 commits in `docs/patches/godot-4.8/series`, on
+branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`8fd75da332`, the 59th patch on the 4.8-stable merge `a76bd8e473`; `1ff9cf4aac` and its revert `8f40a583c7` before it come to nothing). Everything
 below about the 4.7.2 patches still describes what each one does; how the 4.8 set differs:
 
 - **Carried over unchanged** (12): the discardable scene buffers and their subsampled twins, every clear
@@ -266,6 +266,15 @@ All tests: Windows editor, 3 to 6 workers.
   `hint_screen_texture` or `hint_depth_texture` material), and it stays until the buffers are next configured. New engine
   code that takes `RB_TEX_COLOR` / `RB_TEX_DEPTH` by name must call the ensure first. Numbers: performance.md,
   "Qualcomm's best practices, checked".
+- `replaced-shader-freed-once` (`383fb9baf1`, 2026-12-28): replacing a 3D shader's code (Screen Light does it to every shader
+  that takes the glow) while a pipeline of it was still queued freed its pipelines twice, "Attempted to free invalid ID", and
+  a new shader first used by a loading thread leaked the old one, "free_rid can only be called from the render thread". The
+  first is upstream's too. A small project with 4 workers: errors in most runs before, none since, both renderers.
+  Quest 3, the same probe: 218 double frees and 252 leaks before, none since; GPU time unchanged.
+- `quit-during-load-serves-rendering` (`8fd75da332`, 2026-12-28): `quit-serve-rendering-server` above, for the wait before it:
+  `clear_thread_load_tasks()` waits for the loads in progress, and with `thread_model` 1 one that asked the rendering server
+  something hung the quit. 8 of 52 runs of `engine_load_tests`' three-worker case never closed, 0 of 487 since. The suite
+  passes either way: it looks for FINISHED, not for the exit.
 
 `engine_load_tests` holds all of these: each case is a small project run by the engine under test and stopped when it
 hangs. Red on every engine that lacks one of them, the control never. The main thread's half has its own case, as no
