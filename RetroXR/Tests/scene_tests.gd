@@ -2176,10 +2176,17 @@ func _test_thumbnail() -> void:
 		"thumbnail/the menu is moved to its own layer, not hidden")
 	SceneThumbnail._put_back(aside)
 	_eq(glass.layers, 5, "thumbnail/and back onto the layers it had")
+	# A panel closed while the picture is taken: the ones after it are put back all the same.
+	var other := MeshInstance3D.new()
+	other.layers = 3
+	other.add_to_group(SceneThumbnail.HIDDEN_GROUP)
+	add_child(other)
 	aside = SceneThumbnail._set_aside(get_tree())
+	_eq(aside.size(), 2, "thumbnail/two panels are left out")
 	screen.free()
 	SceneThumbnail._put_back(aside)
-	_ok(true, "thumbnail/a menu freed mid-picture is not put back")
+	_eq(other.layers, 3, "thumbnail/a panel freed mid-picture does not keep the next one aside")
+	other.free()
 
 	# The periodic autosave writes the slot and draws nothing; the SCENE tab asks
 	# for the picture the slot is then owed.

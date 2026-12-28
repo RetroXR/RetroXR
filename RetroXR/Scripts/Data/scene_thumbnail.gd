@@ -151,25 +151,33 @@ static func capture(path: String) -> bool:
 
 
 ## Everything drawn under a shown HIDDEN_GROUP node, onto HIDDEN_LAYER alone.
-## Returns what each was on, for _put_back().
-static func _set_aside(tree: SceneTree) -> Dictionary[VisualInstance3D, int]:
-	var was: Dictionary[VisualInstance3D, int] = {}
+## Returns what each was on, for _put_back(), by instance id: a panel can be freed
+## while the picture is taken, and a typed Dictionary with a freed object for a key
+## stops its loop there (a release build reads the freed object instead).
+static func _set_aside(tree: SceneTree) -> Dictionary[int, int]:
+	var was: Dictionary[int, int] = {}
 	for node: Node in tree.get_nodes_in_group(HIDDEN_GROUP):
 		var n3 := node as Node3D
 		if n3 == null or not n3.is_visible_in_tree():
 			continue
 		for part: Node in [n3] + n3.find_children("*", "VisualInstance3D", true, false):
 			var drawn := part as VisualInstance3D
-			if drawn != null and not was.has(drawn):
-				was[drawn] = drawn.layers
+			if drawn != null and not was.has(drawn.get_instance_id()):
+				was[drawn.get_instance_id()] = drawn.layers
 				drawn.layers = HIDDEN_LAYER
 	return was
 
 
-static func _put_back(was: Dictionary[VisualInstance3D, int]) -> void:
-	for part: Variant in was:
-		if is_instance_valid(part):
-			(part as VisualInstance3D).layers = was[part]
+static func _put_back(was: Dictionary[int, int]) -> void:
+	var gone := 0
+	for id in was:
+		var part := instance_from_id(id) as VisualInstance3D
+		if part != null:
+			part.layers = was[id]
+		else:
+			gone += 1
+	if gone > 0:
+		print("[SceneThumbnail] %d of %d left out were freed while the picture was taken" % [gone, was.size()])
 
 
 ## Whether a slot's picture is missing or older than the slot's own file beside
