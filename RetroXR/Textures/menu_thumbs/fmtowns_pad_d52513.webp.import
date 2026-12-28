@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://pwbcp7x58ir"
-path="res://.godot/imported/fmtowns_pad_d52513.webp-2e62eac25984fe7d294088479a0ddeeb.ctex"
+path.s3tc="res://.godot/imported/fmtowns_pad_d52513.webp-2e62eac25984fe7d294088479a0ddeeb.s3tc.ctex"
+path.etc2="res://.godot/imported/fmtowns_pad_d52513.webp-2e62eac25984fe7d294088479a0ddeeb.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/fmtowns_pad_d52513.webp"
-dest_files=["res://.godot/imported/fmtowns_pad_d52513.webp-2e62eac25984fe7d294088479a0ddeeb.ctex"]
+dest_files=["res://.godot/imported/fmtowns_pad_d52513.webp-2e62eac25984fe7d294088479a0ddeeb.s3tc.ctex", "res://.godot/imported/fmtowns_pad_d52513.webp-2e62eac25984fe7d294088479a0ddeeb.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

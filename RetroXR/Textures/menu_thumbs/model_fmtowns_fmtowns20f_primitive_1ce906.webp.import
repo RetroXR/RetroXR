@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://mhb04ag8aijl"
-path="res://.godot/imported/model_fmtowns_fmtowns20f_primitive_1ce906.webp-153adc8fc2e0f5bb1dd21451deeb858d.ctex"
+path.s3tc="res://.godot/imported/model_fmtowns_fmtowns20f_primitive_1ce906.webp-153adc8fc2e0f5bb1dd21451deeb858d.s3tc.ctex"
+path.etc2="res://.godot/imported/model_fmtowns_fmtowns20f_primitive_1ce906.webp-153adc8fc2e0f5bb1dd21451deeb858d.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/model_fmtowns_fmtowns20f_primitive_1ce906.webp"
-dest_files=["res://.godot/imported/model_fmtowns_fmtowns20f_primitive_1ce906.webp-153adc8fc2e0f5bb1dd21451deeb858d.ctex"]
+dest_files=["res://.godot/imported/model_fmtowns_fmtowns20f_primitive_1ce906.webp-153adc8fc2e0f5bb1dd21451deeb858d.s3tc.ctex", "res://.godot/imported/model_fmtowns_fmtowns20f_primitive_1ce906.webp-153adc8fc2e0f5bb1dd21451deeb858d.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
