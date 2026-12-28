@@ -5,8 +5,8 @@ Moved verbatim out of `CLAUDE.md` on 2026-09-18; `CLAUDE.md` keeps the summary a
 ### Godot 4.8 (2026-12-04): the engine every build ships now
 
 The project moved to 4.8 on 2026-12-04. The engine is upstream 4.8-stable (`6b1d9928da`, merged 2026-12-11; RC 3,
-`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 55 commits in `docs/patches/godot-4.8/series`, on
-branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`31f3050f1c`, the 55th patch on the 4.8-stable merge `a76bd8e473`; `1ff9cf4aac` and its revert `8f40a583c7` before it come to nothing). Everything
+`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 56 commits in `docs/patches/godot-4.8/series`, on
+branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`c33ae5853a`, the 56th patch on the 4.8-stable merge `a76bd8e473`; `1ff9cf4aac` and its revert `8f40a583c7` before it come to nothing). Everything
 below about the 4.7.2 patches still describes what each one does; how the 4.8 set differs:
 
 - **Carried over unchanged** (12): the discardable scene buffers and their subsampled twins, every clear
@@ -231,7 +231,7 @@ the frame begins, and the same with the GPU at 100% (46 fps).
 
 Read out of the code after Quest 2 players of v0.20.0-beta.1 were stuck on "RESTORING OBJECTS 0 / 125". **That this is what
 they hit is NOT proven**: no log of theirs, no Quest run, and the old engine restored the 90s bedroom 50 of 50 times here.
-All tests: Windows editor, 4 workers.
+All tests: Windows editor, 3 to 6 workers.
 
 - `resource-loader-pool-run-no-lock` (`f5b7aa59cc`): **ours**, from the leftover-run patch below, so in v0.20.0-beta.1 and
   not in v0.19.1. A pool run counted itself out under `thread_load_mutex`, after giving up its reference to the token;
@@ -254,10 +254,13 @@ All tests: Windows editor, 4 workers.
     and that one was not looking. It takes one job at a time now and looks again after each, and says so meanwhile.
   - **A lent lock on its way back.** The lender left the list of waiting threads before it had its lock, so a borrower
     that came to wait for it then saw no ring.
+- `lent-lock-waits-for-its-borrower` (`c33ae5853a`, 2026-12-27): the last of those was half done. The lender stayed in the
+  list as waiting for the load it had waited for, which is over by then, so only a borrower doing that very load saw the
+  ring; with a third thread between the two both still slept (4 of 4 runs). It waits for what its borrower is doing now.
 
 `engine_load_tests` holds all of these: each case is a small project run by the engine under test and stopped when it
-hangs. On the engine before these patches 6 of its 7 cases hang, on the one with only the first two 4 of 7; the control
-passes on both.
+hangs. Red on every engine that lacks one of them, the control never. The main thread's half has its own case, as no
+Windows or Quest build draws there.
 
 **What the second one changed for the game: a thread in the middle of a load runs nothing in the pool but what it waits
 for.** It used to pick up other low-priority jobs while it waited, past the pool's limit for them (one slot with 4 workers),

@@ -1,0 +1,53 @@
+From c33ae5853a58bbb4c84216fed93067be3cb9f515 Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Sun, 27 Dec 2026 23:40:30 -0500
+Subject: [PATCH] LendableMutex: a lender that wants its lock back waits for
+ its borrower
+
+It stayed listed as waiting for the load it had waited for, which is over by
+then. A borrower that came to wait for the lender saw the ring only when it was
+doing that very load itself; with a third thread between the two, both slept
+for good. From the moment its own wait ends the lender now counts as waiting
+for what the borrower is in the middle of.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ core/os/lendable_mutex.cpp | 2 ++
+ core/os/lendable_mutex.h   | 1 +
+ 2 files changed, 3 insertions(+)
+
+diff --git a/core/os/lendable_mutex.cpp b/core/os/lendable_mutex.cpp
+index d000ecc141..7ac39ef353 100644
+--- a/core/os/lendable_mutex.cpp
++++ b/core/os/lendable_mutex.cpp
+@@ -115,6 +115,7 @@ void ThreadWait::end() {
+ 				}
+ 				break;
+ 			}
++			awaited = lent_for; // What it waited for is done, by whichever thread. From here on it waits for the borrower.
+ 		}
+ 		// Still in the list: the borrower may come to wait for what this thread is in the middle of, and that is a ring.
+ 		lent_mutex->_take_back(id);
+@@ -221,6 +222,7 @@ bool ThreadWait::_lend_to_caller(Thread::ID p_holder, uint32_t p_holder_level, c
+ 		if (E->thread_id == p_holder && E->level > p_holder_level && E->pass != last_pass && E->_leads_to(ThreadWork::current)) {
+ 			outermost->lent = p_mutex;
+ 			outermost->loan_id = p_loan_id;
++			outermost->lent_for = ThreadWork::current->work;
+ 			return true;
+ 		}
+ 	}
+diff --git a/core/os/lendable_mutex.h b/core/os/lendable_mutex.h
+index 2268eba2cf..26dc2045ac 100644
+--- a/core/os/lendable_mutex.h
++++ b/core/os/lendable_mutex.h
+@@ -104,6 +104,7 @@ class ThreadWait {
+ 
+ 	const LendableMutex *lent = nullptr; // Until it is back.
+ 	uint64_t loan_id = 0;
++	const void *lent_for = nullptr; // What the borrower was in the middle of. It is not done before the lock is back.
+ 
+ 	bool _leads_to(const ThreadWork *p_performing);
+ 	static void _loan_is_back(uint64_t p_loan_id);
+-- 
+2.55.0.windows.3
+

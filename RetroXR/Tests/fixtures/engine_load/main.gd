@@ -53,7 +53,7 @@ func _join(threads: Array[Thread]) -> void:
 
 # What the game does for every file it loads ahead: ask, look until it is there, take it.
 func ask_look_take() -> void:
-	var dir := "user://take_%d" % OS.get_process_id()
+	var dir := "res://take" # In the copy the suite made, which goes with it.
 	DirAccess.make_dir_recursive_absolute(dir)
 	var paths: Array[String] = []
 	for i in 200:
@@ -68,9 +68,6 @@ func ask_look_take() -> void:
 		while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			pass
 		got += int(ResourceLoader.load_threaded_get(path) is Gradient)
-	for path in paths:
-		DirAccess.remove_absolute(path)
-	DirAccess.remove_absolute(dir)
 	check(got == 1500, "every file arrived (%d)" % got)
 	finish()
 
@@ -120,12 +117,13 @@ func render_thread_waits_2_loads() -> void:
 
 func _render_thread_waits(loads: int) -> void:
 	var last: String = ["a", "b", "c"][loads - 1]
+	var mesh := RenderingServer.mesh_create()
 	Loader.steps["res://a.zz"] = func() -> void:
 		mark("a")
 		until("render")
 		until(last)
 		OS.delay_msec(100)
-		RenderingServer.force_sync()
+		RenderingServer.mesh_get_surface_count(mesh) # An answer it has to wait for, whichever thread draws.
 		say("a: the render thread has answered")
 	Loader.steps["res://b.zz"] = func() -> void:
 		mark("b")
@@ -142,7 +140,8 @@ func _render_thread_waits(loads: int) -> void:
 			until("b")
 			ResourceLoader.load("res://c.zz"), true))
 	RenderingServer.call_on_render_thread(func() -> void:
-		check(OS.get_thread_caller_id() != OS.get_main_thread_id(), "the render thread is one of its own")
+		var separate: bool = int(ProjectSettings.get_setting("rendering/driver/threads/thread_model")) == 2
+		check((OS.get_thread_caller_id() != OS.get_main_thread_id()) == separate, "drawn on the thread this leg is about")
 		mark("render")
 		until(last)
 		OS.delay_msec(300)
@@ -154,6 +153,7 @@ func _render_thread_waits(loads: int) -> void:
 		OS.delay_msec(2)
 	for id in jobs:
 		WorkerThreadPool.wait_for_task_completion(id)
+	RenderingServer.free_rid(mesh)
 	finish()
 
 
@@ -208,6 +208,45 @@ func lock_on_its_way_back() -> void:
 		say("D: has x")
 	var threads: Array[Thread] = []
 	for path: String in ["res://y.zz", "res://z.zz", "res://x.zz"]:
+		var t := Thread.new()
+		threads.append(t)
+		t.start(func() -> void: ResourceLoader.load(path))
+		OS.delay_msec(30)
+	await _join(threads)
+	finish()
+
+
+# The same with a third thread between the two. H, loading y, holds the script lock and waits for x; C, loading x, waits
+# for z; B, loading z, has borrowed the lock and waits for y. C breaks that ring and finishes z and x, so H waits for its
+# lock alone, and B, which is not loading what H waited for, still for y.
+func lock_on_its_way_back_past_a_third() -> void:
+	var z_runs := [0]
+	Loader.steps["res://x.zz"] = func() -> void:
+		mark("x")
+		until("z")
+		until("h")
+		OS.delay_msec(100)
+		mark("c")
+		ResourceLoader.load("res://z.zz")
+		say("C: has z")
+	Loader.steps["res://z.zz"] = func() -> void:
+		z_runs[0] += 1
+		if z_runs[0] > 1:
+			say("z: loaded in B's place")
+			return
+		mark("z")
+		until("c")
+		OS.delay_msec(150)
+		ResourceLoader.load("res://needs_y.gd")
+		say("B: has its script")
+	Loader.steps["res://y.zz"] = func() -> void:
+		until("x")
+		until("z")
+		mark("h")
+		ResourceLoader.load("res://needs_x.gd")
+		say("H: has its script")
+	var threads: Array[Thread] = []
+	for path: String in ["res://x.zz", "res://z.zz", "res://y.zz"]:
 		var t := Thread.new()
 		threads.append(t)
 		t.start(func() -> void: ResourceLoader.load(path))

@@ -14,7 +14,10 @@ const FIXTURE := "res://Tests/fixtures/engine_load"
 const AT_ONCE := 4 # Legs running at a time: a CI runner has four cores.
 const TIMEOUT_S := 60 # A leg takes 1 to 5 s on an idle PC. `-- --leg-seconds=N` for a run meant to be red.
 
-# leg, workers, how many GOOD lines it says, what it proves
+const NAME := "RetroXR engine_load_tests" # The small project's, and so its folder beside the game's own data.
+
+# leg, workers, how many GOOD lines it says, what it proves; drawn on a thread of its own, or on the main one as on Linux
+# and macOS where a fifth value says so
 const LEGS: Array[Array] = [
 	["ask_look_take", 4, 1, "a load taken the moment it is done"],
 	["script_needs_scene", 4, 2, "a script and a scene that need each other's locks"],
@@ -22,8 +25,10 @@ const LEGS: Array[Array] = [
 	["render_thread_waits_2_loads", 6, 1, "CONTROL: the render thread waits for jobs, workers to spare"],
 	["render_thread_waits_2_loads", 4, 1, "the render thread waits for jobs, two loads and four workers"],
 	["render_thread_waits_3_loads", 5, 1, "the render thread waits for jobs, three loads and five workers"],
+	["render_thread_waits_3_loads", 3, 1, "the main thread draws and waits for jobs, three loads and three workers", 1],
 	["ring_closed_late", 6, 0, "a ring that closes after one of its threads began to wait"],
 	["lock_on_its_way_back", 6, 0, "a script lock wanted back while its borrower waits for its owner"],
+	["lock_on_its_way_back_past_a_third", 6, 0, "the same, the borrower not loading what the owner waited for"],
 ]
 
 var _root := ProjectSettings.globalize_path("user://engine_load_%d" % OS.get_process_id())
@@ -52,6 +57,7 @@ func _ready() -> void:
 			_judge(run, timed_out)
 		await get_tree().create_timer(0.05).timeout
 	_remove(_root)
+	_remove(OS.get_user_data_dir().get_base_dir().path_join(NAME))
 	_finish()
 
 
@@ -65,10 +71,10 @@ func _start(index: int) -> Dictionary:
 		out.close()
 	var project := FileAccess.open(dir.path_join("project.godot"), FileAccess.WRITE)
 	project.store_string("\n".join([
-		"config_version=5", "[application]", 'config/name="RetroXR engine_load_tests"',
+		"config_version=5", "[application]", 'config/name="%s"' % NAME,
 		"[debug]", "file_logging/enable_file_logging.pc=false",
 		"[threading]", "worker_pool/max_threads=%d" % leg[1],
-		"[rendering]", "driver/threads/thread_model=2", ""]))
+		"[rendering]", "driver/threads/thread_model=%d" % (leg[4] if leg.size() > 4 else 2), ""]))
 	project.close()
 	var log_path := dir.path_join("run.log")
 	var pid := OS.create_process(OS.get_executable_path(), ["--headless", "--path", dir, "--log-file", log_path,
