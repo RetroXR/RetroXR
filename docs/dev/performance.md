@@ -2874,10 +2874,10 @@ GPU ms with that wall in view: 4.93 full, 5.00 half (6 runs of 100 frames each).
 same day (5.33 full, 5.37 half, one screen). The wall shaders were NOT tested: the probe found none of the ones it knew
 to change on a headset, where the bedroom's walls wear `bedroom_lightmap.gdshader`.
 
-**The eye pass's buffers: ~293 MB of graphics memory for nothing (a patch exists, NOT in the engine yet).** Drawing
-straight into the headset's image with foveation, Godot still allocates a plain color, depth and MSAA depth buffer that
-the pass never reads; and the ones it does draw into are `TRANSIENT` (tile memory only) in name alone, because
-`texture_create` overwrites `VMA_MEMORY_USAGE_GPU_LAZILY_ALLOCATED` with `AUTO_PREFER_DEVICE`. The patch makes the first
+**The eye pass's buffers: ~293 MB of graphics memory for nothing (fixed in engine `82e1cd91a8`).** Drawing
+straight into the headset's image with foveation, Godot still allocated a plain color, depth and MSAA depth buffer that
+the pass never reads; and the ones it does draw into were `TRANSIENT` (tile memory only) in name alone, because
+`texture_create` overwrote `VMA_MEMORY_USAGE_GPU_LAZILY_ALLOCATED` with `AUTO_PREFER_DEVICE`. The patch makes the first
 three only when something asks for them, gives the pass a transient depth buffer, and keeps the lazy usage. Two boots
 each, same APK with the library swapped, same room:
 
@@ -2887,8 +2887,27 @@ each, same APK with the library swapped, same room:
 | + the patch | 511 / 511 MB | 2,943 / 2,934 MB | 4.60 / 4.59 | 3.89 / 3.90 |
 
 Both transient buffers (71.5 MB each) land in memory type 8, lazily allocated, with 0 MB committed when made. A
-headset screenshot of the room looks the same on both. Not tried: MSAA off, foveation off, glow on, anything that reads
-the depth or color buffer (a `hint_screen_texture` material), a release build, desktop.
+headset screenshot of the room looks the same on both.
+
+**Every way the eye pass can draw, before it shipped** (one boot each engine, the furnished bedroom, a picture of every
+case): 2x / off / 4x MSAA, foveation on and off, glow on and off, a `SubViewport` on a card, the eye buffer resized, a
+material reading the screen and one reading depth. All 21 pictures match and the logs have the same errors. Graphics MB:
+
+| | old | new |
+|---|---:|---:|
+| 2x, foveation (what ships) | 803 | 510 |
+| 4x, foveation | 1,049 | 538 |
+| no MSAA, foveation | 631 | 523 |
+| 2x, no foveation | 755 | 538 |
+| 2x, foveation, glow | 878 | 845 |
+| 2x, foveation, a material that reads the screen / depth | 899 / 937 | 866 / 941 |
+
+So **one material with `hint_screen_texture` or `hint_depth_texture` in view costs a Quest most of the saving**, and
+3x the GPU time (4.6 -> 13.5 ms for a 60 cm card): the pass can no longer draw straight into the headset's image.
+Glow's time is noisy (6.2 to 8.7 ms within a boot): medians of three boots each 6.62 / 6.55 / 6.42 old, 6.95 / 6.57 / 6.70 new,
+so at most ~0.2 ms, and glow is off by default on a Quest.
+A release build gives the same (4.53 / 4.57 ms), and on a desktop 240 pictures of a test scene (Mobile and Forward+)
+match to 2 levels in 255.
 
 **`XR_KHR_vulkan_swapchain_format_list` is not offered** by the Quest 3's runtime (101 extensions enumerated, it is not
 among them), so there is nothing to turn on.

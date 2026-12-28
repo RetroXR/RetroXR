@@ -5,8 +5,8 @@ Moved verbatim out of `CLAUDE.md` on 2026-09-18; `CLAUDE.md` keeps the summary a
 ### Godot 4.8 (2026-12-04): the engine every build ships now
 
 The project moved to 4.8 on 2026-12-04. The engine is upstream 4.8-stable (`6b1d9928da`, merged 2026-12-11; RC 3,
-`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 56 commits in `docs/patches/godot-4.8/series`, on
-branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`c33ae5853a`, the 56th patch on the 4.8-stable merge `a76bd8e473`; `1ff9cf4aac` and its revert `8f40a583c7` before it come to nothing). Everything
+`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 57 commits in `docs/patches/godot-4.8/series`, on
+branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`82e1cd91a8`, the 57th patch on the 4.8-stable merge `a76bd8e473`; `1ff9cf4aac` and its revert `8f40a583c7` before it come to nothing). Everything
 below about the 4.7.2 patches still describes what each one does; how the 4.8 set differs:
 
 - **Carried over unchanged** (12): the discardable scene buffers and their subsampled twins, every clear
@@ -257,6 +257,15 @@ All tests: Windows editor, 3 to 6 workers.
 - `lent-lock-waits-for-its-borrower` (`c33ae5853a`, 2026-12-27): the last of those was half done. The lender stayed in the
   list as waiting for the load it had waited for, which is over by then, so only a borrower doing that very load saw the
   ring; with a third thread between the two both still slept (4 of 4 runs). It waits for what its borrower is doing now.
+- `direct-pass-buffers` (`82e1cd91a8`, 2026-12-28): ~290 MB of a Quest's graphics memory. A pass that draws straight into
+  the headset's image still had a color, a depth and an MSAA depth buffer made for it that it never reads; the mobile
+  renderer makes each when something first asks for it now (`RenderSceneBuffersRD::ensure_internal_texture()`,
+  `ensure_depth_texture()`; the clustered renderer still makes them all in `configure()`). The depth and MSAA color the
+  pass does draw into are `TRANSIENT`, and `texture_create()` asked for lazily allocated memory for those and then
+  overwrote it, so they had real memory. **What reads the color or depth brings its buffer back** (glow, a
+  `hint_screen_texture` or `hint_depth_texture` material), and it stays until the buffers are next configured. New engine
+  code that takes `RB_TEX_COLOR` / `RB_TEX_DEPTH` by name must call the ensure first. Numbers: performance.md,
+  "Qualcomm's best practices, checked".
 
 `engine_load_tests` holds all of these: each case is a small project run by the engine under test and stopped when it
 hangs. Red on every engine that lacks one of them, the control never. The main thread's half has its own case, as no
