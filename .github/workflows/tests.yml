@@ -75,7 +75,7 @@ jobs:
     runs-on: windows-latest
     # The suites themselves are ~8 minutes; the rest is the extension build on a
     # cold cache. Bounded so a wedged run costs an hour, not the six-hour default.
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with: { submodules: recursive, lfs: true }
