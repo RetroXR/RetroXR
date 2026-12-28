@@ -292,7 +292,8 @@ setting it. Shadows and a custom `light()` (a disc's rainbow from a lamp) are no
 
 A `ScreenCastLight` is a Light3D, so it reached nothing once the lights were detached. `ScreenCastLight.publish`
 now gives the two screens that light the most, as seen from the camera, to `screen_glow.gdshaderinc` as global
-uniforms, and the prop shader, the custom shaders' bake and the bedroom's shell add them. One cone a screen in the
+uniforms, and the prop shader, the custom shaders' bake and the bedroom's shell add them. One beam a screen, fading with the
+squared cosine off its axis (a cone's edge showed as an oval on the wall), in the
 picture's mean color: no left and right, no highlight, no shadow. The Screen Light switch still starts off on a
 headset. Close to a set it is softer than the real lights were (`SG_SOFTEN`, and no nearer than half the picture's
 diagonal), or white paper burned out.
@@ -314,6 +315,9 @@ Mode only darkens the screens and recompiles nothing. A room's own TV counts as 
 Tried and taken out, 2026-12-28: `mediump` from the offset on in `screen_glow.gdshaderinc`. Same setup, six runs of 120
 frames, full against half: one screen 5.33 and 5.37 ms, two 6.31 and 6.51, the ranges overlapping. The compiled shader
 was not looked at, so whether the driver used 16-bit registers is not known.
+
+The squared cosine costs what the cone did: bedroom, two screens, six runs of 100 frames, 5.70 ms against 5.73. The one-screen
+runs were disturbed by shaders still compiling in the background: let `[ModelWarmer]` finish before timing.
 
 The Chicago High-Rise's and the Starlight Arcade's own shells take it through `screen_glow_wall.gdshaderinc`, in the
 unshaded `baked_surface` only: a desktop's shadowed shell does not. In Chicago a screen past the wall between the two
