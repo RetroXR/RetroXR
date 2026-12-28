@@ -9,6 +9,11 @@ extends Node
 ##   --e2e=host --e2e-out=<file>   claim a code, write it, wait for a joiner
 ##   --e2e=join --e2e-code=<code>  look the code up and connect
 ##   --e2e-lan [--e2e-port=N]      skip the rendezvous, host/join on loopback
+##   --e2e-joiners=N               the host waits for N joiners and N downloads
+##   --e2e-url=<base url>          another registry, for a local rendezvous
+##
+## A joiner given --e2e-out and no code waits for the host to write that file, so
+## every process can be started at once.
 ##
 ## Both roles print [e2e] lines and exit non-zero on failure. Run the host in the
 ## background, wait for the code file, then run the joiner.
@@ -54,6 +59,8 @@ var _code := ""
 var _deadline_s := 90.0
 var _lan := false
 var _port := 42977
+var _joiners := 1
+var _url := ""
 
 var _log: Array[String] = []
 
@@ -68,6 +75,10 @@ func _ready() -> void:
 			_lan = true
 		elif a.begins_with("--e2e-port="):
 			_port = int(a.trim_prefix("--e2e-port="))
+		elif a.begins_with("--e2e-joiners="):
+			_joiners = maxi(1, int(a.trim_prefix("--e2e-joiners=")))
+		elif a.begins_with("--e2e-url="):
+			_url = a.trim_prefix("--e2e-url=")
 		elif a.begins_with("--e2e="):
 			_role = a.trim_prefix("--e2e=")
 
@@ -89,6 +100,10 @@ func _ready() -> void:
 		await get_tree().process_frame
 		calm = calm + 1 if get_process_delta_time() < 0.25 else 0
 	_say("startup settled after %d ms" % Time.get_ticks_msec())
+
+	if not _url.is_empty():
+		NetworkManager._make_rendezvous().base_url = _url
+		_say("registry: %s" % _url)
 
 	match _role:
 		"host":
@@ -141,7 +156,7 @@ func _run_host() -> void:
 
 	# What the host can see of its own serving. Until these signals existed the
 	# host had no idea a peer was downloading from it at all.
-	var seen := {"started": false, "progress": 0, "done": false, "last": 0, "total": 0}
+	var seen := {"started": false, "progress": 0, "done": 0, "last": 0, "total": 0}
 	NetworkManager.serve_started.connect(
 		func(peer: int, m: String, kind: String, size: int, fname: String) -> void:
 			if m == md5:
@@ -154,19 +169,19 @@ func _run_host() -> void:
 				seen["progress"] = int(seen["progress"]) + 1
 				seen["last"] = sent
 				_say("upload %d / %d" % [sent, total]))
-	NetworkManager.serve_done.connect(func(_peer: int, m: String) -> void:
+	NetworkManager.serve_done.connect(func(peer: int, m: String) -> void:
 		if m == md5:
-			seen["done"] = true
-			_say("upload complete"))
+			seen["done"] = int(seen["done"]) + 1
+			_say("upload to peer %d complete" % peer))
 
-	if not await _until(func() -> bool: return NetworkManager.peers.size() >= 2, 75.0):
-		_fail("no one joined")
+	if not await _until(func() -> bool: return NetworkManager.peers.size() > _joiners, 75.0):
+		_fail("%d of %d joined" % [maxi(0, NetworkManager.peers.size() - 1), _joiners])
 		return
-	_say("joiner is connected; roster = %d" % NetworkManager.peers.size())
+	_say("everyone is connected; roster = %d" % NetworkManager.peers.size())
 
 	# Hold while the joiner pulls the file, then leave.
-	if not await _until(func() -> bool: return bool(seen["done"]), 30.0):
-		_fail("the host never saw its own upload finish")
+	if not await _until(func() -> bool: return int(seen["done"]) >= _joiners, 30.0):
+		_fail("the host saw %d of %d uploads finish" % [int(seen["done"]), _joiners])
 		return
 	if not bool(seen["started"]):
 		_fail("the host never saw the upload start")
@@ -183,6 +198,12 @@ func _run_host() -> void:
 
 func _run_join() -> void:
 	NetworkManager.player_name = "JoinProbe"
+	# The hash file is the last thing the host writes.
+	if _code.is_empty() and not _out.is_empty():
+		if not await _until(func() -> bool: return FileAccess.file_exists(_out + ".md5"), 60.0):
+			_fail("the host never wrote its code")
+			return
+		_code = FileAccess.get_file_as_string(_out).strip_edges()
 	if _code.is_empty() and not _lan:
 		_fail("no --e2e-code= given")
 		return
