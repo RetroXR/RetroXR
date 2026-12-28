@@ -16,7 +16,6 @@ var _shown := ""
 var _scroll: ScrollContainer = null
 var _rows: VBoxContainer = null
 var _save_btn: Button = null
-var _back_btn: Button = null
 var _hint: Label = null
 var _renaming := ""
 var _edit: LineEdit = null
@@ -38,10 +37,6 @@ func save_button() -> Button:
 	return _save_btn
 
 
-func back_button() -> Button:
-	return _back_btn
-
-
 func _build() -> void:
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll = MenuStyle.vscroll()
@@ -51,9 +46,6 @@ func _build() -> void:
 	page.add_child(MenuStyle.spacer(6))
 	_hint = MenuStyle.hint("")
 	page.add_child(_hint)
-	_back_btn = MenuStyle.row_button("Put Back the Furnishings From Before", MenuStyle.MENU_NAME_SIZE, 0, 60, false)
-	_back_btn.pressed.connect(func() -> void: _apply(RoomFurnishings.BEFORE))
-	page.add_child(_back_btn)
 	_rows = MenuStyle.vbox(10)
 	page.add_child(_rows)
 	_save_btn = Button.new()
@@ -111,14 +103,11 @@ func refresh() -> void:
 	var store := RoomFurnishings.new(_shown)
 	var host := RoomOptions.may_change(get_tree())
 	var mine := host and _here()
+	_hint.visible = not mine
 	if not _here():
 		_hint.text = "Go to this room to apply its furnishings or save new ones."
 	elif not host:
 		_hint.text = "You are visiting this room: only its host can change it."
-	else:
-		_hint.text = "Furniture, decor, posters and the room's style, without your consoles and games. Applying one keeps your " \
-			+ "consoles, games, cables and televisions."
-	_back_btn.visible = mine and store.has_before()
 	_save_btn.visible = mine
 	for slot in store.get_slots():
 		_rows.add_child(_card(store, slot, mine))

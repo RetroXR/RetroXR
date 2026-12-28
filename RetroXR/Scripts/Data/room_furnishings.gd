@@ -9,8 +9,7 @@
 ## written by it; the slot simply saves the room as it stands, so a slot always holds furnishings of its own.
 ##
 ## What stood on a piece that went: with the piece of the same type in the new layout (its place in the drawer, on the
-## shelf or in the stand kept), or else set down on clear floor nearby. The furnishings as they were are kept in one file
-## (BEFORE), which "Put Back" applies.
+## shelf or in the stand kept), or else set down on clear floor nearby.
 ##
 ## Televisions and boomboxes are gear, not furnishings: consoles are wired to one and tapes are in the other. A ready-made
 ## layout brings its own only to a room that has none.
@@ -18,8 +17,6 @@ class_name RoomFurnishings
 extends ScenePersistence
 
 const FURNISHINGS_DIR := "user://furnishings"
-## The furnishings before the last apply. No slot's id can be this (eight hex digits), and no manifest lists it.
-const BEFORE := "_before"
 const OVERLAY_OWNER := &"furnishings"
 ## World and Pickable: what a thing can stand on or run into.
 const SOLID := 0b101
@@ -27,11 +24,6 @@ const SOLID := 0b101
 const REACH := 3.0
 const STEP := 0.25
 const HEADROOM := 0.5
-## How near a thing still is to where an apply put it for Put Back to take it along.
-const UNTOUCHED := 0.3
-
-## What the last apply moved, for Put Back: {root (instance id), riders, extras}. This run's only; the file outlives it.
-static var _last := {}
 
 ## node -> its saved type, from the last _snapshot.
 var _types: Dictionary = {}
@@ -80,10 +72,6 @@ func get_slots() -> Array[Dictionary]:
 	for s: Variant in _load_manifest().get("slots", []):
 		out.append(s as Dictionary)
 	return out
-
-
-func has_before() -> bool:
-	return FileAccess.file_exists(_slot_file(BEFORE))
 
 
 ## The furnishings of the room as it stands, in a slot file's shape. What one of them holds that is no furnishing (the
@@ -162,10 +150,6 @@ func apply(root: Node, id: String) -> bool:
 	var want := _read_layout(root, id)
 	if want.is_empty():
 		return false
-	DirAccess.make_dir_recursive_absolute(slot_dir())
-	if not _write_scene_to_file(root, _slot_file(BEFORE)):
-		push_warning("[Furnishings] '%s' not applied: the furnishings there are could not be kept for Put Back" % id)
-		return false
 	swapping = true
 	var overlay := root.get_tree().root.get_node_or_null("LoadingOverlay")
 	if overlay != null:
@@ -182,6 +166,7 @@ func apply(root: Node, id: String) -> bool:
 
 func _swap(root: Node, want: Dictionary, id: String) -> bool:
 	var tree := root.get_tree()
+	_snapshot(root)   # which pieces there are, and each one's type
 	var pieces: Array[Node] = []
 	pieces.assign(_types.keys())
 	await tree.physics_frame
@@ -189,15 +174,9 @@ func _swap(root: Node, want: Dictionary, id: String) -> bool:
 		return false
 	pieces = pieces.filter(func(p: Variant) -> bool: return is_instance_valid(p))
 	var riders := _find_riders(root, pieces)
-	var extras: Array = []
-	if id == BEFORE and int(_last.get("root", 0)) == root.get_instance_id():
-		_recall(riders)
-		extras = _last["extras"]
-	_last = {}
-
 	var held := {}
 	_hold_still_group(root, held)
-	_take_away(root, pieces, extras)
+	_take_away(root, pieces)
 	await tree.process_frame
 	if not is_instance_valid(root) or not root.is_inside_tree():
 		_let_go(held)
@@ -227,8 +206,6 @@ func _swap(root: Node, want: Dictionary, id: String) -> bool:
 	if nm != null:
 		for node: Node3D in made:
 			nm.on_local_spawn(node)
-	_last = {"root": root.get_instance_id(), "riders": riders.values(), "extras": made.keys().filter(
-		func(n: Node) -> bool: return n is RetroTV or n is Boombox)}
 	print("[Furnishings] '%s' applied to %s: %d pieces away, %d in, %d things moved with them" % [id, room_id,
 		pieces.size(), made.size(), riders.size()])
 	return true
@@ -245,16 +222,15 @@ func _dress_room(root: Node, want: Dictionary) -> void:
 		_restore_options(root, values)
 
 
-## Free the pieces, with what is in their sockets let go of first. `extras`: the television and boomboxes a ready-made
-## layout brought, which Put Back takes away again unless something has been plugged or put into one since.
-func _take_away(root: Node, pieces: Array[Node], extras: Array) -> void:
+## Free the pieces, with what is in their sockets let go of first.
+func _take_away(root: Node, pieces: Array[Node]) -> void:
 	# The player gets up before the seat goes, not as it goes.
 	for piece in pieces:
 		if piece is Seat and (piece as Seat).is_occupied():
 			(piece as Seat).stand()
 	# A thing of the player's that is a child of a piece must not go with it.
 	for node: Node in _spawned_in(root):
-		if node in pieces or node in extras:
+		if node in pieces:
 			continue
 		if pieces.any(func(p: Node) -> bool: return p.is_ancestor_of(node)):
 			print("[Furnishings] %s was part of a piece that goes: it stays" % node.name)
@@ -274,16 +250,6 @@ func _take_away(root: Node, pieces: Array[Node], extras: Array) -> void:
 			piece.call("drop_and_free")
 		else:
 			piece.queue_free()
-	for extra: Variant in extras:
-		if not is_instance_valid(extra) or (extra as Node).is_queued_for_deletion():
-			continue
-		var used := (extra as Node).find_children("*", "XRToolsSnapZone", true, false).any(func(z: Node) -> bool:
-			var o: Variant = z.get("picked_up_object")
-			return is_instance_valid(o) and not o is PortCover)
-		if used or (extra as XRToolsPickable).is_picked_up():
-			print("[Furnishings] %s came with the layout and is in use: it stays" % (extra as Node).name)
-		else:
-			Trash.delete_with_dependents(extra as XRToolsPickable)
 	Vanish.instant = false
 
 
@@ -333,17 +299,6 @@ func _rider(body: RigidBody3D, piece: Node, frame: Node3D, base: RigidBody3D, zo
 	return {"body": body, "type": _types.get(piece, ""), "at": (piece as Node3D).global_position,
 		"path": piece.get_path_to(frame), "rel": frame.global_transform.orthonormalized().affine_inverse() * body.global_transform,
 		"zone": zone, "base": base, "carrier": null, "from": body.global_transform}
-
-
-## Put Back: whatever is still where the last apply put it goes back to where it was before that.
-func _recall(riders: Dictionary) -> void:
-	for r: Dictionary in _last["riders"]:
-		var body: Variant = r["body"]
-		if not is_instance_valid(body) or not r.has("to") or (body as XRToolsPickable) == null:
-			continue
-		var in_socket: bool = (body as XRToolsPickable).is_picked_up()
-		if (body as Node3D).global_position.distance_to(r["to"]) < UNTOUCHED and (not in_socket or riders.has(body)):
-			riders[body] = r
 
 
 ## The bodies of the player's gear that stand loose: not in a hand or a socket, and no lead's end (it hangs on its lead,
@@ -445,9 +400,6 @@ func _seat_riders(root: Node, riders: Dictionary, made: Dictionary) -> void:
 		if not is_instance_valid(body):
 			continue
 		var r: Dictionary = riders[body]
-		if str(r["type"]).is_empty():
-			_put(body, r["from"])
-			continue
 		var piece: Node3D = stands_for["%s|%s" % [r["type"], r["at"]]]
 		var frame := piece.get_node_or_null(r["path"]) as Node3D if piece != null else null
 		if frame == null:
@@ -479,9 +431,6 @@ func _seat_riders(root: Node, riders: Dictionary, made: Dictionary) -> void:
 		for b in pile:
 			riders[b] = {"body": b, "type": "", "at": Vector3.ZERO, "from": b.global_transform}
 		await _set_down(root, pile)
-	for body: Variant in riders:
-		if is_instance_valid(body):
-			riders[body]["to"] = (body as Node3D).global_position
 
 
 ## Where a rider goes on its new piece: in the frame it stood in, or on the thing it stood on, down to that frame.

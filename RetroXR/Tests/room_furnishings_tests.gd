@@ -46,8 +46,6 @@ func _ready() -> void:
 		await _floor()
 	if _group("drawer"):
 		await _drawer()
-	if _group("back"):
-		await _back()
 	if _group("ready"):
 		await _ready_made()
 	if _group("refused"):
@@ -258,26 +256,6 @@ func _drawer() -> void:
 		"drawer/the speaker is on the new stand")
 
 
-func _back() -> void:
-	await _new_room()
-	var store := RoomFurnishings.new(ROOM)
-	_ok(not store.has_before(), "back/nothing to put back before the first apply")
-	var empty := store.create_new_slot(_root, "Empty")
-	_put("table", Vector3(1, 0, 0))
-	var vcr := _put("vcr_player", Vector3(1, 1.2, 0))
-	await _ticks(120)
-	var was := vcr.global_position
-	_ok(await store.apply(_root, empty), "back/an empty layout applies")
-	await _ticks(60)
-	_ok(_of(Table).is_empty() and vcr.global_position.y < 0.2, "back/the table is gone, the deck on the floor")
-	_ok(store.has_before(), "back/and the furnishings from before are kept")
-	_ok(not store.get_slots().any(func(s: Dictionary) -> bool: return s["id"] == RoomFurnishings.BEFORE), "back/out of the list")
-	_ok(await store.apply(_root, RoomFurnishings.BEFORE), "back/they are put back")
-	await _ticks(60)
-	_ok(_of(Table).size() == 1 and vcr.global_position.distance_to(was) < 0.03, "back/with the deck where it stood",
-		"%s, was %s" % [vcr.global_position, was])
-
-
 ## A shipped layout: its furnishings, and a television only for a room that has none.
 func _ready_made() -> void:
 	await _new_room()
@@ -298,9 +276,6 @@ func _ready_made() -> void:
 	_ok((want["objects"] as Array).any(func(o: Dictionary) -> bool: return o["type"] == "tv"), "ready/a room without one gets it")
 	_ok(await store.apply(_root, slot), "ready/applies")
 	_eq([_of(RetroTV).size(), _of(Boombox).size()], [1, 3], "ready/with the television and boomboxes in the room")
-	_ok(await store.apply(_root, RoomFurnishings.BEFORE), "ready/put back")
-	await _ticks(10)
-	_eq([_of(RetroTV).size(), _of(Boombox).size(), _of(Seat).size()], [0, 0, 0], "ready/takes them away again")
 	RoomLayouts.drop_mod(OWNER)
 
 
@@ -361,6 +336,7 @@ func _page() -> void:
 		_ok(view.active_scroll() == page.active_scroll(), "page/%s: the stick scrolls it" % theme_id)
 		_ok(page.save_button().visible, "page/%s: the room stood in can be saved" % theme_id)
 		view.show_furnishings("bedroom")
+		_ok(page._hint.visible, "page/%s: and says why another room's cannot be applied" % theme_id)
 		_ok(not page.save_button().visible and (page.buttons["layout:bedroom_90s"]["Apply"] as Button).disabled,
 			"page/%s: another room's can only be looked at" % theme_id)
 		view.show_rooms()
@@ -374,7 +350,7 @@ func _page() -> void:
 	page.room_override = ROOM
 	_root.add_child(page)
 	page.open(ROOM)
-	_ok(not page.back_button().visible, "page/nothing to put back yet")
+	_ok(not page._hint.visible, "page/the room stood in has no hint")
 	page.save_button().pressed.emit()
 	_eq(store.get_slots().map(func(s: Dictionary) -> String: return s["name"]), ["Furnishings 1"], "page/Save Current adds one")
 	var id := str(store.get_slots()[0]["id"])
@@ -390,7 +366,6 @@ func _page() -> void:
 		await get_tree().physics_frame
 	await _ticks(2)
 	_ok(not is_instance_valid(table) and _of(Table).size() == 1, "page/Apply swaps the furnishings")
-	_ok(page.back_button().visible, "page/and now they can be put back")
 	(page.buttons[id]["Delete"] as Button).pressed.emit()
 	_eq(store.get_slots().size(), 1, "page/one press on Delete only asks")
 	(page.buttons[id]["Delete"] as Button).pressed.emit()

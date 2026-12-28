@@ -80,10 +80,10 @@ func _run() -> void:
 	await _frames(90)
 	print("[furnprobe] deck at %s" % vcr.global_position)
 	await _still("2_applied")
-	print("[furnprobe] put back: %s" % await store.apply(root, RoomFurnishings.BEFORE))
+	print("[furnprobe] applied the first again: %s" % await store.apply(root, mine))
 	await _frames(90)
 	print("[furnprobe] deck at %s" % vcr.global_position)
-	await _still("3_put_back")
+	await _still("3_first_again")
 	_vp.queue_free()
 
 	var vp := SubViewport.new()
