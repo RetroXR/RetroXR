@@ -35,6 +35,7 @@ const AMIGA1000_MOUSE_SCENE := preload("res://Scenes/Objects/peripherals/amiga10
 const ATARI_ST_MOUSE_SCENE  := preload("res://Scenes/Objects/peripherals/atari_st_mouse.tscn")
 const MSX_MOUSE_SCENE       := preload("res://Scenes/Objects/peripherals/msx_mouse.tscn")
 const PC98_MOUSE_SCENE      := preload("res://Scenes/Objects/peripherals/pc98_mouse.tscn")
+const CONSOLE_MOUSE_SCENE   := preload("res://Scenes/Objects/peripherals/console_mouse.tscn")
 const FMTOWNS_MOUSE_SCENE   := preload("res://Scenes/Objects/peripherals/fmtowns_mouse.tscn")
 const FMTOWNS_PAD_SCENE     := preload("res://Scenes/Objects/controllers/fujitsu/fmtowns_pad.tscn")
 const X68000_MOUSE_SCENE    := preload("res://Scenes/Objects/peripherals/x68000_mouse.tscn")
@@ -1947,6 +1948,10 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 			obj = MSX_MOUSE_SCENE.instantiate() as Node3D
 		"pc98_mouse":
 			obj = PC98_MOUSE_SCENE.instantiate() as Node3D
+		# A console maker's own mouse (ConsoleMouse): "console_mouse:<kind>".
+		var mouse when mouse.begins_with(ConsoleMouse.SPAWN_PREFIX):
+			obj = CONSOLE_MOUSE_SCENE.instantiate() as Node3D
+			(obj as ConsoleMouse).kind = type.substr(ConsoleMouse.SPAWN_PREFIX.length())
 		"fmtowns_mouse":
 			obj = FMTOWNS_MOUSE_SCENE.instantiate() as Node3D
 		"fmtowns_pad":

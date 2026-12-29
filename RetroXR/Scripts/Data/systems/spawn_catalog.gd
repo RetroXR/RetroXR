@@ -123,6 +123,23 @@ const _BOARD_CARDS: Array[String] = ["naomi", "naomi2"]
 ## Every non-handheld gets the "Primitive Controller" row appended by items_for
 ## below, so a platform losing its entry here loses a name, not a way to play.
 const _PERIPHERALS: Dictionary = {
+	# The makers' own mice (ConsoleMouse); the other platforms' are among their rows below.
+	"saturn": [
+		{"kind": "peripheral", "label": "Shuttle Mouse (HSS-0102)", "spawn": "console_mouse:saturn"},
+		{"kind": "peripheral", "label": "Shuttle Mouse (HSS-0139, white)", "spawn": "console_mouse:saturn_white"},
+	],
+	"tg16": [
+		{"kind": "peripheral", "label": "PC Engine Mouse (PI-PD10)", "spawn": "console_mouse:pcengine"},
+	],
+	"supergrafx": [
+		{"kind": "peripheral", "label": "PC Engine Mouse (PI-PD10)", "spawn": "console_mouse:pcengine"},
+	],
+	"pcfx": [
+		{"kind": "peripheral", "label": "PC-FX Mouse (FX-MOU)", "spawn": "console_mouse:pcfx"},
+	],
+	"3do": [
+		{"kind": "peripheral", "label": "3DO Mouse (FZ-JM1)", "spawn": "console_mouse:3do"},
+	],
 	# Both pads are named here rather than left to the generic Controllers row
 	# because the console moulds its own sockets and each pad wears the matching
 	# connector (plug_mesh_path), so they only look right together. The digital
@@ -137,6 +154,7 @@ const _PERIPHERALS: Dictionary = {
 		# Four more players: its one connector fills a controller port and the card
 		# slot above it (PsMultitap).
 		{"kind": "peripheral", "label": "Multitap (SCPH-1070)", "spawn": "ps_multitap"},
+		{"kind": "peripheral", "label": "PlayStation Mouse", "spawn": "console_mouse:psx"},
 	],
 	"ps2": [
 		{"kind": "peripheral", "label": "Memory Card", "spawn": "memory_card"},
@@ -147,6 +165,7 @@ const _PERIPHERALS: Dictionary = {
 		# Sony's USB camera (EyeToy): its lead goes in a front USB socket, and the
 		# room in front of its lens is what the game sees.
 		{"kind": "peripheral", "label": "EyeToy USB Camera", "spawn": "eye_toy"},
+		{"kind": "peripheral", "label": "USB Mouse (SCPH-10230)", "spawn": "console_mouse:ps2"},
 	],
 	"gc": [
 		{"kind": "peripheral", "label": "Memory Card", "spawn": "memory_card"},
@@ -170,6 +189,7 @@ const _PERIPHERALS: Dictionary = {
 		# Sega's own AV OUT at the machine and three phonos at the set, the way the
 		# console shipped. Nothing else's AV lead fits that socket.
 		{"kind": "peripheral", "label": "Stereo AV Cable", "spawn": "dc_av_cable"},
+		{"kind": "peripheral", "label": "Dreamcast Mouse", "spawn": "console_mouse:dreamcast"},
 	],
 	# The Xbox's, which goes into a CONTROLLER too, two to a pad. Not where its
 	# games save — that is the hard disk in the console — but where a save is
@@ -529,6 +549,8 @@ const _PERIPHERALS: Dictionary = {
 		# goes in control port 2 (Menacer, docs/dev/menacer.md).
 		{"kind": "peripheral", "label": "Menacer (MK-1658)", "spawn": "menacer", "variants": Menacer.VARIANT_ROWS},
 		{"kind": "peripheral", "label": "Menacer Receiver", "spawn": "menacer_receiver"},
+		{"kind": "peripheral", "label": "Mega Mouse (MK-1645)", "spawn": "console_mouse:megamouse"},
+		{"kind": "peripheral", "label": "Sega Mouse (HAA-2651)", "spawn": "console_mouse:segamouse"},
 		{"kind": "peripheral", "label": "AAA Battery", "spawn": "battery_aaa"},
 	],
 	# The riser Sega packed with the 32X for the Model 2, whose slot leaves the

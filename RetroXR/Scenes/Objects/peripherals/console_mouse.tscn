@@ -1,0 +1,62 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/peripherals/console_mouse.gd" id="1_c1351"]
+[ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="2_pickhigh"]
+[ext_resource type="PackedScene" path="res://Scenes/Objects/hand_poses/hand_rounded_right.tscn" id="3_rhand"]
+[ext_resource type="PackedScene" path="res://Scenes/Objects/hand_poses/hand_rounded_left.tscn" id="4_lhand"]
+
+; A console maker's own mouse (ConsoleMouse): `kind` picks which. The script sizes the shapes, places the cord
+; and builds the shell under Model; a mod's shell goes there instead.
+[sub_resource type="BoxShape3D" id="BoxShape3D_mouse"]
+size = Vector3(0.065, 0.035, 0.115)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_pointer"]
+size = Vector3(0.095, 0.07, 0.145)
+
+[sub_resource type="PhysicsMaterial" id="PhysMat_mouse"]
+bounce = 0.25
+friction = 0.4
+
+[node name="ConsoleMouse" type="RigidBody3D" groups=["hand_held_device"]]
+collision_layer = 4
+collision_mask = 196613
+physics_material_override = SubResource("PhysMat_mouse")
+freeze_mode = 1
+continuous_cd = true
+script = ExtResource("1_c1351")
+plug_mesh_path = ""
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01375, 0.0)
+shape = SubResource("BoxShape3D_mouse")
+
+; RetroMouse glues THIS node to the surface while the mouse is in use: the model sits on
+; its origin, its feet on y = 0.
+[node name="MouseVisual" type="Node3D" parent="."]
+
+[node name="Model" type="Node3D" parent="MouseVisual"]
+
+[node name="CableAttachPoint" type="Node3D" parent="MouseVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.00205, 0.01, -0.04795)
+
+[node name="SurfaceRay" type="RayCast3D" parent="."]
+target_position = Vector3(0, -0.1, 0)
+collision_mask = 5
+
+[node name="PickableHighlight" type="Node3D" parent="."]
+script = ExtResource("2_pickhigh")
+
+[node name="PointerArea" type="StaticBody3D" parent="."]
+collision_layer = 1048576
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PointerArea"]
+shape = SubResource("BoxShape3D_pointer")
+
+[node name="HandRight" parent="." instance=ExtResource("3_rhand")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0)
+visible = false
+
+[node name="HandLeft" parent="." instance=ExtResource("4_lhand")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0)
+visible = false

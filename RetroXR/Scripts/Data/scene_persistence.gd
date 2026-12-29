@@ -571,6 +571,7 @@ const ATARI_ST_MOUSE_SCENE   := "res://Scenes/Objects/peripherals/atari_st_mouse
 const MSX_MOUSE_SCENE        := "res://Scenes/Objects/peripherals/msx_mouse.tscn"
 const PC98_MOUSE_SCENE       := "res://Scenes/Objects/peripherals/pc98_mouse.tscn"
 const FMTOWNS_MOUSE_SCENE    := "res://Scenes/Objects/peripherals/fmtowns_mouse.tscn"
+const CONSOLE_MOUSE_SCENE    := "res://Scenes/Objects/peripherals/console_mouse.tscn"
 ## The CD-i's mice, trackball and roller, by save type.
 const CDI_MOUSE_SCENES := {
 	"cdi_mouse": "res://Scenes/Objects/peripherals/cdi_mouse.tscn",
@@ -2538,7 +2539,7 @@ const _KIND_SCENES := {
 	"ps2_multitap": [PS2_MULTITAP_SCENE], "nes_satellite_receiver": [NES_SATELLITE_RX_SCENE],
 	"retro_mouse": [RETRO_MOUSE_SCENE], "snes_mouse": [SNES_MOUSE_SCENE], "n64_mouse": [N64_MOUSE_SCENE], "c1351_mouse": [C1351_MOUSE_SCENE],
 	"amiga500_mouse": [AMIGA500_MOUSE_SCENE], "amiga1000_mouse": [AMIGA1000_MOUSE_SCENE],
-	"atari_st_mouse": [ATARI_ST_MOUSE_SCENE], "sony_mos1": [MSX_MOUSE_SCENE], "pc98_mouse": [PC98_MOUSE_SCENE], "fmtowns_mouse": [FMTOWNS_MOUSE_SCENE],
+	"atari_st_mouse": [ATARI_ST_MOUSE_SCENE], "sony_mos1": [MSX_MOUSE_SCENE], "pc98_mouse": [PC98_MOUSE_SCENE], "fmtowns_mouse": [FMTOWNS_MOUSE_SCENE], "console_mouse": [CONSOLE_MOUSE_SCENE],
 	"cdi_mouse": ["res://Scenes/Objects/peripherals/cdi_mouse.tscn"], "cdi_sony_mouse": ["res://Scenes/Objects/peripherals/cdi_sony_mouse.tscn"], "cdi_trackball": ["res://Scenes/Objects/peripherals/cdi_trackball.tscn"], "cdi_roller": ["res://Scenes/Objects/peripherals/cdi_roller.tscn"],
 	"x68000_mouse": [X68000_MOUSE_SCENE],
 	"pad_receiver": [PAD_RECEIVER_SCENE], "keyboard_receiver": [KEYBOARD_RECEIVER_SCENE],
@@ -4696,6 +4697,9 @@ func _serialize_peripheral(node: Node, id: int, n3d: Node3D, node_to_id: Diction
 	elif node is N64Mouse:
 		# Before the RetroMouse arm too, for the SNES mouse's reason.
 		obj_type = "n64_mouse"
+	elif node is ConsoleMouse:
+		# And this one; its `kind` goes in the entry below.
+		obj_type = "console_mouse"
 	elif node is AmigaMouse:
 		# Before the 1351's arm, which it also satisfies (it extends C1351Mouse): the
 		# edition is the scene.
@@ -4778,6 +4782,8 @@ func _serialize_peripheral(node: Node, id: int, n3d: Node3D, node_to_id: Diction
 	if node is RetroMouse:
 		entry["sensitivity"] = (node as RetroMouse).sensitivity
 		entry["stick_distance"] = (node as RetroMouse).stick_distance
+	if node is ConsoleMouse:
+		entry["kind"] = (node as ConsoleMouse).kind
 	if node is LightGun and node.scene_file_path != LIGHT_GUN_SCENE:
 		# A gun with a scene of its own -- a mod's Zapper -- is told from the
 		# generic one the way a pad is: by the scene it came from.
@@ -5522,6 +5528,7 @@ const _LOAD_KINDS := {
 	"sony_mos1": &"_load_msx_mouse",
 	"pc98_mouse": &"_load_pc98_mouse",
 	"fmtowns_mouse": &"_load_fmtowns_mouse",
+	"console_mouse": &"_load_console_mouse",
 	"cdi_mouse": &"_load_cdi_mouse",
 	"cdi_sony_mouse": &"_load_cdi_mouse",
 	"cdi_trackball": &"_load_cdi_mouse",
@@ -5833,6 +5840,14 @@ func _load_pc98_mouse(data: Dictionary) -> Node3D:
 
 func _load_fmtowns_mouse(data: Dictionary) -> Node3D:
 	var mouse := load_scene(FMTOWNS_MOUSE_SCENE).instantiate() as FmTownsMouse
+	mouse.sensitivity = data.get("sensitivity", 2400.0)
+	mouse.stick_distance = data.get("stick_distance", 0.035)
+	return mouse
+
+
+func _load_console_mouse(data: Dictionary) -> Node3D:
+	var mouse := load_scene(CONSOLE_MOUSE_SCENE).instantiate() as ConsoleMouse
+	mouse.kind = str(data.get("kind", mouse.kind))
 	mouse.sensitivity = data.get("sensitivity", 2400.0)
 	mouse.stick_distance = data.get("stick_distance", 0.035)
 	return mouse
