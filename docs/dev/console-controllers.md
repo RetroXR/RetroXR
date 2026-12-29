@@ -39,8 +39,8 @@ that way (the wheel's levers, the reel). 0 there, and every other button, is the
 **Six buttons on the PC Engine** are a core option, `<pce|pce_fast|sgx>_default_joypad_type_pN`, set from what is plugged in as the
 game starts; the pad's mode switch then sends the core's own toggle (L2).
 
-**The Mission Stick needs beetle-saturn-libretro's `input_mission.h`** (commit 21133c1 on `retroxr`, in no release
-yet). Before it the core packed the axes for a layout its device no longer read: the buttons worked; the stick, its
+**The Mission Stick needs beetle-saturn-libretro's `input_mission.h`** (release v9, which `CoreSources`
+names). Before it the core packed the axes for a layout its device no longer read: the buttons worked; the stick, its
 D-pad copy and the throttle did not. The throttle's direction is the core's own and no game here has shown it.
 
 **Model.** `Tools/gen/make_console_controllers.py ../RetroXR-models [kind...]` writes the stand-ins from RetroXR-models'
