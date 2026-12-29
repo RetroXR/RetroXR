@@ -2914,5 +2914,9 @@ so at most ~0.2 ms, and glow is off by default on a Quest.
 A release build gives the same (4.53 / 4.57 ms), and on a desktop 240 pictures of a test scene (Mobile and Forward+)
 match to 2 levels in 255.
 
+**The other memory for nothing was shaders** (fixed in engine `e43179c43c`, 2026-12-29): nine in ten of the ubershaders made
+ahead of time were for a pass that never draws, ~170 MB of PSS in an empty room and 240-375 MB in the furnished bedroom.
+The numbers are in engine-patches.md, "Only for the passes that really draw".
+
 **`XR_KHR_vulkan_swapchain_format_list` is not offered** by the Quest 3's runtime (101 extensions enumerated, it is not
 among them), so there is nothing to turn on.

@@ -1,4 +1,4 @@
-## Engine self-tests -- what the engine compiles while a thing loads is what the pass that draws it asks for.
+## Engine self-tests -- what the engine compiles while a thing loads is what the views that draw it ask for, and no more.
 ##
 ##     "$godot" --headless --path RetroXR res://Tests/engine_pipeline_tests.tscn [-- --leg-seconds=N]
 ##
@@ -7,7 +7,9 @@
 ## A mesh's pipelines are made as it loads, for the buffers its pass is expected to draw into; a description that is off
 ## by one usage flag makes every one of them useless, and each is compiled again as the thing first comes into view, with
 ## the frame waiting (docs/dev/engine-patches.md, "Pipelines made ahead of time"). It happened twice, and nothing looks
-## wrong when it does: only the count tells. So each leg is a small project of its own (Tests/fixtures/engine_pipelines),
+## wrong when it does: only the count tells. Nor does anything look wrong when it makes ten for every one that is used,
+## for views that never draw, as it did until 2026-12-29: a Quest paid 240-375 MB for that. So each leg makes four things,
+## and exactly four pipelines may be made for them. It is a small project of its own (Tests/fixtures/engine_pipelines),
 ## run by this same engine in a window of its own, since a headless one draws nothing. No graphics card, no answer: the
 ## leg then says NOT CHECKED, and passes.
 extends "res://Tests/test_suite.gd"
@@ -18,8 +20,8 @@ const TIMEOUT_S := 120 # A leg takes about 6 s on an idle PC. `-- --leg-seconds=
 
 const NAME := "RetroXR engine_pipeline_tests" # The small project's, and so its folder beside the game's own data.
 
-# what the leg is given, the MSAA the project setting names (what the engine prepares for), drawn straight into the
-# target, whether anything may be made at draw time, what it proves
+# what the leg is given, the MSAA the project setting names, drawn straight into the target, whether anything may be
+# made at draw time, what it proves
 const LEGS: Array[Array] = [
 	[["window", "0"], 0, true, false, "a window, straight into it"],
 	[["window", "1"], 1, true, false, "a window, straight into it, MSAA 2x"],
@@ -28,7 +30,9 @@ const LEGS: Array[Array] = [
 	[["headset", "1"], 1, true, false, "a headset, straight into its picture, MSAA 2x (what the Quest does)"],
 	[["headset", "1", "foveated"], 1, true, false, "a headset, straight into its picture, MSAA 2x, foveated"],
 	[["headset", "1"], 1, false, false, "a headset, through a copy, MSAA 2x"],
-	[["headset", "2"], 1, true, true, "CONTROL: prepared for MSAA 2x and drawn with 4x"],
+	[["headset", "2"], 1, true, false, "a headset, MSAA 4x where the project setting says 2x"],
+	[["headset", "1", "other_view"], 1, true, false, "a headset, beside a view that sees none of the things"],
+	[["headset", "1", "forgotten"], 1, true, true, "CONTROL: what was made is thrown away before it is drawn"],
 ]
 
 var _root := ProjectSettings.globalize_path("user://engine_pipelines_%d" % OS.get_process_id())
@@ -109,7 +113,7 @@ func _judge(run: Dictionary, timed_out: bool) -> void:
 	var things := int(counts.get("things", 0))
 	var at_draw := int(counts.get("at_draw", -1))
 	var whole: bool = said.contains("FINISHED") and not said.contains("SCRIPT ERROR") and things > 0 \
-		and int(counts.get("ahead", 0)) >= things and int(counts.get("drawn", 0)) >= things
+		and int(counts.get("ahead", 0)) == things and int(counts.get("drawn", 0)) >= things
 	_ok(whole and (at_draw >= things if leg[3] else at_draw == 0), _name_of(leg),
 		"%s after %d s, %s on engine %s, ENGINE_COMMIT is %s, %s\n    %s" % [
 			"stopped" if timed_out else "ended", (Time.get_ticks_msec() - int(run["began"])) / 1000, counts,

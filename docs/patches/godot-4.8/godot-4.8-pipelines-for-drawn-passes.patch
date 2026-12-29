@@ -1,0 +1,911 @@
+From e43179c43c48d4faf5c4df9ff036156451cb64b5 Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Tue, 29 Dec 2026 00:43:47 -0500
+Subject: [PATCH] Forward Mobile: make pipelines ahead of time only for the
+ passes that draw
+
+What a surface might be drawn into was a set of flags that views, lights and
+render targets raised and nothing ever lowered, and each surface got an
+ubershader for every combination of them. Most were for a pass no view has, such
+as a single view's when only a headset draws.
+
+It is a list of passes now, each taken from a view as it draws: its shader
+version, the format of the framebuffer it really has, the layers its camera sees
+and whether it uses lightmaps. A view is on it from the second frame in a row it
+draws until its viewport goes; one that draws now and then has only what it shows
+compiled. Shadows and reflection probes join it as they are first drawn. Until a
+view has drawn, the main viewport's pass is worked out from the project settings.
+
+A shadow drawn for the first time has its pipelines compiled together before it is
+drawn, and no longer one by one with the frame waiting, and a viewport's MSAA may
+differ from the project setting without every pipeline being made twice.
+
+Quest 3, debug, RetroXR's furnished bedroom: ubershaders ~1,170 -> ~123, first
+launch 86 -> 49 s, PSS -240 to -375 MB. Desktop, Mobile renderer: shadows switched
+on for the first time, made at draw time 38 -> 0. Four materials brought into view
+of a headset with foveation: 24 made ahead -> 4, none at draw time.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../forward_mobile/render_forward_mobile.cpp  | 556 ++++++++----------
+ .../forward_mobile/render_forward_mobile.h    |  88 +--
+ 2 files changed, 278 insertions(+), 366 deletions(-)
+
+diff --git a/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp b/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp
+index 004a142782..209c3724b5 100644
+--- a/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp
++++ b/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp
+@@ -176,6 +176,15 @@ void RenderForwardMobile::fill_push_constant_instance_indices(SceneState::Instan
+ 
+ /* Render buffer */
+ 
++RenderForwardMobile::RenderBufferDataForwardMobile::~RenderBufferDataForwardMobile() {
++	if (pipeline_view_element.in_list()) {
++		pipeline_view_element.remove_from_list();
++		if (RenderForwardMobile::get_singleton() != nullptr) {
++			RenderForwardMobile::get_singleton()->pipeline_passes_changed = true;
++		}
++	}
++}
++
+ void RenderForwardMobile::RenderBufferDataForwardMobile::free_data() {
+ 	// this should already be done but JIC..
+ 	if (render_buffers) {
+@@ -458,7 +467,8 @@ void RenderForwardMobile::mesh_generate_pipelines(RID p_mesh, bool p_background_
+ 		materials = p_materials.ptr();
+ 	}
+ 	Vector<ShaderPipelinePair> pipeline_pairs;
+-	const GlobalPipelineData required = global_pipeline_data_required; // The render thread may change it meanwhile.
++	LocalVector<PipelinePass> passes;
++	_get_pipeline_passes(passes);
+ 	for (uint32_t i = 0; i < surface_count; i++) {
+ 		if (materials[i].is_null()) {
+ 			continue;
+@@ -497,7 +507,7 @@ void RenderForwardMobile::mesh_generate_pipelines(RID p_mesh, bool p_background_
+ 		surface.uses_transparent = material->shader_data->uses_alpha_pass();
+ 		surface.uses_depth = surface.uses_opaque || (surface.uses_transparent && material->shader_data->uses_depth_in_alpha_pass());
+ 		surface.can_use_lightmap = mesh_storage->mesh_surface_get_format(mesh_surface) & RSE::ARRAY_FORMAT_TEX_UV2;
+-		_mesh_compile_pipelines_for_surface(surface, required, RSE::PIPELINE_SOURCE_MESH, &pipeline_pairs);
++		_mesh_compile_pipelines_for_surface(surface, passes, RSE::PIPELINE_SOURCE_MESH, &pipeline_pairs);
+ 	}
+ 
+ 	// Try to wait for all the pipelines that were compiled. This will force the loader to wait on all ubershader pipelines to be ready.
+@@ -541,12 +551,6 @@ bool RenderForwardMobile::free(RID p_rid) {
+ 	return false;
+ }
+ 
+-void RenderForwardMobile::update() {
+-	RendererSceneRenderRD::update();
+-	_update_global_pipeline_data_requirements_from_project();
+-	_update_global_pipeline_data_requirements_from_light_storage();
+-}
+-
+ /* Render functions */
+ 
+ RD::DataFormat RenderForwardMobile::_render_buffers_get_preferred_color_format() {
+@@ -956,10 +960,6 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
+ 
+ 	_update_vrs(rb);
+ 
+-	if (rb->has_texture(RB_SCOPE_VRS, RB_TEXTURE)) {
+-		global_pipeline_data_required.use_vrs = true;
+-	}
+-
+ 	RENDER_TIMESTAMP("Setup 3D Scene");
+ 
+ 	bool has_depth_texture_override = false;
+@@ -1088,8 +1088,11 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
+ 		using_subpass_post_process = false; // not applicable at all for reflection probes.
+ 		samplers = RendererRD::MaterialStorage::get_singleton()->samplers_rd_get_default();
+ 
+-		// Indicate pipelines for reflection probes are required.
+-		global_pipeline_data_required.use_reflection_probes = true;
++		PipelinePass pass;
++		pass.framebuffer_format = RD::get_singleton()->framebuffer_get_format(framebuffer);
++		pass.visible_layers = p_render_data->scene_data->camera_visible_layers;
++		pass.uses_lightmaps = scene_state.used_lightmap;
++		_pipeline_shared_pass_drawn(pass);
+ 	} else if (rb_data.is_valid()) {
+ 		// setup rendering to render buffer
+ 		screen_size = p_render_data->render_buffers->get_internal_size();
+@@ -1136,27 +1139,18 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
+ 
+ 		if (using_direct_pass) {
+ 			framebuffer = rb_data->get_color_fbs(RenderBufferDataForwardMobile::FB_CONFIG_DIRECT_PASS, resolve_depth_buffer && supports_depth_resolve);
+-			_update_global_pipeline_data_requirements_from_render_target(render_target, true, rb_data->direct_target_is_srgb, p_render_data->scene_data->view_count);
+ 			p_render_data->scene_data->direct_output = true;
+ 			p_render_data->scene_data->direct_encode_srgb = !rb_data->direct_target_is_srgb;
+ 		} else if (using_subpass_post_process) {
+ 			// We can do all in one go.
+ 			framebuffer = rb_data->get_color_fbs(RenderBufferDataForwardMobile::FB_CONFIG_RENDER_AND_POST_PASS, resolve_depth_buffer && supports_depth_resolve);
+-			global_pipeline_data_required.use_subpass_post_pass = true;
+-			_update_global_pipeline_data_requirements_from_render_target(render_target, false, false, p_render_data->scene_data->view_count);
+ 		} else {
+ 			// We separate things out.
+ 			framebuffer = rb_data->get_color_fbs(RenderBufferDataForwardMobile::FB_CONFIG_RENDER_PASS, resolve_depth_buffer && supports_depth_resolve);
+-			global_pipeline_data_required.use_separate_post_pass = true;
+ 		}
+ 		samplers = rb->get_samplers();
+ 
+ 		hdr_render_target = RendererRD::TextureStorage::get_singleton()->render_target_is_using_hdr(rb->get_render_target());
+-		if (hdr_render_target) {
+-			global_pipeline_data_required.use_hdr_render_target = true;
+-		} else {
+-			global_pipeline_data_required.use_ldr_render_target = true;
+-		}
+ 	} else {
+ 		ERR_FAIL(); //bug?
+ 	}
+@@ -1167,20 +1161,14 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
+ 		texture_storage->render_target_set_subsampled_allowed(render_target, using_subpass_post_process && has_vrs_texture);
+ 	}
+ 
+-	if (p_render_data->scene_data->view_count > 1) {
+-		global_pipeline_data_required.use_multiview = true;
+-	}
+-
+-	if (scene_state.used_lightmap) {
+-		global_pipeline_data_required.use_lightmaps = true;
+-	}
+-
+-	if (global_surface_data.screen_texture_used || global_surface_data.depth_texture_used) {
+-		if (rb_data.is_valid()) {
+-			// Just called to create the framebuffer since we know we will need it later.
+-			rb_data->get_color_fbs(RenderBufferDataForwardMobile::FB_CONFIG_RENDER_PASS);
++	if (rb_data.is_valid()) {
++		// Something reads the screen or the depth texture. As soon as it is in sight the view draws into its own buffers
++		// first, so everything has to be ready for those as well.
++		RID separate_framebuffer;
++		if (global_surface_data.screen_texture_used || global_surface_data.depth_texture_used) {
++			separate_framebuffer = rb_data->get_color_fbs(RenderBufferDataForwardMobile::FB_CONFIG_RENDER_PASS, resolve_depth_buffer && supports_depth_resolve);
+ 		}
+-		global_pipeline_data_required.use_separate_post_pass = true;
++		_pipeline_view_drawn(rb_data.ptr(), p_render_data, framebuffer, separate_framebuffer);
+ 	}
+ 
+ 	_update_dirty_geometry_pipelines();
+@@ -1807,6 +1795,11 @@ void RenderForwardMobile::_render_shadow_append(RID p_framebuffer, const PagedAr
+ 
+ 	PassMode pass_mode = p_use_dp ? PASS_MODE_SHADOW_DP : PASS_MODE_SHADOW;
+ 
++	PipelinePass pass;
++	pass.version = p_use_dp ? SceneShaderForwardMobile::SHADER_VERSION_SHADOW_PASS_DP : SceneShaderForwardMobile::SHADER_VERSION_SHADOW_PASS;
++	pass.framebuffer_format = RD::get_singleton()->framebuffer_get_format(p_framebuffer);
++	_pipeline_shared_pass_drawn(pass);
++
+ 	uint32_t render_list_from = render_list[RENDER_LIST_SECONDARY].elements.size();
+ 	_fill_render_list(RENDER_LIST_SECONDARY, &render_data, pass_mode, true);
+ 	uint32_t render_list_size = render_list[RENDER_LIST_SECONDARY].elements.size() - render_list_from;
+@@ -1838,6 +1831,10 @@ void RenderForwardMobile::_render_shadow_append(RID p_framebuffer, const PagedAr
+ }
+ 
+ void RenderForwardMobile::_render_shadow_process() {
++	if (pipeline_passes_changed) {
++		_update_dirty_geometry_pipelines(); // A kind of shadow that draws for the first time.
++	}
++
+ 	RenderingDevice *rd = RenderingDevice::get_singleton();
+ 	if (scene_state.instance_buffer[RENDER_LIST_SECONDARY].get_size(0u) > 0u) {
+ 		rd->buffer_flush(scene_state.instance_buffer[RENDER_LIST_SECONDARY]._get(0u));
+@@ -3065,61 +3062,134 @@ void RenderForwardMobile::GeometryInstanceForwardMobile::_mark_dirty() {
+ 	RenderForwardMobile::get_singleton()->geometry_instance_dirty_list.add(&dirty_list_element);
+ }
+ 
+-void RenderForwardMobile::_update_global_pipeline_data_requirements_from_project() {
+-	const int msaa_2d_mode = GLOBAL_GET("rendering/anti_aliasing/quality/msaa_2d");
+-	const int msaa_3d_mode = GLOBAL_GET("rendering/anti_aliasing/quality/msaa_3d");
+-	const bool directional_shadow_16_bits = GLOBAL_GET("rendering/lights_and_shadows/directional_shadow/16_bits");
+-	const bool positional_shadow_16_bits = GLOBAL_GET("rendering/lights_and_shadows/positional_shadow/atlas_16_bits");
+-	global_pipeline_data_required.use_16_bit_shadows = directional_shadow_16_bits || positional_shadow_16_bits;
+-	global_pipeline_data_required.use_32_bit_shadows = !directional_shadow_16_bits || !positional_shadow_16_bits;
+-	global_pipeline_data_required.target_samples = RenderSceneBuffersRD::msaa_to_samples(RendererRD::TextureStorage::render_target_get_nearest_supported_msaa(RSE::ViewportMSAA(msaa_2d_mode), false));
+-	global_pipeline_data_required.texture_samples = RenderSceneBuffersRD::msaa_to_samples(RenderSceneBuffersRD::get_nearest_supported_msaa_3d(RSE::ViewportMSAA(msaa_3d_mode), _render_buffers_can_be_storage()));
++void RenderForwardMobile::GeometryInstanceForwardMobile::set_layer_mask(uint32_t p_layer_mask) {
++	if (layer_mask == p_layer_mask) {
++		return;
++	}
++	RenderGeometryInstanceBase::set_layer_mask(p_layer_mask);
++
++	// A view that could not see it may do so now.
++	SelfList<GeometryInstanceSurfaceDataCache>::List &dirty_list = RenderForwardMobile::get_singleton()->geometry_surface_compilation_dirty_list;
++	for (GeometryInstanceSurfaceDataCache *surf = surface_caches; surf; surf = surf->next) {
++		if (!surf->compilation_dirty_element.in_list()) {
++			dirty_list.add(&surf->compilation_dirty_element);
++		}
++	}
+ }
+ 
+-void RenderForwardMobile::_update_global_pipeline_data_requirements_from_light_storage() {
+-	RendererRD::LightStorage *light_storage = RendererRD::LightStorage::get_singleton();
+-	global_pipeline_data_required.use_shadow_cubemaps = light_storage->get_shadow_cubemaps_used();
+-	global_pipeline_data_required.use_shadow_dual_paraboloid = light_storage->get_shadow_dual_paraboloid_used();
++void RenderForwardMobile::PipelinePass::merge(LocalVector<PipelinePass> &r_passes, const PipelinePass &p_pass) {
++	for (PipelinePass &pass : r_passes) {
++		if (pass.version == p_pass.version && pass.framebuffer_format == p_pass.framebuffer_format) {
++			pass.visible_layers |= p_pass.visible_layers;
++			pass.uses_lightmaps |= p_pass.uses_lightmaps;
++			return;
++		}
++	}
++	r_passes.push_back(p_pass);
+ }
+ 
+-void RenderForwardMobile::_update_global_pipeline_data_requirements_from_render_target(RID p_render_target, bool p_direct, bool p_direct_srgb, uint32_t p_view_count) {
+-	RendererRD::TextureStorage *texture_storage = RendererRD::TextureStorage::get_singleton();
+-	const bool multiview = p_view_count > 1;
++// Threads that load meshes call this too.
++void RenderForwardMobile::_get_pipeline_passes(LocalVector<PipelinePass> &r_passes) {
++	MutexLock lock(pipeline_passes_mutex);
++	r_passes = pipeline_passes;
++	if (pipeline_view_known) {
++		return;
++	}
+ 
+-	if (!p_direct && (texture_storage->render_target_is_using_hdr(p_render_target) || (!multiview && texture_storage->render_target_get_msaa(p_render_target) != RSE::VIEWPORT_MSAA_DISABLED))) {
+-		// The post pass draws into the render target's own MSAA texture here, or an HDR one.
++#ifndef XR_DISABLED
++	// A headset's textures come from its runtime: what they are is not known before it draws.
++	Ref<XRInterface> xr_interface = XRServer::get_singleton() != nullptr ? XRServer::get_singleton()->get_primary_interface() : Ref<XRInterface>();
++	if (xr_interface.is_valid() && xr_interface->is_initialized()) {
+ 		return;
+ 	}
++#endif // XR_DISABLED
++
++	for (const PipelinePass &pass : pipeline_expected_passes) {
++		PipelinePass::merge(r_passes, pass);
++	}
++}
++
++// Returns true if there is a pass now that surfaces were not prepared for.
++bool RenderForwardMobile::_update_pipeline_passes() {
++	pipeline_passes_changed = false;
++
++	LocalVector<PipelinePass> passes(pipeline_shared_passes);
++	for (const RenderBufferDataForwardMobile &view : pipeline_views) {
++		for (const PipelinePass &pass : view.pipeline_passes) {
++			PipelinePass::merge(passes, pass);
++		}
++	}
++
++	MutexLock lock(pipeline_passes_mutex);
++	bool found_new = false;
++	for (const PipelinePass &pass : passes) {
++		bool covered = false;
++		for (const PipelinePass &before : pipeline_passes) {
++			covered = covered || before.covers(pass);
++		}
++		found_new = found_new || !covered;
++	}
++	pipeline_passes = passes;
++	pipeline_view_known = pipeline_view_known || pipeline_views.first() != nullptr;
++	return found_new;
++}
++
++void RenderForwardMobile::_pipeline_view_drawn(RenderBufferDataForwardMobile *p_view, const RenderDataRD *p_render_data, RID p_framebuffer, RID p_separate_framebuffer) {
++	const uint64_t frame = RSG::rasterizer->get_frame_number();
++	const bool keeps_drawing = p_view->pipeline_view_element.in_list() || p_view->last_drawn_frame + 1 == frame;
++	p_view->last_drawn_frame = frame;
++
++	PipelinePass pass;
++	pass.version = p_render_data->scene_data->view_count > 1 ? SceneShaderForwardMobile::SHADER_VERSION_COLOR_PASS_MULTIVIEW : SceneShaderForwardMobile::SHADER_VERSION_COLOR_PASS;
++	pass.framebuffer_format = RD::get_singleton()->framebuffer_get_format(p_framebuffer);
++	pass.visible_layers = p_render_data->scene_data->camera_visible_layers;
++	pass.uses_lightmaps = scene_state.used_lightmap;
++	for (const PipelinePass &before : p_view->pipeline_passes) {
++		// A camera that changes its layers back and forth, or turns away from what is lightmapped, needs nothing anew.
++		pass.visible_layers |= before.visible_layers;
++		pass.uses_lightmaps |= before.uses_lightmaps;
++	}
++
++	LocalVector<PipelinePass> passes;
++	passes.push_back(pass);
++	if (p_separate_framebuffer.is_valid()) {
++		pass.framebuffer_format = RD::get_singleton()->framebuffer_get_format(p_separate_framebuffer);
++		PipelinePass::merge(passes, pass);
++	}
++
++	bool same = passes.size() == p_view->pipeline_passes.size();
++	for (uint32_t i = 0; same && i < passes.size(); i++) {
++		same = passes[i].covers(p_view->pipeline_passes[i]) && p_view->pipeline_passes[i].covers(passes[i]);
++	}
++	p_view->pipeline_passes = passes;
+ 
+-	const RD::TextureFormat target = RD::get_singleton()->texture_get_format(texture_storage->render_target_get_rd_texture(p_render_target));
+-	const bool same_view = !p_direct || p_direct_srgb == direct_target_srgb_view;
+-	if (same_view && target.format == RendererRD::TextureStorage::render_target_get_color_format(false, false) && target.usage_bits == RendererRD::TextureStorage::render_target_get_color_usage_bits(false)) {
+-		// Same as the renderer's own. The post pass into those is always compiled for.
+-		if (p_direct && multiview) {
+-			global_pipeline_data_required.use_direct_pass_multiview = true;
+-		} else if (p_direct) {
+-			global_pipeline_data_required.use_direct_pass = true;
++	if (keeps_drawing) {
++		if (!p_view->pipeline_view_element.in_list()) {
++			pipeline_views.add(&p_view->pipeline_view_element);
++			pipeline_passes_changed = true;
++		} else if (!same) {
++			pipeline_passes_changed = true;
+ 		}
+ 		return;
+ 	}
+ 
+-	// Meshes are loaded on other threads, give them the new values all at once.
+-	GlobalPipelineData required = global_pipeline_data_required;
+-	required.override_target_format = target.format;
+-	required.override_target_usage = target.usage_bits;
+-	if (p_direct) {
+-		required.override_target_has_srgb_view = p_direct_srgb;
+-		if (multiview) {
+-			required.use_override_direct_pass_multiview = true;
+-		} else {
+-			required.use_override_direct_pass = true;
++	// It draws now and then, or never again. What it shows now is compiled together, and not one by one as it is drawn.
++	passes.resize(1);
++	for (RenderListType list : { RENDER_LIST_OPAQUE, RENDER_LIST_ALPHA }) {
++		for (GeometryInstanceSurfaceDataCache *surface_cache : render_list[list].elements) {
++			_mesh_generate_all_pipelines_for_surface_cache(surface_cache, passes);
+ 		}
+-	} else if (multiview) {
+-		required.use_override_subpass_post_pass_multiview = true;
+-	} else {
+-		required.use_override_subpass_post_pass = true;
+ 	}
+-	global_pipeline_data_required.key = required.key;
++}
++
++void RenderForwardMobile::_pipeline_shared_pass_drawn(const PipelinePass &p_pass) {
++	for (const PipelinePass &pass : pipeline_shared_passes) {
++		if (pass.covers(p_pass)) {
++			return;
++		}
++	}
++	PipelinePass::merge(pipeline_shared_passes, p_pass);
++	pipeline_passes_changed = true;
+ }
+ 
+ void RenderForwardMobile::_geometry_instance_add_surface_with_material(GeometryInstanceForwardMobile *ginstance, uint32_t p_surface, SceneShaderForwardMobile::MaterialData *p_material, uint32_t p_material_id, uint32_t p_shader_id, RID p_mesh) {
+@@ -3468,133 +3538,72 @@ void RenderForwardMobile::_geometry_instance_update(RenderGeometryInstance *p_ge
+ 	ginstance->dirty_list_element.remove_from_list();
+ }
+ 
+-static RD::FramebufferFormatID _get_color_framebuffer_format_for_pipeline(RD::DataFormat p_color_format, bool p_can_be_storage, RD::TextureSamples p_samples, RD::TextureSamples p_target_samples, bool p_vrs, bool p_post_pass, bool p_hdr, uint32_t p_view_count, const RD::AttachmentFormat *p_direct_target = nullptr, const RD::AttachmentFormat *p_post_target = nullptr) {
+-	const bool multisampling = p_samples > RD::TEXTURE_SAMPLES_1;
+-	RD::AttachmentFormat attachment;
+-
+-	RD::AttachmentFormat unused_attachment;
+-	unused_attachment.usage_flags = RD::AttachmentFormat::UNUSED_ATTACHMENT;
+-
+-	thread_local Vector<RD::AttachmentFormat> attachments;
+-	attachments.clear();
+-
+-	// Color attachment.
+-	attachment.samples = p_samples;
+-	if (p_direct_target && !multisampling) {
+-		// The direct pass draws (or resolves) into the render target's own texture.
+-		attachment.format = p_direct_target->format;
+-		attachment.usage_flags = p_direct_target->usage_flags;
+-	} else {
+-		attachment.format = p_direct_target ? p_direct_target->format : p_color_format; // A resolve needs both formats alike.
+-		attachment.usage_flags = p_direct_target ? RenderSceneBuffersRD::get_color_msaa_direct_usage_bits() : RenderSceneBuffersRD::get_color_usage_bits(false, multisampling, p_can_be_storage);
+-	}
+-	attachments.push_back(attachment);
+-
+-	// Depth attachment.
+-	attachment.samples = p_samples;
+-	attachment.format = RenderSceneBuffersRD::get_depth_format(false, multisampling, p_can_be_storage);
+-	attachment.usage_flags = p_direct_target ? RenderSceneBuffersRD::get_depth_direct_usage_bits() : RenderSceneBuffersRD::get_depth_usage_bits(false, multisampling, p_can_be_storage);
+-	attachments.push_back(attachment);
+-
+-	if (p_vrs) {
+-		// VRS attachment.
+-		attachment.samples = RD::TEXTURE_SAMPLES_1;
+-		attachment.format = RenderSceneBuffersRD::get_vrs_format();
+-		attachment.usage_flags = RenderSceneBuffersRD::get_vrs_usage_bits();
+-		attachments.push_back(attachment);
+-	}
++// What the main viewport is going to draw, by the project settings, for what is loaded before the first frame.
++void RenderForwardMobile::_find_expected_pipeline_passes() {
++	const RSE::ViewportMSAA msaa_2d = RendererRD::TextureStorage::render_target_get_nearest_supported_msaa(RSE::ViewportMSAA(int(GLOBAL_GET("rendering/anti_aliasing/quality/msaa_2d"))), false);
++	const RSE::ViewportMSAA msaa_3d = RenderSceneBuffersRD::get_nearest_supported_msaa_3d(RSE::ViewportMSAA(int(GLOBAL_GET("rendering/anti_aliasing/quality/msaa_3d"))), _render_buffers_can_be_storage());
++	const bool hdr = GLOBAL_GET("rendering/viewport/hdr_2d");
++	const bool multisampling = msaa_3d != RSE::VIEWPORT_MSAA_DISABLED;
++	const bool target_multisampling = msaa_2d != RSE::VIEWPORT_MSAA_DISABLED;
++	const bool can_be_storage = _render_buffers_can_be_storage();
++	const bool direct = render_directly_to_target && !hdr && !target_multisampling;
+ 
++	RD::AttachmentFormat target;
++	target.format = RendererRD::TextureStorage::render_target_get_color_format(hdr, direct && direct_target_srgb_view);
++	target.samples = direct ? RD::TEXTURE_SAMPLES_1 : RenderSceneBuffersRD::msaa_to_samples(msaa_2d);
++	target.usage_flags = RendererRD::TextureStorage::render_target_get_color_usage_bits(target_multisampling);
++
++	Vector<RD::AttachmentFormat> attachments;
++	RD::AttachmentFormat color = target;
++	if (!direct || multisampling) {
++		color.format = direct ? target.format : (hdr ? RD::DATA_FORMAT_R16G16B16A16_SFLOAT : _render_buffers_get_preferred_color_format());
++		color.samples = RenderSceneBuffersRD::msaa_to_samples(msaa_3d);
++		color.usage_flags = direct ? RenderSceneBuffersRD::get_color_msaa_direct_usage_bits() : RenderSceneBuffersRD::get_color_usage_bits(false, multisampling, can_be_storage);
++	}
++	attachments.push_back(color);
++
++	RD::AttachmentFormat depth;
++	depth.format = RenderSceneBuffersRD::get_depth_format(false, multisampling, can_be_storage);
++	depth.samples = color.samples;
++	depth.usage_flags = direct ? RenderSceneBuffersRD::get_depth_direct_usage_bits() : RenderSceneBuffersRD::get_depth_usage_bits(false, multisampling, can_be_storage);
++	attachments.push_back(depth);
++
++	RD::FramebufferPass color_pass;
++	color_pass.color_attachments.push_back(0);
++	color_pass.depth_attachment = 1;
+ 	if (multisampling) {
+-		// Resolve attachment.
+-		attachment.samples = RD::TEXTURE_SAMPLES_1;
+-		if (p_direct_target) {
+-			attachment.format = p_direct_target->format;
+-			attachment.usage_flags = p_direct_target->usage_flags;
+-		} else {
+-			attachment.format = p_color_format;
+-			attachment.usage_flags = RenderSceneBuffersRD::get_color_usage_bits(true, false, p_can_be_storage);
++		RD::AttachmentFormat resolve = target;
++		if (!direct) {
++			resolve.format = color.format;
++			resolve.samples = RD::TEXTURE_SAMPLES_1;
++			resolve.usage_flags = RenderSceneBuffersRD::get_color_usage_bits(true, false, can_be_storage);
+ 		}
+-		attachments.push_back(attachment);
++		color_pass.resolve_attachments.push_back(attachments.size());
++		attachments.push_back(resolve);
+ 	}
+ 
+-	RD::FramebufferPass pass;
+-	thread_local Vector<RD::FramebufferPass> passes;
+-	passes.clear();
+-	pass.color_attachments.clear();
+-	pass.color_attachments.push_back(0);
+-	pass.depth_attachment = 1;
+-
+-	if (multisampling) {
+-		pass.resolve_attachments.push_back(attachments.size() - 1);
++	Vector<RD::FramebufferPass> framebuffer_passes;
++	framebuffer_passes.push_back(color_pass);
++	if (!direct) {
++		RD::FramebufferPass post_pass;
++		post_pass.input_attachments.push_back(multisampling ? 2 : 0);
++		post_pass.color_attachments.push_back(attachments.size());
++		attachments.push_back(target);
++		framebuffer_passes.push_back(post_pass);
+ 	}
+ 
+-	passes.push_back(pass);
+-
+-	if (p_post_pass) {
+-		attachment.format = RendererRD::TextureStorage::render_target_get_color_format(p_hdr, false);
+-
+-		if (p_post_target) {
+-			attachment.format = p_post_target->format;
+-			attachment.samples = RD::TEXTURE_SAMPLES_1;
+-			attachment.usage_flags = p_post_target->usage_flags;
+-		} else if (p_view_count > 1 || p_target_samples == RD::TEXTURE_SAMPLES_1) {
+-			attachment.samples = RD::TEXTURE_SAMPLES_1;
+-			attachment.usage_flags = RendererRD::TextureStorage::render_target_get_color_usage_bits(false);
+-		} else {
+-			attachment.samples = p_target_samples;
+-			attachment.usage_flags = RendererRD::TextureStorage::render_target_get_color_usage_bits(true);
+-		}
+-
+-		attachments.push_back(attachment);
++	PipelinePass pass;
++	pass.framebuffer_format = RD::get_singleton()->framebuffer_format_create_multipass(attachments, framebuffer_passes, 1);
++	PipelinePass::merge(pipeline_expected_passes, pass);
+ 
+-		RD::FramebufferPass blit_pass;
+-		blit_pass.input_attachments.push_back(multisampling ? (attachments.size() - 2) : 0);
+-		blit_pass.color_attachments.push_back(attachments.size() - 1);
+-		passes.push_back(blit_pass);
++	pass.version = SceneShaderForwardMobile::SHADER_VERSION_SHADOW_PASS;
++	for (const char *setting : { "rendering/lights_and_shadows/directional_shadow/16_bits", "rendering/lights_and_shadows/positional_shadow/atlas_16_bits" }) {
++		RD::AttachmentFormat shadow;
++		shadow.format = RendererRD::LightStorage::get_shadow_atlas_depth_format(bool(ProjectSettings::get_singleton()->get_setting_with_override(setting)));
++		shadow.usage_flags = RendererRD::LightStorage::get_shadow_atlas_depth_usage_bits();
++		pass.framebuffer_format = RD::get_singleton()->framebuffer_format_create({ shadow });
++		PipelinePass::merge(pipeline_expected_passes, pass);
+ 	}
+-
+-	int32_t vrs_attachment = p_vrs ? 2 : -1;
+-	return RD::get_singleton()->framebuffer_format_create_multipass(attachments, passes, p_view_count, vrs_attachment);
+-}
+-
+-static RD::FramebufferFormatID _get_reflection_probe_color_framebuffer_format_for_pipeline(bool p_storage) {
+-	RD::AttachmentFormat attachment;
+-	thread_local Vector<RD::AttachmentFormat> attachments;
+-	attachments.clear();
+-
+-	attachment.format = RendererRD::LightStorage::get_reflection_probe_color_format();
+-	attachment.usage_flags = RendererRD::LightStorage::get_reflection_probe_color_usage_bits(p_storage);
+-	attachments.push_back(attachment);
+-
+-	attachment.format = RendererRD::LightStorage::get_reflection_probe_depth_format();
+-	attachment.usage_flags = RendererRD::LightStorage::get_reflection_probe_depth_usage_bits();
+-	attachments.push_back(attachment);
+-
+-	return RD::get_singleton()->framebuffer_format_create(attachments);
+-}
+-
+-static RD::FramebufferFormatID _get_shadow_cubemap_framebuffer_format_for_pipeline() {
+-	thread_local LocalVector<RD::AttachmentFormat> attachments;
+-	attachments.clear();
+-
+-	RD::AttachmentFormat attachment;
+-	attachment.format = RendererRD::LightStorage::get_cubemap_depth_format();
+-	attachment.usage_flags = RendererRD::LightStorage::get_cubemap_depth_usage_bits();
+-	attachments.push_back(attachment);
+-
+-	return RD::get_singleton()->framebuffer_format_create(Vector<RD::AttachmentFormat>(attachments));
+-}
+-
+-static RD::FramebufferFormatID _get_shadow_atlas_framebuffer_format_for_pipeline(bool p_use_16_bits) {
+-	thread_local LocalVector<RD::AttachmentFormat> attachments;
+-	attachments.clear();
+-
+-	RD::AttachmentFormat attachment;
+-	attachment.format = RendererRD::LightStorage::get_shadow_atlas_depth_format(p_use_16_bits);
+-	attachment.usage_flags = RendererRD::LightStorage::get_shadow_atlas_depth_usage_bits();
+-	attachments.push_back(attachment);
+-
+-	return RD::get_singleton()->framebuffer_format_create(Vector<RD::AttachmentFormat>(attachments));
+ }
+ 
+ void RenderForwardMobile::_mesh_compile_pipeline_for_surface(SceneShaderForwardMobile::ShaderData *p_shader, void *p_mesh_surface, bool p_instanced_surface, RSE::PipelineSource p_source, SceneShaderForwardMobile::ShaderData::PipelineKey &r_pipeline_key, Vector<ShaderPipelinePair> *r_pipeline_pairs) {
+@@ -3614,134 +3623,38 @@ void RenderForwardMobile::_mesh_compile_pipeline_for_surface(SceneShaderForwardM
+ 	}
+ }
+ 
+-void RenderForwardMobile::_mesh_compile_pipelines_for_surface(const SurfacePipelineData &p_surface, const GlobalPipelineData &p_global, RSE::PipelineSource p_source, Vector<ShaderPipelinePair> *r_pipeline_pairs) {
+-	RendererRD::MeshStorage *mesh_storage = RendererRD::MeshStorage::get_singleton();
+-	bool octmap_use_storage = !copy_effects->get_raster_effects().has_flag(RendererRD::CopyEffects::RASTER_EFFECT_OCTMAP);
+-
++void RenderForwardMobile::_mesh_compile_pipelines_for_surface(const SurfacePipelineData &p_surface, const LocalVector<PipelinePass> &p_passes, RSE::PipelineSource p_source, Vector<ShaderPipelinePair> *r_pipeline_pairs) {
+ 	// Set the attributes common to all pipelines.
+ 	SceneShaderForwardMobile::ShaderData::PipelineKey pipeline_key;
+ 	pipeline_key.cull_mode = RD::POLYGON_CULL_DISABLED;
+-	pipeline_key.primitive_type = mesh_storage->mesh_surface_get_primitive(p_surface.mesh_surface);
++	pipeline_key.primitive_type = RendererRD::MeshStorage::get_singleton()->mesh_surface_get_primitive(p_surface.mesh_surface);
+ 	pipeline_key.wireframe = false;
+ 
+-	const bool multiview_enabled = p_global.use_multiview && scene_shader.is_multiview_shader_group_enabled();
+-	const bool buffers_can_be_storage = _render_buffers_can_be_storage();
+-	const uint32_t vrs_iterations = p_global.use_vrs ? 2 : 1;
+-
+-	const uint32_t post_pass_start = p_global.use_separate_post_pass ? 0 : 1;
+-	const uint32_t post_pass_iterations = p_global.use_subpass_post_pass ? 2 : (post_pass_start + 1);
+-
+-	const uint32_t hdr_start = p_global.use_ldr_render_target ? 0 : 1;
+-	const uint32_t hdr_target_iterations = p_global.use_hdr_render_target ? 2 : 1;
+-
+-	// Color passes that need the render target's own texture described: all direct ones, and post passes into an override.
+-	const auto compile_target_pass = [&](const RD::AttachmentFormat &p_target, bool p_direct, uint32_t p_view_count) {
+-		const bool multiview = p_view_count > 1;
+-		for (uint32_t use_vrs = 0; use_vrs < vrs_iterations; use_vrs++) {
+-			pipeline_key.version = multiview ? SceneShaderForwardMobile::SHADER_VERSION_COLOR_PASS_MULTIVIEW : SceneShaderForwardMobile::SHADER_VERSION_COLOR_PASS;
+-			pipeline_key.framebuffer_format_id = _get_color_framebuffer_format_for_pipeline(_render_buffers_get_preferred_color_format(), buffers_can_be_storage, RD::TextureSamples(p_global.texture_samples), RD::TextureSamples(p_global.target_samples), use_vrs, !p_direct, false, p_view_count, p_direct ? &p_target : nullptr, p_direct ? nullptr : &p_target);
+-			_mesh_compile_pipeline_for_surface(p_surface.shader, p_surface.mesh_surface, p_surface.instanced, p_source, pipeline_key, r_pipeline_pairs);
+-			if (p_global.use_lightmaps && p_surface.can_use_lightmap) {
+-				pipeline_key.version = multiview ? SceneShaderForwardMobile::SHADER_VERSION_LIGHTMAP_COLOR_PASS_MULTIVIEW : SceneShaderForwardMobile::SHADER_VERSION_LIGHTMAP_COLOR_PASS;
+-				_mesh_compile_pipeline_for_surface(p_surface.shader, p_surface.mesh_surface, p_surface.instanced, p_source, pipeline_key, r_pipeline_pairs);
+-			}
++	for (const PipelinePass &pass : p_passes) {
++		if (!(pass.visible_layers & p_surface.layer_mask)) {
++			continue;
+ 		}
+-	};
+ 
+-	RD::AttachmentFormat target;
+-	target.format = RendererRD::TextureStorage::render_target_get_color_format(false, direct_target_srgb_view);
+-	target.usage_flags = RendererRD::TextureStorage::render_target_get_color_usage_bits(false);
+-	if (p_global.use_direct_pass) {
+-		compile_target_pass(target, true, 1);
+-	}
+-	if (p_global.use_direct_pass_multiview && multiview_enabled) {
+-		compile_target_pass(target, true, 2);
+-	}
++		pipeline_key.version = pass.version;
++		pipeline_key.framebuffer_format_id = pass.framebuffer_format;
+ 
+-	target.format = RD::DataFormat(p_global.override_target_format);
+-	target.usage_flags = p_global.override_target_usage;
+-	if (p_global.use_override_subpass_post_pass) {
+-		compile_target_pass(target, false, 1);
+-	}
+-	if (p_global.use_override_subpass_post_pass_multiview && multiview_enabled) {
+-		compile_target_pass(target, false, 2);
+-	}
+-	if (p_global.override_target_has_srgb_view) {
+-		target.format = _get_srgb_view_format(target.format);
+-	}
+-	if (p_global.use_override_direct_pass) {
+-		compile_target_pass(target, true, 1);
+-	}
+-	if (p_global.use_override_direct_pass_multiview && multiview_enabled) {
+-		compile_target_pass(target, true, 2);
+-	}
+-
+-	for (uint32_t use_vrs = 0; use_vrs < vrs_iterations; use_vrs++) {
+-		for (uint32_t use_post_pass = post_pass_start; use_post_pass < post_pass_iterations; use_post_pass++) {
+-			const uint32_t hdr_iterations = use_post_pass ? hdr_target_iterations : (hdr_start + 1);
+-			for (uint32_t use_hdr = hdr_start; use_hdr < hdr_iterations; use_hdr++) {
+-				const RD::DataFormat buffers_color_format = use_hdr ? RD::DATA_FORMAT_R16G16B16A16_SFLOAT : _render_buffers_get_preferred_color_format();
+-				pipeline_key.version = SceneShaderForwardMobile::SHADER_VERSION_COLOR_PASS;
+-				pipeline_key.framebuffer_format_id = _get_color_framebuffer_format_for_pipeline(buffers_color_format, buffers_can_be_storage, RD::TextureSamples(p_global.texture_samples), RD::TextureSamples(p_global.target_samples), use_vrs, use_post_pass, use_hdr, 1);
+-				_mesh_compile_pipeline_for_surface(p_surface.shader, p_surface.mesh_surface, p_surface.instanced, p_source, pipeline_key, r_pipeline_pairs);
+-
+-				if (p_global.use_lightmaps && p_surface.can_use_lightmap) {
+-					pipeline_key.version = SceneShaderForwardMobile::SHADER_VERSION_LIGHTMAP_COLOR_PASS;
+-					_mesh_compile_pipeline_for_surface(p_surface.shader, p_surface.mesh_surface, p_surface.instanced, p_source, pipeline_key, r_pipeline_pairs);
+-				}
+-
+-				if (multiview_enabled) {
+-					// View count is assumed to be 2 as the configuration is dependent on the viewport. It's likely a safe assumption for stereo rendering.
+-					const uint32_t view_count = 2;
+-					pipeline_key.version = SceneShaderForwardMobile::SHADER_VERSION_COLOR_PASS_MULTIVIEW;
+-					pipeline_key.framebuffer_format_id = _get_color_framebuffer_format_for_pipeline(buffers_color_format, buffers_can_be_storage, RD::TextureSamples(p_global.texture_samples), RD::TextureSamples(p_global.target_samples), use_vrs, use_post_pass, use_hdr, view_count);
+-					_mesh_compile_pipeline_for_surface(p_surface.shader, p_surface.mesh_surface, p_surface.instanced, p_source, pipeline_key, r_pipeline_pairs);
+-
+-					if (p_global.use_lightmaps && p_surface.can_use_lightmap) {
+-						pipeline_key.version = SceneShaderForwardMobile::SHADER_VERSION_LIGHTMAP_COLOR_PASS_MULTIVIEW;
+-						_mesh_compile_pipeline_for_surface(p_surface.shader, p_surface.mesh_surface, p_surface.instanced, p_source, pipeline_key, r_pipeline_pairs);
+-					}
+-				}
++		if (pass.version == SceneShaderForwardMobile::SHADER_VERSION_SHADOW_PASS || pass.version == SceneShaderForwardMobile::SHADER_VERSION_SHADOW_PASS_DP) {
++			if (p_surface.uses_depth) {
++				_mesh_compile_pipeline_for_surface(p_surface.shader_shadow, p_surface.mesh_surface_shadow, p_surface.instanced, p_source, pipeline_key, r_pipeline_pairs);
+ 			}
++			continue;
+ 		}
+-	}
+ 
+-	if (p_global.use_reflection_probes) {
+-		pipeline_key.version = SceneShaderForwardMobile::SHADER_VERSION_COLOR_PASS;
+-		pipeline_key.framebuffer_format_id = _get_reflection_probe_color_framebuffer_format_for_pipeline(octmap_use_storage);
+ 		_mesh_compile_pipeline_for_surface(p_surface.shader, p_surface.mesh_surface, p_surface.instanced, p_source, pipeline_key, r_pipeline_pairs);
+-	}
+ 
+-	if (!p_surface.uses_depth) {
+-		return;
+-	}
+-
+-	if (p_global.use_shadow_cubemaps) {
+-		pipeline_key.version = SceneShaderForwardMobile::SHADER_VERSION_SHADOW_PASS;
+-		pipeline_key.framebuffer_format_id = _get_shadow_cubemap_framebuffer_format_for_pipeline();
+-		_mesh_compile_pipeline_for_surface(p_surface.shader_shadow, p_surface.mesh_surface_shadow, p_surface.instanced, p_source, pipeline_key, r_pipeline_pairs);
+-	}
+-
+-	const uint32_t use_16_bits_start = p_global.use_32_bit_shadows ? 0 : 1;
+-	const uint32_t use_16_bits_iterations = p_global.use_16_bit_shadows ? 2 : 1;
+-	for (uint32_t use_16_bits = use_16_bits_start; use_16_bits < use_16_bits_iterations; use_16_bits++) {
+-		pipeline_key.version = SceneShaderForwardMobile::SHADER_VERSION_SHADOW_PASS;
+-		pipeline_key.framebuffer_format_id = _get_shadow_atlas_framebuffer_format_for_pipeline(use_16_bits);
+-		_mesh_compile_pipeline_for_surface(p_surface.shader_shadow, p_surface.mesh_surface_shadow, p_surface.instanced, p_source, pipeline_key, r_pipeline_pairs);
+-
+-		if (p_global.use_shadow_dual_paraboloid) {
+-			pipeline_key.version = SceneShaderForwardMobile::SHADER_VERSION_SHADOW_PASS_DP;
+-			_mesh_compile_pipeline_for_surface(p_surface.shader_shadow, p_surface.mesh_surface_shadow, p_surface.instanced, p_source, pipeline_key, r_pipeline_pairs);
+-		}
+-
+-		if (multiview_enabled) {
+-			pipeline_key.version = SceneShaderForwardMobile::SHADER_VERSION_SHADOW_PASS_MULTIVIEW;
+-			_mesh_compile_pipeline_for_surface(p_surface.shader_shadow, p_surface.mesh_surface_shadow, p_surface.instanced, p_source, pipeline_key, r_pipeline_pairs);
++		if (pass.uses_lightmaps && p_surface.can_use_lightmap) {
++			pipeline_key.version = pass.version == SceneShaderForwardMobile::SHADER_VERSION_COLOR_PASS_MULTIVIEW ? SceneShaderForwardMobile::SHADER_VERSION_LIGHTMAP_COLOR_PASS_MULTIVIEW : SceneShaderForwardMobile::SHADER_VERSION_LIGHTMAP_COLOR_PASS;
++			_mesh_compile_pipeline_for_surface(p_surface.shader, p_surface.mesh_surface, p_surface.instanced, p_source, pipeline_key, r_pipeline_pairs);
+ 		}
+ 	}
+ }
+ 
+-void RenderForwardMobile::_mesh_generate_all_pipelines_for_surface_cache(GeometryInstanceSurfaceDataCache *p_surface_cache, const GlobalPipelineData &p_global) {
++void RenderForwardMobile::_mesh_generate_all_pipelines_for_surface_cache(GeometryInstanceSurfaceDataCache *p_surface_cache, const LocalVector<PipelinePass> &p_passes) {
+ 	bool uses_alpha_pass = (p_surface_cache->flags & GeometryInstanceSurfaceDataCache::FLAG_PASS_ALPHA) != 0;
+ 	SurfacePipelineData surface;
+ 	surface.mesh_surface = p_surface_cache->surface;
+@@ -3753,7 +3666,8 @@ void RenderForwardMobile::_mesh_generate_all_pipelines_for_surface_cache(Geometr
+ 	surface.uses_transparent = uses_alpha_pass;
+ 	surface.uses_depth = (p_surface_cache->flags & (GeometryInstanceSurfaceDataCache::FLAG_PASS_DEPTH | GeometryInstanceSurfaceDataCache::FLAG_PASS_OPAQUE | GeometryInstanceSurfaceDataCache::FLAG_PASS_SHADOW)) != 0;
+ 	surface.can_use_lightmap = p_surface_cache->owner->lightmap_instance.is_valid() || p_surface_cache->owner->lightmap_sh;
+-	_mesh_compile_pipelines_for_surface(surface, p_global, RSE::PIPELINE_SOURCE_SURFACE);
++	surface.layer_mask = p_surface_cache->owner->layer_mask;
++	_mesh_compile_pipelines_for_surface(surface, p_passes, RSE::PIPELINE_SOURCE_SURFACE);
+ }
+ 
+ void RenderForwardMobile::_update_dirty_geometry_instances() {
+@@ -3765,27 +3679,29 @@ void RenderForwardMobile::_update_dirty_geometry_instances() {
+ }
+ 
+ void RenderForwardMobile::_update_dirty_geometry_pipelines() {
+-	if (global_pipeline_data_required.key != global_pipeline_data_compiled.key) {
+-		// Go through the entire list of surfaces and compile pipelines for everything again.
++	const bool compile_all = pipeline_passes_changed && _update_pipeline_passes();
++	if (!compile_all && !geometry_surface_compilation_dirty_list.first()) {
++		return;
++	}
++
++	LocalVector<PipelinePass> passes;
++	_get_pipeline_passes(passes);
++
++	if (compile_all) {
++		// Go through the entire list of surfaces: there is a pass now they were not prepared for.
+ 		for (GeometryInstanceSurfaceDataCache &surface_cache : geometry_surface_compilation_all_list) {
+-			_mesh_generate_all_pipelines_for_surface_cache(&surface_cache, global_pipeline_data_required);
++			_mesh_generate_all_pipelines_for_surface_cache(&surface_cache, passes);
+ 
+ 			if (surface_cache.compilation_dirty_element.in_list()) {
+ 				// Remove any elements from the dirty list as they don't need to be processed again.
+ 				geometry_surface_compilation_dirty_list.remove(&surface_cache.compilation_dirty_element);
+ 			}
+ 		}
+-
+-		global_pipeline_data_compiled.key = global_pipeline_data_required.key;
+ 	} else {
+ 		// Compile pipelines only for the dirty list.
+-		if (!geometry_surface_compilation_dirty_list.first()) {
+-			return;
+-		}
+-
+ 		while (geometry_surface_compilation_dirty_list.first() != nullptr) {
+ 			GeometryInstanceSurfaceDataCache *surface_cache = geometry_surface_compilation_dirty_list.first()->self();
+-			_mesh_generate_all_pipelines_for_surface_cache(surface_cache, global_pipeline_data_compiled);
++			_mesh_generate_all_pipelines_for_surface_cache(surface_cache, passes);
+ 			surface_cache->compilation_dirty_element.remove_from_list();
+ 		}
+ 	}
+@@ -3926,12 +3842,8 @@ RenderForwardMobile::RenderForwardMobile() {
+ 	scene_shader.init(defines);
+ 
+ 	_update_shader_quality_settings();
+-	_update_global_pipeline_data_requirements_from_project();
+ 
+-	// Only update these from the project setting at init time.
+-	const bool root_hdr_render_target = GLOBAL_GET("rendering/viewport/hdr_2d");
+-	global_pipeline_data_required.use_hdr_render_target = root_hdr_render_target;
+-	global_pipeline_data_required.use_ldr_render_target = !root_hdr_render_target;
++	_find_expected_pipeline_passes();
+ }
+ 
+ RenderForwardMobile::~RenderForwardMobile() {
+diff --git a/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.h b/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.h
+index 5b17893b56..f92857f2b9 100644
+--- a/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.h
++++ b/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.h
+@@ -77,6 +77,22 @@ private:
+ 	bool render_directly_to_target = false;
+ 	bool direct_target_srgb_view = true;
+ 
++	/* Pipelines made ahead of time */
++
++	// A pass that really draws. Every surface it can see gets its ubershader for it ahead of time.
++	struct PipelinePass {
++		SceneShaderForwardMobile::ShaderVersion version = SceneShaderForwardMobile::SHADER_VERSION_COLOR_PASS;
++		RD::FramebufferFormatID framebuffer_format = RD::INVALID_FORMAT_ID;
++		uint32_t visible_layers = 0xFFFFFFFF;
++		bool uses_lightmaps = false;
++
++		// Whether what is ready for this pass is ready for p_other as well.
++		bool covers(const PipelinePass &p_other) const {
++			return version == p_other.version && framebuffer_format == p_other.framebuffer_format && (p_other.visible_layers & ~visible_layers) == 0 && (uses_lightmaps || !p_other.uses_lightmaps);
++		}
++		static void merge(LocalVector<PipelinePass> &r_passes, const PipelinePass &p_pass);
++	};
++
+ 	/* Render Buffer */
+ 
+ 	class RenderBufferDataForwardMobile : public RenderBufferCustomDataRD {
+@@ -99,6 +115,17 @@ private:
+ 
+ 		RID get_motion_vectors_fb();
+ 
++		// The passes this view draws. Every surface is prepared for them once it draws in consecutive frames (it is in
++		// pipeline_views then), for as long as its viewport exists. A view that draws now and then has only what it
++		// shows prepared.
++		LocalVector<PipelinePass> pipeline_passes;
++		uint64_t last_drawn_frame = 0;
++		SelfList<RenderBufferDataForwardMobile> pipeline_view_element;
++
++		RenderBufferDataForwardMobile() :
++				pipeline_view_element(this) {}
++		~RenderBufferDataForwardMobile();
++
+ 	private:
+ 		RenderSceneBuffersRD *render_buffers = nullptr;
+ 		HashMap<RID, RID> direct_target_views; // sRGB views of render target textures, keyed by the UNORM texture.
+@@ -610,6 +637,7 @@ protected:
+ 		virtual void _mark_dirty() override;
+ 
+ 		virtual void set_transform(const Transform3D &p_transform, const AABB &p_aabb, const AABB &p_transformed_aabb) override;
++		virtual void set_layer_mask(uint32_t p_layer_mask) override;
+ 		virtual void set_use_lightmap(RID p_lightmap_instance, const Rect2 &p_lightmap_uv_scale, int p_lightmap_slice_index) override;
+ 		virtual void set_lightmap_capture(const Color *p_sh9) override;
+ 
+@@ -705,59 +733,33 @@ public:
+ 		bool uses_transparent = false;
+ 		bool uses_depth = false;
+ 		bool can_use_lightmap = false;
++		uint32_t layer_mask = 1; // What an instance starts with, for a mesh that has none yet.
+ 	};
+ 
+-	struct GlobalPipelineData {
+-		union {
+-			uint64_t key;
+-
+-			struct {
+-				uint32_t texture_samples : 3;
+-				uint32_t target_samples : 3;
+-				uint32_t use_reflection_probes : 1;
+-				uint32_t use_lightmaps : 1;
+-				uint32_t use_multiview : 1;
+-				uint32_t use_16_bit_shadows : 1;
+-				uint32_t use_32_bit_shadows : 1;
+-				uint32_t use_shadow_cubemaps : 1;
+-				uint32_t use_shadow_dual_paraboloid : 1;
+-				uint32_t use_vrs : 1;
+-				uint32_t use_subpass_post_pass : 1;
+-				uint32_t use_separate_post_pass : 1;
+-				uint32_t use_hdr_render_target : 1;
+-				uint32_t use_ldr_render_target : 1;
+-				uint32_t use_direct_pass : 1;
+-				uint32_t use_direct_pass_multiview : 1;
+-				// The same for a render target that draws into a texture the renderer did not make, such as an
+-				// OpenXR swapchain. A framebuffer format includes the usage flags of its attachments, so
+-				// pipelines made for the renderer's own render targets do not fit such a texture.
+-				uint32_t use_override_direct_pass : 1;
+-				uint32_t use_override_direct_pass_multiview : 1;
+-				uint32_t use_override_subpass_post_pass : 1;
+-				uint32_t use_override_subpass_post_pass_multiview : 1;
+-				uint32_t override_target_has_srgb_view : 1;
+-				uint32_t override_target_format : 16; // The last such texture's.
+-				uint32_t override_target_usage : 16;
+-			};
+-		};
+-	};
+-	static_assert(sizeof(GlobalPipelineData) == sizeof(uint64_t), "The key must cover every field.");
++	SelfList<RenderBufferDataForwardMobile>::List pipeline_views; // The views that keep drawing.
++	LocalVector<PipelinePass> pipeline_shared_passes; // Those of no view in particular: shadows and reflection probes.
++	bool pipeline_passes_changed = false;
+ 
+-	GlobalPipelineData global_pipeline_data_compiled = {};
+-	GlobalPipelineData global_pipeline_data_required = {};
++	// All of the above in one list, which threads that load meshes read too.
++	Mutex pipeline_passes_mutex;
++	LocalVector<PipelinePass> pipeline_passes;
++	bool pipeline_view_known = false;
++	LocalVector<PipelinePass> pipeline_expected_passes; // Until a view has drawn: the main viewport's, by the project settings. Never changes.
+ 
+ 	typedef Pair<SceneShaderForwardMobile::ShaderData *, SceneShaderForwardMobile::ShaderData::PipelineKey> ShaderPipelinePair;
+ 
+-	void _update_global_pipeline_data_requirements_from_project();
+-	void _update_global_pipeline_data_requirements_from_light_storage();
+-	void _update_global_pipeline_data_requirements_from_render_target(RID p_render_target, bool p_direct, bool p_direct_srgb, uint32_t p_view_count);
++	void _find_expected_pipeline_passes();
++	void _get_pipeline_passes(LocalVector<PipelinePass> &r_passes);
++	bool _update_pipeline_passes();
++	void _pipeline_view_drawn(RenderBufferDataForwardMobile *p_view, const RenderDataRD *p_render_data, RID p_framebuffer, RID p_separate_framebuffer);
++	void _pipeline_shared_pass_drawn(const PipelinePass &p_pass);
+ 	void _geometry_instance_add_surface_with_material(GeometryInstanceForwardMobile *ginstance, uint32_t p_surface, SceneShaderForwardMobile::MaterialData *p_material, uint32_t p_material_id, uint32_t p_shader_id, RID p_mesh);
+ 	void _geometry_instance_add_surface_with_material_chain(GeometryInstanceForwardMobile *ginstance, uint32_t p_surface, SceneShaderForwardMobile::MaterialData *p_material, RID p_mat_src, RID p_mesh);
+ 	void _geometry_instance_add_surface(GeometryInstanceForwardMobile *ginstance, uint32_t p_surface, RID p_material, RID p_mesh);
+ 	void _geometry_instance_update(RenderGeometryInstance *p_geometry_instance);
+ 	void _mesh_compile_pipeline_for_surface(SceneShaderForwardMobile::ShaderData *p_shader, void *p_mesh_surface, bool p_instanced_surface, RSE::PipelineSource p_source, SceneShaderForwardMobile::ShaderData::PipelineKey &r_pipeline_key, Vector<ShaderPipelinePair> *r_pipeline_pairs = nullptr);
+-	void _mesh_compile_pipelines_for_surface(const SurfacePipelineData &p_surface, const GlobalPipelineData &p_global, RSE::PipelineSource p_source, Vector<ShaderPipelinePair> *r_pipeline_pairs = nullptr);
+-	void _mesh_generate_all_pipelines_for_surface_cache(GeometryInstanceSurfaceDataCache *p_surface_cache, const GlobalPipelineData &p_global);
++	void _mesh_compile_pipelines_for_surface(const SurfacePipelineData &p_surface, const LocalVector<PipelinePass> &p_passes, RSE::PipelineSource p_source, Vector<ShaderPipelinePair> *r_pipeline_pairs = nullptr);
++	void _mesh_generate_all_pipelines_for_surface_cache(GeometryInstanceSurfaceDataCache *p_surface_cache, const LocalVector<PipelinePass> &p_passes);
+ 	void _update_dirty_geometry_instances();
+ 	void _update_dirty_geometry_pipelines();
+ 
+@@ -784,8 +786,6 @@ public:
+ 
+ 	virtual bool free(RID p_rid) override;
+ 
+-	virtual void update() override;
+-
+ 	virtual void base_uniforms_changed() override;
+ 
+ 	virtual bool is_dynamic_gi_supported() const override;
+-- 
+2.55.0.windows.3
+

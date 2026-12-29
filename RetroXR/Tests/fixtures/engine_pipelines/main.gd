@@ -2,10 +2,11 @@
 ## engine needs to make their pipelines, and then put in front of it. Says how many it made ahead and how many it had to
 ## make as they were drawn, with the frame waiting.
 ##
-##     -- <window|headset> <the viewport's MSAA> [foveated]
+##     -- <window|headset> <the viewport's MSAA> [foveated] [other_view] [forgotten]
 extends SceneTree
 
 const THINGS := 4
+const OTHER_LAYER := 1 << 9 # Of the other view and the one thing it sees.
 const READY_FRAMES := 20 # With nothing new made in them, the engine is done preparing.
 
 var _headset: XRInterfaceExtension
@@ -41,6 +42,16 @@ func _initialize() -> void:
 		image.fill(Color(0.5, 0.5, 0.0))
 		root.vrs_mode = Viewport.VRS_TEXTURE
 		root.vrs_texture = ImageTexture.create_from_image(image)
+	if "other_view" in args:
+		var other := SubViewport.new()
+		other.size = Vector2i(64, 64)
+		other.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		root.add_child(other)
+		var eye := Camera3D.new()
+		eye.cull_mask = OTHER_LAYER
+		other.add_child(eye)
+		eye.current = true
+		_thing(-2, -2.0).layers = OTHER_LAYER
 	_thing(-1, -2.0) # The first thing drawn tells the engine what kind of pass to prepare for.
 	for i in 30:
 		await process_frame
@@ -55,6 +66,9 @@ func _initialize() -> void:
 		await create_timer(0.05).timeout
 		quiet = quiet + 1 if _made() == last else 0
 		last = _made()
+	if "forgotten" in args:
+		# Another shadow filter is another shader for everything lit: the engine lets go of all it has made.
+		RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_ULTRA)
 	for thing in things:
 		thing.position.z = -2.0
 	for i in 10:

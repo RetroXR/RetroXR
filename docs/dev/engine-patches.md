@@ -5,8 +5,8 @@ Moved verbatim out of `CLAUDE.md` on 2026-09-18; `CLAUDE.md` keeps the summary a
 ### Godot 4.8 (2026-12-04): the engine every build ships now
 
 The project moved to 4.8 on 2026-12-04. The engine is upstream 4.8-stable (`6b1d9928da`, merged 2026-12-11; RC 3,
-`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 60 commits in `docs/patches/godot-4.8/series`, on
-branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`d9d0b72711`, the 60th patch on the 4.8-stable merge `a76bd8e473`; `1ff9cf4aac` and its revert `8f40a583c7` before it come to nothing). Everything
+`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 61 commits in `docs/patches/godot-4.8/series`, on
+branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`e43179c43c`, the 61st patch on the 4.8-stable merge `a76bd8e473`; `1ff9cf4aac` and its revert `8f40a583c7` before it come to nothing). Everything
 below about the 4.7.2 patches still describes what each one does; how the 4.8 set differs:
 
 - **Carried over unchanged** (12): the discardable scene buffers and their subsampled twins, every clear
@@ -235,13 +235,51 @@ the frame waiting. Nothing looks wrong when it happens, only `RENDERING_INFO_PIP
 happened twice: with the headset's swapchain (`precompile-override-target-format`), and with `direct-pass-buffers`, which
 made the direct pass's depth and MSAA color `TRANSIENT` and left the description as it was. `RenderSceneBuffersRD` says
 those flags in one place now (`get_color_msaa_direct_usage_bits()`, `get_depth_direct_usage_bits()`), for the buffers and
-the description alike. **Whoever changes a scene buffer's format or usage changes
-`_get_color_framebuffer_format_for_pipeline()` with it.**
+the description alike. (Since the next patch the description is taken from the framebuffer a view really draws into; only
+the guess for what loads before the first frame, `_find_expected_pipeline_passes()`, still spells the flags out, and
+**whoever changes a scene buffer's format or usage changes that with it.**)
 
 PC, mobile renderer, made at draw time (`c33ae5853a` / `8fd75da332` / `d9d0b72711`): 40 boxes with a shader each 0 / 40 / 0;
 32 of the game's own objects 0 / 18 / 0; the frame that brings 8 never-seen shaders into view ~1 / 5-14 / ~1 ms. Not
 measured on a headset. `engine_pipeline_tests` holds it, for a window and for a stand-in headset with two eyes. A desktop
 game run says nothing about it unless post AA is OFF: SMAA, a desktop's default, rules the direct pass out.
+
+### Only for the passes that really draw (2026-12-29): `godot-4.8-pipelines-for-drawn-passes.patch`
+
+What a surface might be drawn into was a set of FLAGS (`GlobalPipelineData`), raised by views, lights and render targets and
+never lowered, and every surface got an ubershader for every combination of them: single view and multiview, direct and
+through a copy, the renderer's own target and the headset's. On a Quest about one in ten was ever drawn with. It is a LIST
+of passes now (`PipelinePass`: shader version, the format of the framebuffer a view really has, the layers its camera sees,
+lightmaps or not), taken from each view as it draws:
+
+- a view is on the list from the second frame in a row it draws until its viewport goes; one that draws now and then (a
+  menu tile, a screen's picture) has only what it SHOWS compiled, together, at each draw;
+- shadows and reflection probes join as they are first drawn, and what they need is compiled together before that draw;
+- until a view has drawn, the main viewport's pass is worked out from the project settings, ONCE, in the constructor. Threads
+  that load meshes read the list, and asking a texture format's samples off the render thread is an error (2,198 of them in
+  the first version, and a wrong guess). With a headset there is no guess: its images come from the runtime.
+
+Quest 3, debug, on the cable (which can raise the clock ceilings), the same APK with the library swapped:
+
+| | before | after |
+|---|---:|---:|
+| ubershaders, furnished bedroom | ~1,170 | ~123 |
+| first launch, furnished bedroom, to the room | 86 s | 49 s |
+| first launch, empty bedroom / arcade / Chicago | 46 / 44 / 44 s | 32 / 31 / 30 s |
+| later launches | 18-23 s | 18-23 s |
+| PSS, furnished bedroom, first launch / later | 3,136 / 2,985 MB | 2,802 / 2,748 MB |
+| PSS, empty bedroom / arcade / Chicago, later launch | 2,730 / 2,806 / 2,794 MB | 2,562 / 2,632 / 2,614 MB |
+| first NES ever spawned, longest frame (3 rooms) | 582-727 ms | 598-735 ms |
+| first TV ever spawned, empty bedroom (3 fresh installs) | 182 / 429 / 381 ms | 305 / 289 / 311 ms |
+
+(The furnished bedroom's rows are a build with a counter in it, 4 runs before and 6 after; the others one run each.) **The
+pause when a shader is seen for the first time is NOT this and is still there**: it is the driver compiling the one shader
+the frame needs. A headset picture of each room looks the same on both.
+
+PC, mobile renderer, three runs each: shadows switched on for the first time made 38 pipelines at draw time, now 0;
+changed to another quality 45, now 12; every room change the same as before within the noise. NOT covered: a release build,
+mods, a Quest 2, and Forward+, which has its own copy of the flags and was not touched. `engine_pipeline_tests` holds the
+count: four things may have exactly four pipelines made for them.
 
 ### Two ways a load hung the game for good (2026-12-27)
 
