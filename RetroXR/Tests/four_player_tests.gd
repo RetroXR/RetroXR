@@ -34,6 +34,10 @@
 ##              (port1 / both / port2 / disabled), PS2 cards only, A and B on one
 ##              face and C and D on the other, the cord out of an end; either tap
 ##              in the OTHER console is socket A only, no port moved, no option
+##   consoletap/ the Jaguar's Team Tap, the PC Engine's Multitap and the Saturn's 6Player
+##              (ConsoleTap): each socket's port by the port the lead is in, the core's
+##              device or option, the Saturn's port 2 moved to player 7, two of them twelve
+##              players, the cards, the save
 ##   unwired/   with no adapter, a core start tells fceumm an NES's ports 3 and 4
 ##              and a Famicom's 3-5 are EMPTY: left at its "Auto" it plugs in a Four
 ##              Score or a Famicom adapter by itself for games in its own lists
@@ -65,6 +69,7 @@ var LRPS2_PORTS: Array = range(8).map(func(p: int) -> Dictionary: return {"port"
 		{"name": "USB Keyboard", "id": 3}, {"name": "USB Mouse", "id": 2}] if p < 2
 		else [{"name": "DualShock 2", "id": 1}]})
 
+const CONSOLE_TAP_SCENE := preload("res://Scenes/Objects/controllers/console_tap.tscn")
 const NONE := 0
 const JOYPAD := 1
 const FCEUMM_GAMEPAD := 513
@@ -127,6 +132,8 @@ func _ready() -> void:
 		await _group_psmultitap()
 	if _want("ps2multitap"):
 		await _group_ps2multitap()
+	if _want("consoletap"):
+		await _group_consoletap()
 	if _want("save"):
 		await _group_save()
 	await _clear()
@@ -672,6 +679,132 @@ func _group_psmultitap() -> void:
 	_eq(sys.all_forced_options("pcsx_rearmed_libretro").get("pcsx_rearmed_multitap", ""), "disabled",
 		"psmultitap/no tap, no multitap")
 	await _clear()
+
+
+# ── consoletap ────────────────────────────────────────────────────────────────
+
+func _tap(kind: String, at: Vector3) -> ConsoleTap:
+	var tap := CONSOLE_TAP_SCENE.instantiate() as ConsoleTap
+	tap.kind = kind
+	tap.position = at
+	tap.freeze = true
+	add_child(tap)
+	_spawned.append(tap)
+	return tap
+
+
+func _device_on(sys: RetroSystem, port: int) -> int:
+	for e: Dictionary in sys.controller_ports().controller_info:
+		if int(e.get("port", -1)) == port:
+			return int(e.get("current_id", -1))
+	return -1
+
+
+func _group_consoletap() -> void:
+	const CARDS := {"atarijaguar": ["jaguar_teamtap"], "tg16": ["pce_multitap"], "supergrafx": ["pce_multitap"],
+		"saturn": ["saturn_6player_us", "saturn_6player_jp"], "genesis": []}
+	for systemid: String in CARDS:
+		var got: Array = []
+		for row: Dictionary in SpawnCatalog.items_for(systemid):
+			if str(row.get("spawn", "")).begins_with(ConsoleTap.SPAWN_PREFIX):
+				got.append(str(row["spawn"]).substr(ConsoleTap.SPAWN_PREFIX.length()))
+		_eq(got, CARDS[systemid], "consoletap/%s's card offers its own" % systemid)
+	# kind -> [systemid, sockets, ports from port 1, ports from port 2, core, option in port 1]
+	var cases := {
+		"jaguar_teamtap": ["atarijaguar", 4, [0, 2, 3, 4], [1, 5, 6, 7], "virtualjaguar", ""],
+		"pce_multitap": ["tg16", 5, [0, 1, 2, 3, 4], [], "mednafen_pce", "pce_multitap"],
+		"saturn_6player_us": ["saturn", 6, [0, 1, 2, 3, 4, 5], [1, 2, 3, 4, 5, 6], "mednafen_saturn", "beetle_saturn_multitap_port1"],
+		"saturn_6player_jp": ["saturn", 6, [0, 1, 2, 3, 4, 5], [1, 2, 3, 4, 5, 6], "mednafen_saturn", "beetle_saturn_multitap_port1"]}
+	for kind: String in cases:
+		var c: Array = cases[kind]
+		var tag := "consoletap/%s: " % kind
+		var list: Array = [{"name": "Standard Joypad", "id": 1}]
+		if kind == "jaguar_teamtap":
+			list.append({"name": "Team Tap (4-player adaptor)", "id": 257})
+		var sys := await _console(c[0], Vector3(0, 1, 0), range(12).map(func(p: int) -> Dictionary: return {"port": p, "controllers": list}))
+		var tap := _tap(kind, Vector3(0, 1, 0.6))
+		var last: int = c[1] - 1
+		var pads: Array = []
+		for i in 2:
+			var pad := GENERIC_PAD_SCENE.instantiate() as RetroController
+			pad.systemid = c[0]
+			pad.freeze = true
+			pad.position = Vector3(-0.3 + 0.6 * i, 1, 1.2)
+			add_child(pad)
+			_spawned.append(pad)
+			pads.append(pad)
+		await _wait(6)
+		var zones: Array = tap.get("_sub_zones")
+		_eq(zones.size(), c[1], tag + "its sockets")
+		var out := true
+		for z: Node3D in zones:
+			var way := (tap.global_transform.affine_inverse() * z.global_transform)
+			var ahead := way.origin + way.basis.z * 0.03
+			out = out and absf(ahead.x) + absf(ahead.z) > absf(way.origin.x) + absf(way.origin.z)
+		_ok(out, tag + "each faces out of the body")
+		_ok(not (zones[0] as XRToolsSnapZone).snap_filter.call(tap.get_plug()), tag + "no tap into a tap")
+		sys.restore_controller_plug(0, tap.get_plug())
+		tap.restore_socket(0, pads[0])
+		tap.restore_socket(last, pads[1])
+		await _wait(8)
+		_eq(tap.call("_routes"), c[2], tag + "its players from port 1")
+		_eq([_port_of(pads[0]), _port_of(pads[1])], [c[2][0], c[2][last]], tag + "and the pads hear it")
+		_eq(_device_on(sys, 0), 257 if kind == "jaguar_teamtap" else JOYPAD, tag + "what port 1 is to the core")
+		_eq(_device_on(sys, c[2][1]), NONE, tag + "an empty socket is no pad")
+		if not str(c[5]).is_empty():
+			_eq(sys.all_forced_options(c[4]).get(c[5]), "enabled", tag + "the core's option")
+		(zones[last] as XRToolsSnapZone).drop_object()
+		await _wait(3)
+		_eq(_device_on(sys, c[2][last]), NONE, tag + "a pad pulled out is gone")
+		tap.restore_socket(last, pads[1])
+		await _wait(6)
+
+		var sp := ScenePersistence.new()
+		var ids := {sys: 7, tap: 1, pads[0]: 8, pads[1]: 9}
+		var rec: Dictionary = sp.serialize_node(tap, 1, ids)
+		_ok(rec.get("type") == "console_tap" and rec.get("kind") == kind and (rec.get("sockets") as Array).size() == c[1], tag + "saved as itself")
+		_eq((rec.get("sockets") as Array)[last], 9, tag + "with the pad in its last socket")
+		_eq(ScenePersistence._objects_validation_error([rec, sp.serialize_node(sys, 7, ids), sp.serialize_node(pads[0], 8, ids),
+			sp.serialize_node(pads[1], 9, ids)]), "", tag + "and the room validates")
+		(sys.controller_ports().zones[0] as XRToolsSnapZone).drop_object()
+		for z: XRToolsSnapZone in zones:
+			z.drop_object()
+		await _wait(3)
+		_eq([_port_of(pads[0]), _port_of(pads[1])], [-1, -1], tag + "pulled, its pads reach nothing")
+		if c[0] == "saturn":
+			_eq(sys.all_forced_options(c[4]).get(c[5]), "disabled", tag + "and the option is off")
+		elif c[0] == "tg16":
+			_ok(not sys.all_forced_options(c[4]).has(c[5]), tag + "and the option is the player's again")
+		_spawned.erase(tap)
+		tap.queue_free()
+		await _wait(3)
+		var back := sp.deserialize_object(rec) as ConsoleTap
+		_ok(back != null and back.kind == kind, tag + "rebuilt as itself")
+		back.freeze = true
+		add_child(back)
+		_spawned.append(back)
+		await _wait(3)
+		sp._restore_four_player(self, 1, back, {7: sys, 8: pads[0], 9: pads[1]}, rec)
+		await _wait(10)
+		_eq([_port_of(pads[0]), _port_of(pads[1])], [c[2][0], c[2][last]], tag + "its pads back where they were")
+
+		if not (c[3] as Array).is_empty():
+			(sys.controller_ports().zones[0] as XRToolsSnapZone).drop_object()
+			await _wait(3)
+			sys.restore_controller_plug(1, back.get_plug())
+			await _wait(5)
+			_eq(back.call("_routes"), c[3], tag + "its players from port 2")
+			var two := _tap(kind, Vector3(0.6, 1, 0.6))
+			await _wait(4)
+			sys.restore_controller_plug(0, two.get_plug())
+			await _wait(6)
+			_eq(two.call("_routes"), c[2], tag + "a second one in port 1 is the first players")
+			_eq(back.call("_routes"), [6, 7, 8, 9, 10, 11] if c[0] == "saturn" else c[3], tag + "and port 2's come after")
+			_eq(_port_of(pads[1]), 11 if c[0] == "saturn" else c[3][last], tag + "down to the last pad")
+			(sys.controller_ports().zones[0] as XRToolsSnapZone).drop_object()
+			await _wait(4)
+			_eq(back.call("_routes"), c[3], tag + "the first out, port 2 is its own again")
+		await _clear()
 
 
 # ── ps2multitap ───────────────────────────────────────────────────────────────

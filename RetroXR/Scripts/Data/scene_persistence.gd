@@ -573,6 +573,7 @@ const PC98_MOUSE_SCENE       := "res://Scenes/Objects/peripherals/pc98_mouse.tsc
 const FMTOWNS_MOUSE_SCENE    := "res://Scenes/Objects/peripherals/fmtowns_mouse.tscn"
 const CONSOLE_MOUSE_SCENE    := "res://Scenes/Objects/peripherals/console_mouse.tscn"
 const CONSOLE_CONTROLLER_SCENE := "res://Scenes/Objects/controllers/console_controller.tscn"
+const CONSOLE_TAP_SCENE      := "res://Scenes/Objects/controllers/console_tap.tscn"
 const MARACAS_SCENE          := "res://Scenes/Objects/controllers/dreamcast_maracas.tscn"
 ## The CD-i's mice, trackball and roller, by save type.
 const CDI_MOUSE_SCENES := {
@@ -2488,6 +2489,9 @@ func _entry_asset_paths(entry: Variant) -> Array:
 		"console_controller":
 			if ConsoleController.KINDS.has(str(rec.get("kind", ""))):
 				out.append(ConsoleController.model_of(str(rec["kind"])))
+		"console_tap":
+			if ConsoleTap.KINDS.has(str(rec.get("kind", ""))):
+				out.append(ConsoleTap.model_of(str(rec["kind"])))
 		"dreamcast_maracas":
 			out.append_array(DreamcastMaracas.models())
 		"system":
@@ -2547,7 +2551,7 @@ const _KIND_SCENES := {
 	"ps2_multitap": [PS2_MULTITAP_SCENE], "nes_satellite_receiver": [NES_SATELLITE_RX_SCENE],
 	"retro_mouse": [RETRO_MOUSE_SCENE], "snes_mouse": [SNES_MOUSE_SCENE], "n64_mouse": [N64_MOUSE_SCENE], "c1351_mouse": [C1351_MOUSE_SCENE],
 	"amiga500_mouse": [AMIGA500_MOUSE_SCENE], "amiga1000_mouse": [AMIGA1000_MOUSE_SCENE],
-	"atari_st_mouse": [ATARI_ST_MOUSE_SCENE], "sony_mos1": [MSX_MOUSE_SCENE], "pc98_mouse": [PC98_MOUSE_SCENE], "fmtowns_mouse": [FMTOWNS_MOUSE_SCENE], "console_mouse": [CONSOLE_MOUSE_SCENE], "console_keyboard": [CONSOLE_KEYBOARD_SCENE], "console_controller": [CONSOLE_CONTROLLER_SCENE], "dreamcast_maracas": [MARACAS_SCENE],
+	"atari_st_mouse": [ATARI_ST_MOUSE_SCENE], "sony_mos1": [MSX_MOUSE_SCENE], "pc98_mouse": [PC98_MOUSE_SCENE], "fmtowns_mouse": [FMTOWNS_MOUSE_SCENE], "console_mouse": [CONSOLE_MOUSE_SCENE], "console_keyboard": [CONSOLE_KEYBOARD_SCENE], "console_controller": [CONSOLE_CONTROLLER_SCENE], "dreamcast_maracas": [MARACAS_SCENE], "console_tap": [CONSOLE_TAP_SCENE],
 	"cdi_mouse": ["res://Scenes/Objects/peripherals/cdi_mouse.tscn"], "cdi_sony_mouse": ["res://Scenes/Objects/peripherals/cdi_sony_mouse.tscn"], "cdi_trackball": ["res://Scenes/Objects/peripherals/cdi_trackball.tscn"], "cdi_roller": ["res://Scenes/Objects/peripherals/cdi_roller.tscn"],
 	"x68000_mouse": [X68000_MOUSE_SCENE],
 	"pad_receiver": [PAD_RECEIVER_SCENE], "keyboard_receiver": [KEYBOARD_RECEIVER_SCENE],
@@ -4928,6 +4932,8 @@ func _serialize_four_player(adapter: FourPlayerAdapter, id: int, n3d: Node3D,
 	if adapter is NesFourScore:
 		entry["turbo_a"] = (adapter as NesFourScore).turbo_a
 		entry["turbo_b"] = (adapter as NesFourScore).turbo_b
+	if adapter is ConsoleTap:
+		entry["kind"] = (adapter as ConsoleTap).kind
 	if adapter is NesSatellite:
 		entry["gun_mode"] = (adapter as NesSatellite).gun_mode
 	if adapter is PsMultitap:
@@ -5052,6 +5058,8 @@ func _load_four_player(data: Dictionary) -> Node3D:
 			scene = PS_MULTITAP_SCENE
 		"ps2_multitap":
 			scene = PS2_MULTITAP_SCENE
+		"console_tap":
+			scene = CONSOLE_TAP_SCENE
 	var adapter := load_scene(scene).instantiate() as FourPlayerAdapter
 	var tap_mode := int(data.get("tap_mode", FourPlayerAdapter.MODE_4P))
 	if tap_mode == FourPlayerAdapter.MODE_2P or tap_mode == FourPlayerAdapter.MODE_4P:
@@ -5059,6 +5067,8 @@ func _load_four_player(data: Dictionary) -> Node3D:
 	if adapter is NesFourScore:
 		(adapter as NesFourScore).turbo_a = bool(data.get("turbo_a", false))
 		(adapter as NesFourScore).turbo_b = bool(data.get("turbo_b", false))
+	if adapter is ConsoleTap:
+		(adapter as ConsoleTap).kind = str(data.get("kind", (adapter as ConsoleTap).kind))
 	if adapter is NesSatellite:
 		(adapter as NesSatellite).gun_mode = bool(data.get("gun_mode", false))
 	return adapter
@@ -5076,7 +5086,7 @@ func _restore_four_player(root: Node, id: int, obj: Node, spawned: Dictionary, r
 				(adapter as PsMultitap).restore_card(i, card as Node3D)
 	var sockets: Variant = rec.get("sockets", [])
 	if sockets is Array:
-		for i in mini((sockets as Array).size(), FourPlayerAdapter.SOCKETS):
+		for i in mini((sockets as Array).size(), adapter.socket_count()):
 			var held := _resolve_ref(root, spawned, (sockets as Array)[i])
 			if held != null:
 				adapter.restore_socket(i, held)
@@ -5297,6 +5307,7 @@ const CONTROLLER_SCENES := [
 	"res://Scenes/Objects/controllers/sony/sony_js55.tscn",
 	CONSOLE_CONTROLLER_SCENE,
 	MARACAS_SCENE,
+	CONSOLE_TAP_SCENE,
 	"res://Scenes/Objects/controllers/amstrad/amsoft_jy2.tscn",
 	"res://Scenes/Objects/controllers/mattel/hyperscan_controller.tscn",
 	"res://Scenes/Objects/controllers/fujitsu/fmtowns_pad.tscn",
@@ -5559,6 +5570,7 @@ const _LOAD_KINDS := {
 	"console_keyboard": &"_load_console_keyboard",
 	"console_controller": &"_load_console_controller",
 	"dreamcast_maracas": &"_load_dreamcast_maracas",
+	"console_tap": &"_load_four_player",
 	"cdi_mouse": &"_load_cdi_mouse",
 	"cdi_sony_mouse": &"_load_cdi_mouse",
 	"cdi_trackball": &"_load_cdi_mouse",

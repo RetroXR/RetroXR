@@ -129,16 +129,20 @@ const _PERIPHERALS: Dictionary = {
 		{"kind": "peripheral", "label": "Shuttle Mouse (HSS-0139, white)", "spawn": "console_mouse:saturn_white"},
 		{"kind": "peripheral", "label": "Mission Stick (MK-80104)", "spawn": "console_controller:saturn_mission_us"},
 		{"kind": "peripheral", "label": "Mission Stick (HSS-0114, Japan)", "spawn": "console_controller:saturn_mission_jp"},
+		{"kind": "peripheral", "label": "6Player (MK-80102)", "spawn": "console_tap:saturn_6player_us"},
+		{"kind": "peripheral", "label": "Multi Terminal 6 (HSS-0103, Japan)", "spawn": "console_tap:saturn_6player_jp"},
 	],
 	"tg16": [
 		{"kind": "peripheral", "label": "PC Engine Mouse (PI-PD10)", "spawn": "console_mouse:pcengine"},
 		{"kind": "peripheral", "label": "Avenue Pad 6", "spawn": "console_controller:pce_avenue6"},
 		{"kind": "peripheral", "label": "Arcade Pad 6 (PCE-TP1)", "spawn": "console_controller:pce_arcade6"},
+		{"kind": "peripheral", "label": "Multitap", "spawn": "console_tap:pce_multitap"},
 	],
 	"supergrafx": [
 		{"kind": "peripheral", "label": "PC Engine Mouse (PI-PD10)", "spawn": "console_mouse:pcengine"},
 		{"kind": "peripheral", "label": "Avenue Pad 6", "spawn": "console_controller:pce_avenue6"},
 		{"kind": "peripheral", "label": "Arcade Pad 6 (PCE-TP1)", "spawn": "console_controller:pce_arcade6"},
+		{"kind": "peripheral", "label": "Multitap", "spawn": "console_tap:pce_multitap"},
 	],
 	"mastersystem": [
 		{"kind": "peripheral", "label": "Paddle Control (HPD-200)", "spawn": "console_controller:sms_paddle"},
@@ -147,6 +151,7 @@ const _PERIPHERALS: Dictionary = {
 	],
 	"atarijaguar": [
 		{"kind": "peripheral", "label": "ProController", "spawn": "console_controller:jaguar_pro"},
+		{"kind": "peripheral", "label": "Team Tap", "spawn": "console_tap:jaguar_teamtap"},
 	],
 	"pcfx": [
 		{"kind": "peripheral", "label": "PC-FX Mouse (FX-MOU)", "spawn": "console_mouse:pcfx"},

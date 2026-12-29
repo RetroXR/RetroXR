@@ -4,7 +4,7 @@
 ##         --system=dreamcast "--rom=<disc>" --keyboard=dc_us:0 --mouse=dreamcast:1 --shots=<dir> \
 ##         "--steps=40 shot;41 key 13;43 shot;45 move 60 0;46 shot;47 click;49 shot"
 ##
-## --keyboard, --mouse and --controller are <kind>:<port> (or dreamcast_maracas:<port>), a USB one's port counted from USB_SLOT_BASE. A step is a time in seconds
+## --keyboard, --mouse and --controller are <kind>:<port> (or dreamcast_maracas:<port>, or pad:<port>, the plain pad), a USB one's port counted from USB_SLOT_BASE. --tap=<kind>:<socket from 0> puts the controller in that multitap. A step is a time in seconds
 ## after the core is up, then: `key <retro code>` (held 0.15 s), `move <dx> <dy>` (counts, fed as a real mouse's),
 ## `click` (left, 0.15 s), `pad <bits> <lx> <ly> <rx> <ry> <seconds>` (a hand's RetroPad, the sticks -1..1), `shot`. A picture is also saved every ten seconds.
 ##
@@ -35,7 +35,7 @@ func _seat(sys: Node3D, dev: Node3D, port: int) -> void:
 		await get_tree().process_frame
 	sys.call("restore_controller_plug", port, dev.get("_cable_plug"))
 	await get_tree().process_frame
-	print("[input] %s drives core port %d" % [dev.call("label"), int(dev.get("_port_index"))])
+	print("[input] %s drives core port %d" % [dev.call("label"), int(dev.get("_port_index")) if dev is RetroController else port])
 
 
 func _run() -> void:
@@ -59,11 +59,26 @@ func _run() -> void:
 		await _seat(sys, mouse, int(m[1]))
 	if _args.has("controller"):
 		var c: PackedStringArray = _args["controller"].split(":")
-		var maracas := c[0] == "dreamcast_maracas"
-		pad = (load("res://Scenes/Objects/controllers/%s.tscn" % ("dreamcast_maracas" if maracas else "console_controller")) as PackedScene).instantiate()
-		if not maracas:
+		var scene: String = {"dreamcast_maracas": "dreamcast_maracas", "pad": "retro_controller"}.get(c[0], "console_controller")
+		pad = (load("res://Scenes/Objects/controllers/%s.tscn" % scene) as PackedScene).instantiate()
+		if pad is ConsoleController:
 			(pad as ConsoleController).kind = c[0]
-		await _seat(sys, pad, int(c[1]))
+		elif c[0] == "pad":
+			pad.systemid = _args["system"]
+		if _args.has("tap"):
+			var t: PackedStringArray = _args["tap"].split(":")
+			var tap := (load("res://Scenes/Objects/controllers/console_tap.tscn") as PackedScene).instantiate() as ConsoleTap
+			tap.kind = t[0]
+			await _seat(sys, tap, int(c[1]))
+			pad.freeze = true
+			pad.position = Vector3(0.8, 1.0, 0.8)
+			add_child(pad)
+			await get_tree().create_timer(0.5).timeout
+			tap.restore_socket(int(t[1]), pad)
+			await get_tree().create_timer(0.5).timeout
+			print("[input] in the tap's socket %d: libretro port %d" % [int(t[1]) + 1, pad.get_port_index()])
+		else:
+			await _seat(sys, pad, int(c[1]))
 
 	sys.call("toggle_power")
 	_lib = sys.call("get_libretro_node")
@@ -105,7 +120,7 @@ func _run() -> void:
 				while Time.get_ticks_msec() < till:
 					pad._send_joypad(int(w[2]), int(float(w[3]) * k), int(float(w[4]) * k), int(float(w[5]) * k), int(float(w[6]) * k))
 					await get_tree().process_frame
-				print("[input] sent %s" % pad.last_sent)
+				print("[input] sent %s" % str(pad.get("last_sent")))
 				pad.set_process(true)
 			"click":
 				for b: int in [1, 0]:

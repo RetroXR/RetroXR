@@ -403,6 +403,10 @@ static func dolphin_console(core: String, systemid: String) -> Dictionary:
 ## RetroXR's ARMSX2 build takes the same values and layout as armsx2_multitap.
 ## A build without the key (the buildbot's, our v6 and older) drops it, and keeps
 ## its two ports (RetroSystem.refresh_multitap_option says so).
+##
+## The Saturn's 6Player Adaptor: beetle-saturn's two switches, read live. The PC Engine's Multitap: on by default in
+## its cores, so it is said only with one plugged in, and the player's own choice stands without
+## (mednafen_pce_fast has no such option: its tap is always there).
 static func ps_multitap(core: String, systemid: String, taps: Array[bool]) -> Dictionary:
 	var one := taps.size() > 0 and taps[0]
 	var two := taps.size() > 1 and taps[1]
@@ -412,6 +416,11 @@ static func ps_multitap(core: String, systemid: String, taps: Array[bool]) -> Di
 	if systemid == "ps2" and (core.begins_with("pcee2") or core.begins_with("pcsx2") or core.begins_with("armsx2")):
 		var key := "armsx2_multitap" if core.begins_with("armsx2") else "pcsx2_multitap"
 		return {key: "both" if one and two else ("port1" if one else ("port2" if two else "disabled"))}
+	if systemid == "saturn" and core == "mednafen_saturn":
+		return {"beetle_saturn_multitap_port1": "enabled" if one else "disabled",
+			"beetle_saturn_multitap_port2": "enabled" if two else "disabled"}
+	if one and core in ["mednafen_pce", "mednafen_supergrafx"]:
+		return {"%s_multitap" % PCE_KEYS[core]: "enabled"}
 	return {}
 
 
@@ -474,7 +483,8 @@ static func pocketstation_slots(core: String, systemid: String, pocketstations: 
 ## The group SystemPorts.ps_multitap_sockets counts for a console: the taps its
 ## games read (a SCPH-1070 in a PlayStation, a SCPH-10090 in a PlayStation 2).
 static func multitap_group(systemid: String) -> String:
-	return "ps2_multitap" if systemid == "ps2" else "ps_multitap"
+	return str({"ps2": "ps2_multitap", "saturn": "saturn_6player", "tg16": "pce_multitap", "tg-cd": "pce_multitap",
+		"supergrafx": "pce_multitap"}.get(systemid, "ps_multitap"))
 
 
 ## The GameCube Microphone's button. Dolphin reads it from the joypad bit this
@@ -921,14 +931,18 @@ static func atari800_ports(core: String, systemid: String, paddles: bool) -> Dic
 	return {"paddle_active": "enabled" if paddles else "disabled"}
 
 
+## What each PC Engine core's option keys begin with.
+const PCE_KEYS := {"mednafen_pce": "pce", "mednafen_pce_fast": "pce_fast", "mednafen_supergrafx": "sgx"}
+
+
 ## A six-button PC Engine pad's own switch, by port (ConsoleController): mednafen takes a port's 2 or 6 from these when it
 ## starts, and only then. A port with an ordinary pad is not named, so the player's own choice stands.
 static func pce_pads(core: String, six: Dictionary) -> Dictionary:
 	var out := {}
-	if core in ["mednafen_pce", "mednafen_pce_fast", "mednafen_supergrafx"]:
+	if PCE_KEYS.has(core):
 		for port: int in six:
 			if port < 5:
-				out["pce_default_joypad_type_p%d" % (port + 1)] = "6 Buttons" if six[port] else "2 Buttons"
+				out["%s_default_joypad_type_p%d" % [PCE_KEYS[core], port + 1]] = "6 Buttons" if six[port] else "2 Buttons"
 	return out
 
 

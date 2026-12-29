@@ -37,6 +37,10 @@ KINDS = {
     'dc_maraca': ('sega/dreamcast/maracas/exports', 30),
     'dc_maraca_sensor': ('sega/dreamcast/maracas/exports/sensor', 30),
     'dc_maraca_bar': ('sega/dreamcast/maracas/exports/bar', 60),
+    'jaguar_teamtap': ('atari/jaguar/team-tap/exports', 24),
+    'pce_multitap': ('nec/pc-engine/multitap/exports', 24),
+    'saturn_6player_us': ('sega/saturn/multitap/exports/us', 24),
+    'saturn_6player_jp': ('sega/saturn/multitap/exports/hss0103', 24),
 }
 SKIP = ('print', 'label', 'mark', 'decal', 'cavity', 'logo', 'word', 'legend', 'text', 'screw', 'pin', 'contact')
 # A hull keeps the points furthest along these: a box's faces, edges and corners, and a ring round each axis.

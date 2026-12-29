@@ -361,6 +361,30 @@ type `ps2_multitap`), on the PS2 card. A subclass of `PsMultitap`: everything bu
 - pcee2 installed in this room.
 - A headset, the Quest and a session.
 
+## The console makers' taps: `ConsoleTap`
+
+One class, one scene (`console_tap.tscn`), a `kind` per tap, spawned and saved as `console_tap` + `kind`:
+
+| kind | on the card of | sockets | libretro ports, lead in port 1 | in port 2 | how the core is told |
+|---|---|---|---|---|---|
+| `jaguar_teamtap` | Jaguar | 4 | 0, 2, 3, 4 | 1, 5, 6, 7 | the lead's port is its device "Team Tap (4-player adaptor)" |
+| `pce_multitap` | TurboGrafx-16, SuperGrafx | 5 | 0-4 | (one port) | `pce_multitap` / `sgx_multitap`, already on by default; mednafen_pce_fast has no option |
+| `saturn_6player_us`, `saturn_6player_jp` | Saturn | 6 | 0-5 | 1-6 | `beetle_saturn_multitap_port1` / `_port2`, read live |
+
+- **The Saturn's port 2** is libretro port 6 while a 6Player is in port 1 (`_port_two_moves_to`, the base's now: the
+  PlayStation tap's is 4). Two of them are ports 0-11, so `SystemPorts.controllers` has twelve places.
+- **An empty socket is no pad**, except the Team Tap's first: its port is the tap's own device either way.
+- **The Team Tap** answers only games written for it (White Men Can't Jump, NBA Jam T.E.), and sockets B-D get the
+  core's default RetroPad map: keypad 7, 8, 9, * and # are not reachable there.
+- **Netplay carries four ports**, so players past the fourth are not in it.
+- **A model** goes under `Model` before `_ready` (`api.dress(&"ConsoleTap", ...)`, returning unless `kind` matches):
+  `Body`, `Port1Anchor` up and `CordExit` by name, and `plug_mesh_path`. The stand-ins are made from the models by
+  `Tools/gen/make_console_controllers.py`. Which way each socket faces is the kind's `turn`.
+- **In a real game** (`DevTools/input/console_input_probe`, `--tap=saturn_6player_us:0`): a pad in the 6Player works
+  The Need for Speed's menus. **The Mission Stick in it does not**, though it does straight in the port; the core's tap
+  passes analog devices on by the same path, so the game itself is suspected. Not proven: no second Saturn game to try.
+  No Jaguar or PC Engine game was at hand.
+
 ## Saves
 
 The entries (`_serialize_four_player` / `_load_four_player` / `_restore_four_player` in `ScenePersistence`) hold:

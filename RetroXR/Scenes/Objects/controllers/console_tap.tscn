@@ -1,0 +1,35 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/controllers/console_tap.gd" id="1_tap"]
+[ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="2_pickhigh"]
+
+; A console maker's multitap (ConsoleTap): the script sizes the shape, puts the sockets and the cord where the model has
+; them, and the model under Model; a mod's goes there instead.
+[sub_resource type="BoxShape3D" id="BoxShape3D_tap"]
+size = Vector3(0.096, 0.036, 0.034)
+
+[sub_resource type="PhysicsMaterial" id="PhysMat_tap"]
+bounce = 0.25
+friction = 0.4
+
+[node name="ConsoleTap" type="RigidBody3D"]
+collision_layer = 1048580
+collision_mask = 196613
+mass = 0.25
+physics_material_override = SubResource("PhysMat_tap")
+freeze_mode = 1
+continuous_cd = true
+script = ExtResource("1_tap")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("BoxShape3D_tap")
+
+[node name="Model" type="Node3D" parent="."]
+
+[node name="Ports" type="Node3D" parent="."]
+
+[node name="CableAttachPoint" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.018, -0.028)
+
+[node name="PickableHighlight" type="Node3D" parent="."]
+script = ExtResource("2_pickhigh")

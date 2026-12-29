@@ -36,8 +36,8 @@ var controller_info: Array = []
 ##
 ## Eight, not four: a multitap fans one port out to four, and the Super NES's
 ## second port then reaches libretro port 4 (player 5), which a four-slot table
-## never stored.
-var controllers: Array = [null, null, null, null, null, null, null, null]
+## never stored. Twelve since the Saturn's 6Player Adaptors, one in each port.
+var controllers: Array = [null, null, null, null, null, null, null, null, null, null, null, null]
 
 ## The ControllerPlug seated in each cabinet socket. Kept alongside the controller
 ## because the two are not interchangeable on the way out: has_dropped names

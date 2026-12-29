@@ -53,8 +53,6 @@ var _tap_cards: Array = [null, null, null, null]
 ## Where slot A's card is passed through to now: that console and its slot.
 var _card_sys: RetroSystem = null
 var _card_slot := -1
-## The console whose port 2 this tap moved to libretro port 4 (a tap in port 1).
-var _moved_port_two: RetroSystem = null
 
 
 func _init() -> void:
@@ -131,23 +129,6 @@ func _active() -> bool:
 
 # ── Where it is ───────────────────────────────────────────────────────────────
 
-## The console socket the lead is in, or -1.
-func _seat() -> int:
-	if not is_instance_valid(_system) or _lead() == null:
-		return -1
-	var sockets := _system.cabinet_ports_of_plug(_lead())
-	return sockets[0] if not sockets.is_empty() else -1
-
-
-## The libretro port of player A: the port its own socket drives (port 2's moves
-## to 4 beside a tap in port 1).
-func _base() -> int:
-	var seat := _seat()
-	if seat < 0:
-		return -1
-	return _system.controller_ports().libretro_port_for(RETRO_DEVICE_JOYPAD, seat)
-
-
 func _routes() -> Array[int]:
 	var out: Array[int] = [-1, -1, -1, -1]
 	var base := _base()
@@ -183,10 +164,12 @@ func _dead_reason(_i: int) -> String:
 	return ": the lead is in no console"
 
 
-## The layout first (port 2 moves while a tap is in port 1), then the sockets, then
-## slot A's card and the core's option.
+func _port_two_moves_to() -> int:
+	return 4 if _active() else -1
+
+
+## The sockets, then slot A's card and the core's option.
 func _build_routes() -> void:
-	_lay_out(_seat())
 	super._build_routes()
 	_sync_card_a()
 	if is_instance_valid(_system):
@@ -197,33 +180,11 @@ func on_unplugged() -> void:
 	var sys := _system
 	super.on_unplugged()
 	if _system == null and is_instance_valid(sys):
-		_lay_out(-1)
 		_sync_card_a()
 		sys.refresh_multitap_option()
 
 
-## In port 1, the console's port 2 reads libretro port 4; anywhere else, not by
-## this tap's doing.
-func _lay_out(seat: int) -> void:
-	if seat == 0 and _active():
-		if _moved_port_two != _system:
-			_put_port_two_back()
-			_moved_port_two = _system
-			print("[%s] in port 1: the console's port 2 is libretro port 4 now" % _tag())
-			_system.set_socket_port(1, 4)
-	else:
-		_put_port_two_back()
-
-
-func _put_port_two_back() -> void:
-	if is_instance_valid(_moved_port_two):
-		print("[%s] out of port 1: the console's port 2 is its own again" % _tag())
-		_moved_port_two.set_socket_port(1, -1)
-	_moved_port_two = null
-
-
 func _exit_tree() -> void:
-	_put_port_two_back()
 	if is_instance_valid(_card_sys) and _card_slot >= 0:
 		_card_sys.memcards().on_memcard_removed(_card_slot)
 	_card_sys = null

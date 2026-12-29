@@ -14,7 +14,7 @@
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 190
+const EXPECTED_CASES := 192
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PAD := preload("res://Scenes/Objects/controllers/console_controller.tscn")
 const ROOM := "__console_controller_tests"
@@ -335,10 +335,11 @@ func _hand() -> void:
 func _slide() -> void:
 	var pad := await _seated("pce_arcade6")
 	var sys: RetroSystem = pad.get_connected_system()
-	_eq(sys.all_forced_options("mednafen_pce_fast").get("pce_default_joypad_type_p1"), "6 Buttons", "slide/the core starts the port with six")
+	_eq(sys.all_forced_options("mednafen_pce").get("pce_default_joypad_type_p1"), "6 Buttons", "slide/the core starts the port with six")
 	pad.set_switch("Mode", false)
-	_eq(sys.all_forced_options("mednafen_pce_fast").get("pce_default_joypad_type_p1"), "2 Buttons", "slide/or two")
-	_ok(not sys.all_forced_options("mednafen_pce_fast").has("pce_default_joypad_type_p2"), "slide/an empty port is the player's own")
+	_eq(sys.all_forced_options("mednafen_pce").get("pce_default_joypad_type_p1"), "2 Buttons", "slide/or two")
+	_ok(sys.all_forced_options("mednafen_supergrafx").has("sgx_default_joypad_type_p1") and sys.all_forced_options("mednafen_pce_fast").has("pce_fast_default_joypad_type_p1"), "slide/each PC Engine core by its own key")
+	_ok(not sys.all_forced_options("mednafen_pce").has("pce_default_joypad_type_p2"), "slide/an empty port is the player's own")
 	sys.is_powered_on = true
 	var pressed := 0
 	_sent(pad, 0)

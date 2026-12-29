@@ -68,6 +68,8 @@ var _sub_plugs: Array = [null, null, null, null]
 var _bound: Array[int] = [-1, -1, -1, -1]
 var _labels: Array = []
 var _mode_switch: VRSlider = null
+## The console whose port 2 this adapter moved to another libretro port (_port_two_moves_to).
+var _moved_port_two: RetroSystem = null
 
 @onready var _cable_attach_point: Node3D = $CableAttachPoint
 @onready var _ports_root: Node3D = $Ports
@@ -76,6 +78,9 @@ var _mode_switch: VRSlider = null
 func _ready() -> void:
 	super._ready()
 	press_to_hold = false
+	_sub_plugs.resize(socket_count())
+	_bound.resize(socket_count())
+	_bound.fill(-1)
 	add_to_group("spawned")
 	_build_body()
 	_build_ports()
@@ -86,6 +91,16 @@ func _ready() -> void:
 
 
 # ── What the subclass says ────────────────────────────────────────────────────
+
+## How many sockets the body has.
+func socket_count() -> int:
+	return SOCKETS
+
+
+## The libretro port the core reads the console's port 2 on while this adapter is in port 1, or -1: its own.
+func _port_two_moves_to() -> int:
+	return -1
+
 
 ## The libretro port socket `i` reaches now, or -1: from where the lead is
 ## (_system, _cable_plug) and the switch.
@@ -175,7 +190,7 @@ func _has_cable() -> bool:
 # ── Sockets ───────────────────────────────────────────────────────────────────
 
 func _build_ports() -> void:
-	for i in range(SOCKETS):
+	for i in range(socket_count()):
 		var zone: XRToolsSnapZone = SNAP_ZONE_SCENE.instantiate()
 		zone.name = "Socket%d" % (i + 1)
 		zone.snap_require = "controller_plug"
@@ -203,7 +218,7 @@ func _accepts_socket_plug(obj: Node3D) -> bool:
 
 ## Whether socket `i` reaches a port now.
 func socket_live(i: int) -> bool:
-	return i >= 0 and i < SOCKETS and _routes()[i] >= 0
+	return i >= 0 and i < socket_count() and _routes()[i] >= 0
 
 
 func _on_sub_snapped(i: int, plug: Node3D) -> void:
@@ -278,6 +293,7 @@ func on_unplugged() -> void:
 	print("[%s] lead unplugged" % _tag())
 	_teardown()
 	_system = null
+	_lay_out(-1)
 	_update_labels()
 
 
@@ -302,6 +318,39 @@ func set_mode(next: int) -> void:
 	_update_labels()
 
 
+## The console socket the lead is in, or -1.
+func _seat() -> int:
+	if not is_instance_valid(_system) or _lead() == null:
+		return -1
+	var sockets := _system.cabinet_ports_of_plug(_lead())
+	return sockets[0] if not sockets.is_empty() else -1
+
+
+## The libretro port the lead's own socket drives (port 2's moves beside a tap in port 1).
+func _base() -> int:
+	var seat := _seat()
+	return _system.controller_ports().libretro_port_for(RETRO_DEVICE_JOYPAD, seat) if seat >= 0 else -1
+
+
+## In port 1, the console's port 2 goes where the core reads it; anywhere else, not by this adapter's doing.
+func _lay_out(seat: int) -> void:
+	var to := _port_two_moves_to() if seat == 0 else -1
+	if to < 0:
+		_put_port_two_back()
+	elif _moved_port_two != _system:
+		_put_port_two_back()
+		_moved_port_two = _system
+		print("[%s] in port 1: the console's port 2 is libretro port %d now" % [_tag(), to])
+		_system.set_socket_port(1, to)
+
+
+func _put_port_two_back() -> void:
+	if is_instance_valid(_moved_port_two):
+		print("[%s] out of port 1: the console's port 2 is its own again" % _tag())
+		_moved_port_two.set_socket_port(1, -1)
+	_moved_port_two = null
+
+
 ## Let go of every port and socket binding, then take them again from where the
 ## lead is now.
 func _resync() -> void:
@@ -315,9 +364,9 @@ func _teardown() -> void:
 	if not is_instance_valid(_system):
 		_owned.clear()
 		_filtered.clear()
-		_bound = [-1, -1, -1, -1]
+		_bound.fill(-1)
 		return
-	for i in range(SOCKETS):
+	for i in range(socket_count()):
 		if _bound[i] >= 0 and is_instance_valid(_sub_plugs[i]):
 			_system.detach_expanded_controller(_bound[i], _sub_plugs[i], false)
 		_bound[i] = -1
@@ -331,12 +380,13 @@ func _teardown() -> void:
 
 
 func _build_routes() -> void:
+	_lay_out(_seat())
 	var routes := _routes()
 	_owned = _owned_ports()
 	print("[%s] routes %s, deciding ports %s" % [_tag(), str(routes), str(_owned)])
 	for p: int in _owned:
 		_system.own_port_device(p, self)
-	for i in range(SOCKETS):
+	for i in range(socket_count()):
 		_attach_socket(i, routes)
 	_filtered = _filter_ports()
 	for p: int in _filtered:
@@ -345,7 +395,7 @@ func _build_routes() -> void:
 
 ## The pad seated in socket `i` as the console sees it (its plug), or null.
 func socket_plug(i: int) -> Node3D:
-	if i < 0 or i >= SOCKETS or not is_instance_valid(_sub_plugs[i]):
+	if i < 0 or i >= socket_count() or not is_instance_valid(_sub_plugs[i]):
 		return null
 	return _sub_plugs[i]
 
@@ -411,7 +461,7 @@ func socket_of(peripheral: Node) -> int:
 ## Seat `peripheral` back in socket `i`, once its cord exists (it is made a frame
 ## after the pad spawns).
 func restore_socket(i: int, peripheral: Node) -> void:
-	if i < 0 or i >= SOCKETS or not is_instance_valid(peripheral):
+	if i < 0 or i >= socket_count() or not is_instance_valid(peripheral):
 		return
 	_reseat_socket.call_deferred(i, peripheral, RESEAT_RETRIES)
 
@@ -512,6 +562,7 @@ func _add_cable_to_scene() -> void:
 
 ## The cable is not a child, so a despawn would otherwise leave it in the room.
 func _exit_tree() -> void:
+	_put_port_two_back()
 	if is_instance_valid(_system):
 		_teardown()
 	if is_instance_valid(_cable_instance):

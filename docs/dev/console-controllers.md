@@ -36,7 +36,7 @@ a hand the other is reported lost. The bar sends one frame for both. A mod dress
 **L2 and R2 as analog buttons.** `Libretro.SetJoypadTriggers(port, l2, r2)` is what a core gets when it asks for one
 that way (the wheel's levers, the reel). 0 there, and every other button, is the button in full.
 
-**Six buttons on the PC Engine** are a core option, `pce_default_joypad_type_pN`, set from what is plugged in as the
+**Six buttons on the PC Engine** are a core option, `<pce|pce_fast|sgx>_default_joypad_type_pN`, set from what is plugged in as the
 game starts; the pad's mode switch then sends the core's own toggle (L2).
 
 **The Mission Stick needs beetle-saturn-libretro's `input_mission.h`** (commit 21133c1 on `retroxr`, in no release
