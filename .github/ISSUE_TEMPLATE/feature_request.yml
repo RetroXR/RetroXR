@@ -1,0 +1,17 @@
+name: Feature request
+description: Suggest a system, an object, a room or an improvement.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: Describe it, and what it would let you do. Photos or links help for real hardware.
+    validations:
+      required: true
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: For a new system or accessory, name the libretro core that supports it if you know of one.

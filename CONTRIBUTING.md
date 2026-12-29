@@ -8,11 +8,12 @@ Questions and chat go to the **[Discord](https://discord.gg/pgUkRhafca)**. Bugs 
 
 ## Reporting a bug
 
-Please include:
+The [bug report form](https://github.com/RetroXR/RetroXR/issues/new?template=bug_report.yml)
+asks for everything below, and won't submit without a log:
 
-- **Logs.** Desktop: `%APPDATA%/Godot/app_userdata/RetroXR/logs` (Windows) or
-  `~/.local/share/godot/app_userdata/RetroXR/logs` (Linux). Quest: `adb logcat -s godot:*`
-  captured while the bug happens.
+- **Logs.** The form says how to get one on each platform, and so does
+  [Reporting a bug](https://retroxr.app/guide/reference/reporting-bugs/). For a crash on a
+  Quest, add an `adb bugreport` too. Attachments are public.
 - **Platform and version:** Quest model or desktop OS, and the RetroXR version (or commit).
 - **What you were running:** the system, the libretro core and the game. Please name the
   game, but don't attach the ROM.

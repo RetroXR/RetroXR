@@ -1,0 +1,156 @@
+name: Bug report
+description: Something in RetroXR is broken, crashes or behaves wrongly. A log file is required.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Please attach a log**: it is what turns a guess into a fix. How to get one is below, and the [full guide](https://retroxr.app/guide/reference/reporting-bugs/) has more detail.
+
+        If a game will not start, first check **Cores** → **BIOS / Extras** for a missing BIOS, and try another core from **Cores** → **Manager**.
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Device
+      options:
+        - Quest 3
+        - Quest 3S
+        - Quest 2
+        - Quest Pro
+        - Windows (desktop)
+        - Windows (PCVR)
+        - Linux (desktop)
+        - Linux (VR)
+        - macOS
+        - Other (say which below)
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: RetroXR version
+      description: Shown in **About**, in the game's menu. Please don't write "latest".
+      placeholder: 0.19.1
+    validations:
+      required: true
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of problem is it?
+      options:
+        - RetroXR crashed (closed by itself)
+        - RetroXR froze
+        - A game will not start or runs wrongly
+        - Something looks or sounds wrong
+        - Controls, grabbing or plugging things in
+        - Performance
+        - Netplay
+        - Something else
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you expected, and what happened instead. Screenshots and short videos can be dropped in here.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Enough detail to repeat it, including which system and which objects.
+      placeholder: |
+        1. Spawn a Super Nintendo and a TV
+        2. Plug in ...
+        3. ...
+    validations:
+      required: true
+
+  - type: input
+    id: game
+    attributes:
+      label: System, core and game
+      description: If a game was involved. Name the game, but never attach a ROM or BIOS.
+      placeholder: SNES, snes9x, Super Metroid (USA)
+
+  - type: input
+    id: mods
+    attributes:
+      label: Mods
+      description: Which mods are switched on, if any. If you can, check whether it still happens with them off.
+
+  - type: markdown
+    attributes:
+      value: |
+        ## Getting a log
+
+        <details>
+        <summary><b>Quest: from a browser (no cable)</b></summary>
+
+        1. In RetroXR, turn on **Options** → **File Server** → **Web File Manager**. Note the address and PIN.
+        2. Open that address in a browser on a computer or phone on the same network, and enter the PIN.
+        3. Press **Game log**, and leave it open while you make the bug happen again.
+        4. Press **Save**, and attach the file below.
+
+        The log covers the current run only. If RetroXR crashed and you started it again, the crash is not in it: keep the page open while you reproduce the crash, or use adb.
+
+        </details>
+
+        <details>
+        <summary><b>Quest: with adb (best for crashes)</b></summary>
+
+        Needs Developer Mode and USB debugging. Start this **before** you reproduce the bug, because the headset throws old lines away in under a minute:
+
+        ```
+        adb logcat -c
+        adb logcat > retroxr.log
+        ```
+
+        Make the bug happen, press `Ctrl` + `C`, and attach `retroxr.log` below. If it is over 25 MB, zip it.
+
+        **If RetroXR crashed or the headset itself misbehaved**, a full bug report tells us more. Take it soon after the crash:
+
+        ```
+        adb bugreport retroxr-bugreport.zip
+        ```
+
+        </details>
+
+        <details>
+        <summary><b>Windows, Linux and macOS</b></summary>
+
+        Attach the log from this folder:
+
+        - Windows: `%APPDATA%\Godot\app_userdata\RetroXR\logs\`
+        - Linux: `~/.local/share/godot/app_userdata/RetroXR/logs/`
+        - macOS: `~/Library/Application Support/Godot/app_userdata/RetroXR/logs/`
+
+        `godot.log` is the latest run. If you have started RetroXR again since the bug, take the file with the date and time of the run that had it.
+
+        </details>
+
+        **Attachments here are public.** A log can show file names and folder paths, and an adb bug report holds a great deal about your headset. To send a bug report privately, attach only the log here and ask in [Discord](https://discord.gg/pgUkRhafca).
+
+  - type: upload
+    id: log
+    attributes:
+      label: Log file
+      description: From the run where the bug happened. Required, up to 25 MB.
+    validations:
+      required: true
+      accept: ".log,.txt,.zip,.gz"
+
+  - type: upload
+    id: bugreport
+    attributes:
+      label: adb bug report (Quest crashes)
+      description: Optional. The zip from `adb bugreport`, up to 25 MB. If yours is larger, say so above and ask in Discord how to send it.
+    validations:
+      required: false
+      accept: ".zip"
