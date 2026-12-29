@@ -1,0 +1,75 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/controllers/dualshock4.gd" id="1_script"]
+[ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="2_pickhigh"]
+[ext_resource type="PackedScene" path="res://Scenes/Objects/hand_poses/hand_grip_right.tscn" id="3_rhand"]
+[ext_resource type="PackedScene" path="res://Scenes/Objects/hand_poses/hand_grip_left.tscn" id="4_lhand"]
+
+; The DualShock 4 (DualShock4), a primitive in RetroXR-models' sony/ps4/controller frame: the body and a box a grip.
+[sub_resource type="PhysicsMaterial" id="PhysMat"]
+bounce = 0.2
+friction = 0.6
+
+[sub_resource type="BoxShape3D" id="Box_0"]
+size = Vector3(0.161, 0.036, 0.062)
+
+[sub_resource type="BoxShape3D" id="Box_1"]
+size = Vector3(0.034, 0.05, 0.056)
+
+[sub_resource type="BoxShape3D" id="Box_2"]
+size = Vector3(0.034, 0.05, 0.056)
+
+[node name="DualShock4" type="RigidBody3D" groups=["hand_held_device"]]
+collision_layer = 4
+collision_mask = 196613
+mass = 0.21
+physics_material_override = SubResource("PhysMat")
+freeze_mode = 1
+continuous_cd = true
+script = ExtResource("1_script")
+systemid = "ps4"
+connector = "usb_a"
+lead_socket = "usb_micro_b"
+pairable = true
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0088, -0.0185)
+shape = SubResource("Box_0")
+
+[node name="CollisionShape3D2" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0625, -0.007, 0.0215)
+shape = SubResource("Box_1")
+
+[node name="CollisionShape3D3" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0625, -0.007, 0.0215)
+shape = SubResource("Box_2")
+
+[node name="Model" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02255, -0.00425)
+
+[node name="PickableHighlight" type="Node3D" parent="."]
+script = ExtResource("2_pickhigh")
+
+[node name="PointerArea" type="StaticBody3D" parent="."]
+collision_layer = 1048576
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PointerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0088, -0.0185)
+shape = SubResource("Box_0")
+
+[node name="CollisionShape3D2" type="CollisionShape3D" parent="PointerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0625, -0.007, 0.0215)
+shape = SubResource("Box_1")
+
+[node name="CollisionShape3D3" type="CollisionShape3D" parent="PointerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0625, -0.007, 0.0215)
+shape = SubResource("Box_2")
+
+[node name="HandRight" parent="." instance=ExtResource("3_rhand")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.055, 0, 0.02)
+visible = false
+
+[node name="HandLeft" parent="." instance=ExtResource("4_lhand")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.055, 0, 0.02)
+visible = false

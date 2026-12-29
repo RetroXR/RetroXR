@@ -276,6 +276,10 @@ static func _shipped() -> Dictionary:
 		"wap_ac_adapter": {"label": "3DS AC Adapter (WAP-002)", "cord": Color8(206, 206, 204), "fits": ["n3ds", "nds"],
 			"dc_plug": "dsi_dc_plug", "plug_mm": [10.6, 8.6, 35.5], "source": "nintendo/3ds/psu",
 			"variants": {"usa": wap, "jpn": wap, "eur": wap, "ukv": wap, "aus": wap}},
+		# The DualShock 4 Charging Station's own, a C8 inlet in it; an L plug.
+		"ps4_charger_adaptor": {"label": "DualShock 4 Charging Station AC Adaptor", "cord": Color8(24, 24, 26), "fits": ["ps4"],
+			"dc_plug": "eiaj_02", "plug_mm": [8.0, 23.5, 21.5], "source": "sony/ps4/charging-station",
+			"variants": {"usa": _inlet([46.0, 15.2, 88.2], [16.7, 7.0, 49.85], [-4.9, 6.1, -38.03])}},
 		"psp_ac_adapter": {"label": "PSP AC Adapter (PSP-380)", "cord": Color8(24, 24, 26), "fits": ["psp"],
 			"dc_plug": "eiaj_02", "plug_mm": [8.0, 23.5, 21.5], "source": "sony/psp/psu",
 			"variants": {"usa": _inlet([46.0, 22.12, 74.5], [0.0, 8.0, 44.0], [0.0, 11.0, -29.7])}},

@@ -345,6 +345,14 @@ const _PERIPHERALS: Dictionary = {
 		# The WUP-008: HDMI OUT to a set's HDMI IN, picture and sound on one plug.
 		{"kind": "peripheral", "label": "HDMI Cable", "spawn": "hdmi_cable"},
 	],
+	# The DualShock 4 goes to the console on its USB lead, then pairs. The charging station's adaptor is on the Power tab.
+	"ps4": [
+		{"kind": "peripheral", "label": "DualShock 4", "spawn": "dualshock4"},
+		{"kind": "peripheral", "label": "DualShock 4 Back Button Attachment", "spawn": "ps4_back_button"},
+		{"kind": "peripheral", "label": "DualShock 4 Charging Station", "spawn": "ps4_charging_station"},
+		{"kind": "peripheral", "label": "USB-A to Micro-B Cable", "spawn": "usb_micro_b_cable"},
+		{"kind": "peripheral", "label": "HDMI Cable", "spawn": "hdmi_cable"},
+	],
 	"virtualboy": [
 		{"kind": "peripheral", "label": "Controller", "spawn": "vb_controller"},
 		# What clips onto the controller's back and powers the console up its cord
@@ -1382,7 +1390,7 @@ static func _items_for(systemid: String) -> Array:
 
 
 ## The game's own pads, by spawn token: a card that lists one of these has a pad.
-const _PAD_SPAWNS: Array[String] = ["vb_controller", "nes_controller", "ps1_controller", "ps1_dualshock",
+const _PAD_SPAWNS: Array[String] = ["vb_controller", "nes_controller", "ps1_controller", "ps1_dualshock", "dualshock4",
 	"n64_controller", "atari_2600_cx40", "atari_2600_cx30", "wiimote", "wiiu_gamepad", "wiiu_pro_controller",
 	"fmtowns_pad", "hyperscan_controller", "supracan_controller", "gametank_controller",
 	"cdi_touchpad", "cdi_paddle", "cdi_gamepad", "cdi_commander", "cdi_thumbstick"]

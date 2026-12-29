@@ -193,6 +193,13 @@ const _ROWS: Dictionary = {
 	# Its keyboard is a unit of its own (fmtowns_keyboard). The FM TOWNS' only body.
 	"fmtowns20f_primitive": {"platform": "fmtowns", "label": "Fujitsu FM TOWNS 20F", "yields": true,
 		"script": "res://Scripts/Objects/system_models/fmtowns20f_model.gd", "sockets": ["fmtowns_rgb_plug"]},
+	# The PlayStation 4s (RetroSystemModelPs4 and its two). HDMI OUT is their picture and sound; no captive lead.
+	"ps4_primitive":        {"platform": "ps4", "label": "PlayStation 4 (CUH-1000)", "yields": true,
+		"script": "res://Scripts/Objects/system_models/ps4_model.gd", "sockets": ["hdmi_plug", "toslink_plug"]},
+	"ps4slim_primitive":    {"platform": "ps4", "label": "PlayStation 4 Slim (CUH-2000)", "yields": true,
+		"script": "res://Scripts/Objects/system_models/ps4_slim_model.gd", "sockets": ["hdmi_plug"]},
+	"ps4pro_primitive":     {"platform": "ps4", "label": "PlayStation 4 Pro (CUH-7000)", "yields": true,
+		"script": "res://Scripts/Objects/system_models/ps4_pro_model.gd", "sockets": ["hdmi_plug", "toslink_plug"]},
 	# Mattel's HyperScan (RetroSystemModelHyperscan): a disc console whose right half is a card plate
 	# that folds over it. No sockets: its composite lead is wired on.
 	"hyperscan_primitive":  {"platform": "hyperscan", "label": "Mattel HyperScan", "yields": true,

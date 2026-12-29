@@ -318,6 +318,10 @@ const RECOMMENDED := {
 		"core": "rpcs3",
 		"why":  "The only PS3 core: the buildbot's port of RPCS3, with no save states (so no rewind or netplay), and untested on Quest",
 	},
+	"ps4": {
+		"core": "shadps4",
+		"why":  "The only PS4 core: the buildbot's port of shadPS4, for 64-bit Windows and Linux alone (none for Quest), with no save states; many games do not start",
+	},
 	# RetroXR's build of libretro's Vita3K port (CoreSources): the rear touchpad on
 	# a pointer of its own. Firmware and the Vita's storage live in
 	# system/vita3k/vita3k/ (docs/dev/psvita.md).

@@ -614,6 +614,8 @@ const WII_WRIST_STRAP_SCENE  := "res://Scenes/Objects/controllers/wii/wii_wrist_
 const WII_REMOTE_JACKET_SCENE := "res://Scenes/Objects/controllers/wii/wii_remote_jacket.tscn"
 const WIIU_GAMEPAD_SCENE     := "res://Scenes/Objects/controllers/wiiu/wiiu_gamepad.tscn"
 const WIIU_PRO_SCENE         := "res://Scenes/Objects/controllers/wiiu/wiiu_pro_controller.tscn"
+const PS4_BACK_BUTTON_SCENE  := "res://Scenes/Objects/peripherals/ps4/ps4_back_button.tscn"
+const PS4_CHARGER_SCENE      := "res://Scenes/Objects/peripherals/ps4/ps4_charging_station.tscn"
 const WIIU_CRADLE_SCENE      := "res://Scenes/Objects/peripherals/wiiu/wiiu_gamepad_cradle.tscn"
 const RUMBLE_PAK_SCENE       := "res://Scenes/Objects/controllers/n64/rumble_pak.tscn"
 const SEGA32X_SPACER_SCENE   := "res://Scenes/Objects/peripherals/sega32x_spacer.tscn"
@@ -1042,6 +1044,10 @@ const PLAIN_SCENES := {
 	"wiiu_pro_controller": WIIU_PRO_SCENE,
 	# The GamePad's charging cradle: a pose; its adapter's plug is the lead's to save.
 	"wiiu_gamepad_cradle": WIIU_CRADLE_SCENE,
+	# The DualShock 4's two: which pad the attachment is on, and which seat a pad is in, are "attached" in the
+	# entry of the one that is held (MOD_ZONE_GROUP).
+	"ps4_back_button": PS4_BACK_BUTTON_SCENE,
+	"ps4_charging_station": PS4_CHARGER_SCENE,
 	# The three N64 paks take the dongle's arrangement above: a pose here, and
 	# which controller each is seated in restored from that CONTROLLER's entry.
 	# The Controller Pak carries card fields on top of the pose (_card_fields on
@@ -2895,6 +2901,7 @@ static func _restore_kind_rows() -> Array:
 		[SpeakerStand, &"_restore_speaker_stand"],
 		[ConsoleStand, &"_restore_console_stand"],
 		[WiiUGamePadCradle, &"_restore_wiiu_cradle"],
+		[Ps4BackButton, &"_restore_ps4_back_button"],
 		[WiiRemoteShell, &"_restore_wii_shell"],
 		[SensorBar, &"_restore_sensor_bar"],
 		[ToyBase, &"_restore_toy_base"],
@@ -3159,6 +3166,10 @@ func _restore_console_stand(root: Node, _id: int, obj: Node, spawned: Dictionary
 	var sys := _resolve_ref(root, spawned, rec.get("console")) as RetroSystem
 	if sys:
 		(obj as ConsoleStand).restore_console(sys)
+
+
+func _restore_ps4_back_button(_root: Node, _id: int, obj: Node, _spawned: Dictionary, rec: Dictionary) -> void:
+	(obj as Ps4BackButton).profile = int(rec.get("profile", 0))
 
 
 func _restore_wiiu_cradle(root: Node, _id: int, obj: Node, spawned: Dictionary, rec: Dictionary) -> void:
@@ -4056,6 +4067,8 @@ static func _save_kind_rows() -> Array:
 		[MotionPlus, "motion_plus"],
 		# Which GamePad stands in it: the CRADLE records it, as a stand records its console.
 		[WiiUGamePadCradle, "wiiu_gamepad_cradle", &"_wiiu_cradle_fields"],
+		[Ps4BackButton, "ps4_back_button", &"_ps4_back_button_fields"],
+		[Ps4ChargingStation, "ps4_charging_station"],
 		# What lies in it: the SHELL records it, for the cradle's reason.
 		[WiiWheel, "wii_wheel", &"_wii_shell_fields"],
 		[WiiZapper, "wii_zapper", &"_wii_shell_fields"],
@@ -4618,6 +4631,10 @@ func _wii_shell_fields(shell: WiiRemoteShell, node_to_id: Dictionary) -> Diction
 	if shell is WiiZapper and (shell as WiiZapper).seated_nunchuk() != null:
 		out["nunchuk"] = _ref(node_to_id, (shell as WiiZapper).seated_nunchuk())
 	return out
+
+
+func _ps4_back_button_fields(unit: Ps4BackButton, _node_to_id: Dictionary) -> Dictionary:
+	return {"profile": unit.profile}
 
 
 ## Only while a GamePad stands in it, so an empty cradle's entry is as it was.
@@ -5378,6 +5395,7 @@ const CONTROLLER_SCENES := [
 	"res://Scenes/Objects/controllers/philips/cdi_thumbstick.tscn",
 	"res://Scenes/Objects/controllers/playstation/ps1_controller.tscn",
 	"res://Scenes/Objects/controllers/playstation/ps1_dualshock.tscn",
+	"res://Scenes/Objects/controllers/playstation/dualshock4.tscn",
 	"res://Scenes/Objects/controllers/n64/n64_controller.tscn",
 	"res://Scenes/Objects/controllers/gamecube/dk_bongos.tscn",
 ]

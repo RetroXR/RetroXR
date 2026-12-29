@@ -89,6 +89,37 @@ const _ROWS := {
 		"color": Color(0.16, 0.17, 0.19),
 		"mass": 0.14,
 	},
+	# Sony's stands for the PlayStation 4s (sony/ps4/stand): each stands its own console on its right end, the front to
+	# the front. The seat's z is the middle of the measured box, which reaches past the back's sockets.
+	"ps4_stand_zst1": {
+		"label": "Vertical Stand (CUH-ZST1)",
+		"fits": ["ps4_primitive", "xenu.ps4:cuh1000"],
+		"face": "right",
+		"seat": Vector3(-0.00105, 0.0179, -0.0043),
+		"parts": [{"box": Vector3(0.0716, 0.0179, 0.3376), "position": Vector3(0.0, 0.00895, 0.0)}],
+		"color": Color8(30, 30, 32),
+		"mass": 0.25,
+	},
+	"ps4_stand_zst2": {
+		"label": "Vertical Stand (CUH-ZST2, for the Slim)",
+		"fits": ["ps4slim_primitive", "xenu.ps4slim:cuh2000"],
+		"face": "right",
+		"seat": Vector3(-0.0010, 0.0108, 0.0),
+		"parts": [{"box": Vector3(0.116, 0.0095, 0.295), "position": Vector3(0.0, 0.00475, 0.0)},
+			{"box": Vector3(0.040, 0.0013, 0.180), "position": Vector3(0.0, 0.01015, 0.0)}],
+		"color": Color8(30, 30, 32),
+		"mass": 0.3,
+	},
+	"ps4_stand_zst2_pro": {
+		"label": "Vertical Stand (CUH-ZST2, for the Pro)",
+		"fits": ["ps4pro_primitive", "xenu.ps4pro:cuh7000"],
+		"face": "right",
+		"seat": Vector3(-0.0010, 0.0108, 0.0),
+		"parts": [{"box": Vector3(0.116, 0.0095, 0.295), "position": Vector3(0.0, 0.00475, 0.0)},
+			{"box": Vector3(0.055, 0.0013, 0.180), "position": Vector3(0.0, 0.01015, 0.0)}],
+		"color": Color8(30, 30, 32),
+		"mass": 0.3,
+	},
 	# GCE's cloth carrying case, sold by mail order (VectrexCarryingCase): the console goes in
 	# upright from the top, and the case carries it. Its flap and handles are the look's own.
 	"vectrex_carrying_case": {

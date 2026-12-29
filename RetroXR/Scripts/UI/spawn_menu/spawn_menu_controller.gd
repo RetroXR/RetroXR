@@ -41,6 +41,7 @@ const CONSOLE_TAP_SCENE := preload("res://Scenes/Objects/controllers/console_tap
 const MARACAS_SCENE := preload("res://Scenes/Objects/controllers/dreamcast_maracas.tscn")
 const CONSOLE_MOUSE_SCENE   := preload("res://Scenes/Objects/peripherals/console_mouse.tscn")
 const FMTOWNS_MOUSE_SCENE   := preload("res://Scenes/Objects/peripherals/fmtowns_mouse.tscn")
+const DUALSHOCK4_SCENE      := preload("res://Scenes/Objects/controllers/playstation/dualshock4.tscn")
 const FMTOWNS_PAD_SCENE     := preload("res://Scenes/Objects/controllers/fujitsu/fmtowns_pad.tscn")
 const X68000_MOUSE_SCENE    := preload("res://Scenes/Objects/peripherals/x68000_mouse.tscn")
 const SONY_JS55_SCENE       := preload("res://Scenes/Objects/controllers/sony/sony_js55.tscn")
@@ -1990,6 +1991,8 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 			obj = MARACAS_SCENE.instantiate() as Node3D
 		"fmtowns_mouse":
 			obj = FMTOWNS_MOUSE_SCENE.instantiate() as Node3D
+		"dualshock4":
+			obj = DUALSHOCK4_SCENE.instantiate() as Node3D
 		"fmtowns_pad":
 			obj = FMTOWNS_PAD_SCENE.instantiate() as Node3D
 		"x68000_mouse":
