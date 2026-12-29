@@ -111,6 +111,7 @@ func _build() -> void:
 
 	var prefs := _load_prefs()
 
+	vbox.add_child(_experimental_banner())
 	vbox.add_child(MenuStyle.header("MULTIPLAYER"))
 
 	_status_lbl = MenuStyle.label("Not connected", 18, MenuStyle.COLOR_LICENSE)
@@ -259,6 +260,31 @@ func _build() -> void:
 			refresh_session()
 	)
 	vbox.add_child(ping_timer)
+
+
+## Above everything on the Session tab: netplay is not finished.
+func _experimental_banner() -> PanelContainer:
+	var box := MenuStyle.rounded(Color(MenuIcons.TINT_WARN, 0.16), 10)
+	box.border_color = MenuIcons.TINT_WARN
+	box.set_border_width_all(3)
+	box.set_content_margin_all(16)
+	var banner := PanelContainer.new()
+	banner.name = "ExperimentalBanner"
+	banner.add_theme_stylebox_override("panel", box)
+	var row := MenuStyle.hbox(18)
+	banner.add_child(row)
+	var icon := MenuStyle.label(String.chr(MenuIcons.ERROR), 56, MenuIcons.TINT_WARN)
+	icon.add_theme_font_override("font", MenuIcons.symbols())
+	icon.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(icon)
+	var words := MenuStyle.vbox(2)
+	row.add_child(words)
+	words.add_child(MenuStyle.label("NETPLAY IS EXPERIMENTAL", 34, MenuIcons.TINT_WARN))
+	var detail := MenuStyle.label("Expect bugs, dropped connections and games that go out of sync.",
+		20, MenuStyle.COLOR_TITLE)
+	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	words.add_child(detail)
+	return banner
 
 
 func _wide_button(text: String) -> Button:
