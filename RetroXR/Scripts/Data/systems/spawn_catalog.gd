@@ -166,6 +166,8 @@ const _PERIPHERALS: Dictionary = {
 		# room in front of its lens is what the game sees.
 		{"kind": "peripheral", "label": "EyeToy USB Camera", "spawn": "eye_toy"},
 		{"kind": "peripheral", "label": "USB Mouse (SCPH-10230)", "spawn": "console_mouse:ps2"},
+		{"kind": "peripheral", "label": "USB Keyboard (SCPH-10240, English)", "spawn": "console_keyboard:ps2_en"},
+		{"kind": "peripheral", "label": "USB Keyboard (SCPH-10240, Japan)", "spawn": "console_keyboard:ps2_jp"},
 	],
 	"gc": [
 		{"kind": "peripheral", "label": "Memory Card", "spawn": "memory_card"},
@@ -190,6 +192,11 @@ const _PERIPHERALS: Dictionary = {
 		# console shipped. Nothing else's AV lead fits that socket.
 		{"kind": "peripheral", "label": "Stereo AV Cable", "spawn": "dc_av_cable"},
 		{"kind": "peripheral", "label": "Dreamcast Mouse", "spawn": "console_mouse:dreamcast"},
+		{"kind": "peripheral", "label": "Dreamcast Keyboard (HKT-7620)", "spawn": "console_keyboard:dc_us"},
+		{"kind": "peripheral", "label": "Dreamcast Keyboard (HKT-7630, UK)", "spawn": "console_keyboard:dc_uk"},
+		{"kind": "peripheral", "label": "Dreamcast Keyboard (HKT-7632, German)", "spawn": "console_keyboard:dc_de"},
+		{"kind": "peripheral", "label": "Dreamcast Keyboard (HKT-7600, Japan)", "spawn": "console_keyboard:dc_jp"},
+		{"kind": "peripheral", "label": "Dreamcast Keyboard (HKT-4000, clear)", "spawn": "console_keyboard:dc_clear"},
 	],
 	# The Xbox's, which goes into a CONTROLLER too, two to a pad. Not where its
 	# games save — that is the hard disk in the console — but where a save is

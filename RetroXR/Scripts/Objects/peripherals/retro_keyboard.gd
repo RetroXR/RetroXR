@@ -439,7 +439,7 @@ func _add_cable_to_scene() -> void:
 	_cable_instance.add_to_group("spawned")
 	_cable_plug = _cable_instance.get_node("ControllerPlug") as ControllerPlug
 	_cable_rope = _cable_instance.get_node("VerletRope") as VerletRope
-	_cable_plug.set_plug_mesh(PLUG_MESH)
+	_dress_plug(_cable_plug)
 	_cable_plug.set_controller(self)
 	_cable_plug.add_collision_exception_with(self)
 	_cable_plug.global_position = _cable_attach_point.global_position + Vector3(0, 0, -0.12)
@@ -458,6 +458,11 @@ func _add_cable_to_scene() -> void:
 		_pending_port_restore = {}
 		if is_instance_valid(sys) and idx >= 0:
 			sys.restore_controller_plug(idx, _cable_plug)
+
+
+## The connector on this board's cord.
+func _dress_plug(plug: ControllerPlug) -> void:
+	plug.set_plug_mesh(PLUG_MESH)
 
 
 # ── Port events (duck-typed contract used by RetroSystem) ────────────────────
@@ -780,6 +785,11 @@ func _refresh_shift_labels() -> void:
 		lbl.font_size = 18 if text.length() == 1 else 9
 
 
+## The core port these keys go to, or -1 for the one the core reads its keyboard on.
+func _key_port() -> int:
+	return -1
+
+
 # ── Key routing ───────────────────────────────────────────────────────────────
 
 func _send_key(keycode: int, down: bool) -> void:
@@ -794,7 +804,7 @@ func _send_key(keycode: int, down: bool) -> void:
 			elif SHIFT_MAP.has(keycode):
 				character = int(SHIFT_MAP[keycode])  # US shifted symbols ($, :, ...)
 	# The machine's one key path: netplay schedule, else port 0, and its model hears it.
-	_connected_system._core_key(keycode, down, character)
+	_connected_system._core_key(keycode, down, character, _key_port())
 
 
 ## Real-keyboard passthrough: while this board is PICKED UP and plugged, keys
@@ -853,7 +863,7 @@ func _os_key(keycode: int, pressed: bool, character: int) -> void:
 	if idx >= 0:
 		_set_cap_pressed(_keys[idx], pressed)
 	if _connected_system != null:
-		_connected_system._core_key(keycode, pressed, character)
+		_connected_system._core_key(keycode, pressed, character, _key_port())
 
 
 # ── Physical keyboard (PhysicalKeyboard) ─────────────────────────────────────

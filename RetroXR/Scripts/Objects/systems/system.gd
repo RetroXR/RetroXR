@@ -4899,7 +4899,8 @@ func _tap_core_keys(keys: Array) -> void:
 ## RetroKeyboard or KeyboardReceiver in a port, the model's own keys, a menu's tapped keys -- so the
 ## model hears each one first (RetroSystemModel.on_core_key) and can move its key. A model that calls
 ## this from inside on_core_key gets no second hook (no loop).
-func _core_key(code: int, down: bool, character: int = 0) -> void:
+## `port`: a keyboard the core reads on a port of its own (the PlayStation 2's USB ones), else -1.
+func _core_key(code: int, down: bool, character: int = 0, port: int = -1) -> void:
 	# The PC's startup menu is answered on the machine's own keyboard: the keys go to it and not yet to a core.
 	if _pre_core != null and _pre_core.menu_open():
 		if down:
@@ -4939,7 +4940,7 @@ func _core_key(code: int, down: bool, character: int = 0) -> void:
 	if NetworkManager.netplay_queue_key(self, code, down, character):
 		return
 	if _libretro != null:
-		_libretro.SetKeyState(SystemPorts.keyboard_port(_resolve_core()), code, down, character)
+		_libretro.SetKeyState(port if port >= 0 else SystemPorts.keyboard_port(_resolve_core()), code, down, character)
 
 
 var _in_key_hook := false

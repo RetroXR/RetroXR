@@ -590,6 +590,7 @@ const VECTREX_IMAGER_WHEEL_SCENE := "res://Scenes/Objects/peripherals/vectrex/ve
 const SUPER_SCOPE_SIGHT_SCENE := "res://Scenes/Objects/peripherals/super_scope_sight.tscn"
 const MENACER_SCENE          := "res://Scenes/Objects/peripherals/menacer.tscn"
 const MENACER_RX_SCENE       := "res://Scenes/Objects/peripherals/menacer_receiver.tscn"
+const CONSOLE_KEYBOARD_SCENE := "res://Scenes/Objects/peripherals/console_keyboard.tscn"
 const RETRO_KEYBOARD_SCENE   := "res://Scenes/Objects/peripherals/retro_keyboard.tscn"
 const WIIMOTE_SCENE          := "res://Scenes/Objects/controllers/wii/wiimote.tscn"
 const NUNCHUK_SCENE          := "res://Scenes/Objects/controllers/wii/nunchuk.tscn"
@@ -2539,7 +2540,7 @@ const _KIND_SCENES := {
 	"ps2_multitap": [PS2_MULTITAP_SCENE], "nes_satellite_receiver": [NES_SATELLITE_RX_SCENE],
 	"retro_mouse": [RETRO_MOUSE_SCENE], "snes_mouse": [SNES_MOUSE_SCENE], "n64_mouse": [N64_MOUSE_SCENE], "c1351_mouse": [C1351_MOUSE_SCENE],
 	"amiga500_mouse": [AMIGA500_MOUSE_SCENE], "amiga1000_mouse": [AMIGA1000_MOUSE_SCENE],
-	"atari_st_mouse": [ATARI_ST_MOUSE_SCENE], "sony_mos1": [MSX_MOUSE_SCENE], "pc98_mouse": [PC98_MOUSE_SCENE], "fmtowns_mouse": [FMTOWNS_MOUSE_SCENE], "console_mouse": [CONSOLE_MOUSE_SCENE],
+	"atari_st_mouse": [ATARI_ST_MOUSE_SCENE], "sony_mos1": [MSX_MOUSE_SCENE], "pc98_mouse": [PC98_MOUSE_SCENE], "fmtowns_mouse": [FMTOWNS_MOUSE_SCENE], "console_mouse": [CONSOLE_MOUSE_SCENE], "console_keyboard": [CONSOLE_KEYBOARD_SCENE],
 	"cdi_mouse": ["res://Scenes/Objects/peripherals/cdi_mouse.tscn"], "cdi_sony_mouse": ["res://Scenes/Objects/peripherals/cdi_sony_mouse.tscn"], "cdi_trackball": ["res://Scenes/Objects/peripherals/cdi_trackball.tscn"], "cdi_roller": ["res://Scenes/Objects/peripherals/cdi_roller.tscn"],
 	"x68000_mouse": [X68000_MOUSE_SCENE],
 	"pad_receiver": [PAD_RECEIVER_SCENE], "keyboard_receiver": [KEYBOARD_RECEIVER_SCENE],
@@ -4727,6 +4728,8 @@ func _serialize_peripheral(node: Node, id: int, n3d: Node3D, node_to_id: Diction
 		obj_type = "c1351_mouse"
 	elif node is RetroMouse:
 		obj_type = "retro_mouse"
+	elif node is ConsoleKeyboard:
+		obj_type = "console_keyboard"
 	elif node is RetroKeyboard:
 		obj_type = "retro_keyboard"
 	var connected_sys: Node = node.get_connected_system()
@@ -4784,6 +4787,8 @@ func _serialize_peripheral(node: Node, id: int, n3d: Node3D, node_to_id: Diction
 		entry["stick_distance"] = (node as RetroMouse).stick_distance
 	if node is ConsoleMouse:
 		entry["kind"] = (node as ConsoleMouse).kind
+	if node is ConsoleKeyboard:
+		entry["kind"] = (node as ConsoleKeyboard).kind
 	if node is LightGun and node.scene_file_path != LIGHT_GUN_SCENE:
 		# A gun with a scene of its own -- a mod's Zapper -- is told from the
 		# generic one the way a pad is: by the scene it came from.
@@ -5529,6 +5534,7 @@ const _LOAD_KINDS := {
 	"pc98_mouse": &"_load_pc98_mouse",
 	"fmtowns_mouse": &"_load_fmtowns_mouse",
 	"console_mouse": &"_load_console_mouse",
+	"console_keyboard": &"_load_console_keyboard",
 	"cdi_mouse": &"_load_cdi_mouse",
 	"cdi_sony_mouse": &"_load_cdi_mouse",
 	"cdi_trackball": &"_load_cdi_mouse",
@@ -5851,6 +5857,12 @@ func _load_console_mouse(data: Dictionary) -> Node3D:
 	mouse.sensitivity = data.get("sensitivity", 2400.0)
 	mouse.stick_distance = data.get("stick_distance", 0.035)
 	return mouse
+
+
+func _load_console_keyboard(data: Dictionary) -> Node3D:
+	var board := load_scene(CONSOLE_KEYBOARD_SCENE).instantiate() as ConsoleKeyboard
+	board.kind = str(data.get("kind", board.kind))
+	return board
 
 
 func _load_cdi_mouse(data: Dictionary) -> Node3D:
