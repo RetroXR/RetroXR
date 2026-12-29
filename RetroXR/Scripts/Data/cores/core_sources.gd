@@ -241,10 +241,10 @@ const SOURCES := {
 	# Sega Pico's ADPCM chip (FIFO, level 3 interrupt and voice), which the stock
 	# core stubs: without it two Storyware titles never draw a frame. v10 reads the
 	# Pico's Magic Pen over the Storyware book (pointer 1) and away from the tablet
-	# when no pointer is pressed, which games wait for (docs/dev/pico.md).
+	# when no pointer is pressed, which games wait for (docs/dev/pico.md). v12 offers the Activator on either port.
 	"genesis_plus_gx": {
 		"repo":  "RetroXR/Genesis-Plus-GX",
-		"known_tag": "retroxr-genesis_plus_gx-libretro-v11",  # link interface v1
+		"known_tag": "retroxr-genesis_plus_gx-libretro-v12",  # the Sega Activator
 		"label": "Genesis Plus GX (retroXR build)",
 		"assets": {
 			"Windows": "genesis_plus_gx_libretro.dll.zip",
