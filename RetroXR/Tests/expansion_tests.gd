@@ -37,6 +37,8 @@
 ##            mixing lead from a Model 1's PHONES)
 ##   markets/ a mod's shell for a unit with another market's molding: a unit of
 ##            that market wears its own, at its own size, by its own tongue
+##   passslot/ the Memory Track in the Jaguar CD's cartridge slot: its own bay, not the
+##            disc's, bolted with the unit, the core option, the disc's boot, the save
 ##   lead/    the units on a cord (MOUNT_LEAD): the C64's Datasette and 1541, their
 ##            sockets on the console, joined by the plug and parted by pulling it,
 ##            the kinds each bay takes, the boot order and the saved plug
@@ -154,6 +156,42 @@ func _disk_color(cart: Node3D, mat_name: String) -> Color:
 			if mat != null and mat.resource_name == mat_name:
 				return mat.albedo_color
 	return Color(-1, -1, -1)
+
+
+func _run_passslot() -> void:
+	_ok(ExpansionCatalog.card_systemid("jaguar_memory_track") == "atarijaguarcd" and _spawn_card_has("atarijaguarcd", "jaguar_memory_track"),
+		"passslot/ the Memory Track is on the Jaguar CD's card")
+	var jag := await _console("atarijaguar")
+	var cd := await _unit("jaguar_cd")
+	var track := await _unit("jaguar_memory_track")
+	_ok(cd.get_bay_count() == 2 and cd.get_node_or_null("PassSlot") != null, "passslot/ the CD has a cartridge slot beside its disc's bay")
+	_ok(not cd._accepts_media(track), "passslot/ the disc's bay does not take it")
+	var filter: Callable = cd._bays[1].snap_filter
+	_ok(filter.call(track) and not filter.call(cd), "passslot/ the cartridge slot does, and not another CD")
+	cd.restore_media_in_slot(track, 1)
+	await _wait(5)
+	_ok(absf(cd.to_local(track.global_position).x) < 0.001 and cd.to_local(track.global_position).y > 0.0, "passslot/ it stands in the slot")
+	await _bolt(jag, cd)
+	_ok(jag.expansion_ids() == ["jaguar_cd", "jaguar_memory_track"], "passslot/ joined to the console with the CD (got %s)" % [jag.expansion_ids()])
+	_ok(jag.all_forced_options("virtualjaguar").get("virtualjaguar_memory_track") == "enabled", "passslot/ the core is told it is in")
+	_ok(jag.game_media() == null, "passslot/ and it is no game")
+	var disc := await _cart("atarijaguarcd", "/roms/atarijaguarcd/Blue Lightning.cue")
+	cd.restore_media_in_slot(disc)
+	await _wait(5)
+	jag.expansion_launch().apply_expansion_launch()
+	_ok(jag.rom_path == "/roms/atarijaguarcd/Blue Lightning.cue", "passslot/ the disc is what boots (got %s)" % jag.rom_path)
+	var sp := ScenePersistence.new()
+	var ids := {jag: 1, cd: 2, track: 3, disc: 4}
+	var rec: Dictionary = sp.serialize_node(cd, 2, ids)
+	_ok(rec.get("media") == 4 and rec.get("media_b") == 3, "passslot/ saved on the CD (got %s, %s)" % [rec.get("media"), rec.get("media_b")])
+	_ok(sp._serialize_system(jag, 1, jag, ids).get("expansions", []) == [2], "passslot/ and not on the console")
+	await _unbolt(cd._bays[1], track)
+	_ok(track.get_host() == null and jag.expansion_ids() == ["jaguar_cd"]
+			and jag.all_forced_options("virtualjaguar").get("virtualjaguar_memory_track") == "disabled",
+		"passslot/ pulled out, the core is told so")
+	_ok(not jag.all_forced_options("virtualjaguar").is_empty() and not ForcedCoreOptions.jaguar_memory_track("virtualjaguar", "atarijaguar", []).has("virtualjaguar_memory_track"),
+		"passslot/ a Jaguar with no CD is told nothing")
+	await _clear()
 
 
 ## Within one step of an 8-bit channel: a color that went through the GLB as linear
@@ -1673,6 +1711,8 @@ func _run() -> void:
 		await _group_markets()
 	if _want("lockon"):
 		await _group_lockon()
+	if _want("passslot"):
+		await _run_passslot()
 	if _want("ramadapter"):
 		await _group_ramadapter()
 	if _want("lead"):

@@ -683,6 +683,23 @@ Owed: a model (the box is a primitive, size ESTIMATED, no hinged lid), the
 headset, the Quest, and netplay (peers need identical sk.bin/sk2chip.bin; what
 the session fingerprint covers there is unchecked).
 
+### 2j-mt. The Memory Track — a cartridge in the Jaguar CD's own slot (2026-12-29)
+
+`jaguar_memory_track` (J8911) goes in the cartridge slot on the Jaguar CD's hood, not in the
+console. The CD's row says `pass_slot`: `RetroExpansion._build_pass_slot` adds one more snap zone
+after the unit's bays (so slot 1 of the CD; the disc is slot 0), which takes only a cartridge unit
+of the same console that carries no media (`ExpansionCatalog.passes_through`). Game cartridges are
+not taken there. The Memory Track is then the CD's media: it joins the console through the CD
+(`_bind_nested`), leaves with it, and is saved as the CD's `media_b`. A shell gives the slot a
+marker, `PassCartFloor`, where a cartridge's foot rests; a shell without one has no slot. The
+stand-in grows a block behind its box.
+
+virtualjaguar has a Memory Track in by default, read at load, so with a CD unit on the console
+`ForcedCoreOptions.jaguar_memory_track` pins `virtualjaguar_memory_track` to whether the
+cartridge is there. Its 128 KB is a part of the disc's own save (256 bytes of EEPROM, then the
+cartridge), and the core reports the same size with it out, so pulling it loses nothing (read in
+the core's `retro_get_memory_size`, not tried with a game).
+
 ### 2j-pbc. The Power Base Converter — a stand-in the mod seats by its tongue (2026-12-15)
 
 `power_base_converter` (`Scripts/Data/systems/expansions/power_base_converter.gd`) is

@@ -29,6 +29,7 @@ static func all(core: String, systemid: String, rom_path: String,
 	out.merge(expansion_pak(core, expansions), true)
 	out.merge(fm_sound_unit(core, systemid, expansions), true)
 	out.merge(sonic_knuckles_lock_on(core, systemid, rom_path, expansions), true)
+	out.merge(jaguar_memory_track(core, systemid, expansions), true)
 	out.merge(saturn_cart(core, systemid, expansions), true)
 	out.merge(saturn_mpeg_card(core, systemid, expansions), true)
 	out.merge(bios_pinned(core, systemid, rom_path), true)
@@ -697,6 +698,14 @@ static func sonic_knuckles_lock_on(core: String, systemid: String, rom_path: Str
 		var own := ExpansionCatalog.firmware_rom_path("sonic_knuckles")
 		on = own.is_empty() or rom_path.simplify_path() != own.simplify_path()
 	return {"genesis_plus_gx_lock_on": "sonic & knuckles" if on else "disabled"}
+
+
+## The Memory Track in the Jaguar CD's cartridge slot. The core has one in by default; read at load. The disc's save is
+## the same size either way, so what the cartridge held is there when it goes back in.
+static func jaguar_memory_track(core: String, systemid: String, expansions: Array) -> Dictionary:
+	if systemid != "atarijaguar" or core != "virtualjaguar" or not expansions.has("jaguar_cd"):
+		return {}
+	return {"virtualjaguar_memory_track": "enabled" if expansions.has("jaguar_memory_track") else "disabled"}
 
 
 ## What is in the cartridge slot behind a Saturn's lid, by unit id, as each core

@@ -1202,6 +1202,7 @@ func _build_media_bay() -> void:
 		_build_tray_bay(s, media, loader)
 	else:
 		_build_well_bay(s, media, loader)
+	_build_pass_slot(s)
 
 
 ## Media that SLIDES IN through a slit in the front face: a 64DD disk, an FDS
@@ -1593,6 +1594,65 @@ func _build_well_bay(s: Vector3, media: String, loader: int) -> void:
 		# write the same entry and the second cartridge is invisible.
 		_bays[i].has_picked_up.connect(_on_media_in.bind(i))
 		_bays[i].has_dropped.connect(_on_media_out.bind(i))
+
+
+## How far a cartridge's foot goes down the stand-in's pass-through slot.
+const _PASS_DEPTH := 0.030
+
+
+## The console's cartridge slot carried through this unit (the row's `pass_slot`), as its last bay.
+func _build_pass_slot(s: Vector3) -> void:
+	if not bool(ExpansionCatalog.field_of(expansion_id, "pass_slot")):
+		return
+	var cart := MediaDimensions.cart_size(ExpansionCatalog.host_of(expansion_id))
+	var foot := Vector3.ZERO
+	var marker := _shell_node("PassCartFloor")
+	if marker != null:
+		foot = _xf_in_self(marker).origin
+	elif _shell != null:
+		return
+	else:
+		# A block behind the box, clear of its lid.
+		var block := BoxMesh.new()
+		block.size = Vector3(cart.x + 0.014, s.y, cart.z + 0.012)
+		var tower := MeshInstance3D.new()
+		tower.name = "PassSlotBlock"
+		tower.mesh = block
+		tower.position = Vector3(0.0, 0.0, -(s.z + block.size.z) * 0.5)
+		if _body != null:
+			tower.material_override = _body.get_active_material(0)
+		add_child(tower)
+		var mouth := MeshInstance3D.new()
+		mouth.name = "PassSlotMouth"
+		var plate := BoxMesh.new()
+		plate.size = Vector3(cart.x + 0.003, 0.0012, cart.z + 0.003)
+		var dark := StandardMaterial3D.new()
+		dark.albedo_color = ExpansionShell.MOUTH_COLOUR
+		plate.material = dark
+		mouth.mesh = plate
+		mouth.position = tower.position + Vector3(0.0, s.y * 0.5, 0.0)
+		add_child(mouth)
+		var solid := CollisionShape3D.new()
+		solid.name = "PassSlotShape"
+		var box := BoxShape3D.new()
+		box.size = block.size
+		solid.shape = box
+		solid.position = tower.position
+		add_child(solid)
+		foot = mouth.position - Vector3(0.0, _PASS_DEPTH, 0.0)
+	var bay := SNAP_ZONE_SCENE.instantiate() as XRToolsSnapZone
+	bay.name = "PassSlot"
+	bay.snap_require = ExpansionPort.GROUP_EXPANSION
+	bay.snap_filter = func(obj: Node3D) -> bool:
+		return obj is RetroExpansion and ExpansionCatalog.passes_through((obj as RetroExpansion).expansion_id, expansion_id)
+	bay.grab_distance = 0.05
+	add_child(bay)
+	bay.position = foot + Vector3(0.0, cart.y * 0.5, 0.0)
+	var slot := _bays.size()
+	_bays.append(bay)
+	_media.resize(slot + 1)
+	bay.has_picked_up.connect(_on_media_in.bind(slot))
+	bay.has_dropped.connect(_on_media_out.bind(slot))
 
 
 ## The floor of a shell-modelled slot, in this unit's frame; null without one.

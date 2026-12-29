@@ -623,7 +623,8 @@ func _expansion_media() -> Node3D:
 		# an open one: see the note on the sufami_turbo BOOT row.
 		for s in unit.get_bay_count():
 			var m: Node3D = unit.get_media(s)
-			if m != null:
+			# Not the unit in a pass-through slot: it is no game.
+			if m != null and not (m is RetroExpansion and ExpansionCatalog.passes_through((m as RetroExpansion).expansion_id, unit.expansion_id)):
 				return m
 	return null
 
