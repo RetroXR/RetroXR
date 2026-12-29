@@ -24,7 +24,7 @@ The test checkout is `~/godot-rtx`, a `git worktree` of `~/godot`, on branch
 `nvidia-pt-dlss-retroxr` = NVIDIA's branch + one fix of ours (below). **Since 2026-12-18 it is branch `nvidia-pt-dlss-retroxr-4.8`, rebased onto
 `retroxr-4.8` at 4.8-stable** (the NVIDIA merge redone on `b62142ece6`, the old tip tagged
 `backup/nvidia-pt-dlss-retroxr-4.8-pre-rebase`; redone again 2026-12-24 on `9a64e184a3`, tip `6dc9739eee`, the old one tagged
-`backup/nvidia-pt-dlss-retroxr-4.8-on-b62142ece6`; `retroxr-4.8` at `82e1cd91a8` merged in 2026-12-28, tip `5e5adb677e`: the Windows editor builds, no room run on it yet), and a fresh worktree builds with `~/godot`'s `bin/build_deps` linked in
+`backup/nvidia-pt-dlss-retroxr-4.8-on-b62142ece6`; `retroxr-4.8` at `d9d0b72711` merged in 2026-12-28, tip `723c7248c5`: the Windows editor builds, no room run on it yet), and a fresh worktree builds with `~/godot`'s `bin/build_deps` linked in
 (a directory junction) instead of the two install scripts. Its `bin/` holds the Streamline 2.14.16 SDK's `bin/x64` DLLs,
 each signed by NVIDIA Corporation. `~/godot` and
 its Quest build stay on `retroxr-4.7.2`, untouched.
