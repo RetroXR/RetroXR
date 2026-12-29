@@ -3217,6 +3217,38 @@
 		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
 		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
 	],
+	"token:console_controller:coleco_roller": [
+		"res://Scenes/Objects/controllers/coleco_roller.tscn",
+		"res://imported-assets/peripherals/console_controllers/coleco_roller.glb",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
+	"token:console_controller:coleco_super_action": [
+		"res://Scenes/Objects/controllers/console_controller.tscn",
+		"res://imported-assets/peripherals/console_controllers/coleco_super_action.glb",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
+	"token:console_controller:coleco_wheel": [
+		"res://Scenes/Objects/controllers/coleco_wheel.tscn",
+		"res://imported-assets/peripherals/console_controllers/coleco_wheel.glb",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
 	"token:console_controller:dc_arcade_stick": [
 		"res://Scenes/Objects/controllers/console_controller.tscn",
 		"res://imported-assets/peripherals/console_controllers/dc_arcade_stick.glb",
@@ -3303,6 +3335,36 @@
 	"token:console_controller:saturn_mission_us": [
 		"res://Scenes/Objects/controllers/console_controller.tscn",
 		"res://imported-assets/peripherals/console_controllers/saturn_mission_us.glb",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
+	"token:console_controller:saturn_racer_hss0115": [
+		"res://Scenes/Objects/controllers/console_controller.tscn",
+		"res://imported-assets/peripherals/console_controllers/saturn_racer_hss0115.glb",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
+	"token:console_controller:saturn_racer_hss0141": [
+		"res://Scenes/Objects/controllers/console_controller.tscn",
+		"res://imported-assets/peripherals/console_controllers/saturn_racer_hss0141.glb",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
+	"token:console_controller:saturn_racer_us": [
+		"res://Scenes/Objects/controllers/console_controller.tscn",
+		"res://imported-assets/peripherals/console_controllers/saturn_racer_us.glb",
 		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
 		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
 		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
@@ -3403,6 +3465,26 @@
 	"token:console_keyboard:ps2_jp": [
 		"res://Scenes/Objects/peripherals/console_keyboard.tscn",
 		"res://imported-assets/peripherals/console_keyboards/keycaps_ps2_jp.scn",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
+	"token:console_keyboard:saturn_jp": [
+		"res://Scenes/Objects/peripherals/console_keyboard.tscn",
+		"res://imported-assets/peripherals/console_keyboards/keycaps_saturn_jp.scn",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
+	"token:console_keyboard:saturn_us": [
+		"res://Scenes/Objects/peripherals/console_keyboard.tscn",
+		"res://imported-assets/peripherals/console_keyboards/keycaps_saturn_us.scn",
 		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
 		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
 		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
@@ -3519,6 +3601,26 @@
 	],
 	"token:console_stand:wii_stand": [
 		"res://Scenes/Objects/stands/console_stand.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
+	"token:console_tap:genesis_tap_eu": [
+		"res://Scenes/Objects/controllers/console_tap.tscn",
+		"res://imported-assets/peripherals/console_controllers/genesis_tap_eu.glb",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
+	"token:console_tap:genesis_tap_jp": [
+		"res://Scenes/Objects/controllers/console_tap.tscn",
+		"res://imported-assets/peripherals/console_controllers/genesis_tap_jp.glb",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
+	"token:console_tap:genesis_tap_mk1647": [
+		"res://Scenes/Objects/controllers/console_tap.tscn",
+		"res://imported-assets/peripherals/console_controllers/genesis_tap_mk1647.glb",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
+	"token:console_tap:genesis_tap_mk1654": [
+		"res://Scenes/Objects/controllers/console_tap.tscn",
+		"res://imported-assets/peripherals/console_controllers/genesis_tap_mk1654.glb",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
 	],
 	"token:console_tap:jaguar_teamtap": [
@@ -10598,6 +10700,16 @@
 		"res://Shaders/connector.gdshader",
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
 		"res://Shaders/cable.gdshader"
+	],
+	"token:sega_activator": [
+		"res://Scenes/Objects/controllers/sega_activator.tscn",
+		"res://imported-assets/peripherals/console_controllers/genesis_activator.glb",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
 	],
 	"token:sega_cd2_spacer": [
 		"res://Scenes/Objects/peripherals/sega_cd2_spacer.tscn",
