@@ -1,5 +1,5 @@
-## ConsoleKeyboard -- the console makers' own keyboards: Sega's five for the Dreamcast, Sony's two for the
-## PlayStation 2 (USB).
+## ConsoleKeyboard -- the console makers' own keyboards: Sega's five for the Dreamcast and two for the Saturn, Sony's two
+## for the PlayStation 2 (USB).
 ##
 ## A RetroKeyboard in every way but its keys, its case and its plug. `kind` (set before _ready) picks the row of
 ## KINDS; every key's place is the real board's (ConsoleKeyboardLayouts). docs/dev/console-keyboards.md.
@@ -19,9 +19,17 @@ const CAPS := "res://imported-assets/peripherals/console_keyboards/keycaps_%s.sc
 const CORD := Color8(52, 52, 54)
 const _WHITE := {"case": Color8(214, 214, 208), "cap": Color8(222, 222, 216), "legend": Color8(70, 72, 76)}
 const _CLEAR := {"case": Color8(168, 176, 180), "cap": Color8(196, 202, 204), "legend": Color8(60, 62, 66)}
+const _GRAY := {"case": Color8(196, 197, 195), "cap": Color8(208, 209, 207), "legend": Color8(62, 64, 68)}
 const _BLACK := {"case": Color8(34, 34, 36), "cap": Color8(42, 42, 45), "legend": Color8(206, 206, 204)}
 
-## travel: how far a key goes in, mm. plug: ConsoleMouse._own_plug's insert, or "usb".
+## The Net Link Keyboard Adaptor (MK-80120) from its own plug's shoulder, mm: its case, its insert, and the mouth of its
+## PS/2 socket (RetroXR-models sega/saturn/keyboard, adaptor).
+const ADAPTOR_CASE := AABB(Vector3(-24.0, -22.7, -55.8), Vector3(48.0, 34.0, 55.8))
+const ADAPTOR_INSERT := Vector3(24.0, 8.0, 14.0)
+const ADAPTOR_SOCKET := Vector3(0.0, 2.1, -50.0)
+
+## travel: how far a key goes in, mm. plug: ConsoleMouse._own_plug's insert, "usb", or "adaptor". by_port: the core polls
+## the keys on the port the keyboard is in.
 const KINDS := {
 	"dc_us": {"label": "Dreamcast Keyboard (HKT-7620)", "systemid": "dreamcast", "travel": 3.8, "paint": _WHITE, "plug": [22.0, 11.5, 11.0]},
 	"dc_uk": {"label": "Dreamcast Keyboard (HKT-7630, UK)", "systemid": "dreamcast", "travel": 3.8, "paint": _WHITE, "plug": [22.0, 11.5, 11.0]},
@@ -30,6 +38,8 @@ const KINDS := {
 	"dc_clear": {"label": "Dreamcast Keyboard (HKT-4000, clear)", "systemid": "dreamcast", "travel": 3.0, "paint": _CLEAR, "plug": [22.0, 11.5, 11.0]},
 	"ps2_en": {"label": "USB Keyboard (SCPH-10240, English)", "systemid": "ps2", "usb": true, "travel": 3.8, "paint": _BLACK, "plug": "usb"},
 	"ps2_jp": {"label": "USB Keyboard (SCPH-10240, Japan)", "systemid": "ps2", "usb": true, "travel": 3.8, "paint": _BLACK, "plug": "usb"},
+	"saturn_jp": {"label": "Saturn Keyboard (HSS-0129)", "systemid": "saturn", "by_port": true, "travel": 3.6, "paint": _GRAY, "plug": [24.0, 8.0, 12.0]},
+	"saturn_us": {"label": "Net Link Keyboard (with MK-80120)", "systemid": "saturn", "by_port": true, "travel": 3.6, "paint": _BLACK, "plug": "adaptor"},
 }
 
 @export var kind := "dc_us"
@@ -68,9 +78,10 @@ func _ready() -> void:
 	super._ready()
 
 
-## pcsx2 reads a USB keyboard on the port it is announced on; flycast takes the keyboard callback, which has none.
+## pcsx2 and Beetle Saturn read a keyboard on the port it is announced on; flycast takes the keyboard callback, which
+## has none.
 func _key_port() -> int:
-	return _port_index if spec().get("usb", false) else -1
+	return _port_index if spec().get("usb", false) or spec().get("by_port", false) else -1
 
 
 ## A key no libretro code exists for moves and sends nothing.
@@ -89,13 +100,43 @@ func _set_cap_pressed(key: Dictionary, down: bool) -> void:
 
 func _dress_plug(plug: ControllerPlug) -> void:
 	_cable_rope.rope_color = CORD
-	if not plug_mesh_path.is_empty():
+	if spec()["plug"] is String and spec()["plug"] == "adaptor":
+		_dress_adaptor(plug)
+	elif not plug_mesh_path.is_empty():
 		plug.set_plug_mesh(plug_mesh_path)
 	elif spec()["plug"] is String:
 		plug.set_plug_mesh(ConsoleMouse.USB_PLUG)
 	else:
 		var shape := ConsoleMouse._own_plug(spec()["plug"])
 		plug.set_plug_shape(shape["mesh"], shape["exit"])
+
+
+## The US keyboard is a PS/2 one: its cord ends in the adaptor it was sold with. A mod's adaptor (plug_mesh_path) has a
+## PlugAnchor at its plug's shoulder and a SocketAnchor in its socket.
+func _dress_adaptor(plug: ControllerPlug) -> void:
+	var socket := ADAPTOR_SOCKET * MM
+	if plug_mesh_path.is_empty():
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		C1351Mouse._box(st, ADAPTOR_CASE.size * MM, ADAPTOR_CASE.get_center() * MM)
+		C1351Mouse._box(st, ADAPTOR_INSERT * MM, Vector3(0.0, 0.0, ADAPTOR_INSERT.z * 0.5) * MM)
+		var mesh := st.commit()
+		mesh.surface_set_material(0, AtariStMouse._paint(CORD, 0.55))
+		plug.set_plug_shape(mesh, Transform3D.IDENTITY)
+	else:
+		plug.set_plug_mesh(plug_mesh_path)
+		var model := (load(plug_mesh_path) as PackedScene).instantiate()
+		var shoulder := (model.find_child("PlugAnchor", true, false) as Node3D).position
+		socket = (model.find_child("SocketAnchor", true, false) as Node3D).position - shoulder
+		model.free()
+		(plug.get_node("PlugModel") as Node3D).position = -shoulder
+	# Under PlugModel, so whatever dresses the plug anew takes it along.
+	var cord := (load(PLUG_MESH) as PackedScene).instantiate() as Node3D
+	cord.name = "CordPlug"
+	var holder := plug.get_node("PlugModel") as Node3D
+	holder.add_child(cord)
+	cord.position = socket - holder.position
+	plug.cable_anchor = socket + (cord.find_child("CordExit", true, false) as Node3D).position
 
 
 # ── Keys and case ─────────────────────────────────────────────────────────────

@@ -127,6 +127,8 @@ const _PERIPHERALS: Dictionary = {
 	"saturn": [
 		{"kind": "peripheral", "label": "Shuttle Mouse (HSS-0102)", "spawn": "console_mouse:saturn"},
 		{"kind": "peripheral", "label": "Shuttle Mouse (HSS-0139, white)", "spawn": "console_mouse:saturn_white"},
+		{"kind": "peripheral", "label": "Net Link Keyboard (with MK-80120)", "spawn": "console_keyboard:saturn_us"},
+		{"kind": "peripheral", "label": "Saturn Keyboard (HSS-0129)", "spawn": "console_keyboard:saturn_jp"},
 		{"kind": "peripheral", "label": "Mission Stick (MK-80104)", "spawn": "console_controller:saturn_mission_us"},
 		{"kind": "peripheral", "label": "Mission Stick (HSS-0114, Japan)", "spawn": "console_controller:saturn_mission_jp"},
 		{"kind": "peripheral", "label": "6Player (MK-80102)", "spawn": "console_tap:saturn_6player_us"},
@@ -587,6 +589,10 @@ const _PERIPHERALS: Dictionary = {
 		{"kind": "peripheral", "label": "Menacer Receiver", "spawn": "menacer_receiver"},
 		{"kind": "peripheral", "label": "Mega Mouse (MK-1645)", "spawn": "console_mouse:megamouse"},
 		{"kind": "peripheral", "label": "Sega Mouse (HAA-2651)", "spawn": "console_mouse:segamouse"},
+		{"kind": "peripheral", "label": "Team Player (MK-1654)", "spawn": "console_tap:genesis_tap_mk1654"},
+		{"kind": "peripheral", "label": "Team Player, Two Leads (MK-1647)", "spawn": "console_tap:genesis_tap_mk1647"},
+		{"kind": "peripheral", "label": "Team Player (Europe)", "spawn": "console_tap:genesis_tap_eu"},
+		{"kind": "peripheral", "label": "Sega Tap (HAA-2652, Japan)", "spawn": "console_tap:genesis_tap_jp"},
 		{"kind": "peripheral", "label": "AAA Battery", "spawn": "battery_aaa"},
 	],
 	# The riser Sega packed with the 32X for the Model 2, whose slot leaves the

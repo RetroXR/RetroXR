@@ -102,6 +102,11 @@ func _port_two_moves_to() -> int:
 	return -1
 
 
+## The port the core is told what is in the moved port 2 on, or -1: the one it reads it from.
+func _port_two_told_on() -> int:
+	return -1
+
+
 ## The libretro port socket `i` reaches now, or -1: from where the lead is
 ## (_system, _cable_plug) and the switch.
 func _routes() -> Array[int]:
@@ -341,7 +346,7 @@ func _lay_out(seat: int) -> void:
 		_put_port_two_back()
 		_moved_port_two = _system
 		print("[%s] in port 1: the console's port 2 is libretro port %d now" % [_tag(), to])
-		_system.set_socket_port(1, to)
+		_system.set_socket_port(1, to, _port_two_told_on())
 
 
 func _put_port_two_back() -> void:

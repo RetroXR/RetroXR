@@ -50,6 +50,8 @@ const _STRING_FIELDS := [
 	"fallback_market",
 	# Which of a Super Scope's two clips its sight is on: "left" or "right".
 	"sight_side",
+	# A Team Player's switch: "A" to "D", "MULTI" or "EXTRA" (ConsoleTap.switch_at).
+	"tap_switch",
 	# Which case a game's case is (GameCase): "jewel" or "keep", the variant, a colour preset.
 	"case_family", "case_variant", "case_color",
 	# A music CD's case ("cd") or a DVD's ("dvd") instead of a game's, and the album or DVD it is for.
@@ -66,6 +68,8 @@ const _NUMBER_FIELDS := [
 	# A multitap's SELECT switch: 2 or 5 (RetroMultitap.MODE_2P / MODE_5P); a
 	# four-player adapter's 2/4 switch: 2 or 4 (FourPlayerAdapter).
 	"tap_mode",
+	# The console port a tap's second lead is in (ConsoleTap, the MK-1647 Team Player).
+	"port_index2",
 	# A Super Scope's OFF / ON / TURBO switch (SuperScope.SWITCH_*).
 	"power_switch",
 	# A cabinet's own say over the arcade attract option -- see RetroSystem.attract_override.
@@ -96,6 +100,8 @@ const _BOOL_FIELDS := ["video_out", "ignore_gravity", "crt_enabled", "half_pages
 	"gun_mode"]
 const _REFERENCE_FIELDS := [
 	"tv", "cartridge", "memcard", "tape", "disc", "media", "system",
+	# The console a tap's second lead is in.
+	"system2",
 	"nunchuk", "motion_plus", "expansion_cover", "pak", "gb_cart",
 	# The clip-on accessory on an expansion unit -- the 32X's Model 2 spacer.
 	"accessory",
@@ -4936,7 +4942,13 @@ func _serialize_four_player(adapter: FourPlayerAdapter, id: int, n3d: Node3D,
 		entry["turbo_a"] = (adapter as NesFourScore).turbo_a
 		entry["turbo_b"] = (adapter as NesFourScore).turbo_b
 	if adapter is ConsoleTap:
-		entry["kind"] = (adapter as ConsoleTap).kind
+		var tap := adapter as ConsoleTap
+		entry["kind"] = tap.kind
+		if not tap.switch_at.is_empty():
+			entry["tap_switch"] = tap.switch_at
+		if tap.second_port() >= 0:
+			entry["system2"] = _ref(node_to_id, tap.second_system())
+			entry["port_index2"] = tap.second_port()
 	if adapter is NesSatellite:
 		entry["gun_mode"] = (adapter as NesSatellite).gun_mode
 	if adapter is PsMultitap:
@@ -5072,6 +5084,7 @@ func _load_four_player(data: Dictionary) -> Node3D:
 		(adapter as NesFourScore).turbo_b = bool(data.get("turbo_b", false))
 	if adapter is ConsoleTap:
 		(adapter as ConsoleTap).kind = str(data.get("kind", (adapter as ConsoleTap).kind))
+		(adapter as ConsoleTap).switch_at = str(data.get("tap_switch", ""))
 	if adapter is NesSatellite:
 		(adapter as NesSatellite).gun_mode = bool(data.get("gun_mode", false))
 	return adapter
@@ -5093,6 +5106,10 @@ func _restore_four_player(root: Node, id: int, obj: Node, spawned: Dictionary, r
 			var held := _resolve_ref(root, spawned, (sockets as Array)[i])
 			if held != null:
 				adapter.restore_socket(i, held)
+	var second_port := int(rec.get("port_index2", -1))
+	var second_sys := _resolve_ref(root, spawned, rec.get("system2")) as RetroSystem if second_port >= 0 else null
+	if adapter is ConsoleTap and second_sys != null:
+		(adapter as ConsoleTap).restore_second_lead(second_sys, second_port)
 	var lead_port := int(rec.get("port_index", -1))
 	if lead_port < 0:
 		return

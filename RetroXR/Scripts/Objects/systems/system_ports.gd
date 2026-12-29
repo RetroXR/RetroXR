@@ -91,6 +91,13 @@ var accessory_lib_port := -1
 ## pad.c, PAD2_startPoll: `pad_index = portMultitap ? 4 : 1`). Set and cleared by
 ## set_socket_port, which moves whatever is plugged in there.
 var socket_port_overrides: Dictionary = {}
+## socket -> the port the core is TOLD such a socket's pad is on, where that isn't the one it reads it from
+## (Genesis Plus GX: two ports to be told of, eight players to read).
+var socket_told_ports: Dictionary = {}
+
+## Cores that number their players by the ports with something in them: an empty first port would make port 2's pad
+## player 1, on a libretro port nothing drives. That port is a pad with nothing pressed instead.
+const FIRST_PORT_FILLED: Array[String] = ["genesis_plus_gx", "genesis_plus_gx_wide"]
 
 ## Card slots a plug seated in the controller port below them is filling: cabinet
 ## index -> whether the slot was enabled before. The PlayStation Multitap's one
@@ -335,7 +342,7 @@ func is_card_slot_covered(i: int) -> bool:
 ## Drive cabinet socket `socket` on libretro port `lib_port` from now on (-1: its
 ## own again). Whatever is plugged in there is unplugged from its old port and
 ## plugged into the new one, so it hears of the move (on_plugged_in).
-func set_socket_port(socket: int, lib_port: int) -> void:
+func set_socket_port(socket: int, lib_port: int, told := -1) -> void:
 	var had: int = int(socket_port_overrides.get(socket, -1))
 	if had == lib_port:
 		return
@@ -345,10 +352,13 @@ func set_socket_port(socket: int, lib_port: int) -> void:
 	var dev: int = plug.get("device_type") if plug != null and "device_type" in plug else 1
 	var old_lib := libretro_port_for(dev, socket)
 	var old_slot := old_lib if socket_port_overrides.has(socket) else socket
+	socket_told_ports.erase(socket)
 	if lib_port < 0:
 		socket_port_overrides.erase(socket)
 	else:
 		socket_port_overrides[socket] = lib_port
+		if told >= 0:
+			socket_told_ports[socket] = told
 	var new_lib := libretro_port_for(dev, socket)
 	var new_slot := new_lib if socket_port_overrides.has(socket) else socket
 	print("[RetroSystem] socket %d now drives libretro port %d%s" % [socket + 1, new_lib,
@@ -367,7 +377,8 @@ func set_socket_port(socket: int, lib_port: int) -> void:
 	if port_owner(new_lib) != null or usb_plug_at(new_lib) != null:
 		announce_port(new_lib)
 	elif claims_port_device(dev):
-		set_device(new_lib, core_device_id(dev, new_lib, device_names_of(plug), strict_names_of(plug)))
+		var told_port := device_port_for(dev, socket, new_lib)
+		set_device(told_port, core_device_id(dev, told_port, device_names_of(plug), strict_names_of(plug)))
 	_tell_plugged_in(plug, new_lib)
 	apply_pad_type_option(new_lib, ctrl)
 	apply_pak_option(new_lib, ctrl)
@@ -406,6 +417,9 @@ func accepts_usb_plug(obj: Node3D) -> bool:
 ## Switch the input device type on a given controller port.
 ## device_id corresponds to RETRO_DEVICE_* constants (1 = joypad, 5 = analog, etc.).
 func set_device(port: int, device_id: int) -> void:
+	if port == 0 and device_id == RetroSystem.RETRO_DEVICE_NONE \
+			and _host.resolve_core_name().trim_suffix("_libretro") in FIRST_PORT_FILLED:
+		device_id = RetroSystem.RETRO_DEVICE_JOYPAD
 	print("[RetroSystem] set_controller_port_device port=%d device=%d" % [port, device_id])
 	# Update the cached current_id so reopening the panel shows the right selection
 	for entry in controller_info:
@@ -726,6 +740,8 @@ func libretro_port_for(device_type: int, physical_port: int) -> int:
 ## (`lib_port`), but for a mouse on a machine whose core hears of it on another
 ## (RetroSystemModel.mouse_device_port).
 func device_port_for(device_type: int, socket: int, lib_port: int) -> int:
+	if socket_told_ports.has(socket):
+		return int(socket_told_ports[socket])
 	if device_type != RetroSystem.RETRO_DEVICE_MOUSE or socket < 0 or not is_computer():
 		return lib_port
 	var model := _host.get_model()

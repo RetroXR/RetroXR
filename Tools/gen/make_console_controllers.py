@@ -41,6 +41,10 @@ KINDS = {
     'pce_multitap': ('nec/pc-engine/multitap/exports', 24),
     'saturn_6player_us': ('sega/saturn/multitap/exports/us', 24),
     'saturn_6player_jp': ('sega/saturn/multitap/exports/hss0103', 24),
+    'genesis_tap_mk1654': ('sega/genesis/team-player/exports/mk1654', 24),
+    'genesis_tap_mk1647': ('sega/genesis/team-player/exports/mk1647', 24),
+    'genesis_tap_jp': ('sega/genesis/team-player/exports/jp', 24),
+    'genesis_tap_eu': ('sega/genesis/team-player/exports/eu', 24),
 }
 SKIP = ('print', 'label', 'mark', 'decal', 'cavity', 'logo', 'word', 'legend', 'text', 'screw', 'pin', 'contact')
 # A hull keeps the points furthest along these: a box's faces, edges and corners, and a ring round each axis.

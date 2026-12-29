@@ -12,12 +12,12 @@
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 56
+const EXPECTED_CASES := 76
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const BOARD := preload("res://Scenes/Objects/peripherals/console_keyboard.tscn")
 const ROOM := "__console_keyboard_tests"
-const CARDS := {"dreamcast": ["dc_us", "dc_uk", "dc_de", "dc_jp", "dc_clear"], "ps2": ["ps2_en", "ps2_jp"]}
-const COUNTS := {"dc_us": 104, "dc_uk": 105, "dc_de": 105, "dc_jp": 92, "dc_clear": 92, "ps2_en": 103, "ps2_jp": 106}
+const CARDS := {"dreamcast": ["dc_us", "dc_uk", "dc_de", "dc_jp", "dc_clear"], "ps2": ["ps2_en", "ps2_jp"], "saturn": ["saturn_us", "saturn_jp"]}
+const COUNTS := {"dc_us": 104, "dc_uk": 105, "dc_de": 105, "dc_jp": 92, "dc_clear": 92, "ps2_en": 103, "ps2_jp": 106, "saturn_jp": 89, "saturn_us": 104}
 const JP_ONLY := ["Key_Henkan", "Key_Kana", "Key_Muhenkan", "Key_RO", "Key_Yen"]
 
 var _spawned: Array = []
@@ -87,7 +87,7 @@ func _console(systemid: String) -> RetroSystem:
 
 
 func _card() -> void:
-	for systemid: String in ["dreamcast", "ps2", "psx"]:
+	for systemid: String in ["dreamcast", "ps2", "saturn", "psx"]:
 		var got: Array = []
 		for row: Dictionary in SpawnCatalog.items_for(systemid):
 			if str(row.get("spawn", "")).begins_with(ConsoleKeyboard.SPAWN_PREFIX):
@@ -140,7 +140,10 @@ func _keys() -> void:
 		_eq([clash, missed], [[], []], "keys/%s: none on another, each found where it is" % kind)
 		_eq(still, [], "keys/%s: each goes in its own travel and comes back" % kind)
 		silent.sort()
-		_eq(silent, JP_ONLY if kind in ["dc_jp", "dc_clear", "ps2_jp"] else [], "keys/%s: only the Japanese keys have no code" % kind)
+		# The Saturn item names the key at Ro's place by its other print.
+		silent = silent.map(func(n: String) -> String: return "Key_RO" if n == "Key_Underscore" else n)
+		silent.sort()
+		_eq(silent, JP_ONLY if kind in ["dc_jp", "dc_clear", "ps2_jp", "saturn_jp"] else [], "keys/%s: only the Japanese keys have no code" % kind)
 		var out := board.get_node("CableAttachPoint") as Node3D
 		var hull := ((board.get_node("CollisionShape3D") as CollisionShape3D).shape as ConvexPolygonShape3D).points
 		var low := board._key_root.transform * Vector3(0, RetroKeyboard.KEY_TOP_Y, 0)
@@ -163,6 +166,19 @@ func _port() -> void:
 		ports.controller_info = [{"port": 1, "controllers": [{"name": "Controller", "id": 1}, {"name": "Mouse", "id": 2}, {"name": "Keyboard", "id": 3}]}]
 		_eq(ports.core_device_id(3, 1, RetroSystem.device_names_of(plug)), 3, "port/%s: the core is told of a keyboard" % kind)
 		await _clear()
+	for kind: String in ["saturn_us", "saturn_jp"]:
+		var board := await _board(kind)
+		var sys := await _console("saturn")
+		var plug: ControllerPlug = board._cable_plug
+		_eq(Connectors.of(board), str(Connectors.CONTROLLER_PORTS.get("saturn", "saturn_controller")), "port/%s: the plug is the console's" % kind)
+		sys.restore_controller_plug(1, plug)
+		await _secs(0.4)
+		_ok(sys.controller_ports().controllers[1] == board and board.get_port_index() == 1, "port/%s: it seats" % kind)
+		sys.controller_ports().controller_info = [{"port": 1, "controllers": [{"name": "Control Pad", "id": 1}, {"name": "Mouse", "id": 2}, {"name": "Keyboard", "id": 3}]}]
+		_eq(sys.controller_ports().core_device_id(3, 1, RetroSystem.device_names_of(plug)), 3, "port/%s: the core is told of a keyboard" % kind)
+		var cord := plug.find_child("CordPlug", true, false)
+		_eq(cord != null, kind == "saturn_us", "port/%s: %s" % [kind, "its PS/2 plug is in the adaptor" if kind == "saturn_us" else "no adaptor on its own plug"])
+		await _clear()
 	var usb := await _board("ps2_en")
 	var ps2 := await _console("ps2")
 	_eq(Connectors.of(usb), Connectors.USB_A, "port/ps2: USB")
@@ -173,7 +189,7 @@ func _port() -> void:
 
 
 func _type() -> void:
-	for row: Array in [["dc_us", 2, -1], ["ps2_en", 1, 1]]:
+	for row: Array in [["dc_us", 2, -1], ["ps2_en", 1, 1], ["saturn_us", 1, 1]]:
 		var board := await _board(row[0])
 		var ear := Ear.new()
 		board._connected_system = ear

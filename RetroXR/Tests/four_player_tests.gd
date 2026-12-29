@@ -38,6 +38,8 @@
 ##              (ConsoleTap): each socket's port by the port the lead is in, the core's
 ##              device or option, the Saturn's port 2 moved to player 7, two of them twelve
 ##              players, the cards, the save
+##   teamplayer/ the Genesis Team Player (ConsoleTap with a switch): what each place of it routes and tells Genesis
+##              Plus GX, port 2 moved to player 5 but told on port 1, two of them, the MK-1647's second lead, the save
 ##   unwired/   with no adapter, a core start tells fceumm an NES's ports 3 and 4
 ##              and a Famicom's 3-5 are EMPTY: left at its "Auto" it plugs in a Four
 ##              Score or a Famicom adapter by itself for games in its own lists
@@ -134,6 +136,8 @@ func _ready() -> void:
 		await _group_ps2multitap()
 	if _want("consoletap"):
 		await _group_consoletap()
+	if _want("teamplayer"):
+		await _group_teamplayer()
 	if _want("save"):
 		await _group_save()
 	await _clear()
@@ -702,7 +706,7 @@ func _device_on(sys: RetroSystem, port: int) -> int:
 
 func _group_consoletap() -> void:
 	const CARDS := {"atarijaguar": ["jaguar_teamtap"], "tg16": ["pce_multitap"], "supergrafx": ["pce_multitap"],
-		"saturn": ["saturn_6player_us", "saturn_6player_jp"], "genesis": []}
+		"saturn": ["saturn_6player_us", "saturn_6player_jp"], "genesis": ["genesis_tap_mk1654", "genesis_tap_mk1647", "genesis_tap_eu", "genesis_tap_jp"]}
 	for systemid: String in CARDS:
 		var got: Array = []
 		for row: Dictionary in SpawnCatalog.items_for(systemid):
@@ -805,6 +809,169 @@ func _group_consoletap() -> void:
 			await _wait(4)
 			_eq(back.call("_routes"), c[3], tag + "the first out, port 2 is its own again")
 		await _clear()
+
+
+# ── teamplayer ────────────────────────────────────────────────────────────────
+
+## Genesis Plus GX's two ports, the names that matter (libretro.c port_1, port_2).
+const GPGX_LIST: Array = [{"name": "Joypad Auto", "id": 1}, {"name": "MD Joypad 3 Button", "id": 257},
+	{"name": "MD Joypad 6 Button", "id": 513}, {"name": "MD Joypad 3 Button + 4-WayPlay", "id": 1025},
+	{"name": "MD Joypad 6 Button + 4-WayPlay", "id": 1281}, {"name": "MD Joypad 3 Button + Teamplayer", "id": 1537},
+	{"name": "MD Joypad 6 Button + Teamplayer", "id": 1793}]
+const WAY_3 := 1025
+const TEAM_3 := 1537
+const TEAM_6 := 1793
+
+
+func _md_pad(device: int, at: Vector3) -> RetroController:
+	var pad := GENERIC_PAD_SCENE.instantiate() as RetroController
+	pad.systemid = "genesis"
+	pad.device_type = device
+	pad.freeze = true
+	pad.position = at
+	add_child(pad)
+	_spawned.append(pad)
+	return pad
+
+
+func _group_teamplayer() -> void:
+	var sys := await _console("genesis", Vector3(0, 1, 0), range(2).map(func(p: int) -> Dictionary: return {"port": p, "controllers": GPGX_LIST}))
+	sys.core_name = "genesis_plus_gx"
+	var zones: Array = sys.controller_ports().zones
+	var pads: Array = []
+	for i in 5:
+		pads.append(_md_pad(257, Vector3(-0.6 + 0.2 * i, 1, 1.2)))
+	var tap := _tap("genesis_tap_mk1654", Vector3(0, 1, 0.6))
+	await _wait(6)
+	_eq(tap.switch_at, "MULTI", "teamplayer/it comes at MULTI")
+	var sw := tap.get_node_or_null("ModeSwitch") as VRSlider
+	var knob := tap.get_node("Model").find_child("SliderPivot", true, false).find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+	var at_multi := tap.to_local(knob.global_position).x
+	_ok(sw != null and sw.steps == 5, "teamplayer/its switch has five places")
+
+	sys.restore_controller_plug(1, _plug_of(pads[4]))
+	await _wait(4)
+	_eq(_port_of(pads[4]), 1, "teamplayer/a pad in port 2 is player 2 before")
+	sys.restore_controller_plug(0, tap.get_plug())
+	for i in 4:
+		tap.restore_socket(i, pads[i])
+	await _wait(8)
+	_eq(pads.map(_port_of), [0, 1, 2, 3, 4], "teamplayer/MULTI in port 1: its four, then port 2's")
+	_eq([_device_on(sys, 0), _device_on(sys, 1)], [TEAM_3, 257], "teamplayer/the core is told a Team Player and, on port 1, port 2's pad")
+	(tap.get("_sub_zones")[3] as XRToolsSnapZone).drop_object()
+	await _wait(3)
+	pads[3].device_type = 513
+	_plug_of(pads[3]).set_controller(pads[3])
+	tap.restore_socket(3, pads[3])
+	await _wait(6)
+	_eq(_device_on(sys, 0), TEAM_6, "teamplayer/a six-button pad among them makes it the six-button kind")
+	(zones[1] as XRToolsSnapZone).drop_object()
+	await _wait(3)
+	_eq(_device_on(sys, 1), NONE, "teamplayer/port 2 emptied is empty, not socket B's pad")
+	sys.restore_controller_plug(1, _plug_of(pads[4]))
+	await _wait(4)
+	_eq([_port_of(pads[4]), _device_on(sys, 1)], [4, 257], "teamplayer/and back in, player 5 on port 1")
+
+	sw.set_value(0.5)
+	await _wait(4)
+	_eq(tap.switch_at, "C", "teamplayer/the slider's middle is C")
+	_eq(pads.map(_port_of), [-1, -1, 0, -1, 1], "teamplayer/C: that pad alone is player 1, port 2's is player 2 again")
+	_eq([_device_on(sys, 0), _device_on(sys, 1)], [257, 257], "teamplayer/and the core sees two pads")
+	_ok(absf(at_multi - tap.to_local(knob.global_position).x - 0.00586) < 0.0002, "teamplayer/its knob two places left of MULTI")
+
+	# Its save at C.
+	var sp := ScenePersistence.new()
+	var ids := {sys: 7, tap: 1, pads[0]: 8, pads[1]: 9, pads[2]: 10, pads[3]: 11}
+	var rec: Dictionary = sp.serialize_node(tap, 1, ids)
+	_eq([rec.get("kind"), rec.get("tap_switch"), rec.has("port_index2")], ["genesis_tap_mk1654", "C", false], "teamplayer/saved with its switch")
+	var back := sp.deserialize_object(rec) as ConsoleTap
+	_eq(back.switch_at, "C", "teamplayer/and rebuilt with it")
+	back.free()
+
+	# In port 2 alone, then two of them.
+	tap.throw_switch("MULTI")
+	(zones[1] as XRToolsSnapZone).drop_object()
+	(zones[0] as XRToolsSnapZone).drop_object()
+	await _wait(4)
+	_eq(_device_on(sys, 0), JOYPAD, "teamplayer/an emptied port 1 is still a pad to this core, which counts filled ports")
+	sys.restore_controller_plug(1, tap.get_plug())
+	await _wait(6)
+	_eq(pads.slice(0, 4).map(_port_of), [1, 2, 3, 4], "teamplayer/MULTI in port 2: players 2 to 5")
+	_eq(_device_on(sys, 1), TEAM_6, "teamplayer/told on port 1")
+	var two := _tap("genesis_tap_eu", Vector3(0.5, 1, 0.6))
+	await _wait(4)
+	two.restore_socket(0, pads[4])
+	sys.restore_controller_plug(0, two.get_plug())
+	await _wait(8)
+	_eq(pads.map(_port_of), [4, 5, 6, 7, 0], "teamplayer/two: port 1's first, port 2's from player 5")
+	_eq([_device_on(sys, 0), _device_on(sys, 1)], [TEAM_3, TEAM_6], "teamplayer/both told")
+	tap.throw_switch("B")
+	await _wait(4)
+	_eq([_port_of(pads[1]), _device_on(sys, 1)], [4, 257], "teamplayer/port 2's at B is one pad, player 5")
+	await _clear()
+
+	await _group_two_leads()
+
+
+func _group_two_leads() -> void:
+	var sys := await _console("genesis", Vector3(0, 1, 0), range(2).map(func(p: int) -> Dictionary: return {"port": p, "controllers": GPGX_LIST}))
+	sys.core_name = "genesis_plus_gx"
+	var zones: Array = sys.controller_ports().zones
+	var pads: Array = []
+	for i in 4:
+		pads.append(_md_pad(257, Vector3(-0.6 + 0.2 * i, 1, 1.2)))
+	var tap := _tap("genesis_tap_mk1647", Vector3(0, 1, 0.6))
+	await _wait(6)
+	_ok(tap.second_plug() != null and tap.second_plug() != tap.get_plug(), "teamplayer/two leads: it has them")
+	for i in 4:
+		tap.restore_socket(i, pads[i])
+	tap.throw_switch("EXTRA")
+	sys.restore_controller_plug(0, tap.get_plug())
+	await _wait(8)
+	_eq(pads.map(_port_of), [-1, -1, -1, -1], "teamplayer/two leads: EXTRA with one in reaches nobody")
+	sys.restore_controller_plug(1, tap.second_plug())
+	await _wait(6)
+	_eq(pads.map(_port_of), [0, 1, 2, 3], "teamplayer/two leads: both in, four players")
+	_eq([_device_on(sys, 0), _device_on(sys, 1)], [WAY_3, WAY_3], "teamplayer/two leads: and the core has its 4-Way Play")
+	var sp := ScenePersistence.new()
+	var ids := {sys: 7, tap: 1, pads[0]: 8, pads[1]: 9, pads[2]: 10, pads[3]: 11}
+	var rec: Dictionary = sp.serialize_node(tap, 1, ids)
+	_eq([rec.get("tap_switch"), rec.get("port_index"), rec.get("port_index2")], ["EXTRA", 0, 1], "teamplayer/two leads: both saved")
+	var recs: Array = [rec, sp.serialize_node(sys, 7, ids)]
+	for i in 4:
+		recs.append(sp.serialize_node(pads[i], 8 + i, ids))
+	_eq(ScenePersistence._objects_validation_error(recs), "", "teamplayer/two leads: and the room validates")
+	tap.throw_switch("MULTI")
+	await _wait(4)
+	_eq([_device_on(sys, 0), _device_on(sys, 1)], [TEAM_3, NONE], "teamplayer/two leads: MULTI needs the first alone")
+	tap.throw_switch("EXTRA")
+	(zones[1] as XRToolsSnapZone).drop_object()
+	await _wait(3)
+	_eq(pads.map(_port_of), [-1, -1, -1, -1], "teamplayer/two leads: the second out, nobody again")
+	(zones[0] as XRToolsSnapZone).drop_object()
+	for z: XRToolsSnapZone in tap.get("_sub_zones"):
+		z.drop_object()
+	await _wait(3)
+	_spawned.erase(tap)
+	tap.queue_free()
+	await _wait(3)
+	var back := sp.deserialize_object(rec) as ConsoleTap
+	back.freeze = true
+	add_child(back)
+	_spawned.append(back)
+	await _wait(3)
+	sp._restore_four_player(self, 1, back, {7: sys, 8: pads[0], 9: pads[1], 10: pads[2], 11: pads[3]}, rec)
+	await _wait(10)
+	_eq([back.switch_at, pads.map(_port_of)], ["EXTRA", [0, 1, 2, 3]], "teamplayer/two leads: back as it was, both leads in")
+	_spawned.erase(back)
+	back.queue_free()
+	await _wait(4)
+	_eq([_device_on(sys, 0), _device_on(sys, 1)], [JOYPAD, NONE], "teamplayer/two leads: deleted, both ports are empty")
+	await _clear()
+
+
+func _plug_of(pad: Node) -> ControllerPlug:
+	return (pad.call("cable_instance") as Node).get_node("ControllerPlug") as ControllerPlug
 
 
 # ── ps2multitap ───────────────────────────────────────────────────────────────

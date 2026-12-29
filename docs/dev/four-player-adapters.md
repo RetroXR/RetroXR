@@ -370,9 +370,16 @@ One class, one scene (`console_tap.tscn`), a `kind` per tap, spawned and saved a
 | `jaguar_teamtap` | Jaguar | 4 | 0, 2, 3, 4 | 1, 5, 6, 7 | the lead's port is its device "Team Tap (4-player adaptor)" |
 | `pce_multitap` | TurboGrafx-16, SuperGrafx | 5 | 0-4 | (one port) | `pce_multitap` / `sgx_multitap`, already on by default; mednafen_pce_fast has no option |
 | `saturn_6player_us`, `saturn_6player_jp` | Saturn | 6 | 0-5 | 1-6 | `beetle_saturn_multitap_port1` / `_port2`, read live |
+| `genesis_tap_mk1654`, `_mk1647`, `_eu`, `_jp` | Genesis | 4 | 0-3 | 1-4 | the lead's port is its device "3 (or 6) button + teamplayer" |
 
 - **The Saturn's port 2** is libretro port 6 while a 6Player is in port 1 (`_port_two_moves_to`, the base's now: the
   PlayStation tap's is 4). Two of them are ports 0-11, so `SystemPorts.controllers` has twelve places.
+- **The Team Player's switch** (`places()`, `throw_switch`, saved as `tap_switch`): at A to D that one pad goes straight to the
+  console, at MULTI all four are live. The MK-1647 has a second lead (`second_plug`, saved as `system2` and `port_index2`) and
+  EXTRA, EA's 4-Way Play: "button + 4-wayplay", with CONTROL1 in port 1 and CONTROL2 in port 2, else nothing. What its second
+  lead does at MULTI on the real one is not known; here it does nothing.
+- **Genesis Plus GX counts players over both ports.** Beside a tap in port 1, the pad in port 2 is libretro port 4, but its device is
+  told on port 1 (`_port_two_told_on`). All four sockets are one kind to the core: six-button when any pad in them is.
 - **An empty socket is no pad**, except the Team Tap's first: its port is the tap's own device either way.
 - **The Team Tap** answers only games written for it (White Men Can't Jump, NBA Jam T.E.), and sockets B-D get the
   core's default RetroPad map: keypad 7, 8, 9, * and # are not reachable there.
@@ -383,7 +390,9 @@ One class, one scene (`console_tap.tscn`), a `kind` per tap, spawned and saved a
 - **In a real game** (`DevTools/input/console_input_probe`, `--tap=saturn_6player_us:0`): a pad in the 6Player works
   The Need for Speed's menus. **The Mission Stick in it does not**, though it does straight in the port; the core's tap
   passes analog devices on by the same path, so the game itself is suspected. Not proven: no second Saturn game to try.
-  No Jaguar or PC Engine game was at hand.
+  No Jaguar or PC Engine game was at hand. **The Team Player is not checked in a game**, and its switch is not sent to the others in
+  a shared room.
+- `DevTools/models/console_tap_probe` (windowed) draws all of them with their plugs.
 
 ## Saves
 

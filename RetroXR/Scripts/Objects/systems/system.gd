@@ -5426,8 +5426,8 @@ func disown_port_device(port: int, owner: Node) -> void:
 
 ## Drive cabinet socket `socket` on libretro port `lib_port` (-1: its own again),
 ## moving whatever is plugged in there -- see SystemPorts.set_socket_port.
-func set_socket_port(socket: int, lib_port: int) -> void:
-	_ports.set_socket_port(socket, lib_port)
+func set_socket_port(socket: int, lib_port: int, told := -1) -> void:
+	_ports.set_socket_port(socket, lib_port, told)
 
 
 ## Whether card slot `slot` is filled by the connector in the port below it (the

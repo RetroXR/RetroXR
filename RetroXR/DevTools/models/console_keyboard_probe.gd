@@ -30,6 +30,7 @@ func _ready() -> void:
 	cam.fov = 35
 	add_child(cam)
 	cam.make_current()
+	LoadingOverlay.suspend()
 	var boards: Array[ConsoleKeyboard] = []
 	for kind: String in ConsoleKeyboard.kinds():
 		var b := BOARD.instantiate() as ConsoleKeyboard

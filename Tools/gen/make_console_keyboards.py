@@ -16,7 +16,8 @@ OUT = Path(__file__).resolve().parents[2] / 'RetroXR/Scripts/Objects/peripherals
 KINDS = {'dc_jp': 'sega/dreamcast/keyboard/exports', 'dc_clear': 'sega/dreamcast/keyboard/exports/clear',
          'dc_us': 'sega/dreamcast/keyboard/exports/us', 'dc_uk': 'sega/dreamcast/keyboard/exports/uk',
          'dc_de': 'sega/dreamcast/keyboard/exports/de', 'ps2_jp': 'sony/ps2/keyboard/exports',
-         'ps2_en': 'sony/ps2/keyboard/exports/en'}
+         'ps2_en': 'sony/ps2/keyboard/exports/en', 'saturn_jp': 'sega/saturn/keyboard/exports/jp',
+         'saturn_us': 'sega/saturn/keyboard/exports/us'}
 TOP = 14.0          # RetroKeyboard.KEY_TOP_Y, mm
 
 # USB HID usage -> RETROK_*
@@ -38,6 +39,40 @@ LEGEND = {'GRAVE': '`', 'MINUS': '-', 'EQUALS': '=', 'BACKSLASH': '\\', 'BACKSPA
           'RCTRL': 'CTRL', 'LALT': 'ALT', 'RALT': 'ALT', 'UP': '↑', 'DOWN': '↓', 'LEFT': '←', 'RIGHT': '→', 'SPACE': '',
           'KPDIVIDE': '/', 'KPMULTIPLY': '*', 'KPMINUS': '-', 'KPPLUS': '+', 'KPENTER': 'ENT', 'KPDECIMAL': '.',
           'HANKAKU': 'H/Z', 'MUHENKAN': 'NC', 'HENKAN': 'CV', 'KANA': 'KANA', 'RO': 'RO'}
+
+
+# The Saturn item's keymap names its keys, with no usage: name -> (this file's id, usage).
+SATURN = {'LeftBracket': ('LBRACKET', 47), 'RightBracket': ('RBRACKET', 48), 'Esc': ('ESC', 41), 'PrintScreen': ('PRTSC', 70), 'ScrollLock': ('SCROLL', 71), 'Pause': ('PAUSE', 72),
+          'HankakuZenkaku': ('HANKAKU', 53), 'Backquote': ('GRAVE', 53), 'Minus': ('MINUS', 45), 'Caret': ('CARET', 46),
+          'Equals': ('EQUALS', 46), 'Yen': ('YEN', 137), 'Backslash': ('BACKSLASH', 49), 'BackSpace': ('BACKSPACE', 42),
+          'Insert': ('INSERT', 73), 'Home': ('HOME', 74), 'PageUp': ('PAGEUP', 75), 'Tab': ('TAB', 43), 'At': ('AT', 47),
+          'Delete': ('DELETE', 76), 'End': ('END', 77), 'PageDown': ('PAGEDOWN', 78), 'CapsLock': ('CAPS', 57),
+          'Semicolon': ('SEMICOLON', 51), 'Colon': ('COLON', 52), 'Quote': ('QUOTE', 52), 'LeftShift': ('LSHIFT', 225),
+          'Comma': ('COMMA', 54), 'Period': ('PERIOD', 55), 'Slash': ('SLASH', 56), 'Underscore': ('RO', 135),
+          'RightShift': ('RSHIFT', 229), 'Up': ('UP', 82), 'Down': ('DOWN', 81), 'Left': ('LEFT', 80), 'Right': ('RIGHT', 79),
+          'LeftCtrl': ('LCTRL', 224), 'RightCtrl': ('RCTRL', 228), 'LeftAlt': ('LALT', 226), 'RightAlt': ('RALT', 230),
+          'Muhenkan': ('MUHENKAN', 139), 'Henkan': ('HENKAN', 138), 'Kana': ('KANA', 136), 'Space': ('SPACE', 44),
+          'Enter': ('ENTER', 40), 'LeftWindows': ('WIN', 227), 'RightWindows': ('WIN', 231), 'Menu': ('MENU', 101),
+          'NumLock': ('NUMLOCK', 83), 'KPSlash': ('KPDIVIDE', 84), 'KPAsterisk': ('KPMULTIPLY', 85), 'KPMinus': ('KPMINUS', 86),
+          'KPPlus': ('KPPLUS', 87), 'KPEnter': ('KPENTER', 88), 'KPPeriod': ('KPDECIMAL', 99)}
+SATURN.update({chr(65 + i): (chr(65 + i), 4 + i) for i in range(26)})
+SATURN.update({'F%d' % (i + 1): ('F%d' % (i + 1), 58 + i) for i in range(12)})
+SATURN.update({'Digit%d' % i: (str(i), 29 + i if i else 39) for i in range(10)})
+SATURN.update({'KP%d' % i: ('KP%d' % i, 88 + i if i else 98) for i in range(10)})
+
+
+def keymap_of(folder):
+    own = folder / 'keymap.json'
+    if own.is_file():
+        return json.loads(own.read_text(encoding='utf-8'))
+    out = {}
+    for row in json.loads((folder.parent / 'keymap.json').read_text(encoding='utf-8'))[folder.name]['keys']:
+        key_id, hid = SATURN[row['id']]
+        # On the Japanese board the bracket keys stand one place on.
+        if folder.name == 'jp':
+            hid = {'LeftBracket': 48, 'RightBracket': 49}.get(row['id'], hid)
+        out[row['node']] = {'id': key_id, 'hid': hid}
+    return out
 
 
 def legend(key_id):
@@ -69,7 +104,7 @@ def read(folder):
             boxes[n['name']] = [[1000 * (o[k] + min(a['min'][k] for a in acc)) for k in range(3)],
                                 [1000 * (o[k] + max(a['max'][k] for a in acc)) for k in range(3)]]
     exit_at = [1000 * v for v in at(next(i for i, n in enumerate(nodes) if n['name'] == 'CordExit'))]
-    return boxes, exit_at, json.loads((folder / 'keymap.json').read_text(encoding='utf-8'))
+    return boxes, exit_at, keymap_of(folder)
 
 
 def gd(v):
