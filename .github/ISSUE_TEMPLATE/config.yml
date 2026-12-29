@@ -3,6 +3,6 @@ contact_links:
   - name: Question or help
     url: https://discord.gg/pgUkRhafca
     about: Not sure it is a bug, or need help setting something up? Ask in Discord.
-  - name: Manual and troubleshooting
+  - name: Troubleshooting
     url: https://retroxr.app/guide/reference/troubleshooting/
     about: Common problems and their fixes.
