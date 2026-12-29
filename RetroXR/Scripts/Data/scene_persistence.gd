@@ -572,6 +572,7 @@ const MSX_MOUSE_SCENE        := "res://Scenes/Objects/peripherals/msx_mouse.tscn
 const PC98_MOUSE_SCENE       := "res://Scenes/Objects/peripherals/pc98_mouse.tscn"
 const FMTOWNS_MOUSE_SCENE    := "res://Scenes/Objects/peripherals/fmtowns_mouse.tscn"
 const CONSOLE_MOUSE_SCENE    := "res://Scenes/Objects/peripherals/console_mouse.tscn"
+const CONSOLE_CONTROLLER_SCENE := "res://Scenes/Objects/controllers/console_controller.tscn"
 ## The CD-i's mice, trackball and roller, by save type.
 const CDI_MOUSE_SCENES := {
 	"cdi_mouse": "res://Scenes/Objects/peripherals/cdi_mouse.tscn",
@@ -2483,6 +2484,9 @@ func _entry_asset_paths(entry: Variant) -> Array:
 		if ResourceLoader.exists(path):
 			out.append(path)
 	match str(rec.get("type", "")):
+		"console_controller":
+			if ConsoleController.KINDS.has(str(rec.get("kind", ""))):
+				out.append(ConsoleController.model_of(str(rec["kind"])))
 		"system":
 			# A saved bespoke console names a GLB that may still be warming at boot.
 			# Spawning it before it lands would load() it synchronously inside _ready
@@ -2540,7 +2544,7 @@ const _KIND_SCENES := {
 	"ps2_multitap": [PS2_MULTITAP_SCENE], "nes_satellite_receiver": [NES_SATELLITE_RX_SCENE],
 	"retro_mouse": [RETRO_MOUSE_SCENE], "snes_mouse": [SNES_MOUSE_SCENE], "n64_mouse": [N64_MOUSE_SCENE], "c1351_mouse": [C1351_MOUSE_SCENE],
 	"amiga500_mouse": [AMIGA500_MOUSE_SCENE], "amiga1000_mouse": [AMIGA1000_MOUSE_SCENE],
-	"atari_st_mouse": [ATARI_ST_MOUSE_SCENE], "sony_mos1": [MSX_MOUSE_SCENE], "pc98_mouse": [PC98_MOUSE_SCENE], "fmtowns_mouse": [FMTOWNS_MOUSE_SCENE], "console_mouse": [CONSOLE_MOUSE_SCENE], "console_keyboard": [CONSOLE_KEYBOARD_SCENE],
+	"atari_st_mouse": [ATARI_ST_MOUSE_SCENE], "sony_mos1": [MSX_MOUSE_SCENE], "pc98_mouse": [PC98_MOUSE_SCENE], "fmtowns_mouse": [FMTOWNS_MOUSE_SCENE], "console_mouse": [CONSOLE_MOUSE_SCENE], "console_keyboard": [CONSOLE_KEYBOARD_SCENE], "console_controller": [CONSOLE_CONTROLLER_SCENE],
 	"cdi_mouse": ["res://Scenes/Objects/peripherals/cdi_mouse.tscn"], "cdi_sony_mouse": ["res://Scenes/Objects/peripherals/cdi_sony_mouse.tscn"], "cdi_trackball": ["res://Scenes/Objects/peripherals/cdi_trackball.tscn"], "cdi_roller": ["res://Scenes/Objects/peripherals/cdi_roller.tscn"],
 	"x68000_mouse": [X68000_MOUSE_SCENE],
 	"pad_receiver": [PAD_RECEIVER_SCENE], "keyboard_receiver": [KEYBOARD_RECEIVER_SCENE],
@@ -4730,6 +4734,8 @@ func _serialize_peripheral(node: Node, id: int, n3d: Node3D, node_to_id: Diction
 		obj_type = "retro_mouse"
 	elif node is ConsoleKeyboard:
 		obj_type = "console_keyboard"
+	elif node is ConsoleController:
+		obj_type = "console_controller"
 	elif node is RetroKeyboard:
 		obj_type = "retro_keyboard"
 	var connected_sys: Node = node.get_connected_system()
@@ -4789,6 +4795,10 @@ func _serialize_peripheral(node: Node, id: int, n3d: Node3D, node_to_id: Diction
 		entry["kind"] = (node as ConsoleMouse).kind
 	if node is ConsoleKeyboard:
 		entry["kind"] = (node as ConsoleKeyboard).kind
+	if node is ConsoleController:
+		entry["kind"] = (node as ConsoleController).kind
+		if not (node as ConsoleController).switches.is_empty():
+			entry["switches"] = (node as ConsoleController).switches.duplicate()
 	if node is LightGun and node.scene_file_path != LIGHT_GUN_SCENE:
 		# A gun with a scene of its own -- a mod's Zapper -- is told from the
 		# generic one the way a pad is: by the scene it came from.
@@ -5275,6 +5285,7 @@ const CONTROLLER_SCENES := [
 	"res://Scenes/Objects/controllers/atari/atari_2600_cx40.tscn",
 	"res://Scenes/Objects/controllers/atari/atari_2600_cx30.tscn",
 	"res://Scenes/Objects/controllers/sony/sony_js55.tscn",
+	CONSOLE_CONTROLLER_SCENE,
 	"res://Scenes/Objects/controllers/amstrad/amsoft_jy2.tscn",
 	"res://Scenes/Objects/controllers/mattel/hyperscan_controller.tscn",
 	"res://Scenes/Objects/controllers/fujitsu/fmtowns_pad.tscn",
@@ -5535,6 +5546,7 @@ const _LOAD_KINDS := {
 	"fmtowns_mouse": &"_load_fmtowns_mouse",
 	"console_mouse": &"_load_console_mouse",
 	"console_keyboard": &"_load_console_keyboard",
+	"console_controller": &"_load_console_controller",
 	"cdi_mouse": &"_load_cdi_mouse",
 	"cdi_sony_mouse": &"_load_cdi_mouse",
 	"cdi_trackball": &"_load_cdi_mouse",
@@ -5863,6 +5875,15 @@ func _load_console_keyboard(data: Dictionary) -> Node3D:
 	var board := load_scene(CONSOLE_KEYBOARD_SCENE).instantiate() as ConsoleKeyboard
 	board.kind = str(data.get("kind", board.kind))
 	return board
+
+
+func _load_console_controller(data: Dictionary) -> Node3D:
+	var pad := load_scene(CONSOLE_CONTROLLER_SCENE).instantiate() as ConsoleController
+	pad.kind = str(data.get("kind", pad.kind))
+	var saved: Variant = data.get("switches", {})
+	if saved is Dictionary:
+		pad.restore_switches(saved)
+	return pad
 
 
 func _load_cdi_mouse(data: Dictionary) -> Node3D:

@@ -36,6 +36,7 @@ const ATARI_ST_MOUSE_SCENE  := preload("res://Scenes/Objects/peripherals/atari_s
 const MSX_MOUSE_SCENE       := preload("res://Scenes/Objects/peripherals/msx_mouse.tscn")
 const PC98_MOUSE_SCENE      := preload("res://Scenes/Objects/peripherals/pc98_mouse.tscn")
 const CONSOLE_KEYBOARD_SCENE := preload("res://Scenes/Objects/peripherals/console_keyboard.tscn")
+const CONSOLE_CONTROLLER_SCENE := preload("res://Scenes/Objects/controllers/console_controller.tscn")
 const CONSOLE_MOUSE_SCENE   := preload("res://Scenes/Objects/peripherals/console_mouse.tscn")
 const FMTOWNS_MOUSE_SCENE   := preload("res://Scenes/Objects/peripherals/fmtowns_mouse.tscn")
 const FMTOWNS_PAD_SCENE     := preload("res://Scenes/Objects/controllers/fujitsu/fmtowns_pad.tscn")
@@ -1956,6 +1957,15 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 		var board when board.begins_with(ConsoleKeyboard.SPAWN_PREFIX):
 			obj = CONSOLE_KEYBOARD_SCENE.instantiate() as Node3D
 			(obj as ConsoleKeyboard).kind = type.substr(ConsoleKeyboard.SPAWN_PREFIX.length())
+		# A console maker's own special controller (ConsoleController): "console_controller:<kind>".
+		var pad when pad.begins_with(ConsoleController.SPAWN_PREFIX):
+			var pad_kind := type.substr(ConsoleController.SPAWN_PREFIX.length())
+			if not capture.is_valid():
+				await SpawnAssets.acquire([ConsoleController.model_of(pad_kind)], type)
+				if not is_inside_tree():
+					return
+			obj = CONSOLE_CONTROLLER_SCENE.instantiate() as Node3D
+			(obj as ConsoleController).kind = pad_kind
 		"fmtowns_mouse":
 			obj = FMTOWNS_MOUSE_SCENE.instantiate() as Node3D
 		"fmtowns_pad":

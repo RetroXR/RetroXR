@@ -156,6 +156,9 @@ static func hosts_slots(owner: Node) -> bool:
 		return false
 	if not authored_seats(owner).is_empty():
 		return true
+	# A Dreamcast controller Sega gave no slot (ConsoleController: the fishing rod).
+	if "no_vmu_slots" in owner and owner.get("no_vmu_slots"):
+		return false
 	var sid := str(owner.get("systemid")) if "systemid" in owner else ""
 	return sid.is_empty() or sid == HOST_SYSTEMID or sid == XBOX_SYSTEMID
 

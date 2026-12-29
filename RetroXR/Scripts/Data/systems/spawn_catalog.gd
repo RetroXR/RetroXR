@@ -127,12 +127,26 @@ const _PERIPHERALS: Dictionary = {
 	"saturn": [
 		{"kind": "peripheral", "label": "Shuttle Mouse (HSS-0102)", "spawn": "console_mouse:saturn"},
 		{"kind": "peripheral", "label": "Shuttle Mouse (HSS-0139, white)", "spawn": "console_mouse:saturn_white"},
+		{"kind": "peripheral", "label": "Mission Stick (MK-80104)", "spawn": "console_controller:saturn_mission_us"},
+		{"kind": "peripheral", "label": "Mission Stick (HSS-0114, Japan)", "spawn": "console_controller:saturn_mission_jp"},
 	],
 	"tg16": [
 		{"kind": "peripheral", "label": "PC Engine Mouse (PI-PD10)", "spawn": "console_mouse:pcengine"},
+		{"kind": "peripheral", "label": "Avenue Pad 6", "spawn": "console_controller:pce_avenue6"},
+		{"kind": "peripheral", "label": "Arcade Pad 6 (PCE-TP1)", "spawn": "console_controller:pce_arcade6"},
 	],
 	"supergrafx": [
 		{"kind": "peripheral", "label": "PC Engine Mouse (PI-PD10)", "spawn": "console_mouse:pcengine"},
+		{"kind": "peripheral", "label": "Avenue Pad 6", "spawn": "console_controller:pce_avenue6"},
+		{"kind": "peripheral", "label": "Arcade Pad 6 (PCE-TP1)", "spawn": "console_controller:pce_arcade6"},
+	],
+	"mastersystem": [
+		{"kind": "peripheral", "label": "Paddle Control (HPD-200)", "spawn": "console_controller:sms_paddle"},
+		{"kind": "peripheral", "label": "Sports Pad (3040)", "spawn": "console_controller:sms_sports_us"},
+		{"kind": "peripheral", "label": "Sports Pad (SP-500, Japan)", "spawn": "console_controller:sms_sports_jp"},
+	],
+	"atarijaguar": [
+		{"kind": "peripheral", "label": "ProController", "spawn": "console_controller:jaguar_pro"},
 	],
 	"pcfx": [
 		{"kind": "peripheral", "label": "PC-FX Mouse (FX-MOU)", "spawn": "console_mouse:pcfx"},
@@ -197,6 +211,10 @@ const _PERIPHERALS: Dictionary = {
 		{"kind": "peripheral", "label": "Dreamcast Keyboard (HKT-7632, German)", "spawn": "console_keyboard:dc_de"},
 		{"kind": "peripheral", "label": "Dreamcast Keyboard (HKT-7600, Japan)", "spawn": "console_keyboard:dc_jp"},
 		{"kind": "peripheral", "label": "Dreamcast Keyboard (HKT-4000, clear)", "spawn": "console_keyboard:dc_clear"},
+		{"kind": "peripheral", "label": "Arcade Stick (HKT-7300)", "spawn": "console_controller:dc_arcade_stick"},
+		{"kind": "peripheral", "label": "Twin Stick (HKT-7500)", "spawn": "console_controller:dc_twin_stick"},
+		{"kind": "peripheral", "label": "Fishing Controller (HKT-8700)", "spawn": "console_controller:dc_fishing"},
+		{"kind": "peripheral", "label": "Race Controller (HKT-7400)", "spawn": "console_controller:dc_race"},
 	],
 	# The Xbox's, which goes into a CONTROLLER too, two to a pad. Not where its
 	# games save — that is the hard disk in the console — but where a save is
@@ -380,6 +398,10 @@ const _PERIPHERALS: Dictionary = {
 	"atari2600": [
 		{"kind": "peripheral", "label": "CX40 Joystick", "spawn": "atari_2600_cx40"},
 		{"kind": "peripheral", "label": "CX30 Paddles", "spawn": "atari_2600_cx30"},
+		{"kind": "peripheral", "label": "Driving Controller (CX20)", "spawn": "console_controller:a2600_driving"},
+		{"kind": "peripheral", "label": "Trak-Ball (CX22)", "spawn": "console_controller:a2600_trakball"},
+		{"kind": "peripheral", "label": "Keyboard Controller (CX50)", "spawn": "console_controller:a2600_keypad"},
+		{"kind": "peripheral", "label": "Kid's Controller (CX23)", "spawn": "console_controller:a2600_kids"},
 	],
 	# The SNES Mouse is here rather than left to the generic Controllers-tab mouse
 	# because it wears its own connector and only fits a Super NES; the generic one

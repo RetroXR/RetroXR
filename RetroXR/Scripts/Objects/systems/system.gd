@@ -3566,6 +3566,7 @@ func all_forced_options(core: String) -> Dictionary:
 		_expansions.hardware_ids(), amiga_mouse_port()), true)
 	out.merge(ForcedCoreOptions.atari800_ports(core, systemid, _has_paddles()), true)
 	out.merge(ForcedCoreOptions.atari800_sio(core, systemid, _one_drive_medium()), true)
+	out.merge(ForcedCoreOptions.pce_pads(core, _six_button_pads()), true)
 	out.merge(ForcedCoreOptions.hatari_machine(core, systemid, atari_st_monitor(), _atari_st_joystick0()), true)
 	out.merge(ForcedCoreOptions.np2kai_machine(core, systemid), true)
 	out.merge(ForcedCoreOptions.geartowns_machine(core, systemid), true)
@@ -3681,6 +3682,17 @@ func _atari_st_joystick0() -> bool:
 		return false
 	var held: Variant = _ports.controllers[0]
 	return is_instance_valid(held) and not (held is RetroMouse)
+
+
+## Port -> whether the six-button PC Engine pad in it is switched to 6.
+func _six_button_pads() -> Dictionary:
+	var out := {}
+	if _ports != null:
+		for i in _ports.controllers.size():
+			var pad := _ports.controllers[i] as ConsoleController if is_instance_valid(_ports.controllers[i]) else null
+			if pad != null and pad.is_six_button_pad():
+				out[i] = pad.six_buttons()
+	return out
 
 
 ## Whether a port holds the CX30 paddles.

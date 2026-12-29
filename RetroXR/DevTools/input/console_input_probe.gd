@@ -1,12 +1,12 @@
-## A console maker's keyboard and mouse in a real game: the half no headless suite can reach.
+## A console maker's keyboard, mouse and special controller in a real game: the half no headless suite can reach.
 ##
 ##     "$godot" --path RetroXR --resolution 320x240 --position 20,20 res://DevTools/input/console_input_probe.tscn -- \
 ##         --system=dreamcast "--rom=<disc>" --keyboard=dc_us:0 --mouse=dreamcast:1 --shots=<dir> \
 ##         "--steps=40 shot;41 key 13;43 shot;45 move 60 0;46 shot;47 click;49 shot"
 ##
-## --keyboard and --mouse are <kind>:<port>, a USB one's port counted from USB_SLOT_BASE. A step is a time in seconds
+## --keyboard, --mouse and --controller are <kind>:<port>, a USB one's port counted from USB_SLOT_BASE. A step is a time in seconds
 ## after the core is up, then: `key <retro code>` (held 0.15 s), `move <dx> <dy>` (counts, fed as a real mouse's),
-## `click` (left, 0.15 s), `shot`. A picture is also saved every ten seconds.
+## `click` (left, 0.15 s), `pad <bits> <lx> <ly> <rx> <ry> <seconds>` (a hand's RetroPad, the sticks -1..1), `shot`. A picture is also saved every ten seconds.
 ##
 ## Run WINDOWED: headless hands back a correctly sized frame with nothing in it.
 extends Node
@@ -46,6 +46,7 @@ func _run() -> void:
 	await get_tree().process_frame
 	var board: ConsoleKeyboard = null
 	var mouse: ConsoleMouse = null
+	var pad: ConsoleController = null
 	if _args.has("keyboard"):
 		var k: PackedStringArray = _args["keyboard"].split(":")
 		board = (load("res://Scenes/Objects/peripherals/console_keyboard.tscn") as PackedScene).instantiate()
@@ -56,6 +57,11 @@ func _run() -> void:
 		mouse = (load("res://Scenes/Objects/peripherals/console_mouse.tscn") as PackedScene).instantiate()
 		mouse.kind = m[0]
 		await _seat(sys, mouse, int(m[1]))
+	if _args.has("controller"):
+		var c: PackedStringArray = _args["controller"].split(":")
+		pad = (load("res://Scenes/Objects/controllers/console_controller.tscn") as PackedScene).instantiate()
+		pad.kind = c[0]
+		await _seat(sys, pad, int(c[1]))
 
 	sys.call("toggle_power")
 	_lib = sys.call("get_libretro_node")
@@ -90,6 +96,15 @@ func _run() -> void:
 				for i in 10:
 					mouse.feed_physical(int(w[2]) / 10, int(w[3]) / 10, 0)
 					await get_tree().process_frame
+			"pad":
+				var k := float(RetroController.ANALOG_SCALE)
+				var till := Time.get_ticks_msec() + int(float(w[7]) * 1000.0)
+				pad.set_process(false)
+				while Time.get_ticks_msec() < till:
+					pad._send_joypad(int(w[2]), int(float(w[3]) * k), int(float(w[4]) * k), int(float(w[5]) * k), int(float(w[6]) * k))
+					await get_tree().process_frame
+				print("[input] sent %s" % pad.last_sent)
+				pad.set_process(true)
 			"click":
 				for b: int in [1, 0]:
 					mouse.feed_physical(0, 0, b)

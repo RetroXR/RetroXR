@@ -60,6 +60,8 @@ var targets: Array[Dictionary] = []
 
 var _owner: Node3D = null
 var _controllers: Array[Node3D] = []
+## A hand its owner has given something to hold (ControlHandles): true, and it presses nothing. Unset, none is.
+var busy := Callable()
 var _rig_retry := 0
 var _frame := -1
 var _state := {"btn": 0, "lstick": Vector2.ZERO, "rstick": Vector2.ZERO, "wheel": 0}
@@ -422,6 +424,8 @@ func _live_controllers() -> Array[Node3D]:
 				_controllers.append(hand)
 	var pos := _owner.global_position
 	for hand: Node3D in _controllers:
+		if busy.is_valid() and is_instance_valid(hand) and busy.call(hand):
+			continue
 		if not is_instance_valid(hand) or not PokeTip.is_poking(hand):
 			continue
 		if hand is XRController3D and not (hand as XRController3D).get_is_active():

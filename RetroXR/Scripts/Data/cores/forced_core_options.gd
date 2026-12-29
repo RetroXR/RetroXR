@@ -921,6 +921,17 @@ static func atari800_ports(core: String, systemid: String, paddles: bool) -> Dic
 	return {"paddle_active": "enabled" if paddles else "disabled"}
 
 
+## A six-button PC Engine pad's own switch, by port (ConsoleController): mednafen takes a port's 2 or 6 from these when it
+## starts, and only then. A port with an ordinary pad is not named, so the player's own choice stands.
+static func pce_pads(core: String, six: Dictionary) -> Dictionary:
+	var out := {}
+	if core in ["mednafen_pce", "mednafen_pce_fast", "mednafen_supergrafx"]:
+		for port: int in six:
+			if port < 5:
+				out["pce_default_joypad_type_p%d" % (port + 1)] = "6 Buttons" if six[port] else "2 Buttons"
+	return out
+
+
 ## The Atari 8-bits' disk and tape by the core's patched SIO (`atari800_sioaccel`, its default):
 ## a disk loads at once, but a cassette does not load at all through the ROM the core brings
 ## (AltirraOS stops the processor; tried 2026-12-24 with DevTools/cores/atari_test_media.py's
