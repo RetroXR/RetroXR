@@ -33,4 +33,6 @@ announcing `RETRO_DEVICE_MOUSE` there plugs an emulated HID mouse in and leaves 
 `MouseVisual/Model` (buttons under the names in `KINDS`, each in its `<name>Pivot`), moves `CableAttachPoint` to the
 model's `CordExit` and sets `plug_mesh_path`. The stand-in shells are built at the sizes of the measured models.
 
-`console_mouse_tests` covers shape, port, bits, card rows and the save. **Not checked:** a game reading any of them.
+`console_mouse_tests` covers shape, port, bits, card rows and the save. In a real game
+(`DevTools/input/console_input_probe`): Quake III Arena takes the Dreamcast's, moving it chooses in its menus.
+**Not checked:** a game reading any of the others.

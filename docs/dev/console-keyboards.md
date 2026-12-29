@@ -31,4 +31,6 @@ under `Shell` before the board is ready. Caps named as the layout names them (`K
 into the deck; the stand-in case and caps are then not made. It sets `plug_mesh_path` for the plug.
 
 `console_keyboard_tests` covers the keys, ports, typing, a mod's caps, the card rows and the save.
-**Not checked:** a game reading either.
+In a real game
+(`DevTools/input/console_input_probe`): Quake III Arena takes the Dreamcast's, ENTER works its menus. **Not checked:** a
+game reading the PlayStation 2's.
