@@ -84,6 +84,11 @@ static func compile_glow(on: bool) -> void:
 		_glow_switch.code = code
 
 
+## Whether the glow is in those shaders now, so compile_glow(on) would rebuild them.
+static func glow_compiled() -> bool:
+	return _glow_switch != null and _glow_switch.code.contains("SCREEN_GLOW")
+
+
 ## Give those surfaces the two screens in `room` that light the most as seen from `eye`; none without a room.
 static func publish(room: Node, eye := Vector3.ZERO) -> void:
 	var best: Array = []

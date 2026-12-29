@@ -286,6 +286,10 @@ func _refresh_card() -> void:
 	_screen.visible = not layered
 
 
+func on_layer() -> bool:
+	return _screen != null and not _screen.visible
+
+
 ## What LoadingCardArt draws. A new Dictionary each time and nothing in it changed later: another thread reads it.
 func _card_state() -> Dictionary:
 	if _card_layout.is_empty():

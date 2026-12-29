@@ -2395,9 +2395,64 @@ func set_glow_enabled(on: bool) -> void:
 
 func set_screen_lights_enabled(on: bool) -> void:
 	screen_lights_enabled = on
+	save_prefs()
+	_glow_wanted = on
+	if _glow_switching:
+		return
+	# Off a headset no surface in view has the glow in its shader: nothing to wait for.
+	if ShellLighting.active() and ScreenCastLight.glow_compiled() != on:
+		_switch_glow_behind_card()
+		return
 	ScreenCastLight.compile_glow(on)
 	apply_screen_lights()
-	save_prefs()
+
+
+const GLOW_OWNER := &"screen_light"
+## At most this long is waited for the card to be up, and for the shaders to be built.
+const GLOW_CARD_MS := 1000
+const GLOW_BUILD_MS := 20000
+## Built when this many frames in a row start no pipeline and none of them is a long one.
+const GLOW_QUIET_FRAMES := 12
+const GLOW_LONG_FRAME_MS := 100
+var _glow_wanted := false
+var _glow_switching := false
+
+
+## Every lit surface's shader is rebuilt at once, which holds the picture: behind the loading card.
+func _switch_glow_behind_card() -> void:
+	_glow_switching = true
+	var began := Time.get_ticks_msec()
+	LoadingOverlay.begin(GLOW_OWNER, "APPLYING SCREEN LIGHT")
+	LoadingOverlay.set_phase(GLOW_OWNER, "BUILDING SHADERS", 0.1)
+	for i in 3:
+		await get_tree().process_frame
+	while not LoadingOverlay.card_settled() and Time.get_ticks_msec() - began < GLOW_CARD_MS:
+		await get_tree().process_frame
+	var shown := Time.get_ticks_msec()
+	while ScreenCastLight.glow_compiled() != _glow_wanted:
+		ScreenCastLight.compile_glow(_glow_wanted)
+		LoadingOverlay.set_phase(GLOW_OWNER, "BUILDING SHADERS", 0.5)
+		await _pipelines_quiet()
+	apply_screen_lights()
+	LoadingOverlay.set_phase(GLOW_OWNER, "BUILDING SHADERS", 1.0)
+	_glow_switching = false
+	LoadingOverlay.end(GLOW_OWNER)
+	print("[Quality] Screen Light %s: card up in %d ms, shaders in %d ms" % ["on" if _glow_wanted else "off",
+		shown - began, Time.get_ticks_msec() - shown])
+
+
+func _pipelines_quiet() -> void:
+	var until := Time.get_ticks_msec() + GLOW_BUILD_MS
+	var before := _probe_pso_counts()
+	var last := Time.get_ticks_msec()
+	var quiet := 0
+	while quiet < GLOW_QUIET_FRAMES and last < until:
+		await get_tree().process_frame
+		var now := Time.get_ticks_msec()
+		var counts := _probe_pso_counts()
+		quiet = quiet + 1 if counts == before and now - last < GLOW_LONG_FRAME_MS else 0
+		before = counts
+		last = now
 
 
 ## Every live ScreenCastLight re-reads the switch; a light born later reads it

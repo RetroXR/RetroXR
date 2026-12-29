@@ -54,9 +54,52 @@ func _ready() -> void:
 		await _test_netplay()
 	if _want("tracer"):
 		await _test_tracer()
+	if _want("glow"):
+		await _test_screen_light()
 	_clear()
 
 	_finish()
+
+
+## Screen Light rebuilds the lit surfaces' shaders: behind the card, and never left up by a second press meanwhile.
+func _test_screen_light() -> void:
+	_clear()
+	var owner_id: StringName = QualityManager.GLOW_OWNER
+	var was: bool = QualityManager.screen_lights_enabled
+	var was_built := ScreenCastLight.glow_compiled()
+	ScreenCastLight.compile_glow(false)
+	_press_glow(true)
+	_ok(LoadingOverlay.owners().has(owner_id) and not ScreenCastLight.glow_compiled(),
+		"glow/the card is up before the shaders are touched")
+	await _glow_done()
+	_ok(ScreenCastLight.glow_compiled() and not LoadingOverlay.owners().has(owner_id), "glow/on: built, and the card is let go")
+	_press_glow(false)
+	QualityManager.set_screen_lights_enabled(true)
+	await _glow_done()
+	_ok(ScreenCastLight.glow_compiled() and not LoadingOverlay.owners().has(owner_id),
+		"glow/pressed back while the card is up: the last press wins")
+	_press_glow(false)
+	await _glow_done()
+	_ok(not ScreenCastLight.glow_compiled(), "glow/off: taken out")
+	QualityManager.set_screen_lights_enabled(true)
+	_ok(ScreenCastLight.glow_compiled() and not LoadingOverlay.owners().has(owner_id), "glow/off a headset there is no card")
+	QualityManager.set_screen_lights_enabled(was)
+	ScreenCastLight.compile_glow(was_built)
+	_clear()
+
+
+## The switch as a headset has it, whatever this machine is.
+func _press_glow(on: bool) -> void:
+	QualityManager.screen_lights_enabled = on
+	QualityManager._glow_wanted = on
+	QualityManager._switch_glow_behind_card()
+
+
+func _glow_done() -> void:
+	for i in 600:
+		if not QualityManager._glow_switching:
+			return
+		await get_tree().process_frame
 
 
 # ── Who is waiting ────────────────────────────────────────────────────────────

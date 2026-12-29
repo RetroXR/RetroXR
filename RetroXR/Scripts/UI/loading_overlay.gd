@@ -144,6 +144,11 @@ func is_up() -> bool:
 	return _panel != null
 
 
+## Whether the card is where a held frame does not stop it: on the headset's own layer, or anywhere there is no such layer.
+func card_settled() -> bool:
+	return _panel != null and (_panel.on_layer() or LoadingCardLayer.shared() == null)
+
+
 func owners() -> Array:
 	return _owners.keys()
 
