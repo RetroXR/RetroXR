@@ -5,8 +5,8 @@ Moved verbatim out of `CLAUDE.md` on 2026-09-18; `CLAUDE.md` keeps the summary a
 ### Godot 4.8 (2026-12-04): the engine every build ships now
 
 The project moved to 4.8 on 2026-12-04. The engine is upstream 4.8-stable (`6b1d9928da`, merged 2026-12-11; RC 3,
-`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 61 commits in `docs/patches/godot-4.8/series`, on
-branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`e43179c43c`, the 61st patch on the 4.8-stable merge `a76bd8e473`; `1ff9cf4aac` and its revert `8f40a583c7` before it come to nothing). Everything
+`3977c58c20`, and RC 2, `5ba7e0ac41`, before it; each merged into the branch, not rebased, so every `ENGINE_COMMIT` an older RetroXR names stays reachable) plus the 63 commits in `docs/patches/godot-4.8/series`, on
+branch `retroxr-4.8` of RetroXR/godot; `Tools/engine/ENGINE_COMMIT` pins its head (`9ef82cdc83`, the 63rd patch on the 4.8-stable merge `a76bd8e473`; `1ff9cf4aac` and its revert `8f40a583c7` before it come to nothing). Everything
 below about the 4.7.2 patches still describes what each one does; how the 4.8 set differs:
 
 - **Carried over unchanged** (12): the discardable scene buffers and their subsampled twins, every clear
@@ -280,6 +280,52 @@ PC, mobile renderer, three runs each: shadows switched on for the first time mad
 changed to another quality 45, now 12; every room change the same as before within the noise. NOT covered: a release build,
 mods, a Quest 2, and Forward+, which has its own copy of the flags and was not touched. `engine_pipeline_tests` holds the
 count: four things may have exactly four pipelines made for them.
+
+### Kept for as long as the game ran, and read by nothing (2026-12-29): `godot-4.8-packed-shader-stages.patch`, `godot-4.8-script-members-only.patch`
+
+Two things the engine worked out once and never let go of. Together they were nearly half of the game's memory on a Quest 3.
+
+**Shaders (`c3364f0ef2`, the Vulkan driver).** A raster shader with specialization constants is optimized by re-spirv each time a
+pipeline is made, so every stage of every loaded shader was kept PARSED, tens of times what it takes in the shader cache.
+It is outside Godot's own heap count, which is why no monitor showed it: it is much of the "C heap beyond Godot's own allocator" of
+the memory census in performance.md. A stage is kept as the shader container holds it now, compressed, and unpacked when a
+pipeline needs it; the ones used last stay unpacked, up to 32 MiB (`UnpackedShaderStageCache`).
+- It is still decoded once as it loads: a damaged shader cache has to be found while it can be replaced.
+- No plain `VkShaderModule` is made for such a shader unless re-spirv could not optimize it. Compute and raytracing shaders keep
+  theirs and are no longer parsed.
+- Upstream has the same problem open as godotengine/godot#126317.
+
+**Scripts (`9ef82cdc83`, GDScriptCache).** The cache's parsers tell a script what members another one has. A script's own compile
+parses it again (`GDScript::reload`), so the function bodies in them were read by code completion only, and scripts that name
+each other kept each other's alive for good. A running game frees a body as soon as it has been parsed, and keeps what is left
+from one script to the next instead of parsing it again.
+- `retained_parsers` lets go of a script when its source changes, when ANY pack is mounted (`PackedData::get_mount_count`), and
+  for good at `clear()`: one kept after that was freed with the cache itself and crashed the quit.
+- An annotation at the end of a body belongs to the next member, so that body is kept; freeing it crashed.
+- The editor keeps every body. **`GDScriptCache::get_parser(FULLY_SOLVED)` is an error in a running game.**
+
+The furnished bedroom, debug, warm caches, the engines in turn. The Quest was on the cable (which can raise the clock ceilings), the
+same APK with the library swapped:
+
+| | before | shaders | shaders + scripts |
+|---|---:|---:|---:|
+| Quest 3, PSS (3 launches each) | 2,784 / 2,781 / 2,756 MB | | 1,511 / 1,509 / 1,515 MB |
+| Quest 3, native heap | 2,159 / 2,146 / 2,149 MB | | 877 / 875 / 878 MB |
+| Quest 3, to the room, mean of 13 launches | 18.1 s | | 15.6 s |
+| desktop, private memory (3 starts each) | 3,838 / 3,799 / 3,794 MB | 2,805 / 2,811 / 2,822 MB | 2,581 / 2,572 / 2,582 MB |
+| desktop, Godot's heap | 892 MiB | 916 MiB | 780 MiB |
+| desktop, to the room | 15.0-15.2 s | 14.9-15.4 s | 13.9-14.2 s |
+
+**Frame times did not move.** `stutter_probe`'s spawns, three runs each: Quest p50 13.9 ms on both, p99 19.1 / 19.3 ms, 640-722 /
+594-649 ms lost to late frames a run; desktop p50 1.90 and p99 3.30 ms on both. One spawn looked 1 ms worse on the Quest at 24
+spawns each (the sofa's longest frame, 16.3 / 17.4 ms) and was noise at 56 (16.7 / 17.1 ms, two late frames on each). A stage
+unpacked with a frame waiting would show there. A build that logged them had none once the room was open (desktop three runs,
+Quest one), and twelve behind the loading screen on the Quest, 1.2 ms at most.
+
+NOT covered: a release build, a Quest 2, Linux and macOS, other rooms, a mod pack that replaces a script in play (the unit test mounts
+one). Held by a test in the engine itself (`gdscript_test_runner_suite.h`, "A running game keeps only the members of the scripts others
+depend on"; needs a `tests=yes` build); five ways to break it were tried and it failed on each. The shader half has no test of
+its own.
 
 ### Two ways a load hung the game for good (2026-12-27)
 

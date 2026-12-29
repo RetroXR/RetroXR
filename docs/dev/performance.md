@@ -1819,7 +1819,8 @@ default 128, RetroXR leaves it), is a project setting and can be lowered per pla
 
 Of the C heap, drawing those 246 scenes for the first time added ~380 MB that is not Godot's (115 pipelines
 compiled: the driver's compiler and pipeline memory); the rest is not attributed without allocation stacks
-(WPR / UMDH need an elevated shell).
+(WPR / UMDH need an elevated shell). **Much of it was re-spirv's parsed copy of every loaded shader** (found 2026-12-29: ~1.0 GB of a
+desktop's bedroom), which the engine no longer keeps: engine-patches.md, "Kept for as long as the game ran".
 
 **Godot's per-resource list leaves out the renderer's own textures.** `Tools/godot_vram.py` (the editor's Video RAM
 list) summed 443 MiB of textures against the 1255 MiB the texture meter reads: render-scene buffers, MSAA, SMAA,
@@ -2923,6 +2924,10 @@ match to 2 levels in 255.
 **The other memory for nothing was shaders** (fixed in engine `e43179c43c`, 2026-12-29): nine in ten of the ubershaders made
 ahead of time were for a pass that never draws, ~170 MB of PSS in an empty room and 240-375 MB in the furnished bedroom.
 The numbers are in engine-patches.md, "Only for the passes that really draw".
+
+**And ~1.26 GB of a Quest's memory was shaders and scripts kept unpacked for nothing** (fixed in engine `9ef82cdc83`, the same day): every
+loaded shader's parsed code and every script's syntax tree. PSS 2,773 -> 1,512 MB in the furnished bedroom, a launch 2.5 s shorter, frame
+times the same. The numbers are in engine-patches.md, "Kept for as long as the game ran, and read by nothing".
 
 **`XR_KHR_vulkan_swapchain_format_list` is not offered** by the Quest 3's runtime (101 extensions enumerated, it is not
 among them), so there is nothing to turn on.

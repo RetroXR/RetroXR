@@ -59,3 +59,5 @@ godot-4.8-replaced-shader-freed-once.patch
 godot-4.8-quit-during-load-serves-rendering.patch
 godot-4.8-direct-pass-pipelines.patch
 godot-4.8-pipelines-for-drawn-passes.patch
+godot-4.8-packed-shader-stages.patch
+godot-4.8-script-members-only.patch

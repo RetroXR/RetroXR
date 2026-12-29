@@ -1,0 +1,501 @@
+From 9ef82cdc83e0758669b7625232dd7dd6ba8bd7dc Mon Sep 17 00:00:00 2001
+From: Ryan McClelland <rymcclel@gmail.com>
+Date: Tue, 29 Dec 2026 11:28:01 -0500
+Subject: [PATCH] GDScript: a running game keeps only the members of the
+ scripts others depend on
+
+The parsers in GDScriptCache tell a script what members another one has. Compiling
+a script parses it again in GDScript::reload(), so their function bodies are only
+ever read by code completion. Scripts that name each other keep each other's
+parsers alive, and so a game held the whole syntax tree of nearly every script for
+as long as it ran.
+
+Outside the editor a function's body is freed as soon as it has been parsed, all
+but what is known of it as a whole. What is left is small, so it is kept from one
+script to the next instead of being parsed again for each: until its script
+changes, a pack is mounted that may replace the file, or the language shuts down.
+
+RetroXR's bedroom, desktop, a debug build: heap 916 -> 780 MiB, the process 2,813 ->
+2,578 MB, the room open 1.1 s sooner.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ core/io/file_access_pack.cpp                  |   1 +
+ core/io/file_access_pack.h                    |   4 +
+ modules/gdscript/gdscript_analyzer.cpp        |   6 +
+ modules/gdscript/gdscript_cache.cpp           |  52 +++++++-
+ modules/gdscript/gdscript_cache.h             |   8 ++
+ modules/gdscript/gdscript_parser.cpp          |  37 +++++-
+ modules/gdscript/gdscript_parser.h            |   6 +-
+ .../tests/gdscript_test_runner_suite.h        | 114 ++++++++++++++++++
+ 8 files changed, 222 insertions(+), 6 deletions(-)
+
+diff --git a/core/io/file_access_pack.cpp b/core/io/file_access_pack.cpp
+index cc4bef27a2..3aa9f80296 100644
+--- a/core/io/file_access_pack.cpp
++++ b/core/io/file_access_pack.cpp
+@@ -39,6 +39,7 @@
+ Error PackedData::add_pack(const String &p_path, bool p_replace_files, uint64_t p_offset, const Vector<uint8_t> &p_decryption_key) {
+ 	for (int i = 0; i < sources.size(); i++) {
+ 		if (sources[i]->try_open_pack(p_path, p_replace_files, p_offset, p_decryption_key)) {
++			mount_count.increment();
+ 			return OK;
+ 		}
+ 	}
+diff --git a/core/io/file_access_pack.h b/core/io/file_access_pack.h
+index 490778f203..cfdca1589b 100644
+--- a/core/io/file_access_pack.h
++++ b/core/io/file_access_pack.h
+@@ -36,6 +36,7 @@
+ #include "core/string/print_string.h"
+ #include "core/templates/hash_set.h"
+ #include "core/templates/list.h"
++#include "core/templates/safe_refcount.h"
+ 
+ // Godot's packed file magic header ("GDPC" in ASCII).
+ #define PACK_HEADER_MAGIC 0x43504447
+@@ -116,6 +117,7 @@ private:
+ 
+ 	static inline PackedData *singleton = nullptr;
+ 	bool disabled = false;
++	SafeNumeric<uint32_t> mount_count;
+ 
+ 	void _free_packed_dirs(PackedDir *p_dir);
+ 	void _get_file_paths(PackedDir *p_dir, const String &p_parent_dir, HashSet<String> &r_paths) const;
+@@ -142,6 +144,8 @@ public:
+ 	_FORCE_INLINE_ bool is_disabled() const { return disabled; }
+ 
+ 	static PackedData *get_singleton() { return singleton; }
++	// Goes up each time a pack is mounted, which can put another file behind a path that was already read.
++	uint32_t get_mount_count() const { return mount_count.get(); }
+ 	Error add_pack(const String &p_path, bool p_replace_files, uint64_t p_offset, const Vector<uint8_t> &p_decryption_key = Vector<uint8_t>());
+ 
+ 	void clear();
+diff --git a/modules/gdscript/gdscript_analyzer.cpp b/modules/gdscript/gdscript_analyzer.cpp
+index 3bb7b877bc..338fbae170 100644
+--- a/modules/gdscript/gdscript_analyzer.cpp
++++ b/modules/gdscript/gdscript_analyzer.cpp
+@@ -2020,6 +2020,12 @@ void GDScriptAnalyzer::resolve_function_body(GDScriptParser::FunctionNode *p_fun
+ 	}
+ 	p_function->resolved_body = true;
+ 
++	if (!parser->keep_function_bodies && p_function->source_lambda == nullptr) {
++		// Only the script's members are kept here (see GDScriptCache::get_parser()). The body is checked when the script
++		// itself is compiled, from a tree of its own.
++		return;
++	}
++
+ 	if (p_function->body->statements.is_empty()) {
+ 		// Non-abstract functions must have a body.
+ 		if (p_function->source_lambda != nullptr) {
+diff --git a/modules/gdscript/gdscript_cache.cpp b/modules/gdscript/gdscript_cache.cpp
+index 57fbaff8c2..892ce4cdd4 100644
+--- a/modules/gdscript/gdscript_cache.cpp
++++ b/modules/gdscript/gdscript_cache.cpp
+@@ -35,8 +35,11 @@
+ #include "gdscript_compiler.h"
+ #include "gdscript_parser.h"
+ 
++#include "core/config/engine.h"
+ #include "core/io/file_access.h"
++#include "core/io/file_access_pack.h"
+ #include "core/io/resource_loader.h"
++#include "core/templates/local_vector.h"
+ #include "core/templates/rb_set.h"
+ #include "core/templates/vector.h"
+ 
+@@ -85,11 +88,11 @@ Error GDScriptParserRef::raise_status(Status p_new_status) {
+ 				if (remapped_path.has_extension("gdc")) {
+ 					Vector<uint8_t> tokens = GDScriptCache::get_binary_tokens(remapped_path);
+ 					source_hash = hash_djb2_buffer(tokens.ptr(), tokens.size());
+-					result = get_parser()->parse_binary(tokens, path);
++					result = get_parser()->parse_binary(tokens, path, GDScriptCache::keeps_function_bodies());
+ 				} else {
+ 					String source = GDScriptCache::get_source_code(remapped_path);
+ 					source_hash = source.hash();
+-					result = get_parser()->parse(source, path, false);
++					result = get_parser()->parse(source, path, false, true, GDScriptCache::keeps_function_bodies());
+ 				}
+ 			} break;
+ 			case PARSED: {
+@@ -101,6 +104,7 @@ Error GDScriptParserRef::raise_status(Status p_new_status) {
+ 				result = get_analyzer()->resolve_interface();
+ 			} break;
+ 			case INTERFACE_SOLVED: {
++				ERR_FAIL_COND_V_MSG(!GDScriptCache::keeps_function_bodies(), ERR_UNAVAILABLE, vformat(R"(The function bodies of "%s" are only kept in the editor.)", path));
+ 				status = FULLY_SOLVED;
+ 				result = get_analyzer()->resolve_body();
+ 			} break;
+@@ -147,6 +151,39 @@ GDScriptCache *GDScriptCache::singleton = nullptr;
+ 
+ LendableMutex GDScriptCache::mutex;
+ 
++// A parser in this cache tells other scripts what members a script has. Compiling the script itself parses it again, in
++// GDScript::reload(). So only code completion ever asks for the bodies here, and in a game they were most of the memory
++// the parsers took, for as long as it ran: scripts that name each other keep each other's parsers alive.
++bool GDScriptCache::keeps_function_bodies() {
++	return Engine::get_singleton()->is_editor_hint();
++}
++
++void GDScriptCache::retain_parser(const Ref<GDScriptParserRef> &p_parser_ref) {
++	// After clear() nothing lets go of them again, and one that is freed with the cache itself reaches for it.
++	if (cleared || keeps_function_bodies() || p_parser_ref->abandoned) {
++		return;
++	}
++	retained_parsers[p_parser_ref->path] = p_parser_ref;
++}
++
++// A pack mounted since may have replaced a file that was already parsed. What is still in use stays, as it would have
++// without `retained_parsers`; the rest is read again when it is next asked for.
++void GDScriptCache::release_parsers_after_mount() {
++	const uint32_t mount_count = PackedData::get_singleton() ? PackedData::get_singleton()->get_mount_count() : 0;
++	if (retained_mount_count == mount_count) {
++		return;
++	}
++	retained_mount_count = mount_count;
++
++	// Freeing a parser can free others and call remove_parser(), so not while iterating the map.
++	LocalVector<Ref<GDScriptParserRef>> released;
++	released.reserve(retained_parsers.size());
++	for (const KeyValue<String, Ref<GDScriptParserRef>> &E : retained_parsers) {
++		released.push_back(E.value);
++	}
++	retained_parsers.clear();
++}
++
+ void GDScriptCache::move_script(const String &p_from, const String &p_to) {
+ 	if (singleton == nullptr || p_from == p_to || p_from.is_empty()) {
+ 		return;
+@@ -211,6 +248,7 @@ Ref<GDScriptParserRef> GDScriptCache::get_parser(const String &p_path, GDScriptP
+ 		singleton->dependencies[p_owner].insert(p_path);
+ 		singleton->parser_inverse_dependencies[p_path].insert(p_owner);
+ 	}
++	singleton->release_parsers_after_mount();
+ 	if (singleton->parser_map.has(p_path)) {
+ 		ref = Ref<GDScriptParserRef>(singleton->parser_map[p_path]);
+ 		if (ref.is_null()) {
+@@ -228,6 +266,9 @@ Ref<GDScriptParserRef> GDScriptCache::get_parser(const String &p_path, GDScriptP
+ 		singleton->parser_map[p_path] = ref.ptr();
+ 	}
+ 	r_error = ref->raise_status(p_status);
++	if (r_error == OK) {
++		singleton->retain_parser(ref);
++	}
+ 
+ 	return ref;
+ }
+@@ -246,6 +287,12 @@ void GDScriptCache::remove_parser(const String &p_path) {
+ 		singleton->abandoned_parser_map[p_path].push_back(parser_ref->get_instance_id());
+ 	}
+ 
++	Ref<GDScriptParserRef> released;
++	if (HashMap<String, Ref<GDScriptParserRef>>::Iterator E = singleton->retained_parsers.find(p_path)) {
++		released = E->value; // Freed on the way out, once nothing here is being changed.
++		singleton->retained_parsers.remove(E);
++	}
++
+ 	// Can't clear the parser because some other parser might be currently using it in the chain of calls.
+ 	singleton->parser_map.erase(p_path);
+ 
+@@ -481,6 +528,7 @@ void GDScriptCache::clear() {
+ 	}
+ 
+ 	parser_map_refs.clear();
++	singleton->retained_parsers.clear();
+ 	singleton->shallow_gdscript_cache.clear();
+ 	singleton->full_gdscript_cache.clear();
+ 	singleton->static_gdscript_cache.clear();
+diff --git a/modules/gdscript/gdscript_cache.h b/modules/gdscript/gdscript_cache.h
+index 82d1af5d39..87774b0fb0 100644
+--- a/modules/gdscript/gdscript_cache.h
++++ b/modules/gdscript/gdscript_cache.h
+@@ -86,6 +86,10 @@ class GDScriptCache {
+ 	// String key is full path.
+ 	HashMap<String, GDScriptParserRef *> parser_map;
+ 	HashMap<String, Vector<ObjectID>> abandoned_parser_map;
++	// Keeps the parsers of a running game between the scripts that ask for them, or most would be thrown away and made
++	// again for the next one. They hold no function bodies: see retain_parser().
++	HashMap<String, Ref<GDScriptParserRef>> retained_parsers;
++	uint32_t retained_mount_count = 0;
+ 	HashMap<String, Ref<GDScript>> shallow_gdscript_cache;
+ 	HashMap<String, Ref<GDScript>> full_gdscript_cache;
+ 	HashMap<String, Ref<GDScript>> static_gdscript_cache;
+@@ -103,6 +107,10 @@ class GDScriptCache {
+ 
+ 	static LendableMutex mutex;
+ 
++	static bool keeps_function_bodies();
++	void retain_parser(const Ref<GDScriptParserRef> &p_parser_ref);
++	void release_parsers_after_mount();
++
+ public:
+ 	static void move_script(const String &p_from, const String &p_to);
+ 	static void remove_script(const String &p_path);
+diff --git a/modules/gdscript/gdscript_parser.cpp b/modules/gdscript/gdscript_parser.cpp
+index fab86a283f..0905031b9a 100644
+--- a/modules/gdscript/gdscript_parser.cpp
++++ b/modules/gdscript/gdscript_parser.cpp
+@@ -445,7 +445,7 @@ void GDScriptParser::set_last_completion_call_arg(int p_argument) {
+ 	completion_call_stack.back()->get().argument = p_argument;
+ }
+ 
+-Error GDScriptParser::parse(const String &p_source_code, const String &p_script_path, bool p_for_completion, bool p_parse_body) {
++Error GDScriptParser::parse(const String &p_source_code, const String &p_script_path, bool p_for_completion, bool p_parse_body, bool p_keep_function_bodies) {
+ 	clear();
+ 
+ 	String source = p_source_code;
+@@ -453,6 +453,7 @@ Error GDScriptParser::parse(const String &p_source_code, const String &p_script_
+ 	int cursor_column = -1;
+ 	for_completion = p_for_completion;
+ 	parse_body = p_parse_body;
++	keep_function_bodies = p_keep_function_bodies;
+ 
+ 	if (p_for_completion) {
+ 		// Remove cursor sentinel char.
+@@ -537,7 +538,9 @@ Error GDScriptParser::parse(const String &p_source_code, const String &p_script_
+ 	}
+ }
+ 
+-Error GDScriptParser::parse_binary(const Vector<uint8_t> &p_binary, const String &p_script_path) {
++Error GDScriptParser::parse_binary(const Vector<uint8_t> &p_binary, const String &p_script_path, bool p_keep_function_bodies) {
++	keep_function_bodies = p_keep_function_bodies;
++
+ 	GDScriptTokenizerBuffer *buffer_tokenizer = memnew(GDScriptTokenizerBuffer);
+ 	Error err = buffer_tokenizer->set_code_buffer(p_binary);
+ 
+@@ -1420,7 +1423,9 @@ void GDScriptParser::parse_property_setter(VariableNode *p_variable) {
+ 			if (p_variable->setter_parameter != nullptr) {
+ 				SuiteNode *body = alloc_node<SuiteNode>();
+ 				body->add_local(parameter, function);
++				const Node *last_kept = list;
+ 				function->body = parse_suite("setter declaration", body);
++				discard_function_body(function->body, last_kept);
+ 				p_variable->setter = function;
+ 			}
+ 			current_function = previous_function;
+@@ -1465,7 +1470,9 @@ void GDScriptParser::parse_property_getter(VariableNode *p_variable) {
+ 			current_function = function;
+ 
+ 			SuiteNode *body = alloc_node<SuiteNode>();
++			const Node *last_kept = list;
+ 			function->body = parse_suite("getter declaration", body);
++			discard_function_body(function->body, last_kept);
+ 			p_variable->getter = function;
+ 
+ 			current_function = previous_function;
+@@ -1840,7 +1847,9 @@ GDScriptParser::FunctionNode *GDScriptParser::parse_function(bool p_is_static) {
+ 		complete_extents(body);
+ 		function->body = body;
+ 	} else {
++		const Node *last_kept = list;
+ 		function->body = parse_suite("function declaration", body);
++		discard_function_body(function->body, last_kept);
+ 	}
+ 
+ 	current_function = previous_function;
+@@ -1952,6 +1961,30 @@ bool GDScriptParser::register_annotation(const MethodInfo &p_info, uint32_t p_ta
+ 	return true;
+ }
+ 
++// Frees what was parsed inside a function, for a parser that only answers questions about a script's members. The suite
++// itself stays, with what the parser found out about it as a whole (`has_return`). `list` has the newest node first, so
++// everything ahead of `p_last_kept` was made by the body.
++void GDScriptParser::discard_function_body(SuiteNode *p_body, const Node *p_last_kept) {
++	if (keep_function_bodies || p_body == nullptr) {
++		return;
++	}
++	// With an error the script is not used at all. An annotation still waiting at the end of a body goes to the next
++	// member of the class, so it has to outlive the body it was written in.
++	if (!errors.is_empty() || !annotation_stack.is_empty()) {
++		return;
++	}
++
++	p_body->statements.clear();
++	p_body->locals.clear();
++	p_body->locals_indices.clear();
++
++	while (list != p_last_kept) {
++		Node *element = list;
++		list = list->next;
++		memdelete(element);
++	}
++}
++
+ GDScriptParser::SuiteNode *GDScriptParser::parse_suite(const String &p_context, SuiteNode *p_suite, bool p_for_lambda) {
+ 	SuiteNode *suite = p_suite != nullptr ? p_suite : alloc_node<SuiteNode>();
+ 	suite->parent_block = current_suite;
+diff --git a/modules/gdscript/gdscript_parser.h b/modules/gdscript/gdscript_parser.h
+index a30902f83b..e0717ed341 100644
+--- a/modules/gdscript/gdscript_parser.h
++++ b/modules/gdscript/gdscript_parser.h
+@@ -1384,6 +1384,7 @@ private:
+ 	String script_path;
+ 	bool for_completion = false;
+ 	bool parse_body = true;
++	bool keep_function_bodies = true;
+ 	bool panic_mode = false;
+ 	bool can_break = false;
+ 	bool can_continue = false;
+@@ -1605,6 +1606,7 @@ private:
+ 	ParameterNode *parse_parameter();
+ 	FunctionNode *parse_function(bool p_is_static);
+ 	bool parse_function_signature(FunctionNode *p_function, SuiteNode *p_body, const String &p_type, int p_signature_start);
++	void discard_function_body(SuiteNode *p_body, const Node *p_last_kept);
+ 	SuiteNode *parse_suite(const String &p_context, SuiteNode *p_suite = nullptr, bool p_for_lambda = false);
+ 	// Annotations
+ 	AnnotationNode *parse_annotation(uint32_t p_valid_targets);
+@@ -1685,8 +1687,8 @@ private:
+ #endif // TOOLS_ENABLED
+ 
+ public:
+-	Error parse(const String &p_source_code, const String &p_script_path, bool p_for_completion, bool p_parse_body = true);
+-	Error parse_binary(const Vector<uint8_t> &p_binary, const String &p_script_path);
++	Error parse(const String &p_source_code, const String &p_script_path, bool p_for_completion, bool p_parse_body = true, bool p_keep_function_bodies = true);
++	Error parse_binary(const Vector<uint8_t> &p_binary, const String &p_script_path, bool p_keep_function_bodies = true);
+ 	ClassNode *get_tree() const { return head; }
+ 	bool is_tool() const { return _is_tool; }
+ 	Ref<GDScriptParserRef> get_depended_parser_for(const String &p_path);
+diff --git a/modules/gdscript/tests/gdscript_test_runner_suite.h b/modules/gdscript/tests/gdscript_test_runner_suite.h
+index cc6e825cc4..9a93f8db5d 100644
+--- a/modules/gdscript/tests/gdscript_test_runner_suite.h
++++ b/modules/gdscript/tests/gdscript_test_runner_suite.h
+@@ -35,6 +35,8 @@
+ #include "gdscript_test_runner.h"
+ 
+ #include "core/io/file_access.h"
++#include "core/io/file_access_pack.h"
++#include "core/io/pck_packer.h"
+ #include "core/io/resource_loader.h"
+ #include "tests/test_macros.h"
+ #include "tests/test_utils.h"
+@@ -54,8 +56,23 @@ public:
+ 	static bool has_full(String p_path) {
+ 		return GDScriptCache::singleton->full_gdscript_cache.has(p_path);
+ 	}
++
++	static bool has_retained_parser(String p_path) {
++		return GDScriptCache::singleton->retained_parsers.has(p_path);
++	}
+ };
+ 
++inline void write_script(const String &p_path, const String &p_source) {
++	Ref<FileAccess> file = FileAccess::open(p_path, FileAccess::WRITE);
++	REQUIRE(file.is_valid());
++	file->store_string(p_source);
++}
++
++inline const GDScriptParser::FunctionNode *find_function(const Ref<GDScriptParserRef> &p_parser_ref, const StringName &p_name) {
++	const GDScriptParser::ClassNode *tree = p_parser_ref->get_parser()->get_tree();
++	return tree->has_function(p_name) ? tree->get_member(p_name).function : nullptr;
++}
++
+ // TODO: Handle some cases failing on release builds. See: https://github.com/godotengine/godot/pull/88452
+ #ifdef TOOLS_ENABLED
+ TEST_SUITE("[Modules][GDScript]") {
+@@ -113,6 +130,103 @@ TEST_CASE("[Modules][GDScript] Loading keeps ResourceCache and GDScriptCache in
+ 	CHECK(TestGDScriptCacheAccessor::has_full(path));
+ }
+ 
++TEST_CASE("[Modules][GDScript] A running game keeps only the members of the scripts others depend on") {
++	GDScriptLanguage::get_singleton()->init();
++	const String base_path = TestUtils::get_temp_path("gdscript_cache_base.gd");
++	const String child_path = TestUtils::get_temp_path("gdscript_cache_child.gd");
++
++	// The annotation at the end of `trailing` belongs to the function after it, and has to outlive the body it stands in.
++	write_script(base_path, R"(extends RefCounted
++var doubled: int:
++	get:
++		var twice := 21 * 2
++		return twice
++var pick := func(a: int) -> int: return a + 1
++func answer(offset := 1) -> int:
++	var total := 40
++	for i in 1:
++		total += offset
++	return total
++func trailing():
++	pass
++	@warning_ignore("unused_parameter")
++func after(unused):
++	return "after"
++)");
++	write_script(child_path, vformat(R"(extends "%s"
++func run() -> Array:
++	return [answer(2), super.answer(), doubled, pick.call(4), after(0)]
++)",
++									 base_path));
++
++	Error err = OK;
++	Ref<GDScript> child = ResourceLoader::load(child_path, "", ResourceFormatLoader::CACHE_MODE_REUSE, &err);
++	REQUIRE(err == OK);
++	REQUIRE(child.is_valid());
++
++	{
++		Ref<RefCounted> instance = memnew(RefCounted);
++		instance->set_script(child);
++		const Array result = instance->call("run");
++		CHECK(result == Array({ 42, 41, 42, 5, "after" }));
++	}
++
++	CHECK(TestGDScriptCacheAccessor::has_retained_parser(base_path));
++	{
++		Ref<GDScriptParserRef> base_parser = GDScriptCache::get_parser(base_path, GDScriptParserRef::INTERFACE_SOLVED, err);
++		REQUIRE(err == OK);
++		const GDScriptParser::FunctionNode *answer = find_function(base_parser, "answer");
++		REQUIRE(answer != nullptr);
++		CHECK(answer->parameters.size() == 1);
++		CHECK(answer->body->statements.is_empty());
++		CHECK(answer->body->has_return);
++
++		ERR_PRINT_OFF;
++		GDScriptCache::get_parser(base_path, GDScriptParserRef::FULLY_SOLVED, err);
++		ERR_PRINT_ON;
++		CHECK_MESSAGE(err == ERR_UNAVAILABLE, "Asking for bodies that were not kept has to fail, not to find empty ones.");
++	}
++
++	// A pack mounted since may hold another version of any file, so everything not in use is read again.
++	{
++		const String lone_path = TestUtils::get_temp_path("gdscript_cache_lone.gd");
++		write_script(lone_path, "extends RefCounted\nfunc before() -> int:\n\treturn 1\n");
++		GDScriptCache::get_parser(lone_path, GDScriptParserRef::PARSED, err);
++		REQUIRE(err == OK);
++		CHECK(TestGDScriptCacheAccessor::has_retained_parser(lone_path));
++
++		write_script(lone_path, "extends RefCounted\nfunc behind() -> int:\n\treturn 1\n");
++		const String pack_path = TestUtils::get_temp_path("gdscript_cache.pck");
++		Ref<PCKPacker> packer;
++		packer.instantiate();
++		REQUIRE(packer->pck_start(pack_path) == OK);
++		REQUIRE(packer->add_file("res://gdscript_cache_unrelated.gd", lone_path) == OK);
++		REQUIRE(packer->flush() == OK);
++		REQUIRE(PackedData::get_singleton()->add_pack(pack_path, true, 0) == OK);
++
++		Ref<GDScriptParserRef> lone_parser = GDScriptCache::get_parser(lone_path, GDScriptParserRef::PARSED, err);
++		REQUIRE(err == OK);
++		CHECK(find_function(lone_parser, "behind") != nullptr);
++		CHECK(find_function(lone_parser, "before") == nullptr);
++		PackedData::get_singleton()->remove_path("res://gdscript_cache_unrelated.gd");
++	}
++
++	// A script that is loaded again from a file that changed is parsed again.
++	{
++		GDScriptCache::get_parser(base_path, GDScriptParserRef::PARSED, err);
++		REQUIRE(err == OK);
++		CHECK(TestGDScriptCacheAccessor::has_retained_parser(base_path));
++
++		write_script(base_path, "extends RefCounted\nfunc other() -> int:\n\treturn 7\n");
++		ResourceLoader::load(base_path, "", ResourceFormatLoader::CACHE_MODE_IGNORE, &err); // The mode that reads the file again.
++		CHECK(err == OK);
++		Ref<GDScriptParserRef> base_parser = GDScriptCache::get_parser(base_path, GDScriptParserRef::PARSED, err);
++		REQUIRE(err == OK);
++		CHECK(find_function(base_parser, "other") != nullptr);
++		CHECK(find_function(base_parser, "answer") == nullptr);
++	}
++}
++
+ TEST_CASE("[Modules][GDScript] Validate built-in API") {
+ 	GDScriptLanguage *lang = GDScriptLanguage::get_singleton();
+ 
+-- 
+2.55.0.windows.3
+
