@@ -36,7 +36,7 @@ const ATARI_ST_MOUSE_SCENE  := preload("res://Scenes/Objects/peripherals/atari_s
 const MSX_MOUSE_SCENE       := preload("res://Scenes/Objects/peripherals/msx_mouse.tscn")
 const PC98_MOUSE_SCENE      := preload("res://Scenes/Objects/peripherals/pc98_mouse.tscn")
 const CONSOLE_KEYBOARD_SCENE := preload("res://Scenes/Objects/peripherals/console_keyboard.tscn")
-const CONSOLE_CONTROLLER_SCENE := preload("res://Scenes/Objects/controllers/console_controller.tscn")
+const SEGA_ACTIVATOR_SCENE := preload("res://Scenes/Objects/controllers/sega_activator.tscn")
 const CONSOLE_TAP_SCENE := preload("res://Scenes/Objects/controllers/console_tap.tscn")
 const MARACAS_SCENE := preload("res://Scenes/Objects/controllers/dreamcast_maracas.tscn")
 const CONSOLE_MOUSE_SCENE   := preload("res://Scenes/Objects/peripherals/console_mouse.tscn")
@@ -1966,8 +1966,7 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 				await SpawnAssets.acquire([ConsoleController.model_of(pad_kind)], type)
 				if not is_inside_tree():
 					return
-			obj = CONSOLE_CONTROLLER_SCENE.instantiate() as Node3D
-			(obj as ConsoleController).kind = pad_kind
+			obj = ConsoleController.make(pad_kind)
 		# A console maker's multitap (ConsoleTap): "console_tap:<kind>".
 		var tap when tap.begins_with(ConsoleTap.SPAWN_PREFIX):
 			var tap_kind := type.substr(ConsoleTap.SPAWN_PREFIX.length())
@@ -1977,6 +1976,12 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 					return
 			obj = CONSOLE_TAP_SCENE.instantiate() as Node3D
 			(obj as ConsoleTap).kind = tap_kind
+		"sega_activator":
+			if not capture.is_valid():
+				await SpawnAssets.acquire([SegaActivator.MODEL], type)
+				if not is_inside_tree():
+					return
+			obj = SEGA_ACTIVATOR_SCENE.instantiate() as Node3D
 		"dreamcast_maracas":
 			if not capture.is_valid():
 				await SpawnAssets.acquire(DreamcastMaracas.models(), type)

@@ -46,12 +46,7 @@ var plug_mesh_path := ""
 var switch_at := ""
 
 var _spec := {}
-var _second_cable: Node3D = null
-var _second_plug: ControllerPlug = null
-var _second_rope: VerletRope = null
-var _second_exit: Node3D = null
-var _second_system: RetroSystem = null
-var _second_pending: Dictionary = {}
+var _second: SecondLead = null
 var _moving_port_two := false
 
 
@@ -131,7 +126,7 @@ func _port_two_told_on() -> int:
 
 ## CONTROL1 in port 1 and CONTROL2 in port 2 of one console, as EXTRA wants them.
 func _both_in() -> bool:
-	return _seat() == 0 and _second_system == _system and second_port() == 1
+	return _seat() == 0 and second_system() == _system and second_port() == 1
 
 
 func _routes() -> Array[int]:
@@ -249,8 +244,8 @@ func _lay_out(seat: int) -> void:
 func on_plugged_in(system: RetroSystem, port_index: int) -> void:
 	if _moving_port_two:
 		return
-	if _second_plug != null and system.cabinet_port_of_plug(_second_plug) >= 0:
-		_second_system = system
+	if _second != null:
+		_second.seen_in(system)
 	if system.cabinet_port_of_plug(_cable_plug) >= 0:
 		super.on_plugged_in(system, port_index)
 	else:
@@ -268,8 +263,8 @@ func _build_routes() -> void:
 func on_unplugged() -> void:
 	if _moving_port_two:
 		return
-	if _second_plug != null and not _second_plug.is_plugged_in():
-		_second_system = null
+	if _second != null:
+		_second.seen_out()
 	var sys := _system
 	super.on_unplugged()
 	if _system == null and is_instance_valid(sys) and _spec.has("group"):
@@ -300,11 +295,9 @@ func _build_body() -> void:
 		if cord != null:
 			_cable_attach_point.position = _on_body(cord).origin
 	if _spec.has("second"):
-		_second_exit = Node3D.new()
-		_second_exit.name = "CableAttachPoint2"
-		add_child(_second_exit)
 		var other := model.find_child("CordExit2", true, false) as Node3D
-		_second_exit.position = _on_body(other).origin if other != null else _cable_attach_point.position * Vector3(-1, 1, 1)
+		_second = SecondLead.on(self, _on_body(other).origin if other != null else _cable_attach_point.position * Vector3(-1, 1, 1),
+			cable_length, _dress)
 
 
 func _place_value(place: String) -> float:
@@ -349,68 +342,33 @@ func _build_mode_switch() -> VRSlider:
 
 ## The console the second lead is in, or null, and which of its sockets, or -1.
 func second_system() -> RetroSystem:
-	return _second_system if is_instance_valid(_second_system) else null
+	return _second.system() if _second != null else null
 
 
 func second_port() -> int:
-	return _second_system.cabinet_port_of_plug(_second_plug) if is_instance_valid(_second_system) and _second_plug != null else -1
+	return _second.port() if _second != null else -1
 
 
 func second_plug() -> ControllerPlug:
-	return _second_plug
+	return _second.plug if _second != null else null
 
 
 func restore_second_lead(system: RetroSystem, port_index: int) -> void:
-	if _second_plug == null:
-		_second_pending = {"system": system, "port_index": port_index}
-	elif not _second_plug.is_plugged_in():
-		system.restore_controller_plug(port_index, _second_plug)
+	if _second != null:
+		_second.restore(system, port_index)
 
 
 func _spawn_cable() -> void:
 	super._spawn_cable()
-	if _second_exit != null:
-		_add_second_cable.call_deferred()
-
-
-func _add_second_cable() -> void:
-	if not is_inside_tree():
-		return
-	_second_cable = CONTROLLER_CABLE_SCENE.instantiate()
-	get_tree().current_scene.add_child(_second_cable)
-	_second_cable.add_to_group("spawned")
-	_second_plug = _second_cable.get_node("ControllerPlug") as ControllerPlug
-	_second_rope = _second_cable.get_node("VerletRope") as VerletRope
-	_second_plug.set_controller(self)
-	_dress(_second_plug, _second_rope)
-	_second_plug.add_collision_exception_with(self)
-	_second_plug.global_position = _second_exit.global_position - _second_exit.global_basis.z * 0.12
-	_second_rope.start_node = _second_exit
-	_second_rope.end_node = _second_plug
-	_second_rope.end_anchor_offset = _second_plug.cable_anchor
-	CaptiveCord.resize(_second_rope, cable_length)
-	_second_rope._init_points()
-	if not _second_pending.is_empty():
-		var sys: RetroSystem = _second_pending["system"]
-		if is_instance_valid(sys):
-			sys.restore_controller_plug(int(_second_pending["port_index"]), _second_plug)
-		_second_pending = {}
-
-
-func _physics_process(delta: float) -> void:
-	super._physics_process(delta)
-	if _second_plug != null and not _second_plug.is_picked_up() and not _second_plug.is_plugged_in():
-		PlugTether.reel_in(_second_plug, _second_plug.global_position, _second_exit.global_position,
-			_second_rope.segment_count * _second_rope.segment_length)
+	if _second != null:
+		_second.spawn.call_deferred()
 
 
 func _exit_tree() -> void:
 	_moving_port_two = true
 	super._exit_tree()
-	if is_instance_valid(_second_cable):
-		if is_instance_valid(_second_plug) and _second_plug.is_plugged_in():
-			_second_plug.drop()
-		_second_cable.queue_free()
+	if _second != null:
+		_second.release()
 
 
 func _draw_mouths(model: Node3D) -> void:

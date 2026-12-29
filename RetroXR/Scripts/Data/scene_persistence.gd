@@ -579,6 +579,10 @@ const PC98_MOUSE_SCENE       := "res://Scenes/Objects/peripherals/pc98_mouse.tsc
 const FMTOWNS_MOUSE_SCENE    := "res://Scenes/Objects/peripherals/fmtowns_mouse.tscn"
 const CONSOLE_MOUSE_SCENE    := "res://Scenes/Objects/peripherals/console_mouse.tscn"
 const CONSOLE_CONTROLLER_SCENE := "res://Scenes/Objects/controllers/console_controller.tscn"
+const COLECO_WHEEL_SCENE := "res://Scenes/Objects/controllers/coleco_wheel.tscn"
+const COLECO_PEDAL_SCENE := "res://Scenes/Objects/controllers/coleco_pedal.tscn"
+const COLECO_ROLLER_SCENE := "res://Scenes/Objects/controllers/coleco_roller.tscn"
+const SEGA_ACTIVATOR_SCENE := "res://Scenes/Objects/controllers/sega_activator.tscn"
 const CONSOLE_TAP_SCENE      := "res://Scenes/Objects/controllers/console_tap.tscn"
 const MARACAS_SCENE          := "res://Scenes/Objects/controllers/dreamcast_maracas.tscn"
 ## The CD-i's mice, trackball and roller, by save type.
@@ -2503,6 +2507,8 @@ func _entry_asset_paths(entry: Variant) -> Array:
 				out.append(ConsoleTap.model_of(str(rec["kind"])))
 		"dreamcast_maracas":
 			out.append_array(DreamcastMaracas.models())
+		"sega_activator":
+			out.append(SegaActivator.MODEL)
 		"system":
 			# A saved bespoke console names a GLB that may still be warming at boot.
 			# Spawning it before it lands would load() it synchronously inside _ready
@@ -2560,7 +2566,7 @@ const _KIND_SCENES := {
 	"ps2_multitap": [PS2_MULTITAP_SCENE], "nes_satellite_receiver": [NES_SATELLITE_RX_SCENE],
 	"retro_mouse": [RETRO_MOUSE_SCENE], "snes_mouse": [SNES_MOUSE_SCENE], "n64_mouse": [N64_MOUSE_SCENE], "c1351_mouse": [C1351_MOUSE_SCENE],
 	"amiga500_mouse": [AMIGA500_MOUSE_SCENE], "amiga1000_mouse": [AMIGA1000_MOUSE_SCENE],
-	"atari_st_mouse": [ATARI_ST_MOUSE_SCENE], "sony_mos1": [MSX_MOUSE_SCENE], "pc98_mouse": [PC98_MOUSE_SCENE], "fmtowns_mouse": [FMTOWNS_MOUSE_SCENE], "console_mouse": [CONSOLE_MOUSE_SCENE], "console_keyboard": [CONSOLE_KEYBOARD_SCENE], "console_controller": [CONSOLE_CONTROLLER_SCENE], "dreamcast_maracas": [MARACAS_SCENE], "console_tap": [CONSOLE_TAP_SCENE],
+	"atari_st_mouse": [ATARI_ST_MOUSE_SCENE], "sony_mos1": [MSX_MOUSE_SCENE], "pc98_mouse": [PC98_MOUSE_SCENE], "fmtowns_mouse": [FMTOWNS_MOUSE_SCENE], "console_mouse": [CONSOLE_MOUSE_SCENE], "console_keyboard": [CONSOLE_KEYBOARD_SCENE], "console_controller": [CONSOLE_CONTROLLER_SCENE, COLECO_WHEEL_SCENE, COLECO_PEDAL_SCENE, COLECO_ROLLER_SCENE], "sega_activator": [SEGA_ACTIVATOR_SCENE], "dreamcast_maracas": [MARACAS_SCENE], "console_tap": [CONSOLE_TAP_SCENE],
 	"cdi_mouse": ["res://Scenes/Objects/peripherals/cdi_mouse.tscn"], "cdi_sony_mouse": ["res://Scenes/Objects/peripherals/cdi_sony_mouse.tscn"], "cdi_trackball": ["res://Scenes/Objects/peripherals/cdi_trackball.tscn"], "cdi_roller": ["res://Scenes/Objects/peripherals/cdi_roller.tscn"],
 	"x68000_mouse": [X68000_MOUSE_SCENE],
 	"pad_receiver": [PAD_RECEIVER_SCENE], "keyboard_receiver": [KEYBOARD_RECEIVER_SCENE],
@@ -3309,6 +3315,17 @@ func _restore_peripheral(root: Node, id: int, obj: Node, spawned: Dictionary, re
 			(obj as DreamcastMaracas).restore_maracas(poses if poses is Dictionary else {})
 		if obj is AmsoftJy2:
 			(obj as AmsoftJy2).restore_second_joystick(_resolve_ref(root, spawned, rec.get("second_joystick")))
+		if obj is ColecoWheel:
+			var pedal: Variant = rec.get("pedal", {})
+			(obj as ColecoWheel).restore_pedal(pedal if pedal is Dictionary else {})
+		if obj is ColecoRoller:
+			var wells: Variant = rec.get("wells", [])
+			for i in (mini((wells as Array).size(), 2) if wells is Array else 0):
+				(obj as ColecoRoller).restore_pad(i, _resolve_ref(root, spawned, (wells as Array)[i]))
+			var other := int(rec.get("port_index2", -1))
+			var other_sys := _resolve_ref(root, spawned, rec.get("system2")) as RetroSystem if other >= 0 else null
+			if other_sys != null:
+				(obj as ColecoRoller).restore_second_lead(other_sys, other)
 		if obj is VbController:
 			(obj as VbController).restore_power_unit(
 				_resolve_ref(root, spawned, rec.get("power_unit")) as VbPowerUnit,
@@ -4755,6 +4772,8 @@ func _serialize_peripheral(node: Node, id: int, n3d: Node3D, node_to_id: Diction
 		obj_type = "console_keyboard"
 	elif node is ConsoleController:
 		obj_type = "console_controller"
+	elif node is SegaActivator:
+		obj_type = "sega_activator"
 	elif node is DreamcastMaracas:
 		obj_type = "dreamcast_maracas"
 	elif node is RetroKeyboard:
@@ -4855,12 +4874,23 @@ func _serialize_peripheral(node: Node, id: int, n3d: Node3D, node_to_id: Diction
 		# The second player's stick, in a JY-2's own socket.
 		if node is AmsoftJy2 and (node as AmsoftJy2).second_joystick() != null:
 			entry["second_joystick"] = _ref(node_to_id, (node as AmsoftJy2).second_joystick())
+		if node is ColecoWheel:
+			entry["pedal"] = (node as ColecoWheel).pedal_pose()
+		if node is ColecoRoller:
+			var roller := node as ColecoRoller
+			entry["wells"] = [_ref(node_to_id, roller.pad_in(0)), _ref(node_to_id, roller.pad_in(1))]
+			if roller.second_port() >= 0:
+				entry["system2"] = _ref(node_to_id, roller.second_system())
+				entry["port_index2"] = roller.second_port()
 	return entry
 
 
-## The JY-2 whose socket holds `peripheral`, or null: that stick puts it back.
-func _joystick_holding(peripheral: Node, node_to_id: Dictionary) -> AmsoftJy2:
+## The JY-2 or Roller Controller whose socket holds `peripheral`, or null: that puts it back.
+func _joystick_holding(peripheral: Node, node_to_id: Dictionary) -> Node:
 	for node: Variant in node_to_id:
+		var roller := node as ColecoRoller if is_instance_valid(node) else null
+		if roller != null and (roller.pad_in(0) == peripheral or roller.pad_in(1) == peripheral):
+			return roller
 		var stick := node as AmsoftJy2
 		if is_instance_valid(stick) and stick.second_joystick() == peripheral:
 			return stick
@@ -5326,6 +5356,9 @@ const CONTROLLER_SCENES := [
 	"res://Scenes/Objects/controllers/atari/atari_2600_cx30.tscn",
 	"res://Scenes/Objects/controllers/sony/sony_js55.tscn",
 	CONSOLE_CONTROLLER_SCENE,
+	COLECO_WHEEL_SCENE,
+	COLECO_ROLLER_SCENE,
+	SEGA_ACTIVATOR_SCENE,
 	MARACAS_SCENE,
 	CONSOLE_TAP_SCENE,
 	"res://Scenes/Objects/controllers/amstrad/amsoft_jy2.tscn",
@@ -5590,6 +5623,7 @@ const _LOAD_KINDS := {
 	"console_keyboard": &"_load_console_keyboard",
 	"console_controller": &"_load_console_controller",
 	"dreamcast_maracas": &"_load_dreamcast_maracas",
+	"sega_activator": &"_load_sega_activator",
 	"console_tap": &"_load_four_player",
 	"cdi_mouse": &"_load_cdi_mouse",
 	"cdi_sony_mouse": &"_load_cdi_mouse",
@@ -5922,12 +5956,15 @@ func _load_console_keyboard(data: Dictionary) -> Node3D:
 
 
 func _load_console_controller(data: Dictionary) -> Node3D:
-	var pad := load_scene(CONSOLE_CONTROLLER_SCENE).instantiate() as ConsoleController
-	pad.kind = str(data.get("kind", pad.kind))
+	var pad := ConsoleController.make(str(data.get("kind", "dc_arcade_stick")))
 	var saved: Variant = data.get("switches", {})
 	if saved is Dictionary:
 		pad.restore_switches(saved)
 	return pad
+
+
+func _load_sega_activator(_data: Dictionary) -> Node3D:
+	return load_scene(SEGA_ACTIVATOR_SCENE).instantiate() as Node3D
 
 
 func _load_dreamcast_maracas(_data: Dictionary) -> Node3D:

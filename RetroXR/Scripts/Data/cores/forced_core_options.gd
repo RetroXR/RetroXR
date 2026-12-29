@@ -956,6 +956,17 @@ static func atari800_ports(core: String, systemid: String, paddles: bool) -> Dic
 	return {"paddle_active": "enabled" if paddles else "disabled"}
 
 
+const COLECO_SPINNER := "gearcoleco_spinners"
+
+
+## The ColecoVision's spinner by what is in port 1 (ConsoleController.spinner_option). With none of them there it is the
+## player's own. The sensitivity goes with it: the pulses are worked out for the core's 1.
+static func coleco_spinner(core: String, spinner: String) -> Dictionary:
+	if core != "gearcoleco" or spinner.is_empty():
+		return {}
+	return {COLECO_SPINNER: spinner, "gearcoleco_spinner_sensitivity": "1"}
+
+
 ## What each PC Engine core's option keys begin with.
 const PCE_KEYS := {"mednafen_pce": "pce", "mednafen_pce_fast": "pce_fast", "mednafen_supergrafx": "sgx"}
 

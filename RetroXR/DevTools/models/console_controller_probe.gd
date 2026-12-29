@@ -1,13 +1,12 @@
 ## Every kind of ConsoleController at rest and worked, with its plug. Windowed:
 ##
 ##   "$godot" --path RetroXR --resolution 1600x900 res://DevTools/models/console_controller_probe.tscn \
-##       -- --no-mods --out=<folder>
+##       -- --no-mods --out=<folder> [--kinds=<kind>,<kind>]
 ##
 ## Without --no-mods it draws an installed mod's models the same way. Writes controllers_<n>_<view>.png, six kinds to a
 ## picture: `rest` and `back`, and `worked` with every button in and every stick, wheel and knob over to the right.
 extends Node3D
 
-const PAD := preload("res://Scenes/Objects/controllers/console_controller.tscn")
 const ALL := 0x0FFFFF0F
 const PAGE := 6
 
@@ -37,11 +36,13 @@ func _ready() -> void:
 	add_child(_cam)
 	_cam.make_current()
 	var kinds := ConsoleController.kinds()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--kinds="):
+			kinds.assign(a.trim_prefix("--kinds=").split(","))
 	for page in ceili(kinds.size() / float(PAGE)):
 		var pads: Array[ConsoleController] = []
 		for kind: String in kinds.slice(page * PAGE, (page + 1) * PAGE):
-			var pad := PAD.instantiate() as ConsoleController
-			pad.kind = kind
+			var pad := ConsoleController.make(kind)
 			pad.freeze = true
 			pad.position = Vector3((pads.size() % 3 - 1) * 0.42, 0.0, (pads.size() / 3) * 0.4 - 0.2)
 			var t := Time.get_ticks_usec()

@@ -3567,6 +3567,7 @@ func all_forced_options(core: String) -> Dictionary:
 	out.merge(ForcedCoreOptions.atari800_ports(core, systemid, _has_paddles()), true)
 	out.merge(ForcedCoreOptions.atari800_sio(core, systemid, _one_drive_medium()), true)
 	out.merge(ForcedCoreOptions.pce_pads(core, _six_button_pads()), true)
+	out.merge(ForcedCoreOptions.coleco_spinner(core, _coleco_spinner()), true)
 	out.merge(ForcedCoreOptions.hatari_machine(core, systemid, atari_st_monitor(), _atari_st_joystick0()), true)
 	out.merge(ForcedCoreOptions.np2kai_machine(core, systemid), true)
 	out.merge(ForcedCoreOptions.geartowns_machine(core, systemid), true)
@@ -3695,6 +3696,27 @@ func _six_button_pads() -> Dictionary:
 			if pad != null and pad.is_six_button_pad():
 				out[i] = pad.six_buttons()
 	return out
+
+
+func _coleco_spinner() -> String:
+	var pad := _ports.controllers[0] as ConsoleController if _ports != null and is_instance_valid(_ports.controllers[0]) else null
+	return pad.spinner_option() if pad != null else ""
+
+
+## Tell a running gearcoleco what is in port 1 now; with nothing of its there, the player's own choice again.
+func refresh_coleco_spinner() -> void:
+	if not is_powered_on or _resolve_core() != "gearcoleco":
+		return
+	var opts := ForcedCoreOptions.coleco_spinner("gearcoleco", _coleco_spinner())
+	if opts.is_empty():
+		var own := CoreOptionsStore.load_values(_resolve_dir(), "gearcoleco")
+		opts = {ForcedCoreOptions.COLECO_SPINNER: str(own.get(ForcedCoreOptions.COLECO_SPINNER, "Disabled")),
+			"gearcoleco_spinner_sensitivity": str(own.get("gearcoleco_spinner_sensitivity", "1"))}
+	for key: String in opts:
+		if core_options_known() and not core_declares_option(key):
+			continue
+		if str(_options_values.get(key, "")) != str(opts[key]):
+			set_core_option(key, str(opts[key]))
 
 
 ## Whether a port holds the CX30 paddles.

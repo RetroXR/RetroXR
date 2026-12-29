@@ -1,0 +1,44 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/controllers/coleco_pedal.gd" id="1_obj"]
+[ext_resource type="Script" path="res://addons/godot-xr-tools/objects/grab_points/grab_point.gd" id="2_grab"]
+[ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="3_high"]
+
+[sub_resource type="PhysicsMaterial" id="PhysicsMaterial_obj"]
+bounce = 0.25
+friction = 0.4
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_body"]
+size = Vector3(0.067, 0.062, 0.152)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_pointer"]
+size = Vector3(0.073, 0.068, 0.158)
+
+; The gas pedal of the ColecoVision's steering wheel (ColecoPedal), made by it.
+[node name="ColecoPedal" type="RigidBody3D"]
+collision_layer = 4
+collision_mask = 196613
+mass = 0.3
+physics_material_override = SubResource("PhysicsMaterial_obj")
+freeze_mode = 1
+continuous_cd = true
+script = ExtResource("1_obj")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("BoxShape3D_body")
+
+[node name="Model" type="Node3D" parent="."]
+
+[node name="PointerArea" type="StaticBody3D" parent="."]
+collision_layer = 1048576
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PointerArea"]
+shape = SubResource("BoxShape3D_pointer")
+
+[node name="GrabPoint" type="Marker3D" parent="."]
+visible = false
+script = ExtResource("2_grab")
+
+[node name="PickableHighlight" type="Node3D" parent="."]
+script = ExtResource("3_high")

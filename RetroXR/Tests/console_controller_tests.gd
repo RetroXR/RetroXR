@@ -1,4 +1,4 @@
-## The console makers' own special controllers (ConsoleController), one class for nineteen of them.
+## The console makers' own special controllers (ConsoleController), one class for all of them.
 ##
 ##     "$godot" --headless --path RetroXR res://Tests/console_controller_tests.tscn
 ##
@@ -14,11 +14,11 @@
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 191
+const EXPECTED_CASES := 246
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
-const PAD := preload("res://Scenes/Objects/controllers/console_controller.tscn")
 const ROOM := "__console_controller_tests"
-const CARDS := {"dreamcast": ["dc_arcade_stick", "dc_twin_stick", "dc_fishing", "dc_race"], "saturn": ["saturn_mission_us", "saturn_mission_jp"],
+const CARDS := {"dreamcast": ["dc_arcade_stick", "dc_twin_stick", "dc_fishing", "dc_race"], "saturn": ["saturn_mission_us", "saturn_mission_jp", "saturn_racer_us", "saturn_racer_hss0115", "saturn_racer_hss0141"],
+	"colecovision": ["coleco_super_action", "coleco_wheel", "coleco_roller"],
 	"tg16": ["pce_avenue6", "pce_arcade6"], "supergrafx": ["pce_avenue6", "pce_arcade6"], "atarijaguar": ["jaguar_pro"],
 	"mastersystem": ["sms_paddle", "sms_sports_us", "sms_sports_jp"],
 	"atari2600": ["a2600_driving", "a2600_trakball", "a2600_keypad", "a2600_kids"]}
@@ -28,10 +28,12 @@ const LISTS := {
 	"saturn": [["Control Pad", 1], ["Arcade Racer", 0x205], ["Mission Stick", 0x305], ["Dual Mission Sticks", 0x405]],
 	"mastersystem": [["MS Joypad 2 Button", 0x101], ["MS Paddle Control", 0x105], ["MS Sports Pad", 0x205]],
 	"atari2600": [["Automatic", 1], ["Joystick", 0x101], ["Paddles", 0x201], ["Driving", 0x301], ["Keyboard", 0x401], ["TrakBall", 0x501]],
-	"tg16": [["PCE Joypad", 1], ["PCE Mouse", 2]], "atarijaguar": [["Joypad", 1]]}
+	"tg16": [["PCE Joypad", 1], ["PCE Mouse", 2]], "atarijaguar": [["Joypad", 1]],
+	"colecovision": [["ColecoVision Controller", 1]]}
 const IDS := {"dc_arcade_stick": 0x401, "dc_twin_stick": 0x201, "dc_fishing": 0x601, "dc_race": 0x801, "saturn_mission_us": 0x305,
 	"saturn_mission_jp": 0x305, "sms_paddle": 0x105, "sms_sports_us": 0x205, "sms_sports_jp": 0x205, "a2600_driving": 0x301,
-	"a2600_trakball": 0x501, "a2600_keypad": 0x401, "a2600_kids": 0x401, "pce_avenue6": 1, "pce_arcade6": 1, "jaguar_pro": 1}
+	"a2600_trakball": 0x501, "a2600_keypad": 0x401, "a2600_kids": 0x401, "pce_avenue6": 1, "pce_arcade6": 1, "jaguar_pro": 1,
+	"saturn_racer_us": 0x205, "saturn_racer_hss0115": 0x205, "saturn_racer_hss0141": 0x205, "coleco_super_action": 1, "coleco_wheel": 1, "coleco_roller": 1}
 const HAND_SRC := """extends Node3D
 var inputs := {}
 func get_float(n: String) -> float: return float(inputs.get(n, 0.0))
@@ -89,9 +91,7 @@ func _clear() -> void:
 
 
 func _pad(kind: String, at := Vector3(0.4, 1.0, 0.4)) -> ConsoleController:
-	var pad := PAD.instantiate() as ConsoleController
-	pad.kind = kind
-	return await _put(pad, at) as ConsoleController
+	return await _put(ConsoleController.make(kind), at) as ConsoleController
 
 
 func _console(systemid: String) -> RetroSystem:

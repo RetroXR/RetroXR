@@ -9,6 +9,7 @@
 ##   knob   turns with the twist of the hand (too small to be led round by its rim); stays.
 ##   crank  is led round by one of its knobs; stays.
 ##   ball   rolls under a fingertip on it, no trigger, and runs on for a moment.
+##   roller is a ball that turns about its axle only.
 ##
 ## A small part is taken with the TRIGGER. One a fist closes round (`squeeze`) is taken with the GRIP, which leaves that
 ## hand's trigger and thumb for the buttons on it; the controller is then not picked up there (`refuses_pickup`).
@@ -59,6 +60,10 @@ class Handle:
 	var _ball := Basis.IDENTITY
 	## Controller id -> {ctrl, at, from, lean, basis}.
 	var hands := {}
+
+	## Whether a fingertip moves it by going over it, with nothing squeezed.
+	func rubbed() -> bool:
+		return kind == &"ball" or kind == &"roller"
 
 	func held() -> bool:
 		return not hands.is_empty()
@@ -128,7 +133,10 @@ class Handle:
 			var d := at - (hands[id]["at"] as Vector3)
 			var n := (at - rest.origin).normalized()
 			d -= n * d.dot(n)
-			roll += Vector2(d.x, d.z)
+			if kind == &"roller":
+				roll.x -= d.dot(axis.cross(n))
+			else:
+				roll += Vector2(d.x, d.z)
 		hands[id] = {"ctrl": ctrl, "at": at}
 
 	## Turn the part to how it stands. `extra` is a lean from elsewhere (a thumbstick), when no hand is on it.
@@ -169,7 +177,7 @@ func set_controllers(controllers: Array[Node3D]) -> void:
 
 
 func holding() -> bool:
-	return handles.any(func(h: Handle) -> bool: return h.kind != &"ball" and h.held())
+	return handles.any(func(h: Handle) -> bool: return not h.rubbed() and h.held())
 
 
 ## Before the owner reads its handles: move them by the hands on them.
@@ -177,19 +185,21 @@ func step(delta: float) -> void:
 	for h in handles:
 		h.turned = 0.0
 		h.roll = Vector2.ZERO
-		if h.kind == &"ball":
+		if h.rubbed():
 			for id: int in h.hands.keys():
 				if not is_instance_valid(h.hands[id]["ctrl"]):
 					h.hands.erase(id)
 	for ctrl in _near():
 		_hand(ctrl)
 	for h in handles:
-		if h.kind == &"ball":
+		if h.rubbed():
 			if h.held():
 				h._run = h.roll / maxf(delta, 0.001)
 			else:
 				h._run *= pow(BALL_RUN, delta)
 				h.roll = h._run * delta if h._run.length() > 0.01 else Vector2.ZERO
+			if h.kind == &"roller":
+				h.turn(h.roll.x / h.radius)
 		elif h.held():
 			h.drag()
 		else:
@@ -248,7 +258,7 @@ func _hand(ctrl: Node3D) -> void:
 	var best: Handle = null
 	var best_d := REACH * REACH_SCALE
 	for h in handles:
-		if h.kind == &"ball":
+		if h.rubbed():
 			if h.distance(tip) < BALL_SKIN:
 				h.push(ctrl, tip)
 				best = h
@@ -263,20 +273,20 @@ func _hand(ctrl: Node3D) -> void:
 			best = h
 			best_d = d
 	for h in handles:
-		_outline(h, h == best and h.kind != &"ball")
+		_outline(h, h == best and not h.rubbed())
 	_set_laser(ctrl, best != null)
 	if best == null:
 		return
 	PokeTip.engage(ctrl)
 	var which := int(best.squeeze)
-	if best.kind != &"ball" and best_d < REACH and before[which] < ON and now[which] >= ON:
+	if not best.rubbed() and best_d < REACH and before[which] < ON and now[which] >= ON:
 		best.begin(ctrl, tip)
 		_click(ctrl, true)
 
 
 func held_by(ctrl: Node3D) -> Handle:
 	for h in handles:
-		if h.kind != &"ball" and h.hands.has(ctrl.get_instance_id()):
+		if not h.rubbed() and h.hands.has(ctrl.get_instance_id()):
 			return h
 	return null
 

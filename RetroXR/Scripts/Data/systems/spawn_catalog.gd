@@ -131,6 +131,9 @@ const _PERIPHERALS: Dictionary = {
 		{"kind": "peripheral", "label": "Saturn Keyboard (HSS-0129)", "spawn": "console_keyboard:saturn_jp"},
 		{"kind": "peripheral", "label": "Mission Stick (MK-80104)", "spawn": "console_controller:saturn_mission_us"},
 		{"kind": "peripheral", "label": "Mission Stick (HSS-0114, Japan)", "spawn": "console_controller:saturn_mission_jp"},
+		{"kind": "peripheral", "label": "Arcade Racer (80107)", "spawn": "console_controller:saturn_racer_us"},
+		{"kind": "peripheral", "label": "Arcade Racer (HSS-0115, Japan)", "spawn": "console_controller:saturn_racer_hss0115"},
+		{"kind": "peripheral", "label": "Arcade Racer (HSS-0141, Japan)", "spawn": "console_controller:saturn_racer_hss0141"},
 		{"kind": "peripheral", "label": "6Player (MK-80102)", "spawn": "console_tap:saturn_6player_us"},
 		{"kind": "peripheral", "label": "Multi Terminal 6 (HSS-0103, Japan)", "spawn": "console_tap:saturn_6player_jp"},
 	],
@@ -404,6 +407,11 @@ const _PERIPHERALS: Dictionary = {
 	# Same reasoning as the NES: the console moulds its own DE-9 sockets and the
 	# stick wears the matching plug, so the two only look right together. Named
 	# by model because the 2600 shipped two quite different controllers.
+	"colecovision": [
+		{"kind": "peripheral", "label": "Super Action Controller (2491)", "spawn": "console_controller:coleco_super_action"},
+		{"kind": "peripheral", "label": "Steering Wheel (Expansion Module #2)", "spawn": "console_controller:coleco_wheel"},
+		{"kind": "peripheral", "label": "Roller Controller (2492)", "spawn": "console_controller:coleco_roller"},
+	],
 	"atari2600": [
 		{"kind": "peripheral", "label": "CX40 Joystick", "spawn": "atari_2600_cx40"},
 		{"kind": "peripheral", "label": "CX30 Paddles", "spawn": "atari_2600_cx30"},
@@ -589,6 +597,7 @@ const _PERIPHERALS: Dictionary = {
 		{"kind": "peripheral", "label": "Menacer Receiver", "spawn": "menacer_receiver"},
 		{"kind": "peripheral", "label": "Mega Mouse (MK-1645)", "spawn": "console_mouse:megamouse"},
 		{"kind": "peripheral", "label": "Sega Mouse (HAA-2651)", "spawn": "console_mouse:segamouse"},
+		{"kind": "peripheral", "label": "Activator", "spawn": "sega_activator"},
 		{"kind": "peripheral", "label": "Team Player (MK-1654)", "spawn": "console_tap:genesis_tap_mk1654"},
 		{"kind": "peripheral", "label": "Team Player, Two Leads (MK-1647)", "spawn": "console_tap:genesis_tap_mk1647"},
 		{"kind": "peripheral", "label": "Team Player (Europe)", "spawn": "console_tap:genesis_tap_eu"},

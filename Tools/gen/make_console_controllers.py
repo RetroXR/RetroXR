@@ -45,6 +45,13 @@ KINDS = {
     'genesis_tap_mk1647': ('sega/genesis/team-player/exports/mk1647', 24),
     'genesis_tap_jp': ('sega/genesis/team-player/exports/jp', 24),
     'genesis_tap_eu': ('sega/genesis/team-player/exports/eu', 24),
+    'saturn_racer_us': ('sega/saturn/arcade-racer/exports/us', 38),
+    'saturn_racer_hss0115': ('sega/saturn/arcade-racer/exports/hss0115', 38),
+    'saturn_racer_hss0141': ('sega/saturn/arcade-racer/exports/hss0141', 38),
+    'coleco_super_action': ('coleco/colecovision/super-action-controller/exports/us', 26),
+    'coleco_wheel': ('coleco/colecovision/expansion-2/exports/us', 38),
+    'coleco_roller': ('coleco/colecovision/roller-controller/exports/us', 38),
+    'genesis_activator': ('sega/genesis/activator/exports/ring', 90),
 }
 SKIP = ('print', 'label', 'mark', 'decal', 'cavity', 'logo', 'word', 'legend', 'text', 'screw', 'pin', 'contact')
 # A hull keeps the points furthest along these: a box's faces, edges and corners, and a ring round each axis.

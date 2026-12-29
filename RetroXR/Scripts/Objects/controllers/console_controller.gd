@@ -1,6 +1,8 @@
 ## ConsoleController -- the console makers' own special controllers: Sega's arcade stick, Twin Stick, fishing rod and
 ## Race Controller for the Dreamcast, its Mission Sticks for the Saturn and Sports Pad and paddle for the Master System;
 ## the PC Engine's six-button pads; the Jaguar's ProController; and Atari's driving controller, Trak-Ball and keypads.
+## The Saturn's Arcade Racers and the ColecoVision's Super Action Controller, steering wheel (ColecoWheel) and Roller
+## Controller (ColecoRoller) too.
 ##
 ## `kind` (set before _ready) picks the row of KINDS: which part of the model is which input, by its core's own map, and
 ## what a hand can take hold of (ControlHandles). docs/dev/console-controllers.md.
@@ -65,10 +67,28 @@ const _KEYPAD := {"systemid": "atari2600", "devices": ["keyboard"], "plug": "de9
 const _SPORTS := {"systemid": "mastersystem", "devices": ["sports pad"], "plug": "de9", "left": "ball", "ball": "speed",
 	"buttons": {"Button1": [_B, 1.2], "Button2": [_A, 1.2]}, "handles": [{"node": "Ball", "kind": "ball"}], "mass": 0.7}
 
+const _RACER_LEFT := Vector3(-0.0652, -0.5813, -0.8111)
+const _RACER := {
+	"systemid": "saturn", "devices": ["arcade racer"], "plug": _SATURN_PLUG, "left": "wheel",
+	"box": [-117, 117, 0, 129, -134, 97], "top": 262, "mass": 1.6,
+	"buttons": {"ButtonA": [_B, 1.6, Vector3(0.0635, -0.5734, -0.8168)], "ButtonB": [_A, 1.6, Vector3(0.0735, -0.6361, -0.7681)],
+		"ButtonC": [_R, 1.6, Vector3(0.0652, -0.5813, -0.8111)], "ButtonX": [_Y, 1.6, Vector3(-0.0635, -0.5734, -0.8168)],
+		"ButtonY": [_X, 1.6, Vector3(-0.0735, -0.6361, -0.7681)], "ButtonZ": [_L, 1.6, _RACER_LEFT],
+		"ButtonStart": [_START, 1.0, Vector3(0, -0.5403, -0.8415)],
+		"PaddleL": [_L2, 2.4, Vector3(0, 0.5403, 0.8415)], "PaddleR": [_R2, 2.4, Vector3(0, 0.5403, 0.8415)]},
+	"handles": [{"node": "Wheel", "kind": "wheel", "axis": Vector3(0, 0.5735, 0.8192), "deg": 60.0, "ring": 122.0, "squeeze": true,
+		"fingers_left": {"trigger": _L2, "ax_button": _Y, "by_button": _X}, "fingers_right": {"trigger": _R2, "ax_button": _B, "by_button": _A}}],
+}
+const _SAC_TRIGGER := Vector3(-0.2924, -0.1186, 0.9489)
+const _SAC_KEY := Vector3(0, -0.9923, -0.124)
+const _ROLLER_BUTTON := Vector3(0, -0.9936, -0.1127)
+
 ## box: the body, x x y y z z, mm; top: the pointer's box's height. plug: ConsoleMouse._own_plug's insert, "de9" or [] (the
 ## PC Engine's). left, right: what a thumbstick is here. buttons: part -> [bit, travel in mm, the way in]. codes: per port,
 ## the keys the core reads for the bits from KEY_SHIFT up. alias: a hand's bit -> this controller's. handles: ControlHandles;
-## `fingers`: the squeezing hand's own buttons. slides: a switch; `built`: the model is drawn with it on.
+## `fingers`: the squeezing hand's own buttons. slides: a switch; `built`: the model is drawn with it on; `places`: it has
+## more than two. scene: its own, for a class of its own. axes: a bit from KEY_SHIFT up that is an analog axis in full.
+## spinner: what gearcoleco calls it, and its pulses for a turn of `node` or a `meter` of the ball: estimated, no figure found.
 const KINDS := {
 	"dc_arcade_stick": {"label": "Dreamcast Arcade Stick (HKT-7300)", "systemid": "dreamcast", "devices": ["arcade stick", "ascii stick"],
 		"plug": _DC_PLUG, "left": "dpad", "box": [-149, 149, -2, 55, 0, 223], "top": 105, "mass": 1.4,
@@ -138,12 +158,42 @@ const KINDS := {
 		"slides": [{"node": "ModeSwitch", "to": Vector3(0, 0, -5), "ball": true, "start": true, "off": "joystick"}], "handles": [{"node": "Ball", "kind": "ball"}]},
 	"a2600_keypad": {"label": "Keyboard Controller (CX50)", "of": _KEYPAD, "box": [-38, 44, 0, 20, -110, 49], "top": 23, "mass": 0.15},
 	"a2600_kids": {"label": "Kid's Controller (CX23)", "of": _KEYPAD, "box": [-93, 58, 0, 31, -122, 69], "top": 34, "mass": 0.3},
+	"saturn_racer_us": {"label": "Arcade Racer (80107)", "of": _RACER},
+	"saturn_racer_hss0115": {"label": "Arcade Racer (HSS-0115, Japan)", "of": _RACER},
+	"saturn_racer_hss0141": {"label": "Arcade Racer (HSS-0141, Japan)", "of": _RACER},
+	"coleco_super_action": {"label": "Super Action Controller (2491)", "systemid": "colecovision", "devices": [], "plug": "de9", "left": "dpad", "right": "roller",
+		"box": [-49, 49, 0, 173, -76, 96], "top": 217, "mass": 0.5,
+		"spinner": {"core": "Super Action Controller", "node": "Roller", "turn": 24.0},
+		"buttons": {"Trigger1": [_B, 2.4, _SAC_TRIGGER], "Trigger2": [_A, 2.4, _SAC_TRIGGER], "Trigger3": [18, 2.4, _SAC_TRIGGER], "Trigger4": [19, 2.4, _SAC_TRIGGER],
+			"Key1": [_Y, 0.8, _SAC_KEY], "Key2": [_X, 0.8, _SAC_KEY], "Key3": [_L, 0.8, _SAC_KEY], "Key4": [_R, 0.8, _SAC_KEY], "Key5": [_L2, 0.8, _SAC_KEY],
+			"Key6": [_R2, 0.8, _SAC_KEY], "Key7": [_L3, 0.8, _SAC_KEY], "Key8": [_R3, 0.8, _SAC_KEY], "Key9": [16, 0.8, _SAC_KEY], "Key10": [_START, 0.8, _SAC_KEY],
+			"Key11": [17, 0.8, _SAC_KEY], "Key12": [_SEL, 0.8, _SAC_KEY]},
+		"axes": {16: "aly", 17: "alx", 18: "ary", 19: "arx"}, "typed": {"Key10": KEY_MINUS, "Key11": KEY_0, "Key12": KEY_EQUAL},
+		"alias": {_L2: _B, _R2: _A, _L: 18, _R: 19},
+		"handles": [{"node": "Stick", "kind": "stick", "to": "dpad", "deg": 8.0, "at": [Vector3(0, 20, 0), Vector3(0, 48, 0)]},
+			{"node": "Roller", "kind": "roller", "axis": Vector3(0, -0.124, 0.9923), "radius": 14.4}]},
+	"coleco_wheel": {"label": "Expansion Module #2 (2413)", "scene": "coleco_wheel", "systemid": "colecovision", "devices": [], "plug": "de9", "left": "turn",
+		"box": [-140, 140, 0, 106, -178, 13], "top": 160, "mass": 1.3,
+		"spinner": {"core": "Wheel Controller", "node": "Wheel", "turn": 96.0},
+		"buttons": {}, "bits": 1 << _B, "alias": {_A: _B, _R2: _B, _L2: _B},
+		"handles": [{"node": "Wheel", "kind": "wheel", "axis": Vector3(0, 0.9253, 0.3794), "ring": 82.0, "squeeze": true, "fingers": {"trigger": _B}}]},
+	"coleco_roller": {"label": "Roller Controller (2492)", "scene": "coleco_roller", "systemid": "colecovision", "devices": [], "plug": "de9", "left": "ball", "ball": "spinner",
+		"cord": "ConsoleCordExit", "box": [-165, 165, 0, 79, -206, 2], "top": 90, "mass": 1.2,
+		"spinner": {"core": "Roller Controller", "meter": 500.0},
+		"buttons": {"Button1": [_B, 1.5, _ROLLER_BUTTON], "Button2": [_A, 1.5, _ROLLER_BUTTON], "Button3": [17, 1.5, _ROLLER_BUTTON], "Button4": [16, 1.5, _ROLLER_BUTTON]},
+		"alias": {_L2: _B, _R2: _A, _X: 16, _Y: 17}, "handles": [{"node": "Ball", "kind": "ball"}],
+		"slides": [{"node": "Switch", "to": Vector3(-6.2, 0, 0), "places": 3}]},
 }
 
 ## What a thumbstick turns a knob at, rad/s; and rolls a ball at, m/s.
 const KNOB_RATE := 5.0
 const SPIN_RATE := 6.0
 const BALL_RATE := 0.45
+const WHEEL_RATE := 5.0
+const ROLLER_RATE := 8.0
+## The most pulses a spinner owes, and gives in one of the core's frames.
+const PULSES_OWED := 40.0
+const PULSES_MOST := 12
 ## The ball's surface speed that reads as a full lean, and the least that is a direction in joystick mode, m/s.
 const BALL_FULL := 0.6
 const BALL_STEP := 0.05
@@ -213,6 +263,14 @@ static func spec_of(of_kind: String) -> Dictionary:
 	return row
 
 
+## A new one, before _ready.
+static func make(of_kind: String) -> ConsoleController:
+	var scene := str((KINDS.get(of_kind, {}) as Dictionary).get("scene", "console_controller"))
+	var pad := (load("res://Scenes/Objects/controllers/%s.tscn" % scene) as PackedScene).instantiate() as ConsoleController
+	pad.kind = of_kind
+	return pad
+
+
 static func model_of(of_kind: String) -> String:
 	return MODEL % of_kind
 
@@ -278,7 +336,7 @@ func _build() -> void:
 	aim_at.position = Vector3(0.0, (tall - size.y) * 0.5, 0.0)
 	for side: Array in [["HandRight", 1.0], ["HandLeft", -1.0]]:
 		(get_node(str(side[0])) as Node3D).position = Vector3(float(side[1]) * (size.x * 0.5 - 0.015), 0.0, 0.0)
-	var cord := model.find_child("CordExit", true, false) as Node3D
+	var cord := model.find_child(str(_spec.get("cord", "CordExit")), true, false) as Node3D
 	if cord != null:
 		(get_node("CableAttachPoint") as Node3D).position = _frame_of(cord).origin
 	var seat := model.find_child("VmuSeat", true, false) as Node3D
@@ -292,7 +350,7 @@ func _build() -> void:
 
 func _cache_meshes() -> void:
 	_anim.buttons.clear()
-	_own = 0
+	_own = int(_spec.get("bits", 0))
 	var rows: Dictionary = _spec["buttons"]
 	for stem: String in rows:
 		var row: Array = rows[stem]
@@ -391,7 +449,7 @@ func _build_slides() -> void:
 	for row: Dictionary in _spec.get("slides", []):
 		var stem := str(row["node"])
 		if not switches.has(stem):
-			switches[stem] = 0.5 if row.has("speed") else bool(row.get("start", false))
+			switches[stem] = 0.5 if row.has("speed") else (0.0 if row.has("places") else bool(row.get("start", false)))
 		var part := _part(stem)
 		var knob := ControlPoke._contact_mesh(part) if part != null else null
 		if knob == null:
@@ -411,9 +469,9 @@ func _build_slides() -> void:
 		slide.name = "Slide" + stem
 		slide.axis_local = way.normalized()
 		slide.travel = way.length()
-		slide.steps = 0 if row.has("speed") else 2
+		slide.steps = 0 if row.has("speed") else int(row.get("places", 2))
 		slide.engage_radius = 0.008
-		slide.mouse_drag = row.has("speed")
+		slide.mouse_drag = row.has("speed") or row.has("places")
 		var shape := CollisionShape3D.new()
 		var solid := BoxShape3D.new()
 		solid.size = Vector3(0.007, 0.012, 0.007)
@@ -566,7 +624,7 @@ func _map(btn: int, l: Vector2, r: Vector2) -> Dictionary:
 	_r2 = _squeezed(_R2, btn)
 	for row: Dictionary in _spec.get("handles", []):
 		var h := _by_node.get(str(row["node"])) as ControlHandles.Handle
-		if h == null or not h.held() or h.kind == &"ball":
+		if h == null or not h.held() or h.rubbed():
 			continue
 		btn |= _fingers(h, row, delta)
 		match str(row.get("to", "")):
@@ -590,11 +648,16 @@ func _map(btn: int, l: Vector2, r: Vector2) -> Dictionary:
 			l = Vector2(knob.angle / knob.limit, 0.0)
 		"spin":
 			l = Vector2(_spin(l.x, delta), 0.0)
+		"turn":
+			var free: ControlHandles.Handle = _handles.handles[0]
+			if not free.held():
+				free.turn(l.x * WHEEL_RATE * delta)
+			l = Vector2.ZERO
 		"ball":
 			var ball: ControlHandles.Handle = _handles.handles[0]
 			ball.roll += l * BALL_RATE * delta
 			l = (ball.roll / maxf(delta, 0.001) / BALL_FULL).limit_length(1.0)
-			_count += ball.roll * BALL_COUNTS
+			_count += ball.roll * float((_spec.get("spinner", {}) as Dictionary).get("meter", BALL_COUNTS))
 			if not ball_reads_as_ball():
 				btn |= _ways(ball.roll / maxf(delta, 0.001))
 				l = Vector2.ZERO
@@ -606,9 +669,17 @@ func _map(btn: int, l: Vector2, r: Vector2) -> Dictionary:
 		"throttle":
 			_throttle = clampf(_throttle - r.y * THROTTLE_RATE * delta, -1.0, 1.0)
 			r = Vector2(0.0, _throttle)
+		"roller":
+			(_by_node["Roller"] as ControlHandles.Handle).turn(r.x * ROLLER_RATE * delta)
+			r = Vector2.ZERO
 		_:
 			if not _spec.has("motion"):
 				r = Vector2.ZERO
+	if _spec.has("spinner"):
+		var turned := _by_node.get(str(_spec["spinner"].get("node", ""))) as ControlHandles.Handle
+		if turned != null:
+			_count.x += turned.turned / TAU * float(_spec["spinner"]["turn"])
+		_count = _count.clampf(-PULSES_OWED, PULSES_OWED)
 	if _spec.has("reel"):
 		var crank := _by_node.get("Crank") as ControlHandles.Handle
 		if crank != null:
@@ -707,13 +778,14 @@ func _swing(r: Vector2) -> Vector2:
 
 ## A keypad from a real keyboard's digits, - and =, while this has the keyboard.
 func _typed_keys() -> int:
-	if not _spec.has("codes") or _capture == null or not _capture.is_active():
+	if not (_spec.has("codes") or _spec.has("typed")) or _capture == null or not _capture.is_active():
 		return 0
 	var out := 0
 	var rows: Dictionary = _spec["buttons"]
 	for stem: String in rows:
 		if stem.begins_with("Key"):
 			var key := KEY_MINUS if stem == "KeyStar" else (KEY_EQUAL if stem.length() > 4 else KEY_0 + int(stem.right(1)))
+			key = int((_spec.get("typed", {}) as Dictionary).get(stem, key))
 			if Input.is_physical_key_pressed(key):
 				out |= 1 << int(rows[stem][0])
 	return out
@@ -737,6 +809,9 @@ func _deliver_joypad(pad: Dictionary) -> void:
 		btn = _with_mode(btn)
 	if _spec.has("codes"):
 		_send_keys(btn >> KEY_SHIFT)
+	for bit: int in _spec.get("axes", {}):
+		if (btn >> bit) & 1:
+			pad[_spec["axes"][bit]] = int(ANALOG_SCALE)
 	pad["btn"] = btn & RETROPAD
 	last_sent = pad.duplicate()
 	last_sent.merge({"l2": _l2, "r2": _r2, "keys": btn >> KEY_SHIFT})
@@ -745,6 +820,9 @@ func _deliver_joypad(pad: Dictionary) -> void:
 		lib.SetJoypadTriggers(_port_index, int(_l2 * ANALOG_SCALE), int(_r2 * ANALOG_SCALE))
 	if _spec.get("ball", "") == "mouse" and ball_reads_as_ball():
 		_deliver_ball(pad, lib)
+		return
+	if _spec.has("spinner"):
+		_deliver_spinner(pad, lib)
 		return
 	super._deliver_joypad(pad)
 
@@ -761,6 +839,56 @@ func _deliver_ball(pad: Dictionary, lib: Variant) -> void:
 	if step != Vector2i.ZERO:
 		lib.SetMouseState(_port_index, step.x, step.y, 0)
 	lib.SetJoypadState(_port_index, pad["btn"], 0, 0, 0, 0)
+
+
+## The pad, and the spinner's pulses as the mouse gearcoleco reads one from, on port 1 only. Over netplay, whose frames
+## have no mouse, the spinner does nothing.
+func _deliver_spinner(pad: Dictionary, lib: Variant) -> void:
+	pad = _connected_system.filter_port_input(_port_index, pad)
+	var step := _pulses(get_process_delta_time())
+	if NetworkManager.netplay_route(_connected_system, _port_index, pad) or lib == null:
+		return
+	if step != Vector2i.ZERO and _port_index == 0:
+		last_sent["dx"] = mouse_for(step.x)
+		last_sent["dy"] = mouse_for(step.y)
+		lib.SetMouseState(0, last_sent["dx"], last_sent["dy"], 0)
+	lib.SetJoypadState(_port_index, pad["btn"], pad["alx"], pad["aly"], pad["arx"], pad["ary"])
+
+
+## The whole pulses due in this frame of the core's.
+func _pulses(delta: float) -> Vector2i:
+	_since += delta
+	if _since < CORE_FRAME:
+		return Vector2i.ZERO
+	_since = fmod(_since, CORE_FRAME)
+	var step := Vector2i(_count).clampi(-PULSES_MOST, PULSES_MOST)
+	_count -= Vector2(step)
+	return step
+
+
+## The mouse counts that a game counts as this many pulses. Each read of the port takes a quarter of the count from the
+## core, in whole numbers, and is a pulse while that is not nothing: the BIOS's scan makes two, then its interrupt
+## routine one for each it counts.
+static func mouse_for(pulses: int) -> int:
+	if pulses == 0:
+		return 0
+	var need := 0
+	for i in absi(pulses) + 2:
+		var n := maxi(4, need)
+		while n - n / 4 < need:
+			n += 1
+		need = n
+	return need * signi(pulses)
+
+
+## What gearcoleco's "Spinner Support" is with this in port 1, "" for nothing of its (ForcedCoreOptions.coleco_spinner).
+func spinner_option() -> String:
+	return str((_spec.get("spinner", {}) as Dictionary).get("core", ""))
+
+
+func _tell_spinner(machine: RetroSystem) -> void:
+	if _spec.has("spinner") and is_instance_valid(machine):
+		machine.refresh_coleco_spinner.call_deferred()
 
 
 func _with_turbo(btn: int) -> int:
@@ -797,6 +925,7 @@ func on_plugged_in(system: RetroSystem, port_index: int) -> void:
 	super.on_plugged_in(system, port_index)
 	_count = Vector2.ZERO
 	_owed = 0.0
+	_tell_spinner(system)
 	_core_on = system.is_powered_on
 	if _core_on:
 		_core_six = str(system.core_option_values().get("pce_default_joypad_type_p%d" % (port_index + 1), "")).begins_with("6")
@@ -804,6 +933,7 @@ func on_plugged_in(system: RetroSystem, port_index: int) -> void:
 
 func on_unplugged() -> void:
 	_send_keys(0)
+	_tell_spinner(_connected_system)
 	super.on_unplugged()
 
 
