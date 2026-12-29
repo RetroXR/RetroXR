@@ -53,7 +53,7 @@ func _ready() -> void:
 		var rest := _zone("PadWell%d" % (i + 1), 0.08)
 		rest.snap_require = ColecoWheel.PAD_GROUP
 		rest.add_to_group(ScenePersistence.MOD_ZONE_GROUP)
-		rest.position = _frame_of(well).origin + Vector3.UP * ColecoWheel.PAD_MID * MM
+		rest.transform = ColecoWheel.pad_seat(Basis.IDENTITY, _frame_of(well).origin)
 
 
 func _zone(called: String, reach: float) -> XRToolsSnapZone:

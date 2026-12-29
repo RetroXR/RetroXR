@@ -10,9 +10,10 @@ extends ConsoleController
 
 const PEDAL_SCENE := "res://Scenes/Objects/controllers/coleco_pedal.tscn"
 const SNAP_ZONE := "res://addons/godot-xr-tools/objects/snap_zone.tscn"
-## The hand controller's group (the mod that makes one adds it), its middle over its bottom, and the well's slope.
+## The hand controller's group (the mod that makes one adds it), its key pad's middle from its own (mm; the well
+## anchors mark that), and the well's slope.
 const PAD_GROUP := "colecovision_pad"
-const PAD_MID := 12.6
+const PAD_KEYS := Vector3(0.0, 9.85, 35.3)
 const WELL_UP := Vector3(0.0, 0.8969, 0.4422)
 ## The real cord's length is not known.
 const PEDAL_CORD := 1.5
@@ -48,11 +49,16 @@ func _ready() -> void:
 	_pedal_zone.snap_filter = func(obj: Node3D) -> bool: return obj == _pedal and not is_instance_valid(_pad_zone.picked_up_object)
 	var anchor := _part("WellAnchor")
 	var at := _frame_of(anchor).origin if anchor != null else _well.origin
-	_pad_zone = _zone("ShiftWell", Transform3D(Basis(Vector3.RIGHT, WELL_UP, Vector3.RIGHT.cross(WELL_UP)), at + WELL_UP * PAD_MID * MM))
+	_pad_zone = _zone("ShiftWell", pad_seat(Basis(Vector3.RIGHT, WELL_UP, Vector3.RIGHT.cross(WELL_UP)), at))
 	_pad_zone.add_to_group(ScenePersistence.MOD_ZONE_GROUP)
 	_pad_zone.snap_require = PAD_GROUP
 	_pad_zone.snap_filter = func(_obj: Node3D) -> bool: return not pedal_in_well()
 	_set_out_pedal.call_deferred()
+
+
+## Where a hand controller turned by `turn` has its key pad's middle at `keys`.
+static func pad_seat(turn: Basis, keys: Vector3) -> Transform3D:
+	return Transform3D(turn, keys - turn * PAD_KEYS * MM)
 
 
 func _zone(called: String, at: Transform3D) -> XRToolsSnapZone:

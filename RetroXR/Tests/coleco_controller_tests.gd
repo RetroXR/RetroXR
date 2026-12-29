@@ -12,7 +12,7 @@
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 46
+const EXPECTED_CASES := 48
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PAD := preload("res://Scenes/Objects/controllers/retro_controller.tscn")
 const ROOM := "__coleco_controller_tests"
@@ -188,6 +188,8 @@ func _wheel() -> void:
 	var cap := pedal.find_child("PedalCap", true, false) as Node3D
 	var well := pad.find_child("WellAnchor", true, false) as Node3D
 	_ok(cap.global_position.distance_to(well.global_position) < 0.12, "wheel/and lies where the model has it", str(cap.global_position.distance_to(well.global_position)))
+	var shift := pad.get("_pad_zone") as Node3D
+	_ok((shift.global_transform * (ColecoWheel.PAD_KEYS * 0.001)).distance_to(well.global_position) < 0.0005, "wheel/a hand controller in the well has its key pad on the mark")
 	var hand := await _hand_node()
 	pad.set_hands([hand] as Array[Node3D])
 	var wheel: ControlHandles.Handle = pad.get("_by_node")["Wheel"]
@@ -251,6 +253,12 @@ func _pad_in(roller: ColecoRoller, i: int) -> RetroController:
 
 func _roller() -> void:
 	var pad := await _seated("coleco_roller") as ColecoRoller
+	var off := 0.0
+	for i in [1, 2]:
+		var rest := pad.get_node("PadWell%d" % i) as Node3D
+		var mark := pad.find_child("Well%dAnchor" % i, true, false) as Node3D
+		off = maxf(off, (rest.global_transform * (ColecoWheel.PAD_KEYS * 0.001)).distance_to(mark.global_position))
+	_ok(off < 0.0005, "roller/a hand controller in a well has its key pad on the mark", str(off))
 	var sys := pad.get_connected_system()
 	var lib: Variant = _lib(sys)
 	pad.set_process(false)
