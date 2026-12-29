@@ -4,7 +4,7 @@
 ##         --system=dreamcast "--rom=<disc>" --keyboard=dc_us:0 --mouse=dreamcast:1 --shots=<dir> \
 ##         "--steps=40 shot;41 key 13;43 shot;45 move 60 0;46 shot;47 click;49 shot"
 ##
-## --keyboard, --mouse and --controller are <kind>:<port>, a USB one's port counted from USB_SLOT_BASE. A step is a time in seconds
+## --keyboard, --mouse and --controller are <kind>:<port> (or dreamcast_maracas:<port>), a USB one's port counted from USB_SLOT_BASE. A step is a time in seconds
 ## after the core is up, then: `key <retro code>` (held 0.15 s), `move <dx> <dy>` (counts, fed as a real mouse's),
 ## `click` (left, 0.15 s), `pad <bits> <lx> <ly> <rx> <ry> <seconds>` (a hand's RetroPad, the sticks -1..1), `shot`. A picture is also saved every ten seconds.
 ##
@@ -46,7 +46,7 @@ func _run() -> void:
 	await get_tree().process_frame
 	var board: ConsoleKeyboard = null
 	var mouse: ConsoleMouse = null
-	var pad: ConsoleController = null
+	var pad: RetroController = null
 	if _args.has("keyboard"):
 		var k: PackedStringArray = _args["keyboard"].split(":")
 		board = (load("res://Scenes/Objects/peripherals/console_keyboard.tscn") as PackedScene).instantiate()
@@ -59,8 +59,10 @@ func _run() -> void:
 		await _seat(sys, mouse, int(m[1]))
 	if _args.has("controller"):
 		var c: PackedStringArray = _args["controller"].split(":")
-		pad = (load("res://Scenes/Objects/controllers/console_controller.tscn") as PackedScene).instantiate()
-		pad.kind = c[0]
+		var maracas := c[0] == "dreamcast_maracas"
+		pad = (load("res://Scenes/Objects/controllers/%s.tscn" % ("dreamcast_maracas" if maracas else "console_controller")) as PackedScene).instantiate()
+		if not maracas:
+			(pad as ConsoleController).kind = c[0]
 		await _seat(sys, pad, int(c[1]))
 
 	sys.call("toggle_power")

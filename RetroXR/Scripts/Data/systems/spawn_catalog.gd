@@ -215,6 +215,7 @@ const _PERIPHERALS: Dictionary = {
 		{"kind": "peripheral", "label": "Twin Stick (HKT-7500)", "spawn": "console_controller:dc_twin_stick"},
 		{"kind": "peripheral", "label": "Fishing Controller (HKT-8700)", "spawn": "console_controller:dc_fishing"},
 		{"kind": "peripheral", "label": "Race Controller (HKT-7400)", "spawn": "console_controller:dc_race"},
+		{"kind": "peripheral", "label": "Maracas (HKT-9700)", "spawn": "dreamcast_maracas"},
 	],
 	# The Xbox's, which goes into a CONTROLLER too, two to a pad. Not where its
 	# games save — that is the hard disk in the console — but where a save is

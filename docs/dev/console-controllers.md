@@ -25,6 +25,14 @@ for the buttons on it, and the controller is then not picked up there. Buttons a
 hand on a handle presses nothing under its fingertip (`ControlPoke.busy`) and has no laser (`PokeTip.engage`). **The
 feel numbers are estimated: no headset has tried them.**
 
+**The maracas** (HKT-9700, `DreamcastMaracas`, spawn and save type `dreamcast_maracas`, flycast's Maracas) are three
+bodies of one class. The bar is the object: it has the cord, the plug and the port, builds the two maracas beside it and
+frees them, and its entry in a save holds where they lie (`maracas`). Each maraca's cord ends in the bar with its sensor
+box riding the middle. A swing past `SHAKE_ON` (or the trigger) is the shake, B for the right one and A for the left; A or
+X on the hand is its button, START and X; its place is a stick, measured from the player's head (`place_of`). With one in
+a hand the other is reported lost. The bar sends one frame for both. A mod dresses all three by `role` (`bar`, `right`,
+`left`), a maraca's own `SensorBox` child before `_ready`.
+
 **L2 and R2 as analog buttons.** `Libretro.SetJoypadTriggers(port, l2, r2)` is what a core gets when it asks for one
 that way (the wheel's levers, the reel). 0 there, and every other button, is the button in full.
 
@@ -46,4 +54,5 @@ In a real game (`DevTools/input/console_input_probe --controller=<kind>:<port>`)
 - Arcade stick: Quake III Arena, START, A and the stick work the menus.
 - Mission Stick: The Need for Speed, START, A and the stick work the menus (with the core fix).
 - Race Controller: Quake III Arena, START, + and - work the menus.
+- Maracas: Quake III Arena, START and the right one's shake work the menus. Their places are not checked (no Samba de Amigo).
 - **Not checked:** the wheel, levers, reel and Twin Stick in a game that reads them, and every other kind in any game.
