@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://yq4alkjc3bl"
-path="res://.godot/imported/console_keyboard_ps2_jp_428715.webp-09906f1b5cb07bd5fdcc2db9f85f4070.ctex"
+path.s3tc="res://.godot/imported/console_keyboard_ps2_jp_428715.webp-09906f1b5cb07bd5fdcc2db9f85f4070.s3tc.ctex"
+path.etc2="res://.godot/imported/console_keyboard_ps2_jp_428715.webp-09906f1b5cb07bd5fdcc2db9f85f4070.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/console_keyboard_ps2_jp_428715.webp"
-dest_files=["res://.godot/imported/console_keyboard_ps2_jp_428715.webp-09906f1b5cb07bd5fdcc2db9f85f4070.ctex"]
+dest_files=["res://.godot/imported/console_keyboard_ps2_jp_428715.webp-09906f1b5cb07bd5fdcc2db9f85f4070.s3tc.ctex", "res://.godot/imported/console_keyboard_ps2_jp_428715.webp-09906f1b5cb07bd5fdcc2db9f85f4070.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dfmyvpjewqm5j"
-path="res://.godot/imported/console_mouse_saturn_white_dcb9e9.webp-c3e2466fea33b00a77fc4db78adaf08d.ctex"
+path.s3tc="res://.godot/imported/console_mouse_saturn_white_dcb9e9.webp-c3e2466fea33b00a77fc4db78adaf08d.s3tc.ctex"
+path.etc2="res://.godot/imported/console_mouse_saturn_white_dcb9e9.webp-c3e2466fea33b00a77fc4db78adaf08d.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/console_mouse_saturn_white_dcb9e9.webp"
-dest_files=["res://.godot/imported/console_mouse_saturn_white_dcb9e9.webp-c3e2466fea33b00a77fc4db78adaf08d.ctex"]
+dest_files=["res://.godot/imported/console_mouse_saturn_white_dcb9e9.webp-c3e2466fea33b00a77fc4db78adaf08d.s3tc.ctex", "res://.godot/imported/console_mouse_saturn_white_dcb9e9.webp-c3e2466fea33b00a77fc4db78adaf08d.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

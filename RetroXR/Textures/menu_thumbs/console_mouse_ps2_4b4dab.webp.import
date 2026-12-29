@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cf8lddvo1qvyu"
-path="res://.godot/imported/console_mouse_ps2_4b4dab.webp-c8e092fb5c227bb5835ed806b18e93f9.ctex"
+path.s3tc="res://.godot/imported/console_mouse_ps2_4b4dab.webp-c8e092fb5c227bb5835ed806b18e93f9.s3tc.ctex"
+path.etc2="res://.godot/imported/console_mouse_ps2_4b4dab.webp-c8e092fb5c227bb5835ed806b18e93f9.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/console_mouse_ps2_4b4dab.webp"
-dest_files=["res://.godot/imported/console_mouse_ps2_4b4dab.webp-c8e092fb5c227bb5835ed806b18e93f9.ctex"]
+dest_files=["res://.godot/imported/console_mouse_ps2_4b4dab.webp-c8e092fb5c227bb5835ed806b18e93f9.s3tc.ctex", "res://.godot/imported/console_mouse_ps2_4b4dab.webp-c8e092fb5c227bb5835ed806b18e93f9.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

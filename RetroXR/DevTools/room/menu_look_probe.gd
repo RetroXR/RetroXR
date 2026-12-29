@@ -404,6 +404,22 @@ static func _is_mod_token(token: String) -> bool:
 	return mod_id.search(token) != null or token.begins_with("mod:")
 
 
+## A new picture's import settings, before the editor first sees it: left to itself it
+## imports as Lossless, four times the memory (texture_import_tests thumbs/). The editor
+## fills in the rest. One already imported keeps its own.
+func _import_compressed(picture: String) -> void:
+	var path := picture + ".import"
+	if FileAccess.file_exists(path):
+		return
+	var cfg := ConfigFile.new()
+	cfg.set_value("remap", "importer", "texture")
+	cfg.set_value("params", "compress/mode", 2)
+	cfg.set_value("params", "mipmaps/generate", false)
+	var err := cfg.save(path)
+	if err != OK:
+		print("[lookprobe] could not write the import settings %s (%s)" % [path, error_string(err)])
+
+
 ## Write every token picture baked this run where the game ships them from.
 ## How many it left out.
 func _ship_pictures(tokens: Array = []) -> int:
@@ -427,6 +443,7 @@ func _ship_pictures(tokens: Array = []) -> int:
 			print("[lookprobe] could not write %s (%s)" % [token, error_string(err)])
 			skipped.append(token)
 			continue
+		_import_compressed(dir.path_join(MenuThumbBaker.shipped_name(token)))
 		wrote += 1
 	# And what each of those things loads, so a player's first look at a page
 	# reads them off the main thread (MenuThumbBaker.SHIPPED_LOADS). The game's

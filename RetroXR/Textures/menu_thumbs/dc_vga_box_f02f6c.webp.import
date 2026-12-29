@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://3olobd2r00we"
-path="res://.godot/imported/dc_vga_box_f02f6c.webp-4ade898359d26a2aaae7d2c0fd047137.ctex"
+path.s3tc="res://.godot/imported/dc_vga_box_f02f6c.webp-4ade898359d26a2aaae7d2c0fd047137.s3tc.ctex"
+path.etc2="res://.godot/imported/dc_vga_box_f02f6c.webp-4ade898359d26a2aaae7d2c0fd047137.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/dc_vga_box_f02f6c.webp"
-dest_files=["res://.godot/imported/dc_vga_box_f02f6c.webp-4ade898359d26a2aaae7d2c0fd047137.ctex"]
+dest_files=["res://.godot/imported/dc_vga_box_f02f6c.webp-4ade898359d26a2aaae7d2c0fd047137.s3tc.ctex", "res://.godot/imported/dc_vga_box_f02f6c.webp-4ade898359d26a2aaae7d2c0fd047137.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

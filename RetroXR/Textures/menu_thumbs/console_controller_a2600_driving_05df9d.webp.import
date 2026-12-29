@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c7qaijqj0rrj4"
-path="res://.godot/imported/console_controller_a2600_driving_05df9d.webp-84e700ef384d589688ef573a4e25b30a.ctex"
+path.s3tc="res://.godot/imported/console_controller_a2600_driving_05df9d.webp-84e700ef384d589688ef573a4e25b30a.s3tc.ctex"
+path.etc2="res://.godot/imported/console_controller_a2600_driving_05df9d.webp-84e700ef384d589688ef573a4e25b30a.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/console_controller_a2600_driving_05df9d.webp"
-dest_files=["res://.godot/imported/console_controller_a2600_driving_05df9d.webp-84e700ef384d589688ef573a4e25b30a.ctex"]
+dest_files=["res://.godot/imported/console_controller_a2600_driving_05df9d.webp-84e700ef384d589688ef573a4e25b30a.s3tc.ctex", "res://.godot/imported/console_controller_a2600_driving_05df9d.webp-84e700ef384d589688ef573a4e25b30a.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

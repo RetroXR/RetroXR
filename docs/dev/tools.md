@@ -155,6 +155,9 @@ shows, then the editor's import, and commit both folders:
     res://DevTools/room/menu_look_probe.tscn -- --pictures --ship --copies --no-mods --out=/tmp/ship
 ```
 
+A new picture gets its import settings from the ship step (VRAM Compressed, no mipmaps; `_import_compressed`, 2026-12-29). Before,
+Godot made each one Lossless and three batches in a row had to be corrected by hand after `texture_import_tests` went red.
+
 **A copy is frozen as it was built, and so is everything a picture adds to it.** A
 lead's copy holds its plugs' meshes by path (a file of their own is referred to where it
 is) and the stub of cord on each plug as a plain mesh at the place the rope had that cord

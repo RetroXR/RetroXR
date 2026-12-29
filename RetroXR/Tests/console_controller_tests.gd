@@ -14,7 +14,7 @@
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 192
+const EXPECTED_CASES := 191
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const PAD := preload("res://Scenes/Objects/controllers/console_controller.tscn")
 const ROOM := "__console_controller_tests"

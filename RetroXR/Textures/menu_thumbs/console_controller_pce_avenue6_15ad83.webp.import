@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dsngj72por8rl"
-path="res://.godot/imported/console_controller_pce_avenue6_15ad83.webp-cb5543ae2cff33132aa6eeb689a147bd.ctex"
+path.s3tc="res://.godot/imported/console_controller_pce_avenue6_15ad83.webp-cb5543ae2cff33132aa6eeb689a147bd.s3tc.ctex"
+path.etc2="res://.godot/imported/console_controller_pce_avenue6_15ad83.webp-cb5543ae2cff33132aa6eeb689a147bd.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/console_controller_pce_avenue6_15ad83.webp"
-dest_files=["res://.godot/imported/console_controller_pce_avenue6_15ad83.webp-cb5543ae2cff33132aa6eeb689a147bd.ctex"]
+dest_files=["res://.godot/imported/console_controller_pce_avenue6_15ad83.webp-cb5543ae2cff33132aa6eeb689a147bd.s3tc.ctex", "res://.godot/imported/console_controller_pce_avenue6_15ad83.webp-cb5543ae2cff33132aa6eeb689a147bd.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

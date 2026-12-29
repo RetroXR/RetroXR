@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://br5rcoqeuotij"
-path="res://.godot/imported/console_controller_sms_sports_us_7e0901.webp-9f7e545173810eb91d3b4e350a393da1.ctex"
+path.s3tc="res://.godot/imported/console_controller_sms_sports_us_7e0901.webp-9f7e545173810eb91d3b4e350a393da1.s3tc.ctex"
+path.etc2="res://.godot/imported/console_controller_sms_sports_us_7e0901.webp-9f7e545173810eb91d3b4e350a393da1.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/console_controller_sms_sports_us_7e0901.webp"
-dest_files=["res://.godot/imported/console_controller_sms_sports_us_7e0901.webp-9f7e545173810eb91d3b4e350a393da1.ctex"]
+dest_files=["res://.godot/imported/console_controller_sms_sports_us_7e0901.webp-9f7e545173810eb91d3b4e350a393da1.s3tc.ctex", "res://.godot/imported/console_controller_sms_sports_us_7e0901.webp-9f7e545173810eb91d3b4e350a393da1.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

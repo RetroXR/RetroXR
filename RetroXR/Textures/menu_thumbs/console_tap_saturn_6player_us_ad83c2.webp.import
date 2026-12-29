@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://6i7wrligwnwe"
-path="res://.godot/imported/console_tap_saturn_6player_us_ad83c2.webp-fd226981903cd7f92ea3ebdc241c088d.ctex"
+path.s3tc="res://.godot/imported/console_tap_saturn_6player_us_ad83c2.webp-fd226981903cd7f92ea3ebdc241c088d.s3tc.ctex"
+path.etc2="res://.godot/imported/console_tap_saturn_6player_us_ad83c2.webp-fd226981903cd7f92ea3ebdc241c088d.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/console_tap_saturn_6player_us_ad83c2.webp"
-dest_files=["res://.godot/imported/console_tap_saturn_6player_us_ad83c2.webp-fd226981903cd7f92ea3ebdc241c088d.ctex"]
+dest_files=["res://.godot/imported/console_tap_saturn_6player_us_ad83c2.webp-fd226981903cd7f92ea3ebdc241c088d.s3tc.ctex", "res://.godot/imported/console_tap_saturn_6player_us_ad83c2.webp-fd226981903cd7f92ea3ebdc241c088d.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

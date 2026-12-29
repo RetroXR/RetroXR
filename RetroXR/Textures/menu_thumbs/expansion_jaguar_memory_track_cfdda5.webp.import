@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dbjcrmbc035a"
-path="res://.godot/imported/expansion_jaguar_memory_track_cfdda5.webp-cfd5d17313ed100ba9516ff4aae92cb5.ctex"
+path.s3tc="res://.godot/imported/expansion_jaguar_memory_track_cfdda5.webp-cfd5d17313ed100ba9516ff4aae92cb5.s3tc.ctex"
+path.etc2="res://.godot/imported/expansion_jaguar_memory_track_cfdda5.webp-cfd5d17313ed100ba9516ff4aae92cb5.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Textures/menu_thumbs/expansion_jaguar_memory_track_cfdda5.webp"
-dest_files=["res://.godot/imported/expansion_jaguar_memory_track_cfdda5.webp-cfd5d17313ed100ba9516ff4aae92cb5.ctex"]
+dest_files=["res://.godot/imported/expansion_jaguar_memory_track_cfdda5.webp-cfd5d17313ed100ba9516ff4aae92cb5.s3tc.ctex", "res://.godot/imported/expansion_jaguar_memory_track_cfdda5.webp-cfd5d17313ed100ba9516ff4aae92cb5.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
