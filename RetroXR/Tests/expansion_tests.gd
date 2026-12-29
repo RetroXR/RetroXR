@@ -213,6 +213,9 @@ func _run_passslot() -> void:
 	cd.restore_media_in_slot(track, 1)
 	await _wait(5)
 	_ok(absf(cd.to_local(track.global_position).x) < 0.001 and cd.to_local(track.global_position).y > 0.0, "passslot/ it stands in the slot")
+	var floor_y: float = cd._bays[1].position.y - MediaDimensions.cart_size("atarijaguar").y * 0.5
+	var foot_y := cd.to_local(track.global_position).y - track.size().y * 0.5
+	_ok(absf(foot_y - floor_y) < 0.0005, "passslot/ its foot on the slot's floor (off by %.1f mm)" % ((foot_y - floor_y) * 1000.0))
 	await _bolt(jag, cd)
 	_ok(jag.expansion_ids() == ["jaguar_cd", "jaguar_memory_track"], "passslot/ joined to the console with the CD (got %s)" % [jag.expansion_ids()])
 	_ok(jag.all_forced_options("virtualjaguar").get("virtualjaguar_memory_track") == "enabled", "passslot/ the core is told it is in")

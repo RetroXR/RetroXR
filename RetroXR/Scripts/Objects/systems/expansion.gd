@@ -656,6 +656,11 @@ func _aim_connector(zone: XRToolsSnapZone) -> void:
 	if fixed is Vector3:
 		_connector.position = fixed
 		return
+	# In another unit's own slot it stands foot down, as a cartridge does.
+	if zone != null and zone.get_parent() is RetroExpansion:
+		var cart := MediaDimensions.cart_size(ExpansionCatalog.host_of(expansion_id))
+		_connector.position = Vector3(0.0, (cart.y - size().y) * 0.5, 0.0)
+		return
 	var lift := 0.0
 	if zone != null:
 		var n: Node = zone.get_parent()
@@ -1661,6 +1666,7 @@ func _build_pass_slot(s: Vector3) -> void:
 		foot = mouth.position - Vector3(0.0, _PASS_DEPTH, 0.0)
 	var bay := SNAP_ZONE_SCENE.instantiate() as XRToolsSnapZone
 	bay.name = "PassSlot"
+	bay.add_to_group(ExpansionPort.GROUP_CART_SLOT)
 	bay.snap_require = ExpansionPort.GROUP_EXPANSION
 	bay.snap_filter = func(obj: Node3D) -> bool:
 		return obj is RetroExpansion and ExpansionCatalog.passes_through((obj as RetroExpansion).expansion_id, expansion_id)
