@@ -34,6 +34,30 @@ func socket() -> AdapterAvPort:
 	return _socket
 
 
+## Whether `jack`, one of the box's own sockets, carries anything now: a box with a switch
+## (VgaBox) says no for the ones the switch leaves out.
+func jack_live(_jack: Port) -> bool:
+	return true
+
+
+## The adapter a socket is on: the first CompositeCable above it that answers host().
+static func of(jack: Node) -> CompositeCable:
+	var n: Node = jack.get_parent()
+	while n != null:
+		if n is CompositeCable and n.has_method("host"):
+			return n as CompositeCable
+		n = n.get_parent()
+	return null
+
+
+## The machine `jack` speaks for, or null: the adapter hangs loose, or the socket is switched out.
+static func device_of(jack: Port) -> Node3D:
+	var adapter := of(jack)
+	if adapter == null or (adapter is AvAdapter and not (adapter as AvAdapter).jack_live(jack)):
+		return null
+	return adapter.call("host") as Node3D
+
+
 ## The adapter's own plug moving changes which machine the lead in its socket
 ## belongs to. That lead holds the routing (and its record of who it last told is
 ## how a machine left behind hears of it), so it is made to resolve again once this

@@ -1,0 +1,247 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/cables/vga_box.gd" id="1_box"]
+[ext_resource type="Script" path="res://Scripts/Objects/cables/rca_plug.gd" id="2_plugscript"]
+[ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="4_pickhigh"]
+[ext_resource type="PackedScene" uid="uid://dh8grd7s3n8kg" path="res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn" id="5_snapgp"]
+[ext_resource type="Script" path="res://Scripts/Objects/cables/rca_plug.gd" id="6_dcplugscript"]
+[ext_resource type="Script" path="res://Scripts/Objects/widgets/vr_slider.gd" id="7_slider"]
+[ext_resource type="PackedScene" path="res://Scenes/Objects/cables/vga_port.tscn" id="8_vga"]
+[ext_resource type="Script" path="res://Scripts/Objects/cables/adapter_vga_port.gd" id="9_vgascript"]
+[ext_resource type="PackedScene" path="res://Scenes/Objects/cables/trs_port.tscn" id="10_trs"]
+[ext_resource type="Script" path="res://Scripts/Objects/cables/adapter_trs_port.gd" id="11_trsscript"]
+[ext_resource type="PackedScene" path="res://Scenes/Objects/cables/rca_port.tscn" id="12_rca"]
+[ext_resource type="Script" path="res://Scripts/Objects/cables/adapter_rca_port.gd" id="13_rcascript"]
+[ext_resource type="PackedScene" path="res://Scenes/Objects/cables/svideo_port.tscn" id="14_sv"]
+[ext_resource type="Script" path="res://Scripts/Objects/cables/adapter_svideo_port.gd" id="15_svscript"]
+
+[sub_resource type="PhysicsMaterial" id="PhysMat_plug"]
+bounce = 0.0
+friction = 0.8
+
+[sub_resource type="BoxMesh" id="BoxMesh_dc_body"]
+size = Vector3(0.028, 0.012, 0.03)
+
+[sub_resource type="StandardMaterial3D" id="Mat_dc_body"]
+albedo_color = Color(0.06, 0.06, 0.065, 1)
+roughness = 0.55
+
+[sub_resource type="BoxMesh" id="BoxMesh_dc_tongue"]
+size = Vector3(0.0194, 0.0058, 0.009)
+
+[sub_resource type="StandardMaterial3D" id="Mat_dc_tongue"]
+albedo_color = Color(0.72, 0.72, 0.7, 1)
+metallic = 0.9
+roughness = 0.35
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_plugfit"]
+size = Vector3(0.028, 0.012, 0.03)
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_avpointer"]
+radius = 0.024
+
+[sub_resource type="StandardMaterial3D" id="Mat_plate"]
+albedo_color = Color(0.2, 0.2, 0.21, 1)
+roughness = 0.4
+
+[sub_resource type="StandardMaterial3D" id="Mat_knob"]
+albedo_color = Color(0.55, 0.55, 0.57, 1)
+roughness = 0.5
+
+[sub_resource type="BoxMesh" id="Mesh_knob"]
+size = Vector3(0.004, 0.0035, 0.003)
+
+[sub_resource type="BoxShape3D" id="Shape_box"]
+size = Vector3(0.0989, 0.0291, 0.081)
+
+[sub_resource type="BoxShape3D" id="Shape_boxpointer"]
+size = Vector3(0.0989, 0.0291, 0.081)
+
+[sub_resource type="BoxShape3D" id="Shape_switch"]
+size = Vector3(0.014, 0.012, 0.008)
+
+[sub_resource type="BoxMesh" id="Mesh_Case"]
+size = Vector3(0.0859, 0.0291, 0.081)
+
+[sub_resource type="BoxMesh" id="Mesh_SvideoBoss"]
+size = Vector3(0.009, 0.016, 0.018)
+
+[sub_resource type="BoxMesh" id="Mesh_Plate"]
+size = Vector3(0.03, 0.0008, 0.016)
+
+[sub_resource type="BoxMesh" id="Mesh_SwitchDish"]
+size = Vector3(0.012, 0.006, 0.0006)
+
+; Sega's VGA Box (HKT-8100; VgaBox): the console's AV OUT plug, a short cord, and the box, at the
+; size and with the sockets of RetroXR-models sega/dreamcast/vga-box. PlugB0's frame is that model's,
+; less 14.55 mm in y (its case's middle): VGA and stereo on -X, S-Video and phonos on +X, the switch
+; on +Z, the lead out of -Z. The phonos stand out of the stand-in's side, where the model sinks them
+; in a slot.
+[node name="DcVgaBox" type="Node3D"]
+script = ExtResource("1_box")
+wire_color = Color(0.07, 0.07, 0.075, 1.0)
+
+[node name="PlugA0" type="RigidBody3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, -0.3)
+collision_layer = 4
+collision_mask = 196613
+physics_material_override = SubResource("PhysMat_plug")
+mass = 0.05
+linear_damp = 5.0
+angular_damp = 8.0
+freeze_mode = 1
+script = ExtResource("6_dcplugscript")
+connector = "dc_av_plug"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlugA0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.015)
+shape = SubResource("BoxShape3D_plugfit")
+
+[node name="PlugTip" type="MeshInstance3D" parent="PlugA0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.015)
+mesh = SubResource("BoxMesh_dc_body")
+surface_material_override/0 = SubResource("Mat_dc_body")
+
+[node name="Tongue" type="MeshInstance3D" parent="PlugA0/PlugTip"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.0195)
+mesh = SubResource("BoxMesh_dc_tongue")
+surface_material_override/0 = SubResource("Mat_dc_tongue")
+
+[node name="PointerArea" type="StaticBody3D" parent="PlugA0"]
+collision_layer = 1048576
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlugA0/PointerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.015)
+shape = SubResource("SphereShape3D_avpointer")
+
+[node name="PickableHighlight" type="Node3D" parent="PlugA0"]
+script = ExtResource("4_pickhigh")
+
+[node name="SnapGrabPoint" parent="PlugA0" instance=ExtResource("5_snapgp")]
+transform = Transform3D(1, 0, 0, 0, -1, 0, 0, 0, -1, 0, 0, 0)
+
+[node name="PlugB0" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.36)
+collision_layer = 4
+collision_mask = 196613
+physics_material_override = SubResource("PhysMat_plug")
+mass = 0.14
+linear_damp = 5.0
+angular_damp = 8.0
+freeze_mode = 1
+script = ExtResource("2_plugscript")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlugB0"]
+shape = SubResource("Shape_box")
+
+[node name="PlugTip" type="MeshInstance3D" parent="PlugB0"]
+visible = false
+mesh = SubResource("Mesh_knob")
+
+[node name="Shell" type="Node3D" parent="PlugB0"]
+
+[node name="Case" type="MeshInstance3D" parent="PlugB0/Shell"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0035, 0, 0)
+mesh = SubResource("Mesh_Case")
+surface_material_override/0 = SubResource("Mat_dc_body")
+
+[node name="SvideoBoss" type="MeshInstance3D" parent="PlugB0/Shell"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.04395, 0.00185, 0.0207)
+mesh = SubResource("Mesh_SvideoBoss")
+surface_material_override/0 = SubResource("Mat_dc_body")
+
+[node name="Plate" type="MeshInstance3D" parent="PlugB0/Shell"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0148, 0.012)
+mesh = SubResource("Mesh_Plate")
+surface_material_override/0 = SubResource("Mat_plate")
+
+[node name="SwitchDish" type="MeshInstance3D" parent="PlugB0/Shell"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0007, -0.0043, 0.0406)
+mesh = SubResource("Mesh_SwitchDish")
+surface_material_override/0 = SubResource("Mat_plate")
+
+[node name="CordExit" type="Node3D" parent="PlugB0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0004, -0.0405)
+
+[node name="PointerArea" type="StaticBody3D" parent="PlugB0"]
+collision_layer = 1048576
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlugB0/PointerArea"]
+shape = SubResource("Shape_boxpointer")
+
+[node name="PickableHighlight" type="Node3D" parent="PlugB0"]
+script = ExtResource("4_pickhigh")
+
+[node name="SnapGrabPoint" parent="PlugB0" instance=ExtResource("5_snapgp")]
+
+[node name="VgaOut" parent="PlugB0" instance=ExtResource("8_vga")]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -0.04945, -0.00085, 0.0132)
+script = ExtResource("9_vgascript")
+direction = 0
+connector = "vga_plug"
+
+[node name="StereoOut" parent="PlugB0" instance=ExtResource("10_trs")]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -0.04945, -0.0006, -0.02)
+script = ExtResource("11_trsscript")
+direction = 0
+connector = "trs_plug"
+
+[node name="SvideoOut" parent="PlugB0" instance=ExtResource("14_sv")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0.04855, 0.00185, 0.0207)
+script = ExtResource("15_svscript")
+direction = 0
+
+[node name="RcaVideo" parent="PlugB0" instance=ExtResource("12_rca")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0.04945, 0.0015, 0.0057)
+script = ExtResource("13_rcascript")
+direction = 0
+channel = 0
+
+[node name="RcaL" parent="PlugB0" instance=ExtResource("12_rca")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0.04945, 0.0015, -0.0094)
+script = ExtResource("13_rcascript")
+direction = 0
+channel = 1
+
+[node name="RcaR" parent="PlugB0" instance=ExtResource("12_rca")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0.04945, 0.0015, -0.0245)
+script = ExtResource("13_rcascript")
+direction = 0
+channel = 2
+
+; At TV, as built; 2.1 mm along -X to PC.
+[node name="ModeKnob" type="MeshInstance3D" parent="PlugB0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.00035, -0.0043, 0.0418)
+mesh = SubResource("Mesh_knob")
+surface_material_override/0 = SubResource("Mat_knob")
+
+[node name="ModeSwitch" type="Area3D" parent="PlugB0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0007, -0.0043, 0.0418)
+collision_layer = 1048577
+collision_mask = 0
+monitoring = false
+script = ExtResource("7_slider")
+axis_local = Vector3(-1, 0, 0)
+travel = 0.0021
+steps = 2
+engage_radius = 0.012
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlugB0/ModeSwitch"]
+shape = SubResource("Shape_switch")
+
+[node name="VerletRope" type="VerletRope" parent="."]
+segment_count = 20
+segment_length = 0.03
+constraint_iterations = 8
+bend_stiffness = 0.2
+tube_radius = 0.0025
+tube_sides = 6
+smoothing = 2
+surface_collision_mask = 7
+collision_radius = 0.004
+self_collision = true
+end_align_stiffness = 0.7
+end_stiffness = 0.45
+end_stiff_segments = 2

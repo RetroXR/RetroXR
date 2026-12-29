@@ -32,6 +32,7 @@ const NEOGEO_AV_CABLE := preload("res://Scenes/Objects/cables/neogeo_av_cable.ts
 const SVIDEO_CABLE := preload("res://Scenes/Objects/cables/svideo_cable.tscn")
 const EXPANSION_SCENE := preload("res://Scenes/Objects/expansion.tscn")
 const OUTLET := preload("res://Scenes/Objects/room/wall_outlet.tscn")
+const DC_VGA_BOX := preload("res://Scenes/Objects/system_models/dreamcast/dc_vga_box.tscn")
 const DC_AV_CABLE := preload("res://Scenes/Objects/system_models/dreamcast/dc_av_cable.tscn")
 const TRS_CABLE := preload("res://Scenes/Objects/cables/trs_cable.tscn")
 const TOSLINK_CABLE := preload("res://Scenes/Objects/cables/toslink_cable.tscn")
@@ -250,6 +251,7 @@ func _run() -> void:
 		["wiring/unplugging a machine takes it off both displays", _w_unplug_all],
 		["wiring/an NES feeds composite and RF at the same time", _w_nes_rf],
 		["wiring/an RF cord carries the sound as well", _w_rf_audio],
+		["wiring/a Dreamcast on its VGA Box: the switch picks the socket and the core's cable", _w_dc_vga_box],
 		["wiring/an N64 reaches the aerial input through its RF Modulator", _w_n64_rf_modulator],
 		["wiring/pulling the RF Modulator takes the N64 off the aerial input", _w_n64_rf_modulator_pulled],
 		["wiring/an N64 on its RF Modulator survives a save and a load", _w_n64_rf_modulator_round_trip],
@@ -3773,6 +3775,58 @@ func _n64_rf_rig() -> Array:
 	multi.pick_up_object(mod.get_node("PlugA0") as RcaPlug)
 	await _wait(35)
 	return [tv, sys, mod, switch]
+
+
+func _w_dc_vga_box() -> void:
+	var tv := _tv()
+	var sys := await _dreamcast() as RetroSystem
+	var multi := sys.find_child("AvMultiOut", true, false) as RcaPort
+	if multi == null:
+		_skip("this build's Dreamcast has no AV OUT")
+		return
+	var box := await _spawn_lead(DC_VGA_BOX, Vector3(1.0, 1, -0.5)) as VgaBox
+	_ok(not sys.all_forced_options("flycast").has("reicast_cable_type"), "with no box on it, the cable is the player's choice")
+	multi.pick_up_object(box.get_node("PlugA0") as RcaPlug)
+	await _wait(20)
+	_check_eq(box.host(), sys, "the box speaks for the Dreamcast")
+	_check_eq(sys.all_forced_options("flycast").get("reicast_cable_type"), "TV (Composite)", "at TV, the console is on a TV cable")
+	var mon := TV_SCENE.instantiate() as RetroTV
+	mon.tv_model = "crt_plain"
+	mon.freeze = true
+	mon.position = Vector3(_spawned.size() * 3.0, 1, 0)
+	add_child(mon)
+	mon.add_to_group("spawned")
+	_spawned.append(mon)
+	await _wait(30)
+	var vga := await _single_lead(VGA_CABLE, box, "VgaOut", mon, "VgaPort")
+	await _wait(20)
+	_check_eq(_which_input(mon, sys), -1, "at TV, the VGA socket is dead")
+	var ins := _input_ports(tv, RetroTV.Source.COMPOSITE_4)
+	var phonos := await _spawn_lead(CABLE_SCENE, Vector3(2.0, 1, -0.5))
+	for c in 3:
+		(box.find_child(["RcaVideo", "RcaL", "RcaR"][c], true, false) as RcaPort).pick_up_object(phonos.get_node("PlugA%d" % c) as RcaPlug)
+		(ins[c] as RcaPort).pick_up_object(phonos.get_node("PlugB%d" % c) as RcaPlug)
+		await _wait(6)
+	await _wait(30)
+	_check_eq(_which_input(tv, sys), RetroTV.Source.COMPOSITE_4, "and the phonos carry the picture")
+	_ok(AvSource.resolve(sys, true).video_sinks.has(tv), "to the set")
+	box.mode_switch().set_value(1.0)
+	await _wait(30)
+	_check_eq(_which_input(mon, sys), RetroTV.Source.VGA, "at PC, the monitor has it on VGA")
+	var feed: AvSource.Feed = AvSource.resolve(sys, true)
+	_ok(feed.video_sinks.has(mon) and not feed.video_sinks.has(tv), "and the phono no longer has the picture")
+	_check_eq(sys.all_forced_options("flycast").get("reicast_cable_type"), "VGA", "and the console is on a VGA cable")
+	_ok(feed.audio_sink == tv, "its sound still leaves by the phonos")
+	var persistence := ScenePersistence.new()
+	var objects: Array = persistence._collect_objects(self)
+	_ok(objects.any(func(o: Dictionary) -> bool: return str(o.get("kind", "")) == "dc_vga_box" and o.has("articulated")),
+		"the box is saved, its switch with it")
+	_check_eq(ScenePersistence._objects_validation_error(objects), "", "and the save validates")
+	_check_eq(vga._seat_of(vga.get_node("PlugA0") as RcaPlug).get("owner"), box, "the VGA lead's seat is under the box")
+	await _unplug(box.get_node("PlugA0") as RcaPlug)
+	await _wait(10)
+	_ok(_which_input(tv, sys) == -1 and _which_input(mon, sys) == -1, "pulled, the Dreamcast leaves both sets")
+	_ok(not sys.all_forced_options("flycast").has("reicast_cable_type"), "and the cable is the player's again")
 
 
 func _w_n64_rf_modulator() -> void:

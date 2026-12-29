@@ -700,6 +700,22 @@ cartridge is there. Its 128 KB is a part of the disc's own save (256 bytes of EE
 cartridge), and the core reports the same size with it out, so pulling it loses nothing (read in
 the core's `retro_get_memory_size`, not tried with a game).
 
+### 2j-voice. The Voice of Odyssey 2 — a unit in the cartridge slot with its volume on a slide (2026-12-29)
+
+`odyssey2_voice` goes in the Odyssey 2's cartridge slot and takes the game in its own top. Its
+row's `slide_travel` makes `ExpansionSlide` build a `VRSlider`, `VolumeSlide`: from the shell's mesh
+under a marker named `VolumeKnobPivot` (modeled at the quiet end, travel along +X), or a stand-in
+knob on the front. It is saved with the articulated controls, so the unit writes nothing of its own.
+
+o2em always has the voice in; what it has is a volume, `o2em_voice_volume` (0 to 100 by 5, read on
+every variable update). `ForcedCoreOptions.odyssey2_voice` pins it for every Odyssey 2: the slide's
+place with the unit on, 0 without, and `RetroSystem.refresh_voice_option` sends a move of the slide
+to a running game. The speech is samples, `voice/*.wav` in the core's system folder; the core skips
+missing ones silently, so `ExpansionLaunch` puts up a card when there are none. Not tried with a game.
+
+The stand-in is 150 mm wide where the unit is 348: at full width it covers the primitive console's
+POWER key, which the real one has an opening over. A mod's shell gives its own size and boxes.
+
 ### 2j-pbc. The Power Base Converter — a stand-in the mod seats by its tongue (2026-12-15)
 
 `power_base_converter` (`Scripts/Data/systems/expansions/power_base_converter.gd`) is

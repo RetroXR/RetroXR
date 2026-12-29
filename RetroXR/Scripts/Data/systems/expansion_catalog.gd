@@ -422,6 +422,7 @@ const _UNITS: Array = [
 	preload("res://Scripts/Data/systems/expansions/pce_av_booster.gd"),
 	preload("res://Scripts/Data/systems/expansions/jaguar_cd.gd"),
 	preload("res://Scripts/Data/systems/expansions/jaguar_memory_track.gd"),
+	preload("res://Scripts/Data/systems/expansions/odyssey2_voice.gd"),
 	preload("res://Scripts/Data/systems/expansions/ereader.gd"),
 	preload("res://Scripts/Data/systems/expansions/ereader_plus.gd"),
 	preload("res://Scripts/Data/systems/expansions/ereader_usa.gd"),
@@ -477,7 +478,7 @@ const _ORDER: Array = [
 	"sega_cd", "sega_cd_ram_cart", "sega_32x", "sonic_knuckles", "power_base_converter", "fm_sound_unit",
 	"sega_saturn_ram_cart", "sega_saturn_extram_1m", "sega_saturn_extram_4m",
 	"sega_saturn_kof95_rom", "sega_saturn_ultraman_rom", "sega_saturn_vcd_card",
-	"pc_engine_cd", "pce_av_booster", "jaguar_cd", "jaguar_memory_track", "ereader", "ereader_plus", "ereader_usa",
+	"pc_engine_cd", "pce_av_booster", "jaguar_cd", "jaguar_memory_track", "odyssey2_voice", "ereader", "ereader_plus", "ereader_usa",
 	"gamecube_broadband_adapter", "ps2_network_adapter", "game_boy_player",
 	"dreamcast_modem", "dreamcast_broadband_adapter",
 	"c1541", "c64_datasette",
@@ -595,6 +596,8 @@ const FIELDS := {
 	# console's own cartridge units that run nothing, as the unit's last bay. A shell marks where
 	# such a cartridge's foot rests (`PassCartFloor`); one that does not has no slot.
 	"pass_slot": false,
+	# How far the slider on the unit runs, in meters (The Voice's volume: ExpansionSlide); 0, none.
+	"slide_travel": 0.0,
 	# Other systems' media its bay takes as its own (a C128 drive and the 64's disks):
 	# unlike `passes`, they are the console's game on the console's core, and no unit
 	# of those systems nests in it.

@@ -773,6 +773,25 @@ seats the set's lead first (the control: no Genesis on the set), then the Video 
 Cable, and pulls and re-seats each; `an unpowered 32X passes nothing`. Mutation-checked:
 no splice fails 8 checks, a 32X that tells nobody 4, a 32X that always passes 2.
 
+### The Dreamcast's VGA Box: sockets behind a switch (2026-12-29)
+
+`VgaBox` (`dc_vga_box.tscn`, spawn and save kind `dc_vga_box`) is an `AvAdapter`: its plug goes in the
+console's AV OUT, and the box's sockets speak for the console (`AvAdapter.device_of`). They are a VGA
+(`AdapterVgaPort`) and a 3.5 mm stereo (`AdapterTrsPort`) on one side, S-Video and phonos on the
+other. `AvAdapter.jack_live(jack)` is the hook for a switch: at PC only the VGA has the picture, at
+TV only the S-Video and the yellow phono. The sound is on both sides either way (not measured).
+The switch is a `VRSlider`, saved with the articulated controls; the leads in the box are saved
+under it (`save_owner`).
+
+flycast is told which cable it is on (`reicast_cable_type`, read at load) only while a box is on the
+console: "VGA" at PC, "TV (Composite)" at TV (`ForcedCoreOptions.dreamcast_cable`). With none it is the
+player's own setting, and since a forced value is written into the shared file, `RetroSystem` hands
+the player's back at power-off (`_displaced_options`, as the N64's renderer pin). So the switch moved
+during a game changes which socket has the picture at once and the core's cable at the next start.
+
+`av_tests` `wiring/a Dreamcast on its VGA Box` holds it. Quake III Arena was started at both settings
+(`console_input_probe --vga-box=pc|tv`) and runs at both. A game that refuses VGA has not been tried.
+
 ### A machine is filed again when its cords move between inputs (2026-12-16)
 
 A set holds ONE host an input (`TvPanel._connected_systems`), and a source tells its sinks

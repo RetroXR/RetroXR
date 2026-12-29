@@ -96,6 +96,8 @@ var _lid_driver: Node3D = null
 var _spring_lid: Node3D = null
 var _spring_lid_open_deg := 85.0
 var _media: Array[Node3D] = []
+## Where the unit's slider stands (`slide_travel`), 0..1. Saved with the articulated controls.
+var slide_value := 0.7
 
 var _body: MeshInstance3D = null
 var _label: Label3D = null
@@ -149,6 +151,8 @@ func _ready() -> void:
 	ExpansionAudio.build(self)
 	# A unit whose own A/V sockets carry the console docked in it (the CD-ROM²'s).
 	ExpansionDockAv.build(self)
+	# A slider of its own (The Voice's volume).
+	ExpansionSlide.build(self)
 	_update_label()
 	_build_panel()
 
@@ -415,6 +419,21 @@ static func _mesh_bounds(root: Node3D) -> AABB:
 
 
 ## A named node of the shell, or null on a plain unit.
+func has_shell() -> bool:
+	return _shell != null
+
+
+func shell_node(node_name: String) -> Node3D:
+	return _shell_node(node_name)
+
+
+## The slider moved by a hand (ExpansionSlide): a running game hears it.
+func set_slide_value(value: float) -> void:
+	slide_value = clampf(value, 0.0, 1.0)
+	if _host != null:
+		_host.refresh_voice_option()
+
+
 func _shell_node(node_name: String) -> Node3D:
 	if _shell == null:
 		return null

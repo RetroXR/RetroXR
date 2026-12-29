@@ -201,6 +201,18 @@ func expansion_roms(spec: Dictionary, core := "") -> Array[String]:
 	return out
 
 
+## The Voice speaks from recordings; with none installed it plays its game in silence, which is said.
+func _note_silent_voice() -> void:
+	if _host.voice_slide() < 0.0:
+		return
+	var folder := FirmwareRequirements.destination("o2em", "voice")
+	for file in DirAccess.get_files_at(folder) if DirAccess.dir_exists_absolute(folder) else PackedStringArray():
+		if file.get_extension().to_lower() == "wav":
+			return
+	launch_notices.append({"title": "The Voice has nothing to say",
+		"description": "Its speech samples (E480.WAV and on) go in the o2em system folder, in \"voice\"."})
+
+
 ## The units in this stack whose firmware is not installed, as BiosBoot rows for
 ## the power-on verdict, which refuses with "BIOS required" naming the first.
 ##
@@ -277,6 +289,7 @@ func apply_expansion_launch() -> Dictionary:
 	own_disk_first = false
 	launch_refusal = {}
 	launch_notices.clear()
+	_note_silent_voice()
 	msx_disks_live = false
 	if is_msx():
 		_apply_msx()

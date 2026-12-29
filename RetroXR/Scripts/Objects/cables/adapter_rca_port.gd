@@ -30,17 +30,11 @@ extends RcaPort
 
 
 func _adapter() -> CompositeCable:
-	var n: Node = get_parent()
-	while n != null:
-		if n is CompositeCable and n.has_method("host"):
-			return n as CompositeCable
-		n = n.get_parent()
-	return null
+	return AvAdapter.of(self)
 
 
 func get_device() -> Node3D:
-	var adapter := _adapter()
-	return adapter.call("host") as Node3D if adapter != null else null
+	return AvAdapter.device_of(self)
 
 
 func save_owner() -> Node3D:

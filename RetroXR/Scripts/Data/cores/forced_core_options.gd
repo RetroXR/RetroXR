@@ -700,6 +700,22 @@ static func sonic_knuckles_lock_on(core: String, systemid: String, rom_path: Str
 	return {"genesis_plus_gx_lock_on": "sonic & knuckles" if on else "disabled"}
 
 
+## The cable flycast tells a Dreamcast it is on, with a VGA Box on its AV OUT; read at load. With none, the player's own
+## choice, which RetroSystem hands back after a run with one (_displaced_options).
+static func dreamcast_cable(core: String, systemid: String, box: VgaBox) -> Dictionary:
+	if systemid != "dreamcast" or core != "flycast" or box == null:
+		return {}
+	return {"reicast_cable_type": "VGA" if box.is_vga() else "TV (Composite)"}
+
+
+## The Voice of Odyssey 2: o2em's voice volume, in its steps of 5. `slide` is the unit's slider, or -1 with none on
+## the console. Read while a game runs.
+static func odyssey2_voice(core: String, systemid: String, slide: float) -> Dictionary:
+	if systemid != "odyssey2" or core != "o2em":
+		return {}
+	return {"o2em_voice_volume": str(roundi(clampf(slide, 0.0, 1.0) * 20.0) * 5)}
+
+
 ## The Memory Track in the Jaguar CD's cartridge slot. The core has one in by default; read at load. The disc's save is
 ## the same size either way, so what the cartridge held is there when it goes back in.
 static func jaguar_memory_track(core: String, systemid: String, expansions: Array) -> Dictionary:

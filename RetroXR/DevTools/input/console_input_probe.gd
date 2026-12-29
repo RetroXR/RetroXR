@@ -4,7 +4,7 @@
 ##         --system=dreamcast "--rom=<disc>" --keyboard=dc_us:0 --mouse=dreamcast:1 --shots=<dir> \
 ##         "--steps=40 shot;41 key 13;43 shot;45 move 60 0;46 shot;47 click;49 shot"
 ##
-## --keyboard, --mouse and --controller are <kind>:<port> (or dreamcast_maracas:<port>, or pad:<port>, the plain pad), a USB one's port counted from USB_SLOT_BASE. --tap=<kind>:<socket from 0> puts the controller in that multitap. A step is a time in seconds
+## --keyboard, --mouse and --controller are <kind>:<port> (or dreamcast_maracas:<port>, or pad:<port>, the plain pad), a USB one's port counted from USB_SLOT_BASE. --tap=<kind>:<socket from 0> puts the controller in that multitap. --vga-box=pc|tv puts a VGA Box on a Dreamcast. A step is a time in seconds
 ## after the core is up, then: `key <retro code>` (held 0.15 s), `move <dx> <dy>` (counts, fed as a real mouse's),
 ## `click` (left, 0.15 s), `pad <bits> <lx> <ly> <rx> <ry> <seconds>` (a hand's RetroPad, the sticks -1..1), `shot`. A picture is also saved every ten seconds.
 ##
@@ -79,6 +79,15 @@ func _run() -> void:
 			print("[input] in the tap's socket %d: libretro port %d" % [int(t[1]) + 1, pad.get_port_index()])
 		else:
 			await _seat(sys, pad, int(c[1]))
+
+	if _args.has("vga-box"):
+		var box := (load("res://Scenes/Objects/system_models/dreamcast/dc_vga_box.tscn") as PackedScene).instantiate() as VgaBox
+		add_child(box)
+		await get_tree().create_timer(0.5).timeout
+		(sys.find_child("AvMultiOut", true, false) as XRToolsSnapZone).pick_up_object(box.get_node("PlugA0") as Node3D)
+		box.mode_switch().set_value(1.0 if _args["vga-box"] == "pc" else 0.0)
+		await get_tree().create_timer(0.5).timeout
+		print("[input] VGA Box at %s: %s" % [_args["vga-box"], sys.call("all_forced_options", "flycast").get("reicast_cable_type")])
 
 	sys.call("toggle_power")
 	_lib = sys.call("get_libretro_node")

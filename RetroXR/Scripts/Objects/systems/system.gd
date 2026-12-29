@@ -3572,6 +3572,8 @@ func all_forced_options(core: String) -> Dictionary:
 	out.merge(ForcedCoreOptions.geartowns_machine(core, systemid), true)
 	out.merge(ForcedCoreOptions.ps_multitap(core, systemid,
 		_ports.ps_multitap_sockets(ForcedCoreOptions.multitap_group(systemid))), true)
+	out.merge(ForcedCoreOptions.odyssey2_voice(core, systemid, voice_slide()), true)
+	out.merge(ForcedCoreOptions.dreamcast_cable(core, systemid, VgaBox.on(self)), true)
 	out.merge(ForcedCoreOptions.pocketstation_slots(core, systemid, _seated_pocketstations()), true)
 	out.merge(ForcedCoreOptions.toy_bases(core, systemid, ToyBase.kinds_on(self)), true)
 	out.merge(ForcedCoreOptions.eyetoy(core, systemid, EyeToy.sockets_on(self)), true)
@@ -3924,6 +3926,7 @@ func attach_expansion(unit: RetroExpansion) -> void:
 		unit.card_swiped.connect(_on_expansion_card_swiped)
 	_update_unit_ports()
 	_update_name_label()
+	refresh_voice_option()
 
 
 ## Build the sockets the cords of this console's units on a lead go into (the
@@ -3946,6 +3949,7 @@ func detach_expansion(unit: RetroExpansion) -> void:
 	_expansions.detach(unit)
 	_update_unit_ports()
 	_update_name_label()
+	refresh_voice_option()
 
 
 ## The controller sockets that are on a unit (RetroSystemModel.on_units_changed) come with it
@@ -4551,15 +4555,17 @@ func _apply_forced_core_options(dir: String, core: String) -> void:
 	# Through the store, which owns this file: set_core_option already writes it
 	# that way, and two writers with their own idea of the format is how the same
 	# file came out in a different order depending on which one touched it last.
-	# Remember what the renderer pin displaces. It is the only forced option here
-	# that is a workaround rather than a description of the hardware, so it is the
-	# only one that has to be handed back.
+	# Remember what these pins displace, to hand it back at power-off: the renderer's,
+	# a workaround rather than a description of the hardware, and the Dreamcast's cable,
+	# which is the player's own choice with no VGA Box on the console.
 	_displaced_options.clear()
 	_displaced_core = core
-	if forced.has("mupen64plus-rdp-plugin"):
-		var saved := CoreOptionsStore.load_values(dir, core)
-		if saved.has("mupen64plus-rdp-plugin"):
-			_displaced_options["mupen64plus-rdp-plugin"] = saved["mupen64plus-rdp-plugin"]
+	for key: String in ["mupen64plus-rdp-plugin", "reicast_cable_type"]:
+		if forced.has(key):
+			var saved := CoreOptionsStore.load_values(dir, core)
+			_displaced_options[key] = saved.get(key, "TV (Composite)") if key == "reicast_cable_type" else saved.get(key)
+			if _displaced_options[key] == null:
+				_displaced_options.erase(key)
 
 	if CoreOptionsStore.merge_values(dir, core, forced):
 		print("[RetroSystem] forced core options applied: %s -> %s"
@@ -5462,6 +5468,24 @@ func refresh_multitap_option() -> void:
 			push_warning("[RetroSystem] %s has no %s option: it reads no multitap (libretro ports 0-1 only)"
 				% [_resolve_core(), key])
 			continue
+		if str(_options_values.get(key, "")) != str(opts[key]):
+			set_core_option(key, str(opts[key]))
+
+
+## Where the slider of The Voice on this console stands, or -1 with none on it.
+func voice_slide() -> float:
+	for unit in get_expansions():
+		if unit.expansion_id == "odyssey2_voice":
+			return unit.slide_value
+	return -1.0
+
+
+## Tell a RUNNING core how loud The Voice is, after its slider moved or it came or went.
+func refresh_voice_option() -> void:
+	if not is_powered_on:
+		return
+	var opts := ForcedCoreOptions.odyssey2_voice(_resolve_core(), systemid, voice_slide())
+	for key: String in opts:
 		if str(_options_values.get(key, "")) != str(opts[key]):
 			set_core_option(key, str(opts[key]))
 

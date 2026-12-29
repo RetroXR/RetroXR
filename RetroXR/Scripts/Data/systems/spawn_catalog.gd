@@ -210,6 +210,7 @@ const _PERIPHERALS: Dictionary = {
 		# Sega's own AV OUT at the machine and three phonos at the set, the way the
 		# console shipped. Nothing else's AV lead fits that socket.
 		{"kind": "peripheral", "label": "Stereo AV Cable", "spawn": "dc_av_cable"},
+		{"kind": "peripheral", "label": "VGA Box (HKT-8100)", "spawn": "dc_vga_box"},
 		{"kind": "peripheral", "label": "Dreamcast Mouse", "spawn": "console_mouse:dreamcast"},
 		{"kind": "peripheral", "label": "Dreamcast Keyboard (HKT-7620)", "spawn": "console_keyboard:dc_us"},
 		{"kind": "peripheral", "label": "Dreamcast Keyboard (HKT-7630, UK)", "spawn": "console_keyboard:dc_uk"},

@@ -785,6 +785,9 @@ const LEAD_SCENES := {
 	# Nintendo's RF Modulator (NUS-003): a lead of one plug and no cord, the block in
 	# an N64's MULTI OUT; the RF switch's plug in its RF OUT is saved under it
 	# (RfModulator, AdapterRcaPort.save_owner).
+	# Sega's VGA Box (HKT-8100): the Dreamcast's AV OUT to a VGA, S-Video, phono and 3.5 mm
+	# socket (VgaBox), their leads saved under it; its switch is an articulated control.
+	"dc_vga_box": "res://Scenes/Objects/system_models/dreamcast/dc_vga_box.tscn",
 	"n64_rf_modulator": "res://Scenes/Objects/system_models/nintendo_64/n64_rf_modulator.tscn",
 	# A 3.5 mm stereo plug to two phono jacks (TrsRcaAdapter): a block of one plug and no cord, as the
 	# modulator is; the phono leads in its jacks are saved under it (AdapterRcaPort.save_owner).

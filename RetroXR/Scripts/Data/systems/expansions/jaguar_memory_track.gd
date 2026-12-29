@@ -17,6 +17,7 @@ const ROW := {
 	"size": Vector3(0.108, 0.0884, 0.0272),
 	"loader": MediaDimensions.LOADER_NONE,
 	"label_front": true,
+	"label_top": true,
 }
 
 

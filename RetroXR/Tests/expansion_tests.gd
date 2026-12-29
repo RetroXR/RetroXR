@@ -39,6 +39,8 @@
 ##            that market wears its own, at its own size, by its own tongue
 ##   passslot/ the Memory Track in the Jaguar CD's cartridge slot: its own bay, not the
 ##            disc's, bolted with the unit, the core option, the disc's boot, the save
+##   voice/   The Voice of Odyssey 2: the game in its slot boots, its slider is the core's
+##            voice volume (0 without the unit), the notice with no samples, the save
 ##   lead/    the units on a cord (MOUNT_LEAD): the C64's Datasette and 1541, their
 ##            sockets on the console, joined by the plug and parted by pulling it,
 ##            the kinds each bay takes, the boot order and the saved plug
@@ -156,6 +158,46 @@ func _disk_color(cart: Node3D, mat_name: String) -> Color:
 			if mat != null and mat.resource_name == mat_name:
 				return mat.albedo_color
 	return Color(-1, -1, -1)
+
+
+func _run_voice() -> void:
+	_ok(ForcedCoreOptions.odyssey2_voice("o2em", "odyssey2", -1.0) == {"o2em_voice_volume": "0"}
+			and ForcedCoreOptions.odyssey2_voice("o2em", "odyssey2", 0.72) == {"o2em_voice_volume": "70"}
+			and ForcedCoreOptions.odyssey2_voice("o2em", "odyssey2", 1.0) == {"o2em_voice_volume": "100"},
+		"voice/ the core's steps of 5, and 0 with no unit")
+	_ok(ForcedCoreOptions.odyssey2_voice("genesis_plus_gx", "genesis", 1.0).is_empty(), "voice/ no other core is told")
+	_ok(_spawn_card_has("odyssey2", "odyssey2_voice"), "voice/ it is on the Odyssey 2's card")
+	var o2 := await _console("odyssey2")
+	_ok(o2.all_forced_options("o2em").get("o2em_voice_volume") == "0", "voice/ a bare console has no voice")
+	var unit := await _unit("odyssey2_voice")
+	var slide := unit.get_node_or_null(ExpansionSlide.NODE) as VRSlider
+	_ok(slide != null and is_equal_approx(slide.value, 0.7), "voice/ it has a slider, at 0.7")
+	if slide == null:
+		return
+	await _bolt(o2, unit)
+	_ok(o2.expansion_ids() == ["odyssey2_voice"], "voice/ joined to the console (got %s)" % [o2.expansion_ids()])
+	slide.set_value(0.5)
+	_ok(o2.all_forced_options("o2em").get("o2em_voice_volume") == "50", "voice/ the slider is the volume")
+	var cart := await _cart("odyssey2", "/roms/odyssey2/K.C. Munchkin.bin")
+	_ok(unit._accepts_media(cart), "voice/ its slot takes a cartridge")
+	unit.restore_media_in_slot(cart)
+	await _wait(5)
+	o2.expansion_launch().apply_expansion_launch()
+	_ok(o2.rom_path == "/roms/odyssey2/K.C. Munchkin.bin" and str(o2.expansion_boot().get("core", "")) == "o2em",
+		"voice/ the game in its slot boots on o2em (got %s)" % o2.rom_path)
+	var folder := FirmwareRequirements.destination("o2em", "voice")
+	if not DirAccess.dir_exists_absolute(folder):
+		_ok(o2.expansion_launch().launch_notices.size() == 1, "voice/ with no samples, that is said")
+	var sp := ScenePersistence.new()
+	var rec: Dictionary = sp.serialize_node(unit, 2, {o2: 1, unit: 2, cart: 3})
+	_ok(rec.get("media") == 3 and rec.has("articulated"), "voice/ the game and the slider are saved")
+	var back := await _unit("odyssey2_voice")
+	sp._restore_articulated_controls(back, JSON.parse_string(JSON.stringify(rec.get("articulated", []))))
+	await _wait(3)
+	_ok(is_equal_approx(back.slide_value, 0.5), "voice/ and it comes back (got %.2f)" % back.slide_value)
+	await _unbolt(o2._cartridge_slot as XRToolsSnapZone, unit)
+	_ok(o2.all_forced_options("o2em").get("o2em_voice_volume") == "0", "voice/ lifted off, the console has no voice")
+	await _clear()
 
 
 func _run_passslot() -> void:
@@ -1713,6 +1755,8 @@ func _run() -> void:
 		await _group_lockon()
 	if _want("passslot"):
 		await _run_passslot()
+	if _want("voice"):
+		await _run_voice()
 	if _want("ramadapter"):
 		await _group_ramadapter()
 	if _want("lead"):
