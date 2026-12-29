@@ -99,6 +99,8 @@ func _ready() -> void:
 		and (paper.next_pass as StandardMaterial3D).emission_energy_multiplier == 0.0,
 		"kept/a print, which the bake cannot draw, is not left unshaded and gives off nothing")
 	sheet.free()
+	await _check_game_cases(mod, lighting)
+	await _check_stickers(mod, lighting)
 	# A material that goes with its object is not given back first: that built a shader for each (4.7 s on a Quest).
 	var own := StandardMaterial3D.new()
 	own.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -1249,3 +1251,89 @@ func _mesh(material: Material) -> MeshInstance3D:
 	out.mesh = box
 	return out
 
+
+## A game case's cover is decoded on a worker, so it lands on a case the room has already converted; a manual's page
+## lands later still. Left out, both stood under Godot's lights, which a headset has none of: the room's one ambient on
+## them everywhere, no lamp's light in a lit room and no dark corner in a dark one.
+func _check_game_cases(mod: Node3D, lighting: PropLighting) -> void:
+	var art := ImageTexture.create_from_image(Image.create_empty(1024, 680, true, Image.FORMAT_RGB8))
+	for kind: Array in [["jewel", "single", ""], ["jewel", "longbox", ""], ["keep", "single", ""], ["keep", "single", "smoke"]]:
+		var tag := "case/%s %s %s" % kind
+		var c: RetroGameCase = load("res://Scenes/Objects/media/game_case.tscn").instantiate()
+		c.case_family = kind[0]
+		c.case_variant = kind[1]
+		c.case_color = kind[2]
+		c.freeze = true
+		mod.add_child(c)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_eq(_off_the_bake(c, lighting), [] as Array[String], "%s: bare, all of it on the bake" % tag)
+		_ok(c.model.apply_box_texture(art) == OK, "%s: takes its cover" % tag)
+		var printed := 0
+		for mi in c.find_children("*", "MeshInstance3D", true, false):
+			for i in (mi as MeshInstance3D).get_surface_override_material_count():
+				var m := (mi as MeshInstance3D).get_active_material(i) as StandardMaterial3D
+				printed += int(m != null and m.albedo_texture == art)
+		_ok(printed > 0, "%s: ...and wears it" % tag, str(printed))
+		_eq(_off_the_bake(c, lighting), [] as Array[String], "%s: the cover too, landing late" % tag)
+		if kind[0] == "keep":
+			c._manual_proxy = c._build_manual_proxy()
+			await get_tree().process_frame
+			await get_tree().process_frame
+			var page := StandardMaterial3D.new()
+			page.albedo_texture = art
+			c._show_manual_front(page)
+			_eq(_off_the_bake(c, lighting), [] as Array[String], "%s: and its manual's front" % tag)
+		c.free()
+
+
+## A cartridge's sticker and a tape's are decoded on a worker as a case's cover is.
+func _check_stickers(mod: Node3D, lighting: PropLighting) -> void:
+	var art := ImageTexture.create_from_image(Image.create_empty(256, 256, true, Image.FORMAT_RGB8))
+	# Painted on the model's own label, on a spine-labelled one, and on the plain box's face.
+	for sys: String in ["snes", "nes", "gb", "n64", "genesis", "atari2600", "colecovision", "n64dd"]:
+		var cart: RetroCartridge = load("res://Scenes/Objects/media/cartridge.tscn").instantiate()
+		cart.systemid = sys
+		cart.freeze = true
+		mod.add_child(cart)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var before := _off_the_bake(cart, lighting)
+		cart._dress_label_art(art)
+		var worn := 0
+		for mi: MeshInstance3D in cart.find_children("*", "MeshInstance3D", true, false):
+			for i in mi.mesh.get_surface_count() if mi.mesh != null else 0:
+				var m := mi.get_active_material(i) as StandardMaterial3D
+				worn += int(m != null and m.albedo_texture == art)
+		_ok(worn > 0, "sticker/%s: wears its art" % sys, str(worn))
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_eq(_off_the_bake(cart, lighting), before, "sticker/%s: on the bake, landing late" % sys)
+		_eq(before, [] as Array[String], "sticker/%s: and the bare cartridge was" % sys)
+		cart.free()
+	var tape := VhsCassette.new()
+	mod.add_child(tape)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	tape.set_label("LabelFace", art)
+	_eq(_off_the_bake(tape, lighting), [] as Array[String], "sticker/vhs: on the bake, landing late")
+	tape.free()
+
+
+## The surfaces under `root` that Godot's own lights are to light, by name.
+func _off_the_bake(root: Node, lighting: PropLighting) -> Array[String]:
+	var out: Array[String] = []
+	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null or not mi.is_visible_in_tree():
+			continue
+		for i in mi.mesh.get_surface_count():
+			var m := mi.get_active_material(i)
+			var base := m as BaseMaterial3D
+			var own := m as ShaderMaterial
+			if base != null and (PropLighting.is_live(base) or (base.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED
+					and not lighting._unlit.has(base.get_instance_id()))):
+				continue
+			if own != null and own.shader != null and (lighting._is_ours(own.shader) or lighting._custom.has(own.get_instance_id())):
+				continue
+			out.append("%s:%d %s" % [mi.name, i, m.resource_name if m != null else "none"])
+	return out

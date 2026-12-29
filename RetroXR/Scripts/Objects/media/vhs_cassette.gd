@@ -240,6 +240,7 @@ func set_label(label: String, texture: Texture2D) -> void:
 		material.texture_repeat = false
 		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		mi.set_surface_override_material(0, material)
+		PropLighting.material_changed(mi)
 
 
 ## Every mesh of every level.

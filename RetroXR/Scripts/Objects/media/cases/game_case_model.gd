@@ -688,6 +688,7 @@ func _art(mat_name: String, texture: Texture2D, scale: Vector3, offset: Vector3)
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		m.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
 		mi.set_surface_override_material(s, m)
+		PropLighting.material_changed(mi)            # the art is decoded on a worker: the room converted the case before it
 		mi.visible = true
 		if not _kept_paper.has(kind):
 			var blank := m.duplicate() as StandardMaterial3D

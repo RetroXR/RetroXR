@@ -1278,6 +1278,7 @@ func _dress_spine_label(sticker: Texture2D) -> void:
 	for mi: MeshInstance3D in [_model_label, strip_mi]:
 		for s in mi.mesh.get_surface_count():
 			mi.set_surface_override_material(s, paper)
+		PropLighting.material_changed(mi)
 		mi.visible = true
 	var glbl := get_node_or_null("GameLabel") as Label3D
 	if glbl != null:
@@ -1517,6 +1518,7 @@ func _dress_label_art(tex: Texture2D) -> void:
 	mat.albedo_color = Color.WHITE
 	mat.albedo_texture = tex
 	label_mesh.set_surface_override_material(0, mat)
+	PropLighting.material_changed(label_mesh)
 
 	var lbl := get_node_or_null("GameLabel") as Label3D
 	if lbl:

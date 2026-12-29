@@ -67,4 +67,5 @@ static func apply_texture(cartridge: Node, texture: Texture2D) -> Error:
 	material.texture_repeat = false
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	label.set_surface_override_material(0, material)
+	PropLighting.material_changed(label)
 	return OK

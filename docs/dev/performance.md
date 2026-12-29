@@ -1532,6 +1532,12 @@ off the bake, as anything that emits is, so it shone in a dark room, 3 to 7 time
 light. With emission off there it is on the bake. A Game Boy print has a second pass (its back), which the bake cannot draw:
 it keeps its own shader and the ambient, with its emission at 0. `prop_lighting_tests` `kept/`.
 
+**A game case's cover and a cartridge's or a tape's sticker are told to the bake as they land** (2026-12-29,
+`GameCaseModel._art`, a keep case's manual front, `CartridgeLabel.apply_texture`, `VhsCassette.set_label`): the art is
+decoded on a worker, after the room has converted the object, so the new material stayed on Godot's lights, which a
+headset has none of: the room's one ambient, lamps on or off, wherever it stood. The plastic was on the bake all
+along. A material put on an object already in a room needs `PropLighting.material_changed`. `prop_lighting_tests` `case/` `sticker/`.
+
 **Shadows is not a setting on a standalone headset** (`QualityManager.supports_shadows`): with no light in the renderer a
 tier above Off drew no shadow and only held its atlas. A tier an old file holds is kept there and not used
 (`effective_shadow_quality`); PC VR keeps the row.

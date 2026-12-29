@@ -1070,7 +1070,13 @@ func _sync_manual() -> void:
 	if _manual_proxy == null:
 		_manual_proxy = _build_manual_proxy()
 	_manual_proxy.visible = true
-	(_manual_proxy.get_node("Front") as MeshInstance3D).material_override = _manual_front(seated)
+	_show_manual_front(_manual_front(seated))
+
+
+func _show_manual_front(page: Material) -> void:
+	var front := _manual_proxy.get_node("Front") as MeshInstance3D
+	front.material_override = page
+	PropLighting.material_changed(front)
 
 
 ## The manual's front cover, out of the case (the owner, 2026-11-21: "the manual needs to have the front face out").
