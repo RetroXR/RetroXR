@@ -2171,6 +2171,18 @@
 		"res://imported-assets/connectors/barrel_plug/barrel_plug_eiaj03_grain_normal.png",
 		"res://Shaders/cable.gdshader"
 	],
+	"token:as:usa:power_brick:ps4_charger_adaptor": [
+		"res://Scenes/Objects/power/power_brick.tscn",
+		"res://Scenes/Objects/cables/iec_c8_port.tscn",
+		"res://Scenes/Objects/cables/iec_c8_inlet.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/Objects/cables/power_port.tscn",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://imported-assets/connectors/barrel_plug/barrel_plug_eiaj02_l.glb",
+		"res://imported-assets/connectors/barrel_plug/barrel_plug_eiaj02_l_grain_normal.png",
+		"res://Shaders/cable.gdshader"
+	],
 	"token:as:usa:power_brick:psone_ac_adapter": [
 		"res://Scenes/Objects/power/power_brick.tscn",
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
@@ -3602,6 +3614,18 @@
 		"res://Scenes/Objects/stands/console_stand.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
 	],
+	"token:console_stand:ps4_stand_zst1": [
+		"res://Scenes/Objects/stands/console_stand.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
+	"token:console_stand:ps4_stand_zst2": [
+		"res://Scenes/Objects/stands/console_stand.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
+	"token:console_stand:ps4_stand_zst2_pro": [
+		"res://Scenes/Objects/stands/console_stand.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
+	],
 	"token:console_stand:ti83_slide_case": [
 		"res://Scenes/Objects/stands/console_stand.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
@@ -3767,6 +3791,19 @@
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
 		"res://Scenes/Objects/cables/iec_c13_plug.res",
 		"res://Shaders/cable.gdshader"
+	],
+	"token:dualshock4": [
+		"res://Scenes/Objects/controllers/playstation/dualshock4.tscn",
+		"res://Scenes/Objects/cables/usb_micro_b_port.tscn",
+		"res://imported-assets/connectors/usb_micro_b_port/usb_micro_b_socket.glb",
+		"res://imported-assets/connectors/usb_micro_b_port/usb_micro_b_socket_grain_normal.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
 	],
 	"token:dvd_player": [
 		"res://Scenes/Objects/appliances/dvd_player.tscn",
@@ -6809,6 +6846,50 @@
 		"res://Scenes/Objects/cables/rca_port.tscn",
 		"res://Scenes/Objects/cables/rca_jack.tscn",
 		"res://Scenes/Objects/cables/rca_jack.res"
+	],
+	"token:model:ps4:ps4_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cables/toslink_port.tscn",
+		"res://Scenes/Objects/cables/iec_c8_port.tscn",
+		"res://Scenes/Objects/cables/iec_c8_inlet.res",
+		"res://Scenes/Objects/cables/power_port.tscn",
+		"res://Scenes/Objects/cables/hdmi_port.tscn",
+		"res://imported-assets/connectors/hdmi_port/hdmi_socket.glb"
+	],
+	"token:model:ps4:ps4pro_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cables/toslink_port.tscn",
+		"res://Scenes/Objects/cables/iec_c18_port.tscn",
+		"res://Scenes/Objects/cables/iec_c18_inlet.res",
+		"res://Scenes/Objects/cables/power_port.tscn",
+		"res://Scenes/Objects/cables/hdmi_port.tscn",
+		"res://imported-assets/connectors/hdmi_port/hdmi_socket.glb"
+	],
+	"token:model:ps4:ps4slim_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cables/iec_c8_port.tscn",
+		"res://Scenes/Objects/cables/iec_c8_inlet.res",
+		"res://Scenes/Objects/cables/power_port.tscn",
+		"res://Scenes/Objects/cables/hdmi_port.tscn",
+		"res://imported-assets/connectors/hdmi_port/hdmi_socket.glb"
 	],
 	"token:model:psp:psp_primitive": [
 		"res://Scenes/Objects/system.tscn",
@@ -10460,6 +10541,26 @@
 		"res://Scenes/Objects/cables/connector_material.tres",
 		"res://Shaders/connector.gdshader",
 		"res://Shaders/cable.gdshader"
+	],
+	"token:ps4_back_button": [
+		"res://Scenes/Objects/peripherals/ps4/ps4_back_button.tscn",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
+	],
+	"token:ps4_charging_station": [
+		"res://Scenes/Objects/peripherals/ps4/ps4_charging_station.tscn",
+		"res://Scenes/Objects/cables/barrel_dc_port.tscn",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
 	],
 	"token:ps_multitap": [
 		"res://Scenes/Objects/controllers/playstation/ps_multitap.tscn",

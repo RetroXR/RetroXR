@@ -41,7 +41,8 @@ var _hold := ""
 ## With `--stale`, only the things whose copies are stale (a file they are built
 ## from has changed: MenuThumbBaker.stale_copies, which menu_copy_fresh_tests
 ## fails on) or that have no copy yet; every other copy, picture and manifest
-## row is left exactly as it is.
+## row is left exactly as it is. With `--match=ps4,dualshock4` as well, only things with one of
+## those in their token: a new item's, while something else is stale and not ready.
 ## Every token the pages stand for (every system's page, every color a tile
 ## turns to: SpawnView.collect_page_tokens) is built for real, and its picture
 ## (SHIPPED_DIR) and its copy (MenuThumbBaker.SHIPPED_COPIES, MenuCopyShipper)
@@ -49,6 +50,7 @@ var _hold := ""
 ## Refused with a mod mounted (a mod may dress the game's own things). Run it
 ## after a model the menu shows is added or changed, then the editor's import.
 var _tabs := PackedStringArray()
+var _match := PackedStringArray()
 var _pictures := false
 var _ship := false
 var _copies := false
@@ -97,6 +99,8 @@ func _ready() -> void:
 			_repair = true
 		elif a == "--copies":
 			_copies = true
+		elif a.begins_with("--match="):
+			_match = a.trim_prefix("--match=").split(",", false)
 		elif a.begins_with("--wait="):
 			_wait = float(a.trim_prefix("--wait="))
 		elif a.begins_with("--tab-wait="):
@@ -311,6 +315,8 @@ func _ship_everything() -> void:
 		var again: Array = []
 		for token: String in tokens:
 			var row: Dictionary = MenuThumbBaker.manifest_row(token)
+			if not _match.is_empty() and not _matches(token):
+				continue
 			if row.is_empty() or str(row.get("d", "")).is_empty() or stale.has(token):
 				again.append(token)
 				print("[lookprobe] stale: %s (%s)" % [token, str(stale.get(token, "never shipped with a digest"))])
@@ -396,6 +402,13 @@ static func _remove_tree(dir: String) -> void:
 	for f in DirAccess.get_files_at(dir):
 		DirAccess.remove_absolute(dir.path_join(f))
 	DirAccess.remove_absolute(dir)
+
+
+func _matches(token: String) -> bool:
+	for part in _match:
+		if token.contains(part):
+			return true
+	return false
 
 
 static func _is_mod_token(token: String) -> bool:
