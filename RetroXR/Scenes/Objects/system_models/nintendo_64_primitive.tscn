@@ -1,321 +1,63 @@
-[gd_scene load_steps=26 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://Scripts/Objects/system_models/nintendo_64_model.gd" id="1_n64"]
+[ext_resource type="PackedScene" path="res://imported-assets/consoles/nintendo_64/n64_console.glb" id="2_shell"]
 
-; 260 x 190 mm on the table, 73 mm to the top of the deck -- the real machine's
-; figures. A low base with a raised central deck running front to back: the
-; cartridge mouth at the back of that deck, the Expansion Pak well in front of
-; it, POWER and RESET straddling the deck.
-;
-; The cartridge mouth is the CARTRIDGE's own footprint and nothing more:
-; MediaDimensions has the N64 cart at 116 x 75 x 20 mm, so the slot is 122 x 24
-; -- the width of the cart by its THICKNESS. It is a letterbox, not a square
-; hatch.
-;
-; The well is a SHAFT, not a tray, which is why the base is split. A 46 mm pak
-; against 28 mm of deck means the hole carries on down through the base: 50 mm
-; from the rim at 0.073 to the floor at 0.023. A BoxMesh cannot have a hole in
-; it, so the base is four boxes around the shaft above y 0.023 and one solid
-; slab below.
-[sub_resource type="BoxMesh" id="Mesh_base_lower"]
-size = Vector3(0.26, 0.023, 0.19)
-
-[sub_resource type="BoxMesh" id="Mesh_base_side"]
-size = Vector3(0.103, 0.022, 0.19)
-
-[sub_resource type="BoxMesh" id="Mesh_base_rear"]
-size = Vector3(0.054, 0.022, 0.115)
-
-[sub_resource type="BoxMesh" id="Mesh_base_front"]
-size = Vector3(0.054, 0.022, 0.049)
-
-; The power supply bay. A real NUS-001 has no mains inlet: the NUS-002 module
-; slides into a bay in the back of the base, behind the right-hand controller
-; ports, and its own back face closes the console's. 113.64 x 42.65 x 73.41 mm
-; (PowerBrickCatalog n64_psu), centred 70 mm left of the middle seen from the
-; front -- the RetroXR-models console's PsuSeat -- and open underneath, as the
-; module is part of the underside. So the rear of the base is cut: the slab below
-; 0.023 and the side box above it stop at the bay's front (z -0.022), the bay
-; gets a 3 mm outer wall and a 2 mm roof under the deck, and the rear box gives
-; up the 14 mm of it the bay reaches.
-[sub_resource type="BoxMesh" id="Mesh_base_lower_front"]
-size = Vector3(0.26, 0.023, 0.117)
-
-[sub_resource type="BoxMesh" id="Mesh_base_lower_rear"]
-size = Vector3(0.143, 0.023, 0.073)
-
-[sub_resource type="BoxMesh" id="Mesh_base_side_front"]
-size = Vector3(0.103, 0.022, 0.117)
-
-[sub_resource type="BoxMesh" id="Mesh_base_rear_right"]
-size = Vector3(0.04, 0.022, 0.115)
-
-[sub_resource type="BoxMesh" id="Mesh_base_rear_left"]
-size = Vector3(0.014, 0.022, 0.042)
-
-[sub_resource type="BoxMesh" id="Mesh_bay_wall"]
-size = Vector3(0.003, 0.045, 0.073)
-
-[sub_resource type="BoxMesh" id="Mesh_bay_roof"]
-size = Vector3(0.114, 0.002, 0.073)
-
-
-[sub_resource type="StandardMaterial3D" id="Mat_body"]
-albedo_color = Color(0.53, 0.54, 0.57, 1)
-roughness = 0.5
-
-[sub_resource type="StandardMaterial3D" id="Mat_deck"]
-albedo_color = Color(0.5, 0.51, 0.54, 1)
-roughness = 0.5
-
-; Deck walls, all 28 mm tall (y 0.045..0.073).
-[sub_resource type="BoxMesh" id="Mesh_cart_side"]
-size = Vector3(0.014, 0.028, 0.039)
-
-[sub_resource type="BoxMesh" id="Mesh_cart_rear"]
-size = Vector3(0.122, 0.028, 0.015)
-
-[sub_resource type="BoxMesh" id="Mesh_bridge"]
-size = Vector3(0.15, 0.028, 0.054)
-
-; Flanking the 54 mm well mouth rather than the old 60 mm one.
-[sub_resource type="BoxMesh" id="Mesh_well_side"]
-size = Vector3(0.048, 0.028, 0.05)
-
-; The two short strips that close the deck fore and aft of the well mouth, which
-; a 26 mm opening needs and a 50 mm one did not.
-[sub_resource type="BoxMesh" id="Mesh_well_end"]
-size = Vector3(0.054, 0.028, 0.012)
-
-[sub_resource type="BoxMesh" id="Mesh_deck_front"]
-size = Vector3(0.15, 0.028, 0.012)
-
-; Both holes floored dark, so each reads as an opening rather than a panel.
-[sub_resource type="BoxMesh" id="Mesh_cart_floor"]
-size = Vector3(0.122, 0.002, 0.024)
-
-[sub_resource type="BoxMesh" id="Mesh_well_floor"]
-size = Vector3(0.054, 0.002, 0.026)
-
-[sub_resource type="StandardMaterial3D" id="Mat_dark"]
-shading_mode = 0
-albedo_color = Color(0.09, 0.09, 0.11, 1)
-
-[sub_resource type="BoxMesh" id="Mesh_port_panel"]
-size = Vector3(0.2, 0.026, 0.002)
-
-[sub_resource type="StandardMaterial3D" id="Mat_panel"]
-albedo_color = Color(0.34, 0.35, 0.37, 1)
-roughness = 0.6
+; The Nintendo 64 in RetroXR-models' unbranded shell (nintendo/n64/console, brought in by
+; Tools/glb/prepare_n64_hardware.py). Every marker is the shell's own, at the path the game
+; reads it by (feet on y 0, the front toward +Z), so the xenu.n64 mod's shell and this one
+; put a cartridge, a pak, a lid and a plug in the same spots. The child MUST be "Shell":
+; RetroSystemModel.has_baked_shell() looks for it.
 
 [node name="Nintendo64Model" type="Node3D"]
 script = ExtResource("1_n64")
 
-[node name="Base" type="Node3D" parent="."]
+[node name="Shell" parent="." instance=ExtResource("2_shell")]
 
-; Solid under the shaft floor.
-[node name="BaseLower" type="MeshInstance3D" parent="Base"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0115, 0.0365)
-mesh = SubResource("Mesh_base_lower_front")
-surface_material_override/0 = SubResource("Mat_body")
-
-[node name="BaseLowerRear" type="MeshInstance3D" parent="Base"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0585, 0.0115, -0.0585)
-mesh = SubResource("Mesh_base_lower_rear")
-surface_material_override/0 = SubResource("Mat_body")
-
-[node name="BaseLeft" type="MeshInstance3D" parent="Base"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0785, 0.034, 0.0365)
-mesh = SubResource("Mesh_base_side_front")
-surface_material_override/0 = SubResource("Mat_body")
-
-[node name="BaseRight" type="MeshInstance3D" parent="Base"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0785, 0.034, 0)
-mesh = SubResource("Mesh_base_side")
-surface_material_override/0 = SubResource("Mat_body")
-
-[node name="BaseRear" type="MeshInstance3D" parent="Base"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.007, 0.034, -0.0375)
-mesh = SubResource("Mesh_base_rear_right")
-surface_material_override/0 = SubResource("Mat_body")
-
-[node name="BaseRearLeft" type="MeshInstance3D" parent="Base"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.02, 0.034, -0.001)
-mesh = SubResource("Mesh_base_rear_left")
-surface_material_override/0 = SubResource("Mat_body")
-
-[node name="PsuBayWall" type="MeshInstance3D" parent="Base"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.1285, 0.0225, -0.0585)
-mesh = SubResource("Mesh_bay_wall")
-surface_material_override/0 = SubResource("Mat_body")
-
-[node name="PsuBayRoof" type="MeshInstance3D" parent="Base"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.07, 0.044, -0.0585)
-mesh = SubResource("Mesh_bay_roof")
-surface_material_override/0 = SubResource("Mat_body")
-
-[node name="BaseFront" type="MeshInstance3D" parent="Base"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.034, 0.0705)
-mesh = SubResource("Mesh_base_front")
-surface_material_override/0 = SubResource("Mat_body")
-
-[node name="Deck" type="Node3D" parent="."]
-
-[node name="CartLeft" type="MeshInstance3D" parent="Deck"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.068, 0.059, -0.0655)
-mesh = SubResource("Mesh_cart_side")
-surface_material_override/0 = SubResource("Mat_deck")
-
-[node name="CartRight" type="MeshInstance3D" parent="Deck"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.068, 0.059, -0.0655)
-mesh = SubResource("Mesh_cart_side")
-surface_material_override/0 = SubResource("Mat_deck")
-
-[node name="CartRear" type="MeshInstance3D" parent="Deck"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.059, -0.0775)
-mesh = SubResource("Mesh_cart_rear")
-surface_material_override/0 = SubResource("Mat_deck")
-
-; Full-width strip of deck between the cartridge mouth and the pak well.
-[node name="Bridge" type="MeshInstance3D" parent="Deck"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.059, -0.019)
-mesh = SubResource("Mesh_bridge")
-surface_material_override/0 = SubResource("Mat_deck")
-
-[node name="WellLeft" type="MeshInstance3D" parent="Deck"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.051, 0.059, 0.033)
-mesh = SubResource("Mesh_well_side")
-surface_material_override/0 = SubResource("Mat_deck")
-
-[node name="WellRight" type="MeshInstance3D" parent="Deck"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.051, 0.059, 0.033)
-mesh = SubResource("Mesh_well_side")
-surface_material_override/0 = SubResource("Mat_deck")
-
-[node name="WellRear" type="MeshInstance3D" parent="Deck"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.059, 0.014)
-mesh = SubResource("Mesh_well_end")
-surface_material_override/0 = SubResource("Mat_deck")
-
-[node name="WellFront" type="MeshInstance3D" parent="Deck"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.059, 0.052)
-mesh = SubResource("Mesh_well_end")
-surface_material_override/0 = SubResource("Mat_deck")
-
-[node name="DeckFront" type="MeshInstance3D" parent="Deck"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.059, 0.064)
-mesh = SubResource("Mesh_deck_front")
-surface_material_override/0 = SubResource("Mat_deck")
-
-[node name="CartFloor" type="MeshInstance3D" parent="Deck"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.046, -0.058)
-mesh = SubResource("Mesh_cart_floor")
-surface_material_override/0 = SubResource("Mat_dark")
-
-; Cartridges seat at the mouth of the slot, on the deck's top face.
+; The middle of a seated cartridge: its bottom edge rests at y 0.0408 and it is 76.6 mm tall.
 [node name="CartSeat" type="Marker3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.073, -0.058)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0791, -0.037)
 
 [node name="ExpansionBay" type="Node3D" parent="."]
 
-; Bottom of the shaft. 2 mm thick with its TOP face at 0.023, so a 46 mm pak
-; standing on it finishes at 0.069 -- 4 mm shy of the deck, the lid's thickness.
-[node name="WellFloor" type="MeshInstance3D" parent="ExpansionBay"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0.033)
-mesh = SubResource("Mesh_well_floor")
-surface_material_override/0 = SubResource("Mat_dark")
-
-; The socket stands a unit ON this plane -- it lands its origin half a body
-; height above the seat -- so this is the shaft FLOOR, not the pak's centre.
-; Measured: seated from 0.046 here, a 46 mm pak came to rest at 0.069 with its
-; top 19 mm clear of the deck.
+; The shaft's floor, which a pak stands on, and the middle of the closed lid.
 [node name="ExpansionSeat" type="Marker3D" parent="ExpansionBay"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.023, 0.033)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0225, 0.0571)
 
-; Lid flush with the 0.073 deck: 4 mm thick, centred 2 mm below it.
 [node name="CoverSeat" type="Marker3D" parent="ExpansionBay"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.071, 0.033)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0729, 0.0573)
 
 [node name="Front" type="Node3D" parent="."]
 
-[node name="PortPanel" type="MeshInstance3D" parent="Front"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0.0955)
-mesh = SubResource("Mesh_port_panel")
-surface_material_override/0 = SubResource("Mat_panel")
-
 [node name="PortSeat1" type="Marker3D" parent="Front"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.075, 0.02, 0.095)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0641, 0.0315, 0.0924)
 
 [node name="PortSeat2" type="Marker3D" parent="Front"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.025, 0.02, 0.095)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.036, 0.0315, 0.0924)
 
 [node name="PortSeat3" type="Marker3D" parent="Front"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.025, 0.02, 0.095)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.036, 0.0315, 0.0924)
 
 [node name="PortSeat4" type="Marker3D" parent="Front"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.075, 0.02, 0.095)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0641, 0.0315, 0.0924)
 
-; They STRADDLE the deck, one on each shoulder -- POWER on the shoulder to the
-; left of the raised centre section, RESET on the shoulder to its right, which
-; is where the real machine has them.
 [node name="PowerSeat" type="Marker3D" parent="Front"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.102, 0.045, 0.045)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0635, 0.0604, 0.0569)
 
 [node name="ResetSeat" type="Marker3D" parent="Front"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.102, 0.045, 0.045)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0635, 0.0583, 0.0576)
 
 [node name="Rear" type="Node3D" parent="."]
 
-; AV MULTI OUT -- ONE socket, which is what the real machine has. This was three
-; phono jacks until the cabinet's derived AvLegend was measured against the case:
-; the plate is 39.6 mm tall and hangs 28.8 mm BELOW the jack row it labels, so on
-; a 45 mm base the whole "AV OUT" heading sank through the console and the table.
-; A multi-way machine is skipped by _print_av_legend, so modelling the real rear
-; deletes the plate rather than shrinking it.
-;
-; z -0.097: the back face is at -0.095 and a Multi Out seats 2 mm PROUD of it, not
-; the phono row's 10. The 27 x 15 shroud is WIDER than the 23.5 x 12 bezel, so it
-; cannot enter the hole -- it stops flat on the bezel's own 2 mm face. Use another
-; connector's number and the plug floats off the back or sinks into it.
-;
-; x +0.095: the LEFT of the rear face as you stand behind the machine, which is
-; where a real N64 has it (the power supply bay is on the right: PsuSeat below). The
-; model's front is +Z, so from behind +X is the left. The bezel is 23.5 mm wide,
-; leaving ~22 mm to the 130 mm edge.
-;
-; y 0.022: mid-height of the 45 mm base. The 15 mm shroud spans 0.015..0.030, well
-; inside it; the face is continuous across the BaseLower/BaseLeft seam at 0.023.
-;
-; THE BASIS IS ON THE MARKER, and it is load-bearing -- unlike the phono row this
-; replaces, which was seated by position and then turned by the model script. A
-; round jack does not care about roll; a KEYED tongue does. R_y(180) here points
-; local +Z out of the back face and keeps +Y up. R_x(180) also points +Z out of
-; the back and rolls the key 180 degrees, and BOTH matrices are symmetric -- so
-; the row/column trap cannot tell them apart and neither can a printed basis. The
-; check that can fail is a render of a SEATED plug, never an empty socket.
-; The power supply's mouth: the middle of the bay's open back, in the plane of the
-; back face, where the module's own back ends up (SystemPower.MODEL_INLETS; its
-; MOUTH_OUT is -Z, so no basis is needed here). y is half the module's height: it
-; stands on the table, as the bay is open underneath.
+; The power supply is the plug: PsuSeat is where the module's own back comes to rest,
+; 73.4 mm behind the bay's far wall, so it stands 33 mm out of the console as the NUS-002
+; does. SystemPower.MODEL_INLETS reads the marker (its way out is -Z).
 [node name="PsuSeat" type="Marker3D" parent="Rear"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.07, 0.0213, -0.095)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0286, 0.0278, -0.1289)
 
+; MULTI OUT, 2 mm proud of its notch's far wall: the 27 x 15 shroud is wider than the
+; socket's bezel and stops on it. The basis is R_y(180), which points +Z out of the back
+; and keeps +Y up. R_x(180) looks the same printed and puts the key in upside down: check
+; it with a plug seated, never on an empty socket.
 [node name="AvSeat" type="Marker3D" parent="Rear"]
-transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0.095, 0.022, -0.097)
-
-; The socket's own printing, because a multi-way machine gets no derived legend and
-; would otherwise sit there unlabelled. Below the shroud, 0.2 mm proud of the face.
-;
-; R_y(180), the SAME turn the seat above takes, and for a second reason: a Label3D
-; draws on its local XY plane facing +Z, so the basis has to put +Z out of the back
-; AND keep +Y up. R_x(180) does the first and not the second -- it would hang the
-; words upside down and, because it leaves local +X pointing world +X while a viewer
-; standing behind the machine has world -X on their right, mirrored as well. The
-; Wii's own AvLabel looks like R_x(180) in its file only because its parent Back node
-; is already turned; this one's parent is identity.
-[node name="AvLabel" type="Label3D" parent="Rear"]
-transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0.095, 0.0105, -0.0952)
-pixel_size = 5e-05
-modulate = Color(0.3, 0.3, 0.29, 1)
-text = "AV MULTI OUT"
-font_size = 48
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0.0649, 0.0237, -0.0747)

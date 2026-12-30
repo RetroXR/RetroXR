@@ -12,12 +12,11 @@
 ; 60 x 26 x 26 mm, inserted UPWARDS into the expansion bay on the underside of
 ; the controller's centre prong, so the pak hangs below the pad once seated.
 ;
-; SIZED TO THE BAY, which is measured, not guessed. The port on the current
-; shell is a rounded opening 55 mm wide and 24 mm deep in a boss 68 x 30, and
-; the rectangle that fits inside it without fouling its tapered ends is
-; 55 x 14 centred 55 mm behind the pad's origin. So:
+; SIZED TO THE BAY, which is measured, not guessed (n64_pak_probe walks its rim). The pad's
+; opening is 51 mm wide over most of its depth and draws in to 45 toward the player, with its
+; middle 57 mm behind the pad's origin. So:
 ;
-;   insert   51 x 14   — 2 mm of clearance per side inside that rectangle
+;   insert   44 x 14   — inside the narrow end, clear of the rounded corners
 ;   body     60 x 26   — wider than the opening, so it caps it, and inside the
 ;                        68 x 30 boss so it does not overhang onto the shell's
 ;                        curved underside
@@ -49,7 +48,7 @@ size = Vector3(0.057, 0.018, 0.026)
 size = Vector3(0.057, 0.018, 0.026)
 
 [sub_resource type="BoxMesh" id="BoxMesh_tongue"]
-size = Vector3(0.051, 0.035, 0.014)
+size = Vector3(0.044, 0.035, 0.014)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_pointer"]
 size = Vector3(0.067, 0.03, 0.036)

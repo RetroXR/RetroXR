@@ -42,7 +42,7 @@ const TOLERANCE := 0.0001
 const BESIDE: Array[float] = [0.005, 0.010]
 
 const CONTROLLER_CABLE := "res://Scenes/Objects/cables/controller_cable.tscn"
-const PS1_PLUG := "res://Scenes/Objects/controllers/playstation/ps1_plug.res"
+const PS1_PLUG := "res://imported-assets/controllers/playstation/ps1_plug.glb"
 const KEYBOARD_PLUG := "res://imported-assets/connectors/ps2_plug/ps2_plug_purple.glb"
 const PS1_PAD := "res://Scenes/Objects/controllers/playstation/ps1_controller.tscn"
 const N64_PAD := "res://Scenes/Objects/controllers/n64/n64_controller.tscn"

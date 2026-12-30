@@ -693,7 +693,7 @@ func _test_playstation_hardware() -> void:
 	# turns it OVER. Correcting that with a yaw then seated every card BACKWARDS,
 	# because the card's front tab is its +Z end and the connector is its -Z one.
 	# Measured against the shell rather than the cabinet: the front face is the
-	# model's +Z (MemCard1 at z +86 mm, JackSerial on the back panel at -86).
+	# model's +Z (the card slots at z +90 mm, SERIAL I/O on the back panel at -91).
 	var slot := psx.find_child("MemoryCardSlot", true, false) as XRToolsSnapZone
 	if slot != null:
 		slot.enabled = true
@@ -705,9 +705,8 @@ func _test_playstation_hardware() -> void:
 	_ok(rel.basis.z.z > 0.9,
 		"psx/and connector-first, tab out the front", "front = %.3v" % rel.basis.z)
 	eject.button_pressed.emit()
-	for i in range(22):
-		await get_tree().process_frame
-	_ok(float(model.call("get_lid_angle_deg")) > 40.0,
+	await _lid_settles(model)
+	_ok(float(model.call("get_lid_angle_deg")) > 50.0,
 		"psx/OPEN raises the lid", "%.1f deg" % model.call("get_lid_angle_deg"))
 	var hinge := psx.find_child("LidHinge", true, false)
 	if hinge != null and hinge.has_method("latch_closed"):
@@ -718,9 +717,8 @@ func _test_playstation_hardware() -> void:
 		"psx/a hand can shut it", "%.1f deg" % model.call("get_lid_angle_deg"))
 	_ok(not psx.disc_tray().open, "psx/and the machine learns it is shut")
 	eject.button_pressed.emit()
-	for i in range(22):
-		await get_tree().process_frame
-	_ok(float(model.call("get_lid_angle_deg")) > 40.0,
+	await _lid_settles(model)
+	_ok(float(model.call("get_lid_angle_deg")) > 50.0,
 		"psx/OPEN works a second time", "%.1f deg" % model.call("get_lid_angle_deg"))
 
 	card.queue_free()
@@ -730,6 +728,20 @@ func _test_playstation_hardware() -> void:
 			n.queue_free()
 	for i in range(4):
 		await get_tree().process_frame
+
+
+## Until a sprung lid stops moving, or two seconds: how many frames its spring takes is
+## the machine's speed, not the lid's.
+func _lid_settles(model: Node3D) -> void:
+	var was := -1.0
+	var until := Time.get_ticks_msec() + 2000
+	while Time.get_ticks_msec() < until:
+		for i in range(4):
+			await get_tree().process_frame
+		var now := float(model.call("get_lid_angle_deg"))
+		if now > 1.0 and is_equal_approx(now, was):
+			return
+		was = now
 
 
 ## The DualShock's ANALOG switch, which is one flag driving four things: the

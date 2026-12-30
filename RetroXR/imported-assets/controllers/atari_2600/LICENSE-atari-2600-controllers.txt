@@ -1,59 +1,16 @@
-Model Information:
-* title:	ATARI 2600
-* source:	https://sketchfab.com/3d-models/atari-2600-f9ec8aa8e4fa454cbbe821a23ca6e83d
-* author:	Rusty Hardy (https://sketchfab.com/rustificus)
+Atari 2600 joystick and paddles, with their plugs (atari_2600_cx40.glb,
+atari_2600_cx30.glb, atari_2600_plug_cx40.glb, atari_2600_plug_paddle.glb)
 
-Model License:
-* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
-* requirements:	Author must be credited. Commercial use is allowed.
+Own work. Built from parameters in the RetroXR-models repository
+(atari/2600/joystick, paddles and controller-plug), whose dimensions were read
+off a drafting sheet, museum records, the maker's service manual and
+photographs. These are their unbranded first mobile levels (the *_mobile_clean
+exports), brought in by Tools/glb/prepare_unbranded_shells.py.
 
-If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
-This work is based on "ATARI 2600" (https://sketchfab.com/3d-models/atari-2600-f9ec8aa8e4fa454cbbe821a23ca6e83d) by Rusty Hardy (https://sketchfab.com/rustificus) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+No logos are carried. The drawing of two rackets on the paddle's label is taken
+out by the same script, which checks for it (--verify); the word "paddle"
+stays.
 
+Licensed with the rest of RetroXR (see the repository LICENSE).
 
-			------------------------------
-
-MODIFICATIONS (CC-BY-4.0 requires these be indicated)
-
-Adapted for RetroXR as atari_2600_cx40.glb — the CX40 joystick body.
-
-  * Removed the Atari trademark moulded into its top face (a separate mesh).
-
-  * Scaled by 0.7881 to match the console, and rotation/scale baked into the
-    vertex data while each part's own origin was preserved: those origins are
-    the pivots the stick and fire button rotate and press about.
-
-  * The stick, its rubber boot and the fire button are kept as separate objects
-    so the pad can animate; the rest of the shell is joined into one mesh.
-
-Adapted for RetroXR as atari_2600_plug_cx40.glb and atari_2600_plug_paddle.glb
-— the two controller plug ends, taken from the loose cables in the source scene.
-
-  * Removed the Atari trademark from both. The source moulds one onto each plug
-    body; they are separate meshes and were deleted outright.
-
-  * Scaled by 0.7881 to match the console, which is normalised to real-world
-    size. The source asset is uniformly ~1.27x oversized.
-
-  * Reoriented to RetroXR's plug contract: connector on +Z, cable trailing -Z,
-    with the origin at the mating tip so a port snap zone lines up with it.
-    Authored so the exporter's Z-up to Y-up conversion LANDS on that contract
-    rather than being applied before it.
-
-  * Transforms baked into the vertex data. Left on the node transforms, Godot
-    sizes the part from the bounding box of a ROTATED box, over-measures it and
-    shrinks the result.
-
-  * Shell meshes joined and re-centred. Neither file embeds any image.
-
-The two plugs are deliberately kept separate: the paddle plug is 3 mm longer and
-carries a small moulded text panel the joystick plug does not have.
-
-Scenes/Objects/controllers/atari/atari_2600_plug_{cx40,paddle}.res are ArrayMesh resources
-baked from these GLBs, for ControllerPlug.set_plug_mesh().
-
-  * Decimated for standalone VR (2026-08-05), by the same route as the console
-    (see LICENSE-atari-2600-console.txt): the CX40 joystick 34,307 triangles to
-    4,584, and each plug 79,168 / 88,824 to 4,000. The plugs are held in the hand
-    and get a bigger share than their size suggests — at 1,200 the DE-9 shell's
-    pin holes read as polygons.
+Nothing here is affiliated with, endorsed by, or sponsored by Atari.

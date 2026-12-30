@@ -59,8 +59,8 @@ carried alongside it.
   a loader matches to decide a file is a Game Boy ROM at all (mGBA refuses one
   without them) and not the artwork.
 - **`Tools/glb/decimate_glb.py`** — Blender-headless triangle reduction for a downloaded shell.
-  Sketchfab assets arrive subdivided for renders: the Atari 2600 console shipped 1,080,733
-  triangles and 57.7 MB, against 27,893 for the NES. **Weld first** — these exports are
+  Sketchfab assets arrive subdivided for renders: the first Atari 2600 console shipped 1,080,733
+  triangles and 57.7 MB (it is RetroXR-models' own now, `unbranded-shells.md`). **Weld first** — these exports are
   triangle soup (that console was 230,787 disconnected islands, median one triangle), and
   Collapse cannot reduce an isolated triangle, so without the weld the body floors at 54 k
   however low you aim. Also drop the custom split normals and re-derive shading by angle:
@@ -84,8 +84,11 @@ carried alongside it.
   tangents rebuilt; the old data stays in the buffer unreferenced. Check the result with
   `glb_diff.py` and a render: the fan's housing lost its stepped rings at 300 of its 464
   triangles, so it was left whole, and its spiral bulb needs 700 of 2,086 to stay a spiral.
-- **`Tools/glb/prepare_genesis_textures.py` + `prepare_genesis.py`** — rebuild
-  `genesis_console.glb` from the Model 2 download (recipe in the second file's docstring;
+- **`Tools/glb/prepare_unbranded_shells.py`** (and `prepare_n64_hardware.py`) — writes the NES,
+  PlayStation, Atari 2600, Genesis, Dreamcast, N64 and SNES Mouse models from RetroXR-models'
+  unbranded exports; `--only=<kind>`, `--verify`. See `unbranded-shells.md`.
+- **`Tools/glb/prepare_genesis_textures.py` + `prepare_genesis.py`** — HISTORY since 2026-12-29:
+  they made the earlier `genesis_console.glb` from a Model 2 download (recipe in the second file's docstring;
   the download is modelled 16 mm too flat, and `HEIGHT_KNOTS_MM` raises it to Sega's 59 mm by
   a piecewise remap fitted to Sega's design patent D349,520, which keeps the ports and the
   round rear sockets their true shape -- a uniform stretch turns the sockets oval;
@@ -194,6 +197,12 @@ in place, so a failed run has no old set to put back: run the whole step then. W
 cannot see is a change in a SCRIPT that shapes a thing (a catalog row, the pose a lead's
 picture is given), a shader include or an import setting: a script digest would call every
 copy stale on every commit. After such a change run the whole step.
+
+**It takes nothing away.** The parts of the copies it replaced stay in `menu_copies/parts/`, and
+a thing no page offers any more keeps its row. When a texture they draw with is deleted the
+suite's `parts/` case names them (`MISSING`): delete those parts, and a retired thing's copy,
+picture, `loads.json` entry and manifest row, or run the whole step (the NES, PlayStation and
+64DD shells, 2026-12-29: 44 parts).
 
 The ship step also learns what each thing loads FRESH now. It used to keep what an earlier
 session on the same machine had learned, mods and all, and the game shipped a Wii adapter

@@ -22,6 +22,11 @@
 		"res://Scenes/Objects/media/cartridge.tscn",
 		"res://Scenes/Objects/media/arcade_board.tscn"
 	],
+	"game:atari2600:media": [
+		"res://Scenes/Objects/media/cartridge.tscn",
+		"res://imported-assets/carts/atari_2600/atari_2600_cart.glb",
+		"res://imported-assets/carts/atari_2600/atari_2600_cart_grain_normal.png"
+	],
 	"game:c64:media": [
 		"res://Scenes/Objects/media/cartridge.tscn"
 	],
@@ -839,6 +844,13 @@
 	],
 	"token:as:dev:expansion:nintendo_64dd": [
 		"res://Scenes/Objects/expansion.tscn",
+		"res://imported-assets/consoles/nintendo_64dd/n64dd_drive.glb",
+		"res://imported-assets/consoles/nintendo_64dd/n64dd_grain_normal.png",
+		"res://imported-assets/consoles/nintendo_64dd/n64dd_rating_label.png",
+		"res://imported-assets/consoles/nintendo_64dd/n64dd_serial_sticker.png",
+		"res://imported-assets/consoles/nintendo_64dd/n64dd_molded_normal.png",
+		"res://imported-assets/consoles/nintendo_64dd/n64dd_drive_lod1.glb",
+		"res://imported-assets/consoles/nintendo_64dd/n64dd_drive_lod2.glb",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
 	],
 	"token:as:diamond_black:ps1_dualshock": [
@@ -4041,9 +4053,22 @@
 	"token:expansion:nintendo_64dd": [
 		"res://Scenes/Objects/expansion.tscn",
 		"res://imported-assets/consoles/nintendo_64dd/n64dd_drive.glb",
-		"res://imported-assets/consoles/nintendo_64dd/n64dd_drive_color.png",
-		"res://imported-assets/consoles/nintendo_64dd/n64dd_drive_normal.png",
-		"res://imported-assets/consoles/nintendo_64dd/n64dd_drive_orm.png",
+		"res://Textures/menu_copies/parts/m_f72204b6fef65250c38d.res",
+		"res://Textures/menu_copies/parts/m_d6d2db6a6229cfe86b3d.res",
+		"res://Textures/menu_copies/parts/m_3c519e4e87d2c41c9665.res",
+		"res://imported-assets/consoles/nintendo_64dd/n64dd_grain_normal.png",
+		"res://imported-assets/consoles/nintendo_64dd/n64dd_rating_label.png",
+		"res://imported-assets/consoles/nintendo_64dd/n64dd_serial_sticker.png",
+		"res://imported-assets/consoles/nintendo_64dd/n64dd_molded_normal.png",
+		"res://Textures/menu_copies/parts/m_fbf97836cf09c8eeb5fe.res",
+		"res://imported-assets/consoles/nintendo_64dd/n64dd_drive_lod1.glb",
+		"res://Textures/menu_copies/parts/m_333b794d26ef55237dad.res",
+		"res://Textures/menu_copies/parts/m_ab4be4385fc50ba363cd.res",
+		"res://Textures/menu_copies/parts/m_7b56234e1dff1e9bebe8.res",
+		"res://imported-assets/consoles/nintendo_64dd/n64dd_drive_lod2.glb",
+		"res://Textures/menu_copies/parts/m_c8e3fbe11e82b9a69965.res",
+		"res://Textures/menu_copies/parts/m_8f8003bd45b7a0539aae.res",
+		"res://Textures/menu_copies/parts/m_f4c1261aa9b460c20f32.res",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn"
 	],
 	"token:expansion:nintendo_64dd_dev": [
@@ -6514,6 +6539,15 @@
 		"res://Shaders/connector.gdshader",
 		"res://Scenes/UI/core_options_panel.tscn",
 		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/system_models/nintendo_64_primitive.tscn",
+		"res://imported-assets/consoles/nintendo_64/n64_console.glb",
+		"res://imported-assets/consoles/nintendo_64/n64_grain_normal.png",
+		"res://imported-assets/consoles/nintendo_64/n64_emboss.png",
+		"res://imported-assets/consoles/nintendo_64/n64_emboss_normal.png",
+		"res://imported-assets/consoles/nintendo_64/n64_onoff_marks.png",
+		"res://imported-assets/consoles/nintendo_64/n64_serial.png",
+		"res://Scenes/Objects/expansion_cover.tscn",
+		"res://imported-assets/consoles/nintendo_64/n64_lid.glb",
 		"res://Scenes/Objects/cables/barrel_dc_port.tscn",
 		"res://Scenes/Objects/system_models/nintendo_64/n64_av_port.tscn",
 		"res://Scenes/Objects/system_models/wii/wii_av_jack.tscn",
@@ -10760,8 +10794,8 @@
 	"token:snes_mouse": [
 		"res://Scenes/Objects/peripherals/snes_mouse.tscn",
 		"res://imported-assets/controllers/snes-mouse/snes_mouse.glb",
-		"res://imported-assets/controllers/snes-mouse/snes_mouse_img03_clean.png",
-		"res://imported-assets/controllers/snes-mouse/snes_mouse_Image_4.png",
+		"res://imported-assets/controllers/snes-mouse/snes_mouse_grain_normal.png",
+		"res://imported-assets/controllers/snes-mouse/snes_mouse_label.png",
 		"res://Scenes/Objects/hand_poses/hand_rounded_right.tscn",
 		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
 		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",

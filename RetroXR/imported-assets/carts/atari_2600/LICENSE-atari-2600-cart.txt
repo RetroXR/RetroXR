@@ -1,36 +1,15 @@
-Model Information:
-* title:	ATARI 2600
-* source:	https://sketchfab.com/3d-models/atari-2600-f9ec8aa8e4fa454cbbe821a23ca6e83d
-* author:	Rusty Hardy (https://sketchfab.com/rustificus)
+Atari 2600 cartridge (atari_2600_cart.glb)
 
-Model License:
-* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
-* requirements:	Author must be credited. Commercial use is allowed.
+Own work. Built from parameters in the RetroXR-models repository
+(atari/2600/cart), whose dimensions were read off museum records, patents and
+photographs. This is its unbranded first mobile level
+(atari2600_cart_locked_mobile_clean.glb), brought in by
+Tools/glb/prepare_unbranded_shells.py.
 
-If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
-This work is based on "ATARI 2600" (https://sketchfab.com/3d-models/atari-2600-f9ec8aa8e4fa454cbbe821a23ca6e83d) by Rusty Hardy (https://sketchfab.com/rustificus) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+Nothing is molded or printed on it. Both labels are blank white; the game puts
+the player's own scraped art on the main one and the game's title on the end
+one, at run time.
 
+Licensed with the rest of RetroXR (see the repository LICENSE).
 
-			------------------------------
-
-MODIFICATIONS (CC-BY-4.0 requires these be indicated)
-
-Adapted for RetroXR as atari_2600_cart.glb — the cartridge only, taken from the
-loose carts in the source scene.
-
-  * ALL LABEL ARTWORK REMOVED. Every cartridge in the source wears a real game's
-    printed label, which is third-party copyrighted art and is not redistributable.
-    The spine label mesh was deleted outright. The front label mesh was kept as
-    geometry only, stripped of its texture, renamed to "media_label" and given a
-    blank material — RetroXR paints scraped art onto that face at runtime, the
-    same arrangement the NES cart uses. This GLB embeds no images at all.
-
-  * Reoriented to RetroXR's cartridge contract: connector at -Y, body running +Y,
-    label facing +Z. The source models the cart lying flat.
-
-  * Shell meshes joined into a single "Cartridge_Body" and re-centred on the
-    cart's own middle.
-
-  * Decimated for standalone VR (2026-08-05): 190,822 triangles to 3,995, by the
-    same route as the console (see LICENSE-atari-2600-console.txt). "media_label"
-    keeps its name, its UVs and its place, so the runtime art still lands on it.
+Nothing here is affiliated with, endorsed by, or sponsored by Atari.

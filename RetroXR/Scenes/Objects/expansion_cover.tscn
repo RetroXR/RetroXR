@@ -1,29 +1,22 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://Scripts/Objects/expansion_cover.gd" id="1_cover"]
 [ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="2_pickhigh"]
+[ext_resource type="PackedScene" path="res://imported-assets/consoles/nintendo_64/n64_lid.glb" id="3_lid"]
 
-; Sized to FILL the mouth of the N64's bay well rather than to sit on top of it:
-; the real lid is flush with the case, so the panel is the size of the opening
-; and 4 mm thick, which drops its top face level with the rim at y 0.073.
-;
-; 52 x 24 against a 54 x 26 mouth -- a millimetre of clearance each side, so the
-; lid drops in without its faces landing in the well walls' own planes.
+; The Nintendo 64's lid: 59 x 42 mm, the piece of the hump that lifts off, so it is flush
+; with the case when it is on. It is the console shell's own (n64_lid.glb, written with it by
+; Tools/glb/prepare_n64_hardware.py); the origin is the middle of its top, the console's
+; CoverSeat. The box takes in its curve, whose sides come down 6 mm. The mesh stays a DIRECT
+; child: the xenu.n64 mod hides it by looking there before it hangs its own.
 [sub_resource type="BoxShape3D" id="BoxShape3D_cover"]
-size = Vector3(0.052, 0.004, 0.024)
-
-[sub_resource type="BoxMesh" id="BoxMesh_cover"]
-size = Vector3(0.052, 0.004, 0.024)
+size = Vector3(0.059, 0.006, 0.042)
 
 ; The LOOSE pointer target: the lid plus a margin on every face, so a small flat
 ; thing is still findable once it has been put down on a shelf somewhere. Same
 ; reasoning as memory_card.tscn's.
 [sub_resource type="BoxShape3D" id="BoxShape3D_pointer"]
-size = Vector3(0.072, 0.026, 0.044)
-
-[sub_resource type="StandardMaterial3D" id="Mat_cover"]
-albedo_color = Color(0.44, 0.45, 0.48, 1)
-roughness = 0.55
+size = Vector3(0.079, 0.026, 0.062)
 
 [sub_resource type="PhysicsMaterial" id="PhysMat_cover"]
 bounce = 0.25
@@ -38,11 +31,10 @@ continuous_cd = true
 script = ExtResource("1_cover")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.003, 0.0016)
 shape = SubResource("BoxShape3D_cover")
 
-[node name="Mesh" type="MeshInstance3D" parent="."]
-mesh = SubResource("BoxMesh_cover")
-surface_material_override/0 = SubResource("Mat_cover")
+[node name="Mesh" parent="." instance=ExtResource("3_lid")]
 
 [node name="PickableHighlight" type="Node3D" parent="."]
 script = ExtResource("2_pickhigh")
@@ -52,4 +44,5 @@ collision_layer = 1048576
 collision_mask = 0
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="PointerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.003, 0.0016)
 shape = SubResource("BoxShape3D_pointer")

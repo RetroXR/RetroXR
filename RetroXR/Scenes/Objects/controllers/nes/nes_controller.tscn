@@ -11,7 +11,7 @@ bounce = 0.25
 friction = 0.4
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_body"]
-size = Vector3(0.142, 0.024, 0.064)
+size = Vector3(0.124, 0.0195, 0.0538)
 
 [node name="NesController" type="RigidBody3D" groups=["hand_held_device"]]
 collision_layer = 4
@@ -21,20 +21,21 @@ physics_material_override = SubResource("PhysMat_ctrl")
 freeze_mode = 1
 continuous_cd = true
 script = ExtResource("1_nesscript")
-plug_mesh_path = "res://imported-assets/controllers/nes/nes_controller_plug.res"
+plug_mesh_path = "res://imported-assets/controllers/nes/nes_plug.glb"
 systemid = "nes"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 shape = SubResource("BoxShape3D_body")
 
-; The .glb sits on its own origin — 140 x 22 x 61 mm spanning y 0.2..21.9 and
-; z -33.6..27.8 — so nudge it onto the body's centre of mass.
+; The shell's origin is the middle of its back, and the D-pad's top is 19.4 mm
+; above it: this puts its middle on the body's center of mass.
 [node name="Model" parent="." instance=ExtResource("5_nesmodel")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.01107, 0.00292)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0096, 0)
 
-; The cable leaves the top edge (-Z), the far side from the holder's wrists.
+; The cord leaves its cup in the top edge (-Z), left of the middle: the shell's
+; own CableAnchor.
 [node name="CableAttachPoint" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.0307)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.02695, -0.0014, -0.0234)
 
 [node name="PickableHighlight" type="Node3D" parent="."]
 script = ExtResource("2_pickhigh")
@@ -47,9 +48,9 @@ collision_mask = 0
 shape = SubResource("BoxShape3D_body")
 
 [node name="HandRight" parent="." instance=ExtResource("3_rhand")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.05, 0, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.045, 0, 0)
 visible = false
 
 [node name="HandLeft" parent="." instance=ExtResource("4_lhand")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.05, 0, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.045, 0, 0)
 visible = false

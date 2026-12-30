@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://cwixkj5qyfpwh"
+path.bptc="res://.godot/imported/ps1_dualshock_label_normal.png-bfcb56e1b24cbe6f15a7c6f0e3759f45.bptc.stex"
+path.astc="res://.godot/imported/ps1_dualshock_label_normal.png-bfcb56e1b24cbe6f15a7c6f0e3759f45.astc.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/controllers/playstation/ps1_dualshock_label_normal.png"
+dest_files=["res://.godot/imported/ps1_dualshock_label_normal.png-bfcb56e1b24cbe6f15a7c6f0e3759f45.bptc.stex", "res://.godot/imported/ps1_dualshock_label_normal.png-bfcb56e1b24cbe6f15a7c6f0e3759f45.astc.stex"]
+
+[params]
+
+compress/high_quality=true
+compress/hdr_compression=1
+compress/normal_map=1
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

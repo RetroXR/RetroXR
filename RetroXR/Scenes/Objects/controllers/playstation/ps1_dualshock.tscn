@@ -12,14 +12,12 @@ radius = 0.006
 
 [sub_resource type="PhysicsMaterial" id="PhysMat_ctrl"]
 
-; The whole pad, grips included: 145 x 60 x 92 mm, measured off the asset. Taller
-; than the SCPH-1080's 45 mm because of the sticks, which stand 7 mm proud of the
-; face (y 50.9..59.5 against a shell topping out at 52.6).
+; The whole pad, grips and sticks included, lying on a table.
 bounce = 0.25
 friction = 0.4
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_body"]
-size = Vector3(0.1449, 0.0595, 0.0923)
+size = Vector3(0.15627, 0.05959, 0.0957)
 
 [node name="Ps1DualShock" type="RigidBody3D" groups=["hand_held_device"]]
 collision_layer = 4
@@ -29,7 +27,7 @@ physics_material_override = SubResource("PhysMat_ctrl")
 freeze_mode = 1
 continuous_cd = true
 script = ExtResource("1_dsscript")
-plug_mesh_path = "res://Scenes/Objects/controllers/playstation/ps1_plug.res"
+plug_mesh_path = "res://imported-assets/controllers/playstation/ps1_plug.glb"
 systemid = "psx"
 cable_length = 2.0
 pad_type_pref = "dualshock"
@@ -37,18 +35,16 @@ pad_type_pref = "dualshock"
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 shape = SubResource("BoxShape3D_body")
 
-; The .glb rests ON its origin (y -0.01..59.46 mm), so drop it half the body
-; height to sit the pad's middle on the centre of mass.
+; Set down as the pad lies on a table, on its two grips and its shoulder end. In its
+; file its face leans 6.2 degrees the other way, so it is turned back by twice that,
+; and moved so that the middle of its bounds is the center of mass.
 [node name="Model" parent="." instance=ExtResource("5_dsmodel")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0297, 0)
+transform = Transform3D(1, 0, 0, 0, 0.97678, 0.214244, 0, -0.214244, 0.97678, 0, -0.03564, 0.0067)
 
-; On the moulded strain relief, not on the collision box's rear plane. This shell
-; carries a Cord_Anchor_DS mesh -- x -4.70..4.80, y 34.00..43.43, z -31.96..-29.41
-; -- so unlike the SCPH-1080, which models no boss and had to be raycast, the
-; asset says where its own cord leaves. Taken at the anchor's centre in x and y
-; and its rearmost face in z, then carried through the model's own -29.7 mm drop.
+; In the cord's hole in the shoulder end, and along it: the shell's CableAnchor, whose
+; way out is its -Y, turned a quarter so that this node's -Z is.
 [node name="CableAttachPoint" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.009, -0.032)
+transform = Transform3D(1, 0, 0, 0, 0.994178, 0.107749, 0, -0.107749, 0.994178, 0, 0.001244, -0.029827)
 
 ; The ANALOG cap, as something a finger can actually push. Everything else on
 ; this pad is driven by the grip and the bindings; this one is a MODE switch on
@@ -57,13 +53,13 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.009, -0.032)
 ; Placed and given its mesh in code rather than here: BtnAnalog's position is a
 ; measurement off the shell (Ps1DualShock._build_analog_switch), and writing it
 ; twice is how the two drift apart on a re-export. trigger_radius is the cap's
-; own 5.7 x 3.6 mm plus a little, and the travel matches PRESS_SMALL.
+; own 6.7 x 3.9 mm plus a little, and the travel is DEPTH_SMALL.
 [node name="AnalogButton" type="Area3D" parent="."]
 collision_layer = 0
 collision_mask = 0
 script = ExtResource("6_vrbtn")
 trigger_radius = 0.006
-depress_depth = 0.0004
+depress_depth = 0.0008
 contact_margin = 0.003
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="AnalogButton"]

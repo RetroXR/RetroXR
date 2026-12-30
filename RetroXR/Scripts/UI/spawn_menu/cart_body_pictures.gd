@@ -151,7 +151,7 @@ func _sync() -> void:
 		if not _still_here(tile):
 			_leave()
 			return
-		tile.show_thing(built)
+		tile.show_thing(built, MenuThumbBaker.medium_kind(built))
 		var model := RetroCartridge.body_model_for(_systemid, _rom_path, _regions[i],
 			built.shell_preset, built.fallback_market)
 		print("[Menu] body picture: %s '%s' is %s, built in %d ms%s" % [_systemid,

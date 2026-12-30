@@ -4,51 +4,55 @@
 [ext_resource type="PackedScene" uid="uid://e4u6gjnj78f7" path="res://imported-assets/consoles/nes/nes_console.glb" id="2_shell"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_cradle_activation"]
-size = Vector3(0.114543, 0.021835938, 0.037454814)
+size = Vector3(0.1145, 0.0218, 0.0375)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_lid_activation"]
-size = Vector3(0.133636, 0.054266, 0.067435)
+size = Vector3(0.1336, 0.0513, 0.0648)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_lid_poke_top"]
-size = Vector3(0.148484, 0.003, 0.042435)
+size = Vector3(0.1485, 0.0021, 0.0375)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_lid_poke_front"]
-size = Vector3(0.148484, 0.0323, 0.006)
+size = Vector3(0.1485, 0.0315, 0.0052)
 
-[node name="NESModel" type="Node3D" unique_id=1212574433]
+[node name="NESModel" type="Node3D"]
 script = ExtResource("1_model")
 
-[node name="Shell" parent="." unique_id=1951012972 instance=ExtResource("2_shell")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.000117, 0.046615, -0.002116)
+[node name="Shell" parent="." instance=ExtResource("2_shell")]
 
-[node name="CradleActivation" type="Area3D" parent="Shell/Sketchfab_model/root/GLTF_SceneRootNode/NesDeck_13/NesCradlePivot/NesCradle" parent_id_path=PackedInt32Array(1951012972, 1518865342) index="0" unique_id=57189495]
-transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -5.3e-05, 0.019086, 0.144975)
+; Over the front of a seated cartridge, which is where a finger pushes the carriage down:
+; half a millimeter over its top. Turned half round, so its +Z goes into the machine.
+[node name="CradleActivation" type="Area3D" parent="Shell/NesCradle" index="0"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -0.0193, 0.0659, 0.062)
 
-[node name="CradleActivationBox" type="CollisionShape3D" parent="Shell/Sketchfab_model/root/GLTF_SceneRootNode/NesDeck_13/NesCradlePivot/NesCradle/CradleActivation" unique_id=928100315]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0040820315, 0.045196243)
+[node name="CradleActivationBox" type="CollisionShape3D" parent="Shell/NesCradle/CradleActivation"]
 shape = SubResource("BoxShape3D_cradle_activation")
 
-[node name="NesLidPivot" parent="Shell/Sketchfab_model/root/GLTF_SceneRootNode/NesDeck_13" parent_id_path=PackedInt32Array(1951012972, 1939695008) index="8" unique_id=2004159003]
-transform = Transform3D(1, 0, 0, 0, -0.258819, 0.965926, 0, -0.965926, -0.258819, -0.020389, 0.046524, 0.060819)
+; Authored OPEN, so the shell and the boxes can be seen and edited together: the script
+; shuts it.
+[node name="NesLidPivot" parent="Shell" index="2"]
+transform = Transform3D(1, 0, 0, 0, -0.258819, 0.965926, 0, -0.965926, -0.258819, -0.02015, 0.08775, 0.06425)
 
-[node name="LidActivation" type="Area3D" parent="Shell/Sketchfab_model/root/GLTF_SceneRootNode/NesDeck_13/NesLidPivot/NesLid" index="0" unique_id=217784287]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.007133, 0.033718)
+; In the door's frame its hinge is the origin, +Z the front and the door hangs down -Y.
+; The hand's box starts at the door's back and reaches over it and out in front.
+[node name="LidActivation" type="Area3D" parent="Shell/NesLidPivot/NesLid" index="0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.00565, 0.0324)
 
-[node name="LidActivationBox" type="CollisionShape3D" parent="Shell/Sketchfab_model/root/GLTF_SceneRootNode/NesDeck_13/NesLidPivot/NesLid/LidActivation" unique_id=1792810010]
+[node name="LidActivationBox" type="CollisionShape3D" parent="Shell/NesLidPivot/NesLid/LidActivation"]
 shape = SubResource("BoxShape3D_lid_activation")
 
-[node name="LidPokeSurfaces" type="Area3D" parent="Shell/Sketchfab_model/root/GLTF_SceneRootNode/NesDeck_13/NesLidPivot/NesLid" index="1"]
+[node name="LidPokeSurfaces" type="Area3D" parent="Shell/NesLidPivot/NesLid" index="1"]
 
-[node name="LidPokeTop" type="CollisionShape3D" parent="Shell/Sketchfab_model/root/GLTF_SceneRootNode/NesDeck_13/NesLidPivot/NesLid/LidPokeSurfaces"]
-position = Vector3(0, -0.0015, 0.0212175)
+[node name="LidPokeTop" type="CollisionShape3D" parent="Shell/NesLidPivot/NesLid/LidPokeSurfaces"]
+position = Vector3(0, -0.00105, 0.01875)
 shape = SubResource("BoxShape3D_lid_poke_top")
 metadata/poke_surface = true
 metadata/poke_open_faces = 4
 metadata/poke_close_faces = 8
 metadata/poke_torque_faces = 0
 
-[node name="LidPokeFront" type="CollisionShape3D" parent="Shell/Sketchfab_model/root/GLTF_SceneRootNode/NesDeck_13/NesLidPivot/NesLid/LidPokeSurfaces"]
-position = Vector3(0, -0.01815, 0.0394)
+[node name="LidPokeFront" type="CollisionShape3D" parent="Shell/NesLidPivot/NesLid/LidPokeSurfaces"]
+position = Vector3(0, -0.01575, 0.0349)
 shape = SubResource("BoxShape3D_lid_poke_front")
 metadata/poke_surface = true
 metadata/poke_open_faces = 4

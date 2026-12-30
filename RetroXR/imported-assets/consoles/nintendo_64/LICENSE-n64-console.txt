@@ -1,0 +1,18 @@
+Nintendo 64 console (n64_console.glb, n64_lid.glb)
+
+Own work. Built from parts (lines, arcs, planes, cylinders and fillets) in the
+RetroXR-models repository (nintendo/n64/console), whose dimensions were read
+off a real NUS-001 and a laser scan of one; nothing of the scan's surface is in
+the model. This is its unbranded first mobile level (n64_mobile_clean.glb),
+brought in by Tools/glb/prepare_n64_hardware.py, which joins the parts that
+never move, leaves out the ones only a translucent shell shows, and makes the
+memory bay's lid a file of its own.
+
+Licensed with the rest of RetroXR (see the repository LICENSE).
+
+No third-party marks are carried. The badge is blank. The Nintendo oval on the
+rear and in the export's lettering texture is taken out by the same script,
+which checks for it (--verify). What is left is what the sockets and switches
+are called, and a serial number.
+
+Nothing here is affiliated with, endorsed by, or sponsored by Nintendo.

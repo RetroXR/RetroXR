@@ -1319,8 +1319,8 @@ func has_unit_socket(_socket_id: String) -> bool:
 
 ## Whether a fresh console of this model comes with the default occupant of a unit
 ## socket in it (ExpansionCatalog.default_occupant_for). True by default. A model
-## whose shell already draws that unit as part of its case says false: the game's
-## own Dreamcast, whose case has the modem molded on (dreamcast_model.gd).
+## whose shell already draws that unit as part of its case says false: a Dreamcast
+## with the modem molded on, say.
 func seeds_unit_occupant(_socket_id: String) -> bool:
 	return true
 

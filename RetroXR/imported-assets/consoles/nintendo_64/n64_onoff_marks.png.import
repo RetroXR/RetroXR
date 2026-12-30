@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://dhjrtygmhi0f8"
+path.bptc="res://.godot/imported/n64_onoff_marks.png-0621f853c36ab95b325200eeec02bfaf.bptc.stex"
+path.astc="res://.godot/imported/n64_onoff_marks.png-0621f853c36ab95b325200eeec02bfaf.astc.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/consoles/nintendo_64/n64_onoff_marks.png"
+dest_files=["res://.godot/imported/n64_onoff_marks.png-0621f853c36ab95b325200eeec02bfaf.bptc.stex", "res://.godot/imported/n64_onoff_marks.png-0621f853c36ab95b325200eeec02bfaf.astc.stex"]
+
+[params]
+
+compress/high_quality=true
+compress/hdr_compression=1
+compress/normal_map=2
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

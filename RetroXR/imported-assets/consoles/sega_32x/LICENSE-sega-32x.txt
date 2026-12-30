@@ -7,9 +7,10 @@ its two dust flaps, each registered to the others and reduced for real-time use
 occlusion maps baked from the ~9M-triangle scan). The scan carries no colour, so
 the plastic is a material. The source scan, the build scripts and the references
 live outside this repository (RetroXR-models/sega/32x/console); the files shipped here are
-its sega32x_unbranded_lod1.glb and sega32x_model2_spacer.glb (1,920 triangles),
-by Tools/glb/prepare_sega32x.py (which also tidies the 32X's node names and adds
-its PlugSeat and CartFloor markers).
+its sega32x_unbranded_lod1.glb, by Tools/glb/prepare_sega32x.py (which also
+tidies the 32X's node names and adds its PlugSeat and CartFloor markers), and the
+spacer that repository's build_spacer.py makes on the top of RetroXR's own
+Genesis (5,120 triangles).
 
 Not from the scan, modelled to photographs of the real unit and Sega's service
 manual: the metal shield in the plug's windows, the circuit board and its edge

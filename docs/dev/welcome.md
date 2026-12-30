@@ -142,8 +142,10 @@ The clip is FILMED in the real app by `DevTools/room/nes_hookup_probe` (windowed
   table). `_watch_cord` watches it on every carry too.
 - **Checked as it films**: the tray latched and the machine reading the cart, a
   picture on the set, START changing what the set shows. It fails otherwise.
-- The NES-001 is the shipped detailed model: there is no primitive NES (the
-  Famicom is the primitive), and the NES has no mains inlet, so no power lead.
+- The NES is the game's own unbranded one (`unbranded-shells.md`; filmed again on it
+  2026-12-29). No AC adapter is on the table: power is simulated only when the player
+  asks for it. **Pass `--disable-vsync`**: with the display holding the window's frames
+  back the probe crawls and its time limit ends it before the first shot.
 - Encode: `encode_welcome_clip.py <frames> --name hookup_clip --width 960` (writes the
   Quest's copy too).
 

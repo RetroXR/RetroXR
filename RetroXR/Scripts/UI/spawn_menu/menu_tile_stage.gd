@@ -56,6 +56,7 @@ const LIGHT_LAYER := 1 << 11
 ## How a thing is turned to face out of the panel, by kind, before its tilt.
 const FACING := {
 	"cartridge": Vector3.ZERO,
+	MenuThumbBaker.CARTRIDGE_DOWN: Vector3(0.0, 0.0, 180.0),
 	"case": Vector3.ZERO,
 	"disc": Vector3(90.0, 0.0, 0.0),
 	# Anything else the menu spawns lies as it would on a table, and most of it

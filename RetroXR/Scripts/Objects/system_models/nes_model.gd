@@ -6,58 +6,34 @@
 ## cartridge can only be seated or pulled while the flap is up. Inserting or
 ## removing a cart drives the flap automatically.
 ##
-## Ported from RetroVR's model of the same name, which was written against
-## Mordred's EmuVR GLB. This one drives greenestbanana's Sketchfab shell instead
-## (see LICENSE-nes-console.txt), so the parts that existed only to repair the
-## .ugc->.glb conversion are gone:
+## The shell is RetroXR-models' own, unbranded (imported-assets/consoles/nes/nes_console.glb,
+## written by Tools/glb/prepare_unbranded_shells.py). It stands on its feet at y = 0, centered,
+## and carries an empty wherever something goes: CartAnchor, Port1Anchor, Port2Anchor,
+## RfAnchor, ChannelAnchor, AcAdapterAnchor (the power inlet, SystemPower), and JackYellow and
+## JackRed in the middle of its two AV jacks. Everything here is placed from those.
 ##
-##   * no clutter-hiding — the cord and controller were stripped from the asset.
-##   * no decal-alpha repair — Sketchfab exports NesLabels as alphaMode MASK,
-##     already correct; it was the .ugc converter that forced OPAQUE.
-##   * no front-band repaint — that shell shared one black material between a
-##     bogus front band and the cradle. This shell splits into three meshes.
-##   * no flap-decal reparenting and no AnimationPlayer to disarm — the wordmark
-##     decal was removed from the asset and no clips ship with it.
-##
-## The flap and port geometry carry over unchanged: both models measure the same
-## hardware, and their port positions agree within 2 mm.
+## The xenu.nes mod EXTENDS this class and puts its own copy of the shell under the same
+## name, "Shell": what it overrides and reads is in docs/dev/unbranded-shells.md.
 class_name RetroSystemModelNES
 extends RetroSystemModel
 
 const _MODEL_PATH := "res://imported-assets/consoles/nes/nes_console.glb"
 const RCA_PORT_SCENE := preload("res://Scenes/Objects/cables/rca_port.tscn")
 const BUTTON_DEPRESS_DEPTH := 0.0022
-# Travel of the CH3/CH4 knob. 3 mm, so that a 6 mm knob stays inside the 9.8 mm
-# recess the shell moulds for it at both detents — see _build_channel_switch.
+# Travel of the CH3/CH4 knob: the slot's length less the knob's.
 const CH_THROW := 0.003
 # --- the ZIF cradle -------------------------------------------------------------
 #
 # The hardware hinges the whole carriage: Nintendo's patent for this mechanism
 # (EP0217538) has the tray "elastically energized upward by these coil springs", the
-# cart entering at about 10 degrees to the board, and a push-push latch. This shell
-# models that carriage jammed under its own top skin — NesCradle's side walls have
-# 1.1 mm of headroom, which is 0.68 degrees before it comes out through the top of
-# the console — so the bay is SUNK by CRADLE_DROP first, and cradle and cart swing
-# together through TRAY_UP_DEG. The pair of numbers is what the shell allows: past
-# 4.5 degrees no drop satisfies both the skin above and the mouth's lower lip.
+# cart entering at about 10 degrees to the board, and a push-push latch. This shell's
+# chamber is built for those 10 degrees.
 static var TRAY_UP_DEG := 10.0
-## The shell models the cradle jammed under its own top skin — 1.1 mm of headroom,
-## which is not enough for it to hinge at all — so the whole bay is sunk this far.
-##
-## Three surfaces bound the swing, and TRAY_UP_DEG is what is left over:
-##   * the mouth is 34.2 mm and the cart 17 mm, over a 138 mm lever from the hinge
-##     to the mouth plane: 7.1 degrees, and no choice here can beat it, because the
-##     cart has to pass that hole both level and tilted;
-##   * the cradle's tallest wall must stay under the deck's outer skin, which costs
-##     1.67 mm of drop per degree;
-##   * a level cart must still clear the mouth's lower lip, which caps the drop.
-## At 6 degrees each of the three keeps about a millimetre in hand.
-static var CRADLE_DROP := 0.016
-## How much higher the cart rides in the cradle than the tray's own mid-height. The
-## cradle is a 34 mm box around a 17 mm cart, and sinking the tray far enough to
-## swing would otherwise drag the cart below the mouth with it: lifting it inside
-## the tray buys back most of the drop.
-static var CART_LIFT := 0.001
+## How far the whole bay is sunk, for a shell with no room over its carriage. This one has it.
+## (The xenu.nes mod sets this to 0 around its own call, so it stays.)
+static var CRADLE_DROP := 0.0
+## How much higher than the shell's CartAnchor the cart rides.
+static var CART_LIFT := 0.0
 ## A push released within this of flat counts as home.
 const TRAY_LATCH_DEG := 1.5
 ## Seconds the tray takes to sink under a click. A VR hand carries it down itself,
@@ -67,14 +43,10 @@ const TRAY_PUSH_TIME := 0.14
 ## Degrees/sec the springs take it back up — a quarter of the class default, which
 ## is sized for a disc lid swinging through ninety.
 const TRAY_SPRING_DEG := 35.0
-## Depth of the seat along the console's front, measured from the tray's own
-## centre: 0 is where the cradle puts it, positive brings the cart out of the
-## machine. The tray is authored well back in this shell, so this is the knob that
-## decides how much of a seated cart the player can actually see.
-static var CART_SEAT_DEPTH := -0.005
+## How much further out of the machine than the shell's CartAnchor the cart sits.
+static var CART_SEAT_DEPTH := 0.0
 ## How far the HELD cart's ghost stands proud of the shell's front face. The seat
-## itself is inside the machine — this bay is authored 24.5 mm behind that face and
-## is shorter than the cart — so the offer is measured from the face rather than
+## itself is inside the machine, so the offer is measured from the face rather than
 ## quoted from the seat, and the release slides the whole of that distance home.
 static var CART_PROUD := 0.000
 ## How far a controller plug stands off its socket before it goes in.
@@ -93,8 +65,7 @@ var _lid_pivot: Vector3 = Vector3.ZERO   # hinge point in the flap's parent spac
 var _lid_amount: float = 0.0             # 0 = shut … 1 = fully open
 var _lid_tween: Tween = null
 
-# The shell's own RF SWITCH jack and CH3-CH4 slide switch, on the BACK face. The
-# jack is used as it is; the switch needs a cap of its own to slide. See
+# The shell's own RF SWITCH jack and CH3-CH4 slide switch, on the BACK face. See
 # _build_rf_panel.
 var _rf_out: RcaPort = null
 var _ch_slider: VRSlider = null
@@ -189,15 +160,6 @@ func _ready() -> void:
 	var editor_lid_pivot := _glb.find_child("NesLidPivot", true, false) as Node3D
 	if editor_lid_pivot != null:
 		editor_lid_pivot.rotation = Vector3.ZERO
-
-	# The shell is authored centred on its own middle, so half of it would hang
-	# below any surface it is placed on. Recentre on X/Z and rest the base at
-	# y = 0 — which is also what the port constants below assume. Baked scenes
-	# already carry this in the Shell transform, so re-running it would double up.
-	if baked == null:
-		var b := _model_aabb(_glb)
-		var c := b.position + b.size * 0.5
-		_glb.position = Vector3(-c.x, -b.position.y, -c.z)
 
 	_lid_mesh = _glb.find_child("NesLid", true, false) as MeshInstance3D
 	if _lid_mesh:
@@ -345,27 +307,18 @@ const LED_ENERGY := 0.000108
 const LED_COLOR := Color(1.0, 0.09, 0.03)
 
 
-func _model_aabb(inst: Node3D) -> AABB:
-	var acc := AABB()
-	var first := true
-	var stack: Array[Node] = [inst]
-	while not stack.is_empty():
-		var n: Node = stack.pop_back()
-		var mi := n as MeshInstance3D
-		if mi != null and mi.visible:
-			var ab: AABB = (global_transform.affine_inverse() * mi.global_transform) * mi.get_aabb()
-			acc = ab if first else acc.merge(ab)
-			first = false
-		for ch in n.get_children():
-			stack.append(ch)
-	return acc
-
-
-func _mesh_center(mesh_name: String) -> Vector3:
-	if _glb == null:
+## The middle of a part of the shell, in the room: a mesh's own middle, or where a marker is.
+func _mesh_center(part_name: String) -> Vector3:
+	var part := _part(part_name)
+	if part == null:
 		return global_position
-	var m := _glb.find_child(mesh_name, true, false) as MeshInstance3D
-	return (m.global_transform * m.get_aabb().get_center()) if m != null else global_position
+	var m := part as MeshInstance3D
+	return m.global_transform * m.get_aabb().get_center() if m != null else part.global_position
+
+
+## A part or a marker of the shell by its name, or null.
+func _part(part_name: String) -> Node3D:
+	return _glb.find_child(part_name, true, false) as Node3D if _glb != null else null
 
 
 # --- front flap (hinge) ---------------------------------------------------------
@@ -588,9 +541,9 @@ func card_slot_count() -> int:
 	return 0
 
 
-## POWER latches down and stays in; RESET is momentary. This shell ships no
-## "Finger Button" empties to read the travel axis from, so both are placed at
-## their mesh centres and pressed along the console's own -Z, into the front face.
+## POWER latches down and stays in; RESET is momentary. Both are placed at their
+## mesh centres and pressed along the console's own -Z, into the front face. Their
+## words are printed on the caps themselves, so they go in with them.
 func configure_buttons(power_btn: VRButton, reset_btn: VRButton, _eject_btn: VRButton) -> void:
 	_power_button = power_btn
 	_reset_button = reset_btn
@@ -608,39 +561,17 @@ func configure_buttons(power_btn: VRButton, reset_btn: VRButton, _eject_btn: VRB
 			power_btn.set_button_mesh(power_mesh)   # also hides the placeholder box
 			power_btn.global_position = _mesh_center("ButtonPower")
 			power_btn.set_depress_axis_world(into_face)
-			_ride_cap(power_mesh, "ButtonPowerLabel")
 		if reset_mesh:
 			reset_btn.set_button_mesh(reset_mesh)
 			reset_btn.global_position = _mesh_center("ButtonReset")
 			reset_btn.set_depress_axis_world(into_face)
-			_ride_cap(reset_mesh, "ButtonResetLabel")
 	for btn in [power_btn, reset_btn]:
 		var lbl := btn.get_node_or_null("ButtonLabel") as Label3D
 		if lbl:
 			lbl.hide()
 
 
-## Hang a printed legend on the cap it is printed on.
-##
-## The shell models POWER and RESET as decal planes 0.1 mm proud of their cap's
-## face, but parents them BESIDE the cap under the shared ButtonPowerPivot rather
-## than to it. VRButton travels the cap mesh alone, so a pressed button sank 2.2 mm
-## and left its word hanging in the air in front of the hole.
-func _ride_cap(cap: MeshInstance3D, legend_name: String) -> void:
-	var legend := _glb.find_child(legend_name, true, false) as Node3D
-	if legend != null and legend.get_parent() != cap:
-		legend.reparent(cap)
-
-
-## The two front-panel sockets, measured off the shell's own "1" and "2" number
-## decals and dropped to the socket mouths below them. Carried over from RetroVR's
-## model of the same hardware — this shell's decals sit at x = 0.0658 / 0.0840,
-## within 2 mm of those, so the same constants hold.
-const _PORT_X := [0.0645, 0.0824]
-const _PORT_Y := 0.0301
-const _PORT_Z := 0.0975
-
-
+## The two front-panel sockets, on the shell's Port1Anchor and Port2Anchor.
 func configure_controller_ports(port_zones: Array) -> void:
 	for i in range(port_zones.size()):
 		var zone: Node3D = port_zones[i]
@@ -649,8 +580,8 @@ func configure_controller_ports(port_zones: Array) -> void:
 		var seat := find_child("PortSeat%d" % (i + 1), true, false) as Node3D
 		if seat != null:
 			zone.global_transform = seat.global_transform
-		elif i < _PORT_X.size():
-			zone.position = Vector3(_PORT_X[i], _PORT_Y, _PORT_Z)
+		elif _part("Port%dAnchor" % (i + 1)) != null:
+			zone.global_position = _part("Port%dAnchor" % (i + 1)).global_position
 			# Front-facing socket: ROLL 180 about Z so the plug seats connector-in
 			# and upright. A yaw lands it backwards and upside down.
 			#
@@ -677,10 +608,7 @@ func av_port_channels() -> Array:
 
 
 ## Seat the two ports on the jacks the shell already moulds — JackYellow for video,
-## JackRed for the one audio channel an NES puts out.
-##
-## Positions are read off those meshes rather than written down: the shell is a
-## downloaded asset and its jacks are where they are. The ports' own jack visuals
+## JackRed for the one audio channel an NES puts out. The ports' own jack visuals
 ## are turned off, because the moulded pair underneath is the one that belongs to
 ## this console and two in the same place would z-fight.
 ##
@@ -708,28 +636,11 @@ func configure_av_ports(ports: Array) -> void:
 
 ## Make the shell's own RF SWITCH jack and CH3-CH4 slide switch work.
 ##
-## BOTH ARE ALREADY MOULDED, on the BACK face beside the AC adapter legend, and the
-## shell prints their names in red. Nothing is drawn here: this hangs a snap zone
-## over the jack and a VRSlider over the switch, exactly as configure_av_ports does
-## for the moulded AUDIO/VIDEO pair on the flank.
-##
-## ── Measured by raycast, because neither is a named node ────────────────────
-## JackRed and JackYellow are their own MeshInstances and can be looked up. These
-## two are baked into NesDeck / NesDeckBlack, so the only way to find them is to
-## fire rays at the back face along +Z and read where the surface is:
-##
-##   panel face                z = -0.0964
-##   RF SWITCH jack, centred   (0.0635, 0.0290)   boss 2.1 mm proud
-##   CH3-CH4 switch, centred   (0.0783, 0.0295)   recessed 2.1 mm into the panel
-##
-## Absolute in the model's frame rather than stepped off another mesh, which is what
-## the rest of this file does for hand-measured geometry (see configure_collision).
-## _ready re-centres the GLB deterministically, so these are stable for this asset;
-## a re-export that moves the case needs them re-measured.
-const RF_OUT_POS := Vector3(0.0635, 0.0290, -0.0985)
-const CH_SW_POS := Vector3(0.0783, 0.0308, -0.0982)
-
-
+## BOTH ARE ALREADY MOULDED, on the BACK face beside the AC adapter's socket, and the
+## shell prints their names. Nothing is drawn here: this hangs a snap zone over the
+## jack and a VRSlider over the switch, exactly as configure_av_ports does for the
+## moulded AUDIO/VIDEO pair on the flank. The jack's mouth is the shell's RfAnchor, the
+## switch's middle its ChannelAnchor.
 func _build_rf_panel() -> void:
 	if _glb == null:
 		return
@@ -738,6 +649,10 @@ func _build_rf_panel() -> void:
 
 
 func _build_rf_out() -> void:
+	var mouth := _part("RfAnchor")
+	if mouth == null:
+		push_warning("[NESModel] this shell has no RfAnchor: no RF OUT")
+		return
 	var port := RCA_PORT_SCENE.instantiate() as RcaPort
 	port.name = "RfOut"
 	# Channel.VIDEO, not a channel of its own: an RF feed is not composite video,
@@ -753,7 +668,7 @@ func _build_rf_out() -> void:
 	# it — the same call the AUDIO/VIDEO pair makes, and for the same reason.
 	port.show_jack = false
 	add_child(port)
-	port.position = RF_OUT_POS
+	port.global_position = mouth.global_position
 	# Yawed a half turn so the socket receives along device -Z, out of the back.
 	# The flank pair uses +90 for the same reason; this is that rule on the other
 	# face, and a plain yaw is enough because a phono connector is round.
@@ -761,66 +676,13 @@ func _build_rf_out() -> void:
 	_rf_out = port
 
 
-## Make the moulded CH3-CH4 switch work, and let it actually slide.
-##
-## The switch IS already modelled — a ribbed thumb cap at the CH3 end of a black slot
-## — but it cannot be moved: it is baked into NesDeckBlack along with half the case,
-## not a node of its own. A switch that never moves is a switch the player cannot
-## read, so the moulded cap is MASKED by a plate the colour of the slot behind it and
-## a cap of our own rides in the slot instead. Only two small meshes, both inside the
-## recess the shell already moulds, and nothing else about the console is touched.
-##
-## The alternative — a hidden placeholder knob, the case VRSlider and WidgetOutline
-## both document — leaves the printed CH3-CH4 legend pointing at something that never
-## changes. Worth the two meshes to avoid.
-##
-## Sizes come off the raycast and the render: the moulded cap spans x 0.0771..0.0832,
-## y 0.0280..0.0336, inside a slot running x 0.0729..0.0836. The mask covers the
-## former and our cap slides 3 mm inside the latter.
-##
-## The mask's DEPTH is the part that bit. A 2.5 mm raycast sweep reported the switch
-## at z = -0.0943 and a plate put there left the ribs poking straight through it: the
-## sweep had been landing in the rib VALLEYS, and the crests stand out at -0.0965,
-## flush with the panel. Both plate and cap therefore sit in FRONT of -0.0965, which
-## is also why the cap ends up standing a couple of millimetres proud — as a thumb
-## switch does.
-const CH_MASK_POS := Vector3(0.0801, 0.0308, -0.0969)
-
-
+## The CH3-CH4 switch on the shell's own knob (ChannelKnob, at the CH3 end of its slot).
 func _build_channel_switch() -> void:
-	# The slot's own black, so the plate reads as empty slot rather than as a patch.
-	# UNSHADED, and that is the whole trick: the slot it has to disappear into is a
-	# deep recess the key light never reaches, so a lit plate across the mouth of it
-	# comes back several stops brighter and reads as a patch. Darkness by MATERIAL,
-	# the same call gen_rca_jack.gd makes for a socket bore.
-	var slot_ink := StandardMaterial3D.new()
-	slot_ink.albedo_color = Color(0.02, 0.02, 0.022)
-	slot_ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var mask := MeshInstance3D.new()
-	mask.name = "ChannelMask"
-	var mask_mesh := BoxMesh.new()
-	mask_mesh.size = Vector3(0.0068, 0.0062, 0.0008)
-	mask.mesh = mask_mesh
-	mask.material_override = slot_ink
-	add_child(mask)
-	mask.position = CH_MASK_POS
-
-	var cap_mat := StandardMaterial3D.new()
-	cap_mat.albedo_color = Color(0.52, 0.51, 0.50)
-	cap_mat.roughness = 0.62
-
-	# Authored at the CH3 detent, which is slider value 0 — set_knob_mesh anchors the
-	# knob wherever it finds it AT THE CURRENT VALUE, so a cap left mid-slot would put
-	# both detents half a throw out.
-	_ch_knob = MeshInstance3D.new()
-	_ch_knob.name = "ChannelKnob"
-	var knob_mesh := BoxMesh.new()
-	knob_mesh.size = Vector3(0.0052, 0.0042, 0.0018)
-	_ch_knob.mesh = knob_mesh
-	_ch_knob.material_override = cap_mat
-	add_child(_ch_knob)
-	_ch_knob.position = CH_SW_POS + Vector3(CH_THROW * 0.5, 0.0, 0.0)
-
+	var middle := _part("ChannelAnchor")
+	_ch_knob = _part("ChannelKnob") as MeshInstance3D
+	if middle == null or _ch_knob == null:
+		push_warning("[NESModel] this shell has no ChannelAnchor or ChannelKnob: it stays on CH%d" % _rf_channel)
+		return
 	var slider := VRSlider.new()
 	slider.name = "ChannelSwitch"
 	# -X, not +X: the shell prints "CH3-CH4" reading along device -X, so CH3 is the
@@ -833,20 +695,16 @@ func _build_channel_switch() -> void:
 	slider.engage_radius = 0.020
 	var col := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(CH_THROW + 0.008, 0.009, 0.008)
+	# The slot is in a recess 6.5 mm deep in the back, so a ray aimed at the switch would
+	# reach the case first: the touch box runs from the recess's face out past the case's
+	# back. Placed BEFORE the slider enters the tree, because its _ready records the
+	# shape's pose as its rest and every knob update puts it back there.
+	box.size = Vector3(CH_THROW + 0.008, 0.009, 0.0065 + SWITCH_PROUD + 0.004)
 	col.shape = box
+	col.position = Vector3(0.0, 0.0, -box.size.z * 0.5 + 0.002)
 	slider.add_child(col)
 	add_child(slider)                     # _ready runs here, before adopting
-	slider.position = CH_SW_POS
-	# The panel this switch sits in is recessed inside the deck's back face, so a
-	# ray aimed at the switch reaches the shell first. Grow the touch box back
-	# through the recess until it stands proud of that face. The knob is untouched
-	# — it rides set_knob_mesh, not this shape.
-	var back: float = DECK_POS.z - DECK_BOX.z * 0.5 - SWITCH_PROUD
-	var grow: float = (CH_SW_POS.z - box.size.z * 0.5) - back
-	if grow > 0.0:
-		box.size.z += grow
-		col.position.z -= grow * 0.5
+	slider.global_position = middle.global_position
 	slider.set_knob_mesh(_ch_knob)
 	slider.value_changed.connect(_on_channel_slider_changed)
 	_ch_slider = slider
@@ -882,8 +740,7 @@ func set_rf_channel(channel: int) -> void:
 		_ch_slider.set_value(0.0 if channel == 3 else 1.0)
 
 
-## The NES's AV jacks sit on the RIGHT (+X) flank — this shell moulds them there
-## (JackRed / JackYellow at x = 0.12) — so the video cable trails out +X rather
+## The NES's AV jacks sit on the RIGHT (+X) flank, so the video cable trails out +X rather
 ## than straight back like a rear-panel console.
 func configure_cable_attach(attach_point: Node3D) -> void:
 	if _glb != null:
@@ -944,14 +801,14 @@ func configure_cartridge_slot(slot: Node3D) -> void:
 	slot.enabled = _lid_open
 
 
-## Where a seated cart sits, in world space: the tray's own centre, raised by
-## CART_LIFT so the cradle has room to sink under it (see CRADLE_DROP). The cradle
-## has already been dropped by the time this is read, so the seat inherits that.
+## Where a seated cart's middle is, in world space, with the carriage level: the shell's
+## CartAnchor, or the carriage's own middle on a shell with none.
 func _cart_seat_point(cradle: MeshInstance3D) -> Vector3:
-	var to_model := global_transform.affine_inverse()
-	var centre: Vector3 = to_model * (cradle.global_transform * cradle.get_aabb().get_center())
-	return global_transform * Vector3(
-		centre.x, centre.y + CART_LIFT, centre.z + CART_SEAT_DEPTH)
+	var anchor := _part("CartAnchor")
+	var at: Vector3 = global_transform.affine_inverse() * (anchor.global_position if anchor != null
+		else cradle.global_transform * cradle.get_aabb().get_center())
+	var sunk := CRADLE_DROP if anchor != null else 0.0     # the carriage has gone down already
+	return global_transform * Vector3(at.x, at.y + CART_LIFT - sunk, at.z + CART_SEAT_DEPTH)
 
 
 ## Stand the held cart's ghost proud of the mouth, so the release has somewhere to
@@ -1211,17 +1068,18 @@ func on_power_off() -> void:
 
 # --- collision ------------------------------------------------------------------
 
-## Deck envelope, measured off this asset (0.256 x 0.093 x 0.204) and rounded out.
-## Without it the console keeps system.tscn's generic box, centred on the model
-## origin, so half hangs below the shell and every table contact holds it in the air.
-const DECK_BOX := Vector3(0.26, 0.094, 0.208)
-const DECK_POS := Vector3(0.0, 0.047, 0.0)
+## The case, on its feet, off the shell (the bead round the parting line and the door's
+## tab are left out: nothing rests on them). Without it the console keeps system.tscn's
+## generic box, centred on the model origin, so half hangs below the shell and every
+## table contact holds it in the air.
+const DECK_BOX := Vector3(0.2567, 0.088, 0.2035)
+const DECK_POS := Vector3(0.0, 0.044, 0.0)
 ## Slack around the bay mouth, and the extra the flap carries so it still seals
 ## the mouth from inside.
 const MOUTH_MARGIN := 0.001
 const PLUG_MARGIN := 0.003
-## The flap is an L: a top plate 2.1 mm thick running the bay's full 42 mm depth,
-## and a front plate 5.2 mm thick standing its full 34 mm height, with the inside
+## The flap is an L: a top plate 2.1 mm thick running the bay's full 37 mm depth,
+## and a front plate 5.2 mm thick standing its full 31 mm height, with the inside
 ## corner empty. Padded to something a solver can stop against. One box round the
 ## pair would fill that corner, which is bay interior — harmless shut, and a
 ## 48 mm-deep slab standing over the machine once the flap is up.

@@ -1,9 +1,9 @@
 ## NesController — the Nintendo Entertainment System pad.
 ##
-## The first of the imported console models, so unlike RetroPadController and
-## VbController it binds its controls with AnimatedController's fuzzy mesh-name
-## search instead of by node path — the meshes live inside nes_controller.glb and
-## the scene has no authored nodes to point at.
+## Its shell is RetroXR-models' own, unbranded (imported-assets/controllers/nes/nes_controller.glb,
+## written by Tools/glb/prepare_unbranded_shells.py). Its controls are found by name with
+## AnimatedController's fuzzy mesh-name search instead of by node path, so a mod can put a
+## shell of its own under Model.
 ##
 ## The NES pad is the smallest joypad we animate: a rocking D-pad, B and A, and
 ## SELECT/START. No shoulders, no triggers, no sticks, so most of the engine sits
@@ -11,9 +11,7 @@
 class_name NesController
 extends AnimatedController
 
-# Mesh-name stem -> RETRO_JOYPAD bit. _find_mesh normalises and prefix-matches,
-# so these hit the glTF's "BtnA_Controller_0" / "DPad_Controller_0" without the
-# exporter's suffix having to appear here.
+# Mesh-name stem -> RETRO_JOYPAD bit.
 const NES_FACE: Dictionary = {
 	"BtnB": ControllerBindings.JOYPAD_B,
 	"BtnA": ControllerBindings.JOYPAD_A,
@@ -23,20 +21,24 @@ const NES_SMALL: Dictionary = {
 	"BtnStart":  ControllerBindings.JOYPAD_START,
 }
 
-## The D-pad rocks about the shell surface rather than its own centre, which sits
-## a little above it. The model ships no pivot empty for _find_pivot to find, and
-## that helper's AABB fallback would rock it about its own middle, so drop the
-## pivot explicitly the way the authored pads do.
+## How far each button goes in, in meters: the model's own notes (RetroXR-models
+## nintendo/nes/controller, "Node layout").
+const TRAVELS: Dictionary = {"BtnB": 0.0012, "BtnA": 0.0012, "BtnSelect": 0.0007, "BtnStart": 0.0007}
+
+## Where a D-pad rocks on a shell with no DPadPivot marker (a mod's): the shell's surface,
+## a little below the cross's own middle.
 const DPAD_PIVOT_DROP: float = 0.003
 
 
 func _cache_meshes() -> void:
 	_anim.buttons.clear()
 	for stem: String in NES_FACE:
-		_add_button(stem, int(NES_FACE[stem]), FACE_PRESS)
+		_add_button(stem, int(NES_FACE[stem]), TRAVELS[stem])
 	for stem: String in NES_SMALL:
-		_add_button(stem, int(NES_SMALL[stem]), SMALL_PRESS)
+		_add_button(stem, int(NES_SMALL[stem]), TRAVELS[stem])
 	_anim.dpad = _rocker("DPad", DPAD_PIVOT_DROP)
+	if not _anim.dpad.is_empty() and find_child("DPadPivot", true, false) != null:
+		_anim.dpad["pivot"] = _find_pivot(_anim.dpad["node"] as MeshInstance3D, "DPadPivot")
 
 
 ## The shell lies face-up — +Y out of the face, B left of A along +X — which puts

@@ -31,6 +31,7 @@ const ROW := {
 	"socket": "dreamcast_bay",
 	"size": Vector3(0.02894, 0.04485, 0.11185),
 	"loader": MediaDimensions.LOADER_NONE,
+	"shell": "res://imported-assets/consoles/dreamcast/dreamcast_broadband_adapter.glb",
 	"ethernet_port": 4,
 	"jack": Transform3D(Basis(Vector3(1, 0, 0), Vector3(0, -1, 0), Vector3(0, 0, -1)),
 		Vector3(0.00476, 0.0065, -0.05513)),

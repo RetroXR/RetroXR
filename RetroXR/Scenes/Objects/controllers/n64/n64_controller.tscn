@@ -8,17 +8,13 @@
 [ext_resource type="PackedScene" path="res://imported-assets/controllers/n64/n64_controller.glb" id="6_shell"]
 
 [sub_resource type="PhysicsMaterial" id="PhysMat_ctrl"]
-
-; 159.3 x 62.8 x 149.8 mm — the shell's own measured extent, printed by
-; Tools/glb/glb_report.py, not a guess. See ATTRIBUTION.txt beside the .glb.
-;
-; The 62.8 mm depth includes the expansion bay block, which hangs below
-; everything else on the shell.
 bounce = 0.25
 friction = 0.4
 
+; The shell, 159.4 x 63.3 x 151.2 mm with the expansion bay hanging below everything else, and
+; the caps standing 3 mm over it.
 [sub_resource type="BoxShape3D" id="BoxShape3D_body"]
-size = Vector3(0.1593, 0.0628, 0.1498)
+size = Vector3(0.159, 0.066, 0.151)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_pointer"]
 size = Vector3(0.169, 0.067, 0.159)
@@ -32,65 +28,51 @@ freeze_mode = 1
 continuous_cd = true
 script = ExtResource("1_ctrlscript")
 systemid = "n64"
+plug_mesh_path = "res://imported-assets/controllers/n64/n64_plug.glb"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0314, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0298, 0)
 shape = SubResource("BoxShape3D_body")
 
 [node name="Model" type="Node3D" parent="."]
 
-; No rotation. The shell already arrives in RetroXR's frame — +Y out of the
-; button face, +X to the player's right, +Z toward the player — which was
-; confirmed by MEASURING the outward normals of Btn_L, Btn_R and Btn_Z (all
-; three point -Z, so -Z is the rear edge the cable and shoulders live on) and
-; then by rendering it, NOT by reasoning about axis signs. Tools/glb/
-; prepare_n64_pad.py bakes the centimetre-to-metre scale into the file, so no
-; import scale is needed either.
-;
-; The offset only re-centres the mesh and puts the button face at y = 0: the
-; raw shell sits x-centred, y 0.0008..0.0636, z -0.0703..+0.0794.
-[node name="Shell" parent="Model" instance=ExtResource("6_shell")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.06355, -0.00455)
+; No rotation: the shell is in RetroXR's frame, +Y out of the button face, +X to the player's
+; right, +Z toward the player. It stands on its bay's mouth, so it is lowered to put the button
+; face's top at y = 0.
 
-; The expansion bay, measured off the shell's own underside. Its mouth is the
-; LOWEST face on the whole controller (y = 0.0008 raw, -0.0628 here), spanning
-; x +-25.5 mm and z -66..-38 mm, with the connector pins 37 mm up inside it.
-;
-; The zone stands 2 mm proud of that mouth, which is what puts a seated pak's
-; mating face on the surface rather than 2 mm inside it — see the frame table in
-; any of the three pak scenes.
-;
-; Centred on the opening's FULL-WIDTH band, not on the bay block. The opening is
-; a rounded 55 x 24 mm hole that tapers at both ends -- 29 mm wide at z = -70,
-; 55 mm from -62 to -48, 44 mm at -46 -- so the rectangle an insert can actually
-; occupy is 55 x 14 centred at z = -55, and that is what the three paks are
-; sized to. Centring on the block instead would push the insert into the taper.
+[node name="Shell" parent="Model" instance=ExtResource("6_shell")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.06344, 0)
+
+; The expansion bay, on the shell's PakSeat: 2 mm proud of the mouth, the LOWEST face on the whole
+; controller, which is what puts a seated pak's mating face on the surface rather than 2 mm inside
+; it — see the frame table in any of the three pak scenes.
 ;
 ; snap_require narrows it to plugs; n64_controller.gd inherits RetroController's
 ; narrowing to the "n64_pak" group, so a cable end offered here is refused.
 [node name="ExpansionPort" parent="." instance=ExtResource("5_snapzone")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0648, -0.0550)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0648, -0.0574)
 grab_distance = 0.035
 snap_require = "controller_plug"
 
 ; NUS-025, the VRU microphone holder, on the top-center hump (N64VruMicHolder.bind_mount): its tray's rim against
-; the hump's back face (z -71 mm at its sides), the cord out through its notch (the notch's middle on the cord's exit,
-; y -12.8 mm), its straps round the hump. The microphone lies in its channel and rises past the top edge, so held, it
+; the hump's back face (z -72 mm at its sides), the cord out through its notch (the notch's middle on the cord's exit,
+; y -14.9 mm), its straps round the hump. The microphone lies in its channel and rises past the top edge, so held, it
 ; leans toward the player's mouth, as Nintendo's photographs show. The holder's +X (up its face, toward the notch) is
 ; the pad's +Y, its +Y (out of its face) the pad's -Z; its origin is the rim's plan middle.
 [node name="MicHolderMount" parent="." instance=ExtResource("5_snapzone")]
-transform = Transform3D(0, 0, -1, 1, 0, 0, 0, -1, 0, 0.0006, -0.03464, -0.071)
+transform = Transform3D(0, 0, -1, 1, 0, 0, 0, -1, 0, 0.0006, -0.0367, -0.072)
 grab_distance = 0.05
 
-; The cable leaves the middle of the rear edge, between the shoulders.
+; The cable leaves the middle of the rear edge, between the shoulders: its end is on the floor of
+; the shell's own bore, so the cord goes into it.
 [node name="CableAttachPoint" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.014, -0.0745)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.01494, -0.0665)
 
 [node name="PickableHighlight" type="Node3D" parent="."]
 script = ExtResource("2_pickhigh")
 
 [node name="PointerArea" type="StaticBody3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0314, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0298, 0)
 collision_layer = 1048576
 collision_mask = 0
 

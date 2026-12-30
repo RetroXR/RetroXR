@@ -13,8 +13,8 @@ const ID := "nintendo_64dd"
 #
 # 260 x 190 mm — the SAME footprint as the console, which is the point: the
 # drive was built to disappear under an N64 and read as one machine, so a
-# flush stack is right and an overhang is not. 78.7 mm tall, a little more
-# than the console's own 73.
+# flush stack is right and an overhang is not. 81.4 mm tall to the tips of its
+# locating pins, a little more than the console's own 73.
 #
 # It was 300 x 110 x 260 before, sized against the 300 x 100 x 250 placeholder
 # box every console used to wear. Once the N64 got a case of its own the drive
@@ -24,10 +24,15 @@ const ROW := {
 	"host": "n64",
 	"media": "n64dd",
 	"mount": ExpansionDefs.MOUNT_BELOW,
-	"size": Vector3(0.26, 0.0787, 0.19),
+	"size": SHELL_SIZE,
 	"seat_y": DECK_Y,
 	"loader": MediaDimensions.LOADER_SLOT,
 	"shell": SHELL,
+	"shell_lods": SHELL_LODS,
+	# The slot's sprung door swings in while a disk is in the drive.
+	"lever_node": DOOR_NODE,
+	"lever_axis": Vector3.RIGHT,
+	"lever_closed_deg": DOOR_IN_DEG,
 	"cover_socket": COVER_SOCKET,
 	"variants": VARIANTS,
 }
@@ -40,24 +45,32 @@ const ROW := {
 const VARIANTS: Array = [
 	{"id": "retail", "label": "Retail", "color": Color8(48, 49, 51)},
 	{"id": DEV_VARIANT, "label": "Development Unit", "color": Color8(40, 58, 160),
-		"shell_albedo": DEV_ALBEDO},
+		"shell_paint": DEV_PAINT},
 ]
 const DEV_VARIANT := "dev"
-const DEV_ALBEDO := "res://imported-assets/consoles/nintendo_64dd/n64dd_drive_color_dev.png"
+## The lip round the slot and its door, and the pad beside it, by the shell's material names.
+const DEV_PAINT := {"DD_Fascia": Color8(40, 58, 160), "DD_Pad": Color8(40, 58, 160)}
 
-## The drive's deck, where the N64's feet rest: 31.7 mm above its middle, 7.6 mm
-## under the top of its box. The box's top is the tips of the four locating pins
-## (the EXT plug stands 37.5), and a console seated there hung that far over the
-## deck. Measured on the shell as the box fits it: the N64's rear-left foot meets
-## the rim of its recess there, the other feet are 0.4 to 1.9 mm over theirs, and
-## the pins go up into the N64's feet as on the real pair.
-const DECK_Y := 0.03174
+## The shell's true bounds: the fit is per axis, so a rounded figure stretches it.
+const SHELL_SIZE := Vector3(0.260218, 0.0814, 0.190182)
+## The drive's deck, where the N64's feet rest: the shell's DeckSeat, 71.09 mm over the
+## floor, so 10.3 mm under the top of its box. The box's top is the tips of the four
+## locating pins, which go up into the N64's feet as on the real pair.
+const DECK_Y := 0.07109 - 0.0814 * 0.5
 
 ## The opening in the N64's floor the drive's EXT plug goes up into. It has a
 ## cover of its own, and the console only stands on the drive once it is off.
 const COVER_SOCKET := "n64_ext"
 
+## RetroXR-models' own drive (nintendo/n64/64dd), its three unbranded mobile levels
+## (Tools/glb/prepare_n64_hardware.py).
 const SHELL := "res://imported-assets/consoles/nintendo_64dd/n64dd_drive.glb"
+const SHELL_LODS: Array = [
+	["res://imported-assets/consoles/nintendo_64dd/n64dd_drive_lod1.glb", 1.6],
+	["res://imported-assets/consoles/nintendo_64dd/n64dd_drive_lod2.glb", 3.2],
+]
+const DOOR_NODE := "SlotDoorPivot"
+const DOOR_IN_DEG := 90.0
 ## RetroXR-models' disk (nintendo/n64/64dd-disk), its debranded first mobile
 ## level in the floppy frame (Tools/glb/prepare_64dd_disk.py). It carries the
 ## retail gray; a development disk is repainted in DISK_DEV_COLORS.

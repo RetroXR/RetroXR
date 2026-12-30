@@ -1,10 +1,9 @@
 ## N64Controller — the Nintendo 64 pad (NUS-005).
 ##
-## Every control animates: A, B, the four C buttons, Start, Z, both shoulders,
-## the D-pad and the analog stick. That is only possible because of WHICH asset
-## this is — the shell arrives with each control already a separate named mesh,
-## so nothing has to be cut out of a welded surface the way the PlayStation
-## pad's did, and no primitive stand-ins are needed on top of it.
+## RetroXR-models' own unbranded shell (imported-assets/controllers/n64/n64_controller.glb,
+## written by Tools/glb/prepare_unbranded_shells.py). Every control animates: A, B, the four C
+## buttons, Start, Z, both shoulders, the D-pad and the analog stick, each a mesh of its own on
+## its own origin, with DPadPivot and StickPivot where those two rock.
 ##
 ## The mapping is mupen64plus-next's, read out of the core's own
 ## `retro_input_descriptor` table rather than from memory:
@@ -29,29 +28,22 @@ extends AnimatedController
 
 ## Press depths, in metres.
 ##
-## Every one of these is set against how far its cap actually stands proud of
-## the shell, measured BY RAYCAST through the cap's centre -- not from the cap
-## mesh's own height, and not from nearby shell vertices. The shell is 2102
-## triangles, so its vertices near a button sit on panels centimetres away in
-## surface terms and sampling them gives answers between 4 and 29 mm for the
-## same button. The ray gives:
+## Every one of these is set against how far its cap stands proud of the shell round it, measured
+## BY RAYCAST just outside the cap's edge -- not from the cap mesh's own height, which runs down
+## into its bore. The middle of sixteen rays, in millimeters:
 ##
-##     A 2.98   B 2.75   C 4.02-4.29   Start 1.81   D-pad 3.06   stick 11.72
+##     A 3.23   B 3.21   C 3.20-4.01   Start 0.92
 ##
-## B is the binding constraint on the face pair, not A.
-##
-## Taking the cap mesh's own height instead answers about a third of this, which
-## reads on screen as nothing happening at all. These leave roughly 0.8-1.8 mm
-## of cap still standing at full press, which is what stops a button vanishing
-## into its own aperture -- and n64_button_probe.tscn re-measures by ray and
-## fails if any of them ever stops being true.
+## The shell slopes under them, so each stands less over one side (a C button 0.9 to 2.5) and
+## more over the other. What is left standing at full press is what stops a button vanishing into
+## its own aperture: DevTools/input/n64_button_probe.tscn re-measures by ray (run it with
+## `-- --no-mods`) and fails if one ever does.
 const PRESS_FACE: float = 0.0018
-## The C buttons have the most clearance of any control here (4 mm), but they
-## are also the smallest caps; more travel than this makes the cluster look like
-## it is swallowing itself.
-const PRESS_C: float = 0.0022
-## Start is a small flush button with only 1.8 mm proud of the shell.
-const PRESS_START: float = 0.0009
+## The C buttons are the smallest caps: more travel than this makes the cluster look like it is
+## swallowing itself.
+const PRESS_C: float = 0.0016
+## Start is a small button that sits almost flush.
+const PRESS_START: float = 0.0005
 ## The shoulders hinge more than they sink, but a short straight push along
 ## their own face reads correctly at the size they are seen from. They travel
 ## into the pad's REAR face, so the cap-sink limit above does not apply.
@@ -98,18 +90,21 @@ const SHOULDERS: Dictionary = {
 	"Btn_R": [ControllerBindings.JOYPAD_R, SHOULDER_R_DIR],
 }
 
-## The D-pad rocks about the shell surface, which sits below the cross's own
-## centre. The model ships no pivot empty, and _find_pivot's AABB fallback would
-## rock it about its own middle — the same correction the NES and PS1 pads need.
-const DPAD_PIVOT_DROP: float = 0.0022
+## How far below its marker each rocker's pivot is. The shell's own markers are where the parts
+## hinge, so nothing; the names stay for a mod that takes the drop back out for its own shell.
+const DPAD_PIVOT_DROP: float = 0.0
+const STICK_PIVOT_DROP: float = 0.0
 
-## The N64 stick is a tall shaft on a gimbal, not a low thumb cap: it pivots
-## near the shell line, well below the cap the player sees.
-const STICK_PIVOT_DROP: float = 0.0125
-
+const _OWN_SHELL := "res://imported-assets/controllers/n64/n64_controller.glb"
 
 
 func _ready() -> void:
+	# A shell a mod has put on brings its own plug, in the pad's color, and dresses a plug that
+	# has no model yet.
+	var shell := get_node_or_null("Model/Shell")
+	if shell != null and shell.scene_file_path != _OWN_SHELL:
+		print("[N64Controller] the shell is %s: its plug is left to it" % shell.scene_file_path)
+		plug_mesh_path = ""
 	super._ready()
 	# NUS-025, the VRU microphone holder, caps the middle grip's tip.
 	N64VruMicHolder.bind_mount(self)

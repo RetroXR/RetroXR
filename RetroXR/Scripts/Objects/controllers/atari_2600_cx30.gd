@@ -1,4 +1,5 @@
-## Atari2600CX30 — the 2600's paddles (CX30): a pair on one plug, a primitive stand-in.
+## Atari2600CX30 — the 2600's paddles (CX30): a pair on one plug, in RetroXR-models' own
+## unbranded shells (Tools/glb/prepare_unbranded_shells.py).
 ##
 ## Two bodies, both this class. The one the spawn menu makes (the LEAD) owns the
 ## cord and the DE-9 plug; it builds its PARTNER beside it, whose cord ends in the
@@ -20,9 +21,8 @@
 ##
 ## The knob turns about 300 degrees between its stops (the 1 megohm pot), at a
 ## rate from the held hand's stick or the D-pad's left and right; any face button
-## fires. Sizes from atari/2600/paddles in RetroXR-models (71 x 64.5 x 136 mm with
-## the sleeve), the same frame as that model's GLB: knob up +Y, the label end +Z,
-## the cord out of -Z, the fire button in the left wall.
+## fires. The shell's frame (71 x 64.5 x 136 mm with the sleeve): knob up +Y, the label
+## end +Z, the cord out of -Z, the fire button in the left wall.
 class_name Atari2600CX30
 extends AnimatedController
 

@@ -1641,8 +1641,12 @@ func _test_psx_socket_follows_the_hardware() -> void:
 		_ok(on_psx.position.z <= panel + 0.002,
 			"it is on the back panel", "z = %.4f against a panel at %.4f" % [on_psx.position.z, panel])
 		var av_gap := _nearest_av_gap(psx, on_psx.position.x)
-		_ok(av_gap > 0.02,
-			"and clear of the A/V sockets", "nearest A/V socket is %.1f mm away" % (av_gap * 1000.0))
+		# Room for both plugs side by side: half the serial plug's 18 mm body and half a
+		# phono plug. The shell has the two sockets where the real panel does, 16.5 mm apart.
+		var phono := load("res://Scenes/Objects/cables/rca_plug_yellow.res") as Mesh
+		var room := 0.009 + (phono.get_aabb().size.x * 0.5 if phono != null else 1.0)
+		_ok(room > 0.011 and av_gap > room,
+			"and clear of the A/V sockets", "nearest A/V socket is %.1f mm away, the plugs need %.1f" % [av_gap * 1000.0, room * 1000.0])
 		# The machine behind the socket is the one it is bolted to, which is what
 		# the cable resolves through.
 		_eq(on_psx.get_machine(), psx, "and it belongs to that machine")
@@ -2086,17 +2090,15 @@ func _test_psx_socket_is_in_the_panel() -> void:
 	# Where it puts the SEAT is still its whole job, and the failure is invisible
 	# once nothing is drawn -- so measure it against the shell's own socket, which
 	# is the thing a plug has to go into.
-	var moulded := psx.find_child("JackSerial", true, false) as MeshInstance3D
-	_ok(moulded != null, "the shell has the socket the seat is measured from")
-	if moulded != null:
-		var mb := moulded.get_aabb()
-		var m0: Vector3 = psx.to_local(moulded.global_transform * mb.position)
-		var m1: Vector3 = psx.to_local(moulded.global_transform * (mb.position + mb.size))
-		var face: float = minf(m0.z, m1.z)
-		_ok(absf(psx.to_local(port.global_position).z - face) < 0.002,
-			"and the seat is on its face, not out in the air", "seat %.4f against the socket face %.4f, panel %.4f" % [psx.to_local(port.global_position).z, face, panel_z])
-		_ok(face >= panel_z - 0.004,
-			"which is on the back panel, not behind the console", "socket face %.4f against a panel at %.4f" % [face, panel_z])
+	var mouth := psx.find_child("SerialPortSeat", true, false) as Node3D
+	_ok(mouth != null, "the shell has the socket the seat is measured from")
+	if mouth != null:
+		var want: Vector3 = psx.to_local(mouth.global_position)
+		var got: Vector3 = psx.to_local(port.global_position)
+		_ok(got.distance_to(want) < 0.002,
+			"and the seat is on its mouth, not out in the air", "seat %.4v against the socket's %.4v, panel %.4f" % [got, want, panel_z])
+		_ok(want.z >= panel_z - 0.004,
+			"which is on the back panel, not behind the console", "socket mouth %.4f against a panel at %.4f" % [want.z, panel_z])
 
 	# A console does not always stand square to the room, and it has to be turned
 	# BEFORE it is built: the socket is posed once, at spawn. Posed by world

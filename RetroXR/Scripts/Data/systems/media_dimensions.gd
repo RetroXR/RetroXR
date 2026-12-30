@@ -68,7 +68,7 @@ const CART_SIZES: Dictionary = {
 	# and made the 32X's slot the wrong size for what stands in it. The size is
 	# the cartridge model's shell (sega32x_cart.glb), so the per-axis fit is 1:1.
 	"sega32x":         Vector3(0.1128, 0.073, 0.017),
-	"atari2600":       Vector3(0.079, 0.104, 0.021),
+	"atari2600":       Vector3(0.08255, 0.0984, 0.0198),  # the cartridge model's shell
 	"atari5200":       Vector3(0.108, 0.104, 0.021),   # squarer, wider shell than the 2600 cart
 	"vectrex":         Vector3(0.0748, 0.072, 0.0214),  # the cartridge model's shell (RetroXR-models)
 	"virtualboy":      Vector3(0.065, 0.054, 0.006),   # VB cart, measured off the model

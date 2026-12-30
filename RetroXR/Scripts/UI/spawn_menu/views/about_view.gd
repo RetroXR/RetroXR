@@ -99,17 +99,7 @@ const SECTIONS: Array = [
 	# The CC BY entries are the reason this section exists: attribution is a
 	# licence condition for them. The CC0 ones are credited anyway.
 	["3D MODELS", [
-		["Atari 2600 hardware", "Rusty Hardy — @rustificus", "CC BY 4.0"],
 		["Ceiling fan", "lucaboechat", "CC BY 4.0"],
-		["Dreamcast console", "Zerescas", "CC BY 4.0"],
-		["Genesis console", "Zerescas", "CC BY 4.0"],
-		["NES console", "greenestbanana", "CC BY 4.0"],
-		["NES controller", "donnichols", "CC BY 4.0"],
-		["Nintendo 64 controller", "synthetic worlds — @syntheticworlds", "CC BY 4.0"],
-		["Nintendo 64DD drive", "ArilcedT — ko-fi.com/ariicedt, commissioned by Mickemoose", "CC BY 4.0"],
-		["PlayStation controller", "synthetic worlds — @syntheticworlds", "CC BY 4.0"],
-		["PlayStation hardware", "Rusty Hardy — @rustificus", "CC BY 4.0"],
-		["SNES mouse", "Peardian", "CC BY 4.0"],
 		["Surfaces", "ambientCG", "CC0 1.0"],
 	], "Room, prop and hardware models. CC BY entries require attribution; "
 		+ "wall and floor surfaces are ambientCG photogrammetry."],

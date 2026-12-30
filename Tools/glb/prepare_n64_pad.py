@@ -140,7 +140,7 @@ def read_glb(path: str) -> tuple[dict, bytes]:
 
 
 def write_glb(path: str, gltf: dict, blob: bytes) -> None:
-    js = json.dumps(gltf, separators=(",", ":")).encode()
+    js = json.dumps(gltf, separators=(",", ":"), allow_nan=False).encode()
     js += b" " * (-len(js) % 4)
     bl = blob + b"\0" * (-len(blob) % 4)
     total = 12 + 8 + len(js) + 8 + len(bl)

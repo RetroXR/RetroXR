@@ -14,10 +14,10 @@
 ##
 ## WINDOWED (headless draws nothing):
 ##
-##     "$godot" --path RetroXR --resolution 1280x720 --position 20,20 \
+##     "$godot" --path RetroXR --disable-vsync --resolution 1280x720 --position 20,20 \
 ##         res://DevTools/room/nes_hookup_probe.tscn -- --no-mods --out=/tmp/hookup \
 ##         [--rom=res://DevTools/fixtures/roms/brix.nes] [--core=fceumm] [--layout]
-##     python Tools/art/encode_welcome_clip.py /tmp/hookup --clip hookup
+##     python Tools/art/encode_welcome_clip.py /tmp/hookup --name hookup_clip --width 960
 ##
 ## --layout places everything already connected and saves a still from each framing,
 ## to tune the stage by; nothing is recorded. --rope-trace (with --layout, and once
@@ -51,6 +51,8 @@ const SIZE := Vector2i(1280, 720)
 ## table stands 0.35 m clear of the wall so a camera fits behind the set, where its
 ## inputs are. The pad, the cart and the lead lie in front.
 const DESK_XZ := Vector2(-1.4, -1.5)
+## How far inside the table's edge a plug is laid.
+const EDGE := 0.04
 
 var _out := ""
 var _layout := false
@@ -160,7 +162,8 @@ func _stage() -> void:
 	_tv.tv_model = "retroxr_crt"
 	_tv.freeze = true
 	add_child(_tv)
-	_tv.global_position = base + Vector3(0.12, 0.0, -0.08)
+	# Far enough forward that a plug laid straight out of its inputs lies well on the table.
+	_tv.global_position = base + Vector3(0.17, 0.0, 0.0)
 	_tv.add_to_group("spawned")
 
 	_sys = SYSTEM_SCENE.instantiate() as RetroSystem
@@ -178,7 +181,7 @@ func _stage() -> void:
 	_cart.set("game_label", GAME_LABEL)
 	_cart.set("freeze", true)
 	add_child(_cart)
-	_cart.global_position = base + Vector3(-0.08, 0.03, 0.25)
+	_cart.global_position = base + Vector3(-0.13, 0.03, 0.28)
 	_cart.rotation_degrees = Vector3(-90, 0, 0)
 
 	_pad = PAD_SCENE.instantiate() as Node3D
@@ -242,6 +245,11 @@ func _lay_cable() -> void:
 				Vector2(offset.x, offset.z).length() * 1000.0, pair[k][2]])
 	add_child(_cable)
 	await _settle(240)
+	for end: Array in ends:
+		for e: Array in end:
+			var lies := (_cable.get_node(e[0]) as Node3D).global_position.y - _top
+			if lies < -0.01:
+				_fail("%s fell off the table: it lies %.0f mm under the top" % [e[0], -lies * 1000.0])
 
 
 ## The pad's cord laid in ONE bend on the table, never crossing itself: the plug a
@@ -339,9 +347,14 @@ func _lay_offset(zones: Array[XRToolsSnapZone]) -> Vector3:
 		for z: XRToolsSnapZone in zones:
 			var at := z.global_position + off
 			at.y = _top + 0.012
-			if absf(_surface_y(Vector2(at.x, at.z)) - _top) > 0.02 or not _inside_body(at, 0.03).is_empty():
+			if not _inside_body(at, 0.03).is_empty():
 				good = false
 				break
+			# And EDGE inside the table's edge all round: laid 15 mm from it, a plug rolled
+			# off, and its end of the lead was hauled up from the floor on film.
+			for side_of: Vector2 in [Vector2(EDGE, EDGE), Vector2(-EDGE, EDGE), Vector2(EDGE, -EDGE), Vector2(-EDGE, -EDGE)]:
+				if absf(_surface_y(Vector2(at.x, at.z) + side_of) - _top) > 0.02:
+					good = false
 		if good:
 			return off
 	return Vector3.INF

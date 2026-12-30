@@ -31,7 +31,7 @@ extends XRToolsPickable
 const GROUP := "super_scope_receiver"
 const CONTROLLER_CABLE_SCENE := preload("res://Scenes/Objects/cables/controller_cable.tscn")
 ## The SNES connector's own moulding, as the SNES Mouse's cord wears.
-const PLUG_MESH := "res://imported-assets/controllers/snes-mouse/snes_mouse_plug.res"
+const PLUG_MESH := "res://imported-assets/controllers/snes-mouse/snes_plug.glb"
 ## The save type (ScenePersistence).
 const SAVE_TYPE := "super_scope_receiver"
 

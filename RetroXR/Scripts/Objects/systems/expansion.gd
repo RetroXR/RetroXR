@@ -306,8 +306,39 @@ func _build_shell(s: Vector3) -> void:
 	var albedo := ExpansionCatalog.shell_albedo_for(_shell_id(), SystemModelRegistry.variant_of(self))
 	if not albedo.is_empty():
 		ModelMaterialFix.retexture(shell, "shell", albedo)
+	_paint_shell(ExpansionCatalog.shell_paint_for(_shell_id(), SystemModelRegistry.variant_of(self)))
 
 	_adopt_shell_led(shell)
+
+
+## The row's or variant's `shell_paint` on every level of the shell: each named material
+## gets a copy in its color, so the imported one, and every other unit, keeps its own.
+func _paint_shell(paint: Dictionary) -> void:
+	if paint.is_empty():
+		return
+	var copies := {}
+	var painted := 0
+	for level in get_children():
+		if level != _shell and not str(level.name).begins_with("ShellLOD"):
+			continue
+		for n in ([level] + level.find_children("*", "MeshInstance3D", true, false)):
+			var mi := n as MeshInstance3D
+			if mi == null or mi.mesh == null:
+				continue
+			for i in mi.mesh.get_surface_count():
+				var mat := mi.get_active_material(i) as BaseMaterial3D
+				if mat == null or not paint.has(mat.resource_name):
+					continue
+				if not copies.has(mat):
+					var copy := mat.duplicate() as BaseMaterial3D
+					copy.albedo_color = paint[mat.resource_name]
+					copies[mat] = copy
+				mi.set_surface_override_material(i, copies[mat])
+				painted += 1
+	if painted == 0:
+		push_warning("[Expansion] %s: its shell has none of %s to paint" % [expansion_id, paint.keys()])
+	else:
+		print("[Expansion] %s: %d shell surfaces painted (%s)" % [expansion_id, painted, SystemModelRegistry.variant_of(self)])
 
 
 ## A unit no mod dresses whose row names a `body` (UnitBody): it wears that, built at the

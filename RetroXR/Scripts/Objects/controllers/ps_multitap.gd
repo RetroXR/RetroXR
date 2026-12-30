@@ -28,7 +28,7 @@ class_name PsMultitap
 extends FourPlayerAdapter
 
 
-const _PS1_PLUG := "res://Scenes/Objects/controllers/playstation/ps1_plug.res"
+const _PS1_PLUG := "res://imported-assets/controllers/playstation/ps1_plug.glb"
 
 const ARM_LENGTH := 0.130
 const ARM_DEPTH := 0.034

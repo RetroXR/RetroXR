@@ -314,7 +314,7 @@ guide). Owners describe it as about half an inch; a level photo of a 32X on a
 printed copy puts the 32X body's underside ~21 mm (+-4) over the slot ring, and
 here it is 22.6 (the 32X's own 9.5 mm neck plus 13.1). **This number is the
 Genesis's**: it was 21.7 while the Model 2 shell was modelled 16 mm too flat
-(43 mm against Sega's 59; `tools.md`, `prepare_genesis.py`), which is what made
+(43 mm against Sega's 59), which is what made
 the spacer look tall.
 **The spacer is its own accessory**, as it was in the box: "Model 2 Spacer" on the
 32X's card (`SpawnCatalog._PERIPHERALS["sega32x"]`; `items_for` appends a unit
@@ -338,12 +338,12 @@ pin it.
 
 The spacer was built in RetroXR-models (`sega-32x/build_spacer.py`, not scanned: its
 outline is the 32X's own underside collar, its top follows the collar's uneven
-bottom edge). **Its underside is THIS Genesis's top**: `genesis_top_map.py` maps
-genesis_console.glb under the seated 32X (13.1 mm below the resting plane on the
-hump, falling to 24.4 at the corners where the dome does) and the floor lies on
-that map, as the moulded part does; a flat floor stood up to 8 mm clear at the
-corners. Rebuild both if the Genesis shell or its cart seat changes (the map
-takes the resting plane, `--rest-y`, which the probe prints). A Model 1 needs no
+bottom edge; 5,120 triangles). **Its underside is THIS Genesis's top**:
+`genesis_top_map.py` maps genesis_console.glb under the seated 32X and the floor lies
+on that map, as the moulded part does; a flat floor stood up to 8 mm clear at the
+corners. Both were rebuilt on 2026-12-29, when the Genesis took our own unbranded
+shell (`unbranded-shells.md`). Rebuild both again if the Genesis shell or its cart seat
+changes (the map takes the resting plane, `--rest-y`, which the probe prints). A Model 1 needs no
 spacer: the 32X rests on that console.
 
 **Its own slot is modelled, so its bay follows the shell.** `_build_well_bay`
@@ -960,11 +960,11 @@ with no route. Tests: `c128_flat_tests library/` and `c64/`.
 
 ## A unit's finishes are VARIANTS of its row (2026-12-14)
 
-An expansion row may list `variants` (`[{id, label, color[, shell_albedo]}]`, the first the
+An expansion row may list `variants` (`[{id, label, color[, shell_albedo][, shell_paint]}]`, the first the
 unit as it comes), offered when the row is held on its card (`SpawnCatalog._unit_item`) and
 spawned as `as:<variant>:expansion:<id>`; the unit keeps it as `model_variant` (saved, as a
-console's). A variant's `shell_albedo` is laid on the GAME's shell (`ExpansionCatalog.shell_albedo_for`);
-a mod's shell paints its own. The 64DD's development unit (the lip round its slot blue, Rerez's
+console's). A variant's `shell_albedo` (a color map) or `shell_paint` (`{material name: Color}`, every level of the
+shell) is laid on the GAME's shell (`ExpansionCatalog.shell_albedo_for`, `shell_paint_for`); a mod's shell paints its own. The 64DD's development unit (the lip round its slot blue, Rerez's
 2021 photographs of a new-in-box kit) is the `nintendo_64dd` row's `dev` variant; its old row
 `nintendo_64dd_dev` stays for saved rooms, `unlisted` (on no card). xenu.n64dd 0.2.0 dresses
 both and paints `DD_Fascia` blue. `expansion_tests disk/`.

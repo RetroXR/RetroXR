@@ -123,10 +123,8 @@ because nothing in it could ever be plugged in. The Arcade Room and the bedroom 
   before 2026-11-02 the stand-in had none and the module stood off the back. The
   primitive module (`PowerBrick._make_dock`) reaches +Z from the plug's origin: a seated
   plug's +Z points INTO its socket, and built toward -Z it hung 73 mm off any back. The
-  shipped Dreamcast GLB draws its AC IN (C8P, above SERIAL) with no empty, so
-  `dreamcast_model.gd` adds `ACIn` at the pins' middle, measured off an orthographic render
-  (move it into `prepare_dreamcast.py` at the next export). A model without an empty (the
-  shipped NES and PlayStation GLBs predate theirs) keeps the built inlet.
+  shipped shells all have theirs (`SystemPower.MODEL_INLETS`; the Dreamcast's is
+  `AcInAnchor`, above SERIAL). A model without an empty keeps the built inlet.
   **Every built inlet is set in flush** (`ApplianceMains.inlet_proud`: the C8's drawn body
   stands 6 mm out of its socket point; its face is left 0.5 mm proud so it does not
   z-fight), and on a model with no `PowerCordExit` it goes on the drawn surface, found by

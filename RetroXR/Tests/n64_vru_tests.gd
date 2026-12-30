@@ -482,7 +482,7 @@ func _test_holder() -> void:
 	for i in range(10):
 		await get_tree().physics_frame
 	var at := pad.global_transform.affine_inverse() * nus025.global_transform
-	_ok(mount.picked_up_object == nus025 and nus025.mounted_on == pad and at.origin.distance_to(Vector3(0.0006, -0.03464, -0.071)) < 0.002
+	_ok(mount.picked_up_object == nus025 and nus025.mounted_on == pad and at.origin.distance_to(Vector3(0.0006, -0.0367, -0.072)) < 0.002
 			and at.basis.x.dot(Vector3.UP) > 0.99 and at.basis.y.dot(Vector3.FORWARD) > 0.99,
 		"holder/NUS-025 sits on the back of the controller's hump, its channel running up", str(at.origin))
 	var seat025 := nus025.get_node("MicSeat") as XRToolsSnapZone

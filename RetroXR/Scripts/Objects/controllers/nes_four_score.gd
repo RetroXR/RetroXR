@@ -53,11 +53,11 @@ const MODE_X := -WIDTH * 0.5 + 0.018
 ## How far a latched TURBO cap sits below one that is up.
 const TURBO_LATCH_DEPTH := 0.0025
 ## The block's two plugs, centre to centre: the NES's own port pitch, which is
-## what makes them a pair that can only go in one way. nes_model.gd _PORT_X
-## (64.5 and 82.4 mm), checked against the console by system_tests.
-const PLUG_PITCH := 0.0179
+## what makes them a pair that can only go in one way. The console model's port
+## anchors (65.3 and 84.3 mm), checked against the console by four_player_tests.
+const PLUG_PITCH := 0.019
 
-const _NES_PLUG := "res://imported-assets/controllers/nes/nes_controller_plug.res"
+const _NES_PLUG := "res://imported-assets/controllers/nes/nes_plug.glb"
 
 const GREY := Color(0.73, 0.73, 0.71)
 const PRINT_RED := Color(0.72, 0.09, 0.09)

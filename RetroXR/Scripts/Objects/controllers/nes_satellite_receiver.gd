@@ -22,7 +22,7 @@ extends XRToolsPickable
 
 
 const GROUP := "nes_satellite_receiver"
-const _NES_PLUG := "res://imported-assets/controllers/nes/nes_controller_plug.res"
+const _NES_PLUG := "res://imported-assets/controllers/nes/nes_plug.glb"
 
 const BODY_W := 0.062
 const BODY_H := 0.056

@@ -6,26 +6,16 @@
 ## hardware does differently from the primitive stand-in:
 ##
 ##   * it has TWO buttons, not three, so no middle click is ever reported;
-##   * its buttons are the whole front half of the shell, hinged at the back,
+##   * its buttons are long keys down the front of the shell, hinged at the back,
 ##     rather than caps that sink into it;
 ##   * it fits only a Super NES (systemid + its own connector, set in the scene).
 class_name SnesMouse
 extends RetroMouse
 
 
-## How far the FRONT TIP of a button travels at full press. The pivot angle is
-## derived from this and the button's own length, so re-exporting a shell with
-## differently-sized buttons keeps the same visible throw instead of silently
-## rescaling it.
-##
-## Capped by the model, not by taste. The cap is nearly flush: measured against
-## the shell beside it, it stands 0.21 mm proud at the hinge, 0.76 mm at
-## mid-length and 0.61 mm three-quarters along, only flaring to 3.25 mm at the
-## nose. A rear hinge drops the cap in proportion to the distance from the hinge
-## while that clearance does NOT grow to match, so the tightest point — the
-## three-quarter mark — sets the limit at about 0.8 mm. A real mouse button's
-## 1.5 mm sank the middle of the paddle under a shell that is continuous
-## underneath, and the button rendered as two purple stubs with grey between.
+## How far the FRONT TIP of a button travels at full press; the pivot angle is this over the
+## button's own length. The shell's keys stand 0.9 mm over their openings and a real one goes
+## down about half a millimeter, so a full press still leaves a key proud of the shell.
 const TIP_DROP: float = 0.0006
 
 
@@ -44,9 +34,7 @@ func _cache_buttons() -> void:
 		e["arm"] = ab.size.z
 
 
-## Rock the button about its rear hinge. Sinking it bodily — RetroMouse's default
-## — would drop the panel below the shell it is flush with and open a slot along
-## the hinge line, because on this mouse the button IS the front of the shell.
+## Rock the button about its rear hinge, rather than sink it bodily as RetroMouse does.
 func _button_pose(entry: Dictionary, down: float) -> Transform3D:
 	var rest: Transform3D = entry["rest"]
 	var arm: float = entry.get("arm", 0.0)

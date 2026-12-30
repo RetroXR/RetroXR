@@ -1,16 +1,22 @@
-## RetroSystemModelDreamcast — the white Sega Dreamcast (HKT-3000).
+## RetroSystemModelDreamcast — the white Sega Dreamcast (HKT-3000), on RetroXR-models' own
+## unbranded shell (imported-assets/consoles/dreamcast/dreamcast_console.glb, written by
+## Tools/glb/prepare_unbranded_shells.py).
 ##
-## Wires POWER and OPEN, the orange power lens, the sprung disc lid, the disc seat
-## on the spindle, the four controller ports and the AV OUT socket. The Dreamcast
+## Wires POWER and OPEN, the orange power lens, the sprung disc lid, the disc on its bed, the
+## four controller ports, the AV OUT socket and the bay at the right rear. The Dreamcast
 ## has no RESET button and no console memory card slot — saves live on the VMU in
 ## the pad — so the cabinet's reset widget is hidden and no card slot is offered.
 ##
-## Every position is READ OFF THE SHELL. Tools/glb/prepare_dreamcast.py splits the
-## artist's single Buttons mesh into PowerButton / OpenButton, origins the Lid on
-## its hinge, and exports empty markers at each connector mouth — ControllerPort1..4
-## on the front plate and AvOut on the back — so nothing here is a hand-measured
-## constant that rots when the asset is re-exported. It is also where the port
-## plate was centred on the case's front opening; see its header.
+## The shell's frame is meters, +Y up, the ports toward +Z, its origin on the parting line,
+## _FEET over what it stands on. Its parts and markers:
+##   PowerButton, OpenButton, PowerLED   the two caps and the lens
+##   Lid                                 on its hinge, opening about -X
+##   PortA..DAnchor                      each controller hole, on its pocket's floor
+##   AvOutAnchor, SerialAnchor           the sockets' mouths, inside their recesses
+##   AcInAnchor                          the AC inlet's mouth (SystemPower's)
+##   BaySeat                             a seated adapter's origin
+## _mark_seats turns the ones that are inside something into where a plug or a disc stops:
+## ControllerPort1..4, AvOut and DiscSeat, which a shell a mod stands up here marks itself.
 ##
 ## The lid follows playstation_model.gd exactly: its node's origin IS the hinge and
 ## it opens on NEGATIVE local X, so the spring hinge turns a hidden driver frame and
@@ -22,17 +28,28 @@ extends RetroSystemModel
 const _MODEL_PATH := "res://imported-assets/consoles/dreamcast/dreamcast_console.glb"
 const _AV_PORT_SCENE := "res://Scenes/Objects/system_models/dreamcast/dc_av_port.tscn"
 
-## The artist's own lid swings up 70 degrees on its hinge arms before the gear
-## tops out against the case; measured on the asset, not taken from a photograph.
+## How far the shell's feet are under its origin.
+const _FEET := 0.02977
+
+## The port panel's face: a cylinder of this radius about the vertical through its middle,
+## this far in front of the origin there.
+const _PANEL_Z := 0.09857
+const _PANEL_RADIUS := 1.054
+
+## The back's face round the AV OUT socket's recess, which is where a plug's body stops.
+const _BACK_Z := -0.09536
+
+## The disc bed under the lid, and a disc's middle over it: half its 1.2 mm and a breath.
+const _DISC_BED_Y := 0.0354
+const _DISC_OVER_BED := 0.0007
+
 const _LID_OPEN_DEG := 70.0
 const _LID_ANIM_TIME := 0.38
 
-## The caps are domes sitting in wells; 1.5 mm reads as a press and stays clear of
-## the well floor.
+## The caps are domes sitting in wells; 1.5 mm reads as a press.
 const BUTTON_DEPRESS_DEPTH := 0.0015
 
-## Orange, the colour of the real lens when the machine is on. The shell's own
-## PowerLED material is a dark amber: the same lens, unlit.
+## Orange, the color of the real lens when the machine is on.
 const LED_COLOR := Color(1.0, 0.45, 0.08)
 const LED_ENERGY := 0.0000288
 
@@ -44,6 +61,7 @@ var _lid_hinge: VRSpringLatchedHinge = null
 var _lid_amount: float = 0.0
 var _lid_tween: Tween = null
 var _disc_slot: Node3D = null
+var _lid_shapes: Array[CollisionShape3D] = []
 
 
 func _ready() -> void:
@@ -66,12 +84,13 @@ func _ready() -> void:
 		_glb = scene.instantiate() as Node3D
 		# MUST be "Shell" — see playstation_model.gd and has_baked_shell().
 		_glb.name = "Shell"
+		_glb.position.y = _FEET
 		add_child(_glb)
+		_mark_seats()
 
 	_hide_seat_previews()
-	_mark_ac_inlet()
 
-	_lid =_glb.find_child("Lid", true, false) as Node3D
+	_lid = _glb.find_child("Lid", true, false) as Node3D
 	if _lid != null:
 		_setup_lid()
 
@@ -81,27 +100,30 @@ func _ready() -> void:
 		set_power_light(false)
 
 
-## The shell draws its AC IN (a polarized figure-eight, top right of the back as you
-## stand behind it, above SERIAL) but the export marks no empty there, so the power
-## socket went to SystemPower's generic spot, low on the other side. This is the
-## mouth SystemPower.MODEL_INLETS looks for: the middle of the inlet's window, in the
-## plane of the back (AvOut's z), in the SHELL's frame (its origin stands 29.8 mm above
-## the machine's bottom). Measured 2026-11-03 off an orthographic render of the back at
-## 6000 px/m (a SubViewport camera square to the back): window
-## x 443-549 px, y 336-410 px, so x -62.7 mm, 37.8 mm above the bottom = y +8.0 in
-## the shell. It was (-65.1, 32.7) read as the shell's frame, which put the plug 25 mm
-## up, over the top corner of the back. Move it into prepare_dreamcast.py as an
-## exported empty when the asset is next re-exported.
-const _AC_IN_MOUTH := Vector3(-0.0627, 0.0080, -0.0976)
+## Where a plug and a disc stop, from the shell's own markers.
+func _mark_seats() -> void:
+	for i in 4:
+		var hole := _marker("Port%sAnchor" % "ABCD"[i])
+		if hole == null:
+			push_warning("[DreamcastModel] the shell has no Port%sAnchor" % "ABCD"[i])
+			continue
+		var at := hole.position
+		_put_marker("ControllerPort%d" % (i + 1), Transform3D(Basis.IDENTITY,
+			Vector3(at.x, at.y, _PANEL_Z - at.x * at.x / (2.0 * _PANEL_RADIUS))))
+	var av := _marker("AvOutAnchor")
+	if av == null:
+		push_warning("[DreamcastModel] the shell has no AvOutAnchor")
+	else:
+		# Half a turn about Y: +Z out of the back, +Y up.
+		_put_marker("AvOut", Transform3D(Basis(Vector3.UP, PI), Vector3(av.position.x, av.position.y, _BACK_Z)))
+	_put_marker("DiscSeat", Transform3D(Basis.IDENTITY, Vector3(0.0, _DISC_BED_Y + _DISC_OVER_BED, 0.0)))
 
 
-func _mark_ac_inlet() -> void:
-	if _glb == null or _glb.find_child("ACIn", true, false) != null:
-		return
-	var mouth := Node3D.new()
-	mouth.name = "ACIn"
-	mouth.position = _AC_IN_MOUTH
-	_glb.add_child(mouth)
+func _put_marker(marker_name: String, at: Transform3D) -> void:
+	var marker := Marker3D.new()
+	marker.name = marker_name
+	_glb.add_child(marker)
+	marker.transform = at
 
 
 func _mesh(part_name: String) -> MeshInstance3D:
@@ -248,10 +270,20 @@ func _on_lid_swung(deg: float) -> void:
 	_set_lid(deg / _LID_OPEN_DEG)
 	if _disc_slot != null:
 		_disc_slot.enabled = _lid_amount > 0.5
+	_follow_lid()
 	if _lid_hinge != null:
 		var host := get_parent()
 		if host != null and host.has_method("lid_reports_open"):
 			host.lid_reports_open(not _lid_hinge.is_latched_closed(), _lid_hinge)
+
+
+## The boxes over the lid stand only while its latch is caught: OPEN lets it go before the lid
+## has moved, and open they would fill the well over the disc.
+func _follow_lid() -> void:
+	var shut := _lid_hinge == null or _lid_hinge.is_latched_closed()
+	for piece in _lid_shapes:
+		if is_instance_valid(piece):
+			piece.set_deferred("disabled", not shut)
 
 
 func has_spring_latched_lid() -> bool:
@@ -265,6 +297,7 @@ func play_open() -> void:
 	_tween_lid(1.0)
 	if _disc_slot != null:
 		_disc_slot.enabled = true
+	_follow_lid()
 
 
 func play_close() -> void:
@@ -273,6 +306,7 @@ func play_close() -> void:
 	_tween_lid(0.0)
 	if _disc_slot != null:
 		_disc_slot.enabled = false
+	_follow_lid()
 
 
 func get_lid_angle_deg() -> float:
@@ -288,6 +322,7 @@ func set_lid_angle_deg(open_deg: float) -> void:
 		_lid_hinge.set_state_remote(_LID_OPEN_DEG * amount, amount <= 0.5, false)
 	if _disc_slot != null:
 		_disc_slot.enabled = amount > 0.5
+	_follow_lid()
 
 
 func is_lid_open() -> bool:
@@ -296,25 +331,13 @@ func is_lid_open() -> bool:
 
 # --- disc -------------------------------------------------------------------
 
-## The shell's DiscSeat: on the drive's axis, above the highest part of the bay under
-## a 120 mm disc, and LEANING with the drive, which sits ~2.9 degrees off level in the
-## case (its back higher). A level seat on the platter -- what this first did --
-## buried the back of a disc 2.7 mm in the well. prepare_dreamcast.py places the
-## marker and asserts the clearance; see seat_disc there.
-##
-## The fallback, for a shell without the marker, stands on the platter along the
-## platter's own up, which the asset also leans with the drive.
+## On the bed, level. The drive is part of the case's one mesh, its hub with it, so nothing in
+## it turns but the disc.
 func configure_cartridge_slot(slot: Node3D) -> void:
 	_disc_slot = slot
 	var seat := _seat_marker("DiscSeat")
 	if seat != null:
 		slot.global_transform = seat.global_transform
-	else:
-		var plate := _mesh("SpindlePlate")
-		if plate != null:
-			var top := plate.get_aabb().end.y + 0.0007   # half a disc and a breath of air
-			slot.global_transform = plate.global_transform.orthonormalized() \
-				* Transform3D(Basis.IDENTITY, Vector3(0.0, top, 0.0))
 	var slot_visual := slot.get_node_or_null("SlotVisual") as MeshInstance3D
 	if slot_visual != null:
 		slot_visual.hide()
@@ -323,16 +346,6 @@ func configure_cartridge_slot(slot: Node3D) -> void:
 
 func get_cartridge_insert_direction() -> Vector3:
 	return -global_transform.basis.y.normalized()
-
-
-## The hub stands in the disc's centre hole, so it turns with the platter. Both
-## parts are origined AND oriented on the drive's leaning axis by
-## prepare_dreamcast.py, so turning them about local up spins them without wobble.
-func spin_disc_mechanism(radians: float) -> void:
-	for part_name in ["Spindle", "SpindlePlate"]:
-		var m := _mesh(part_name)
-		if m != null:
-			m.rotate_object_local(Vector3.UP, radians)
 
 
 # --- controller ports -------------------------------------------------------
@@ -377,63 +390,30 @@ func configure_av_ports(ports: Array) -> void:
 
 
 ## The bay at the right rear that takes the Modem Adapter or the Broadband Adapter
-## (ExpansionCatalog's "dreamcast_bay"). Every Dreamcast grows the socket. A shell
-## that has the bay marks it with its BaySeat empty (RetroXR-models'
-## sega/dreamcast/console, the xenu.dreamcast mod, whose model script places the
-## socket there), and a fresh one comes with the modem in it. This model's own shell
-## draws the modem as part of the case: the socket goes in through its back panel
-## (RetroSystemModel.configure_unit_socket), where the Broadband Adapter's plain box
-## takes it end-on with its RJ45 on the end left showing, and no modem is seeded.
+## (ExpansionCatalog's "dreamcast_bay"). It is an opening in the shell, so a fresh console
+## comes with the modem in it, and either one is taken out by its side.
 const BAY_SOCKET := "dreamcast_bay"
 
-
-## On this model's own shell the unit's plain box slides into the right rear
-## corner lengthwise, as the real one does, unturned: inboard of the side, on the
-## floor, with BAY_HANDLE of its rear end (the RJ45's) left out of the back, so a
-## hand can take it out again and a lead reaches the jack.
-const BAY_HANDLE := 0.012
-const BAY_SIDE_INSET := 0.015
-const BAY_FLOOR_LIFT := 0.004
+## The socket from BaySeat, a seated adapter's own origin. The game centers a unit's shell on
+## its bounds and seats it by its underside, and that origin is 4.1 mm outboard of their middle
+## across and 0.1 behind it along.
+const _BAY_SOCKET_FOOT := Vector3(-0.0041, -0.022425, -0.0001)
+const _BAY_GRAB := 0.06
 
 
-func seeds_unit_occupant(socket_id: String) -> bool:
-	if socket_id == BAY_SOCKET:
-		return _marker("BaySeat") != null
-	return super(socket_id)
-
-
-## A shell with the bay (BaySeat) places its own socket (the mod's script); this
-## one's goes in its right rear corner, with a dark mouth on the back around it.
 func configure_unit_socket(socket_id: String, socket: Node3D) -> void:
 	var zone := socket as XRToolsSnapZone
-	var host := socket.get_parent()
-	if socket_id != BAY_SOCKET or zone == null or host == null or not host.has_method("body_aabb") \
-			or _marker("BaySeat") != null:
+	var seat := _marker("BaySeat")
+	if socket_id != BAY_SOCKET or zone == null or seat == null:
 		super(socket_id, socket)
 		return
-	var box: AABB = host.call("body_aabb")
-	if box.size.x <= 0.0:
-		return
-	var unit := ExpansionCatalog.socket_size(str(host.get("systemid")), socket_id)
-	# the zone takes the unit's foot, the middle of its underside
-	var foot := Vector3(box.end.x - BAY_SIDE_INSET - unit.x * 0.5, box.position.y + BAY_FLOOR_LIFT,
-		box.position.z + unit.z * 0.5 - BAY_HANDLE)
-	zone.transform = Transform3D(Basis.IDENTITY, foot)
-	zone.grab_distance = 0.08
 	for plate: String in ["ConnectorPlate", "ConnectorPins"]:
 		var n := zone.get_node_or_null(plate) as Node3D
 		if n != null:
-			n.visible = false
-	var mouth := MeshInstance3D.new()
-	mouth.name = "BayMouth"
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(unit.x + 0.002, unit.y + 0.002, 0.001)
-	mouth.mesh = mesh
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.08, 0.08, 0.1)
-	mouth.set_surface_override_material(0, mat)
-	mouth.position = foot + Vector3(0.0, unit.y * 0.5, -unit.z * 0.5 + BAY_HANDLE - 0.0005)
-	host.add_child(mouth)
+			n.hide()
+	zone.global_transform = Transform3D(seat.global_basis.orthonormalized(), seat.global_position) \
+		* Transform3D(Basis.IDENTITY, _BAY_SOCKET_FOOT)
+	zone.grab_distance = _BAY_GRAB
 
 
 func configure_cable_attach(attach_point: Node3D) -> void:
@@ -447,47 +427,51 @@ func configure_cable_attach(attach_point: Node3D) -> void:
 
 # --- placement ---------------------------------------------------------------
 
-## The shell's footprint, 190.1 x 195.2 mm, and the stepped top the boxes follow.
-const _FOOTPRINT := Vector2(0.1901, 0.1952)
-
-## The top is NOT flat: it runs from 80 mm at the rear hinge hump down to 62-64 mm
-## along the front, where POWER and OPEN sit in wells with their caps' tops at 62.4.
-## One box to the full 80 mm (what this first shipped with) buried both caps some
-## 18 mm under its lid, past InteractionResolver.ENCLOSURE_DEPTH, so the desktop
-## pointer resolved every aim at them to the console and neither could be clicked.
-## So the box steps down with the shell, each step at or under the measured top
-## (DevTools/models/shell_enclosure_audit, dreamcast_probe's pointer checks):
-##   [name, top y, rear edge -> this z]    "" is the cabinet's own shape, the base
-const _STEPS := [
-	["", 0.060, 0.0976],          # full footprint, 2.4 mm under the caps' tops
-	["ShellMid", 0.067, 0.055],   # behind the caps' row: the lid's front half
-	["ShellRear", 0.075, -0.050], # the rear third, rising to the hinge
-	["ShellHump", 0.080, -0.080], # the hinge hump itself
+## The case on its feet, 189.8 x 196.9 mm, and boxes at or under what they stand for, as
+## [name, x from, x to, z from, z to, bottom, top] ("" is the cabinet's own shape):
+##   the base, 2.4 mm under the caps' tops, so the desktop pointer reaches POWER and OPEN (one
+##     box to the lid's crown buried both), and stopping at the bay's wall, so a seated adapter
+##     is not inside the console's box;
+##   what is in front of the bay, and over its roof.
+const _CASE_BOXES := [
+	["", -0.0949, 0.0712, -0.0975, 0.0994, 0.0, 0.0632],
+	["BayFront", 0.0712, 0.0949, 0.0166, 0.0994, 0.0, 0.0632],
+	["BayRoof", 0.0712, 0.0949, -0.0975, 0.0166, 0.0481, 0.0632],
+]
+## The lid's: its plate, from the back to behind the caps' wells, and the dome's crown.
+const _LID_SHAPES := [
+	["LidPlate", -0.0849, 0.0849, -0.0880, 0.0640, 0.0632, 0.0715],
+	["LidCrown", -0.0600, 0.0600, -0.0600, 0.0400, 0.0632, 0.0750],
 ]
 
 
 func configure_collision(host: Node3D) -> void:
-	var half_x := _FOOTPRINT.x * 0.5
-	var back := -_FOOTPRINT.y * 0.5
+	_lid_shapes.clear()
 	for path in ["CollisionShape3D", "PointerArea/CollisionShape3D"]:
 		var col := host.get_node_or_null(path) as CollisionShape3D
 		if col == null or not (col.shape is BoxShape3D):
 			continue
+		for row: Array in _CASE_BOXES:
+			_lay_box(col, row)
+		for row: Array in _LID_SHAPES:
+			_lid_shapes.append(_lay_box(col, row))
+	_follow_lid()
+
+
+## One row's box, on `col` itself or on a sibling of the row's name.
+func _lay_box(col: CollisionShape3D, row: Array) -> CollisionShape3D:
+	var piece := col
+	if not str(row[0]).is_empty():
 		var parent := col.get_parent()
-		var floor_y := 0.0
-		for step: Array in _STEPS:
-			var part_name: String = step[0]
-			var top: float = step[1]
-			var front: float = step[2]
-			var target := col
-			if not part_name.is_empty():
-				target = parent.get_node_or_null(NodePath(part_name)) as CollisionShape3D
-				if target == null:
-					target = CollisionShape3D.new()
-					target.name = part_name
-					parent.add_child(target)
-			var box := BoxShape3D.new()
-			box.size = Vector3(half_x * 2.0, top - floor_y, front - back)
-			target.shape = box
-			target.position = Vector3(0.0, (floor_y + top) * 0.5, (back + front) * 0.5)
-			floor_y = top
+		piece = parent.get_node_or_null(NodePath(str(row[0]))) as CollisionShape3D
+		if piece == null:
+			piece = CollisionShape3D.new()
+			piece.name = str(row[0])
+			parent.add_child(piece)
+	var lo := Vector3(row[1], row[5], row[3])
+	var hi := Vector3(row[2], row[6], row[4])
+	var box := BoxShape3D.new()
+	box.size = hi - lo
+	piece.shape = box
+	piece.position = (lo + hi) * 0.5
+	return piece

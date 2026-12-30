@@ -95,7 +95,9 @@ network service beside picoTCP and DCNet: the link bus, **link port 4** (0-3 are
 controller sockets, as on a GameCube), protocol `ethernet`. Core options, both read
 at load: `reicast_emulate_bba = enabled` (the adapter instead of the modem) and
 `reicast_bba_link = enabled` (its port is the cable, not flycast's Internet). The
-room must pin BOTH when the adapter is seated and both off without it.
+room must pin BOTH when the adapter is seated and both off without it. In the room the
+adapter goes in the bay at the console's right rear, where a fresh console has its modem:
+one or the other (`ethernet_tests` `dreamcast/stock/`).
 
 - **Pacing** is the GameCube adapter's: an SH-4 scheduler event meets the bus with a
   1 ms promise, twice per promise (1/60 s while alone); a frame lands at the SH-4

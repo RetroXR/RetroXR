@@ -1768,6 +1768,142 @@ func _run() -> void:
 		await _group_body()
 	if _want("serial"):
 		await _group_serial()
+	if _want("n64body"):
+		await _group_n64body()
+
+
+# ── n64body/ — the Nintendo 64 shell's own keys, flaps, lamp and sockets ──
+
+
+func _group_n64body() -> void:
+	var n64 := await _console("n64")
+	var model := n64.get_model() as RetroSystemModelNintendo64
+	var power := model.get_node("Shell/PowerSwitch") as MeshInstance3D
+	var reset := model.get_node("Shell/ResetButton") as MeshInstance3D
+	var rows := [["PowerButton", power, Vector3(0, 0, -0.003)], ["ResetButton", reset, Vector3(0, -0.002, 0)]]
+	var to_sys := n64.global_transform.affine_inverse()
+	for row: Array in rows:
+		var btn := n64.get_node(row[0] as String) as VRButton
+		var key := row[1] as MeshInstance3D
+		var what := "n64body/%s: " % row[0]
+		_ok(not (btn.get_node("ButtonMesh") as Node3D).visible, what + "the cabinet's own cap is put away")
+		# Its box is on the key, and over the case's collision: a box standing over the keys
+		# once made both of them unreachable.
+		var at := to_sys * (btn.get_node("CollisionShape3D") as Node3D).global_position
+		var mid := (to_sys * key.global_transform) * key.get_aabb().get_center()
+		_ok(Vector2(at.x - mid.x, at.z - mid.z).length() < 0.001, what + "its box is on the case's key")
+		for col: CollisionShape3D in n64.find_children("*CollisionShape3D", "CollisionShape3D", false, false):
+			if col.shape is BoxShape3D:
+				var half := (col.shape as BoxShape3D).size * 0.5
+				_ok(not AABB(col.position - half, half * 2.0).has_point(at), what + "and not inside the case's %s" % col.name)
+		var rest := key.position
+		btn.set_latched_pressed(true)
+		await get_tree().create_timer(0.3).timeout
+		_ok((key.position - rest).distance_to(row[2] as Vector3) < 0.0004, what + "pressed, it moves its key the right way")
+		btn.set_latched_pressed(false)
+		await get_tree().create_timer(0.3).timeout
+		_ok(key.position.distance_to(rest) < 0.0002, what + "and let go, back")
+
+	var off := power.position
+	var lens := (model.get_node("Shell/PowerLED") as MeshInstance3D).get_active_material(0) as StandardMaterial3D
+	_ok(lens.emission_energy_multiplier == 0.0, "n64body/switched off, the lamp is dark")
+	model.on_power_on()
+	await get_tree().create_timer(0.3).timeout
+	_ok(lens.emission_energy_multiplier > 1.0, "n64body/switched on, it is lit")
+	_ok(power.position.z < off.z - 0.0025, "n64body/and POWER stays slid back")
+	model.on_power_off()
+	await get_tree().create_timer(0.3).timeout
+	_ok(lens.emission_energy_multiplier == 0.0 and power.position.distance_to(off) < 0.0002,
+		"n64body/switched off, both go back")
+
+	var front := model.get_node("Shell/CartridgeFlapFront") as Node3D
+	var rear := model.get_node("Shell/CartridgeFlapRear") as Node3D
+	model.play_cartridge_insert(null, null)
+	await get_tree().create_timer(0.3).timeout
+	# Each hinges on its outer edge and must swing DOWN: the front one's free edge is behind
+	# its hinge and the rear one's in front.
+	_ok((front.transform * Vector3(0, 0, -0.008)).y < front.position.y - 0.006
+		and (rear.transform * Vector3(0, 0, 0.008)).y < rear.position.y - 0.006,
+		"n64body/a cartridge pushes both flaps down into the slot")
+	model.play_cartridge_eject(null, null)
+	await get_tree().create_timer(0.3).timeout
+	_ok(absf(front.rotation.x) < 0.01 and absf(rear.rotation.x) < 0.01, "n64body/and they shut behind it")
+
+	var hidden := 0
+	for i in range(1, 5):
+		var recess := n64.get_node("ControllerPort%d" % i).get_node_or_null("PortRecess") as Node3D
+		hidden += 1 if recess != null and not recess.visible else 0
+	_ok(hidden == 4, "n64body/the case's own four sockets, not the cabinet's", str(hidden))
+	_ok(model.has_baked_shell() and not (n64.get_node("SystemNameLabel") as Node3D).visible, "n64body/its badge stays blank: no plate is laid over it")
+	# What the shell draws itself is not drawn a second time by the game's plain parts.
+	var plate := n64.find_child("ExpansionSocket", true, false).get_node_or_null("ConnectorPlate") as Node3D
+	_ok(plate != null and not plate.visible, "n64body/the bay's connector is the shell's own")
+	var jacks := 0
+	for port: Node in n64.find_children("*", "RcaPort", true, false):
+		for child in port.get_children():
+			jacks += 1 if str(child.name).ends_with("AvJack") and (child as Node3D).visible else 0
+	_ok(jacks == 0, "n64body/and so is MULTI OUT", str(jacks))
+	# No logo: the lettering texture the export came with had the oval in an unused corner.
+	var marks := (load("res://imported-assets/consoles/nintendo_64/n64_emboss.png") as Texture2D).get_image()
+	if marks.is_compressed():
+		marks.decompress()
+	var inked := 0
+	for x in range(int(marks.get_width() * 0.52), marks.get_width() - 2, 2):
+		for y in range(int(marks.get_height() * 0.80), int(marks.get_height() * 0.92), 2):
+			inked += 1 if marks.get_pixel(x, y).a > 0.1 else 0
+	_ok(inked == 0, "n64body/no logo in the lettering", str(inked))
+
+	# The supply is its own plug, and its back rests behind the case: at another marker of the
+	# same name (the export has one at the bay's plug) it stood buried, out through the side.
+	var dock := n64.get_node_or_null("PowerInlet") as Node3D
+	_ok(dock != null and dock.global_position.distance_to((model.get_node("Rear/PsuSeat") as Node3D).global_position) < 0.001,
+		"n64body/the power supply docks with its back behind the case", str(n64.to_local(dock.global_position) if dock != null else Vector3.ZERO))
+
+	# The cover over the EXT opening makes way for the 64DD's plug.
+	var ext := model.get_node("Shell/EXTCover") as Node3D
+	_ok(ext.visible, "n64body/its EXT cover is on")
+	var drive := await _unit("nintendo_64dd")
+	await _bolt(n64, drive)
+	_ok(not ext.visible, "n64body/on the 64DD it is off, the drive's plug goes up there")
+	_unbolt(drive.get_socket(), n64)
+	await _wait(5)
+	_ok(ext.visible, "n64body/and lifted off the drive, on again")
+
+	# A second console's lamp is its own.
+	var other := await _console("n64")
+	other.get_model().on_power_on()
+	_ok(lens.emission_energy_multiplier == 0.0, "n64body/one console's lamp does not light another's")
+
+	# xenu.n64 extends the class with none of these parts and still calls into it.
+	var bare := RetroSystemModelNintendo64.new()
+	add_child(bare)
+	bare.play_cartridge_insert(null, null)
+	bare.on_power_on()
+	bare.on_power_off()
+	# Its shell is called "Shell" too, so the name alone must not be taken for the game's.
+	var theirs := Node3D.new()
+	theirs.name = "Shell"
+	var cover := MeshInstance3D.new()
+	cover.name = "EXTCover"
+	theirs.add_child(cover)
+	bare.add_child(theirs)
+	bare.block_port_cover("n64_ext", true)
+	_ok(bare._own_shell() == null and cover.visible, "n64body/a model that extends it keeps its own shell's parts to itself")
+	bare.free()
+	await _clear()
+
+
+## The colors a 64DD's slot lip is drawn in, over every level of its shell: one, or it changes
+## with distance.
+func _lip_colors(unit: RetroExpansion) -> Array:
+	var seen: Array = []
+	for n in unit.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		for i in (mi.mesh.get_surface_count() if mi.mesh != null else 0):
+			var mat := mi.get_active_material(i) as BaseMaterial3D
+			if mat != null and mat.resource_name == "DD_Fascia" and not seen.has(mat.albedo_color):
+				seen.append(mat.albedo_color)
+	return seen
 
 
 # ── segacd2/ — the Sega CD Model 2 ──────────────────────────────────────────
@@ -3495,9 +3631,9 @@ func _group_disk() -> void:
 	_ok(ExpansionCatalog.shell_of("nintendo_64dd") == ExpansionCatalog.shell_of("nintendo_64dd_dev")
 			and not ExpansionCatalog.shell_of("nintendo_64dd").is_empty(),
 		"disk/ both units wear the same shell")
-	_ok(not ExpansionCatalog.shell_albedo_of("nintendo_64dd_dev").is_empty()
-			and ExpansionCatalog.shell_albedo_of("nintendo_64dd").is_empty(),
-		"disk/ and only the development unit swaps its colour map")
+	_ok(not ExpansionCatalog.shell_paint_for("nintendo_64dd_dev", "").is_empty()
+			and ExpansionCatalog.shell_paint_for("nintendo_64dd", "").is_empty(),
+		"disk/ and only the development unit is painted")
 	_ok(ExpansionCatalog.boot_for("n64", ["nintendo_64dd_dev"])
 			== ExpansionCatalog.boot_for("n64", ["nintendo_64dd"])
 			and not ExpansionCatalog.boot_for("n64", ["nintendo_64dd_dev"]).is_empty(),
@@ -3516,9 +3652,9 @@ func _group_disk() -> void:
 		dd_variants.append(str(v.get("id", "")))
 	_ok(dd_variants == ["retail", "dev"], "disk/ the drive's row comes as retail and as the development unit (%s)" % str(dd_variants))
 	_ok(SystemModelRegistry.variants_error(dd_row.get("variants", [])).is_empty(), "disk/ and those variants are well formed")
-	_ok(ExpansionCatalog.shell_albedo_for("nintendo_64dd", "dev") == ExpansionCatalog.shell_albedo_of("nintendo_64dd_dev")
-			and ExpansionCatalog.shell_albedo_for("nintendo_64dd", "retail").is_empty(),
-		"disk/ the dev variant takes the development unit's colour map, retail none")
+	_ok(ExpansionCatalog.shell_paint_for("nintendo_64dd", "dev") == ExpansionCatalog.shell_paint_for("nintendo_64dd_dev", "")
+			and ExpansionCatalog.shell_paint_for("nintendo_64dd", "retail").is_empty(),
+		"disk/ the dev variant takes the development unit's paint, retail none")
 	_ok(ExpansionCatalog.is_unlisted("nintendo_64dd_dev") and ExpansionCatalog.has("nintendo_64dd_dev"),
 		"disk/ the old row stays for saved rooms, unlisted")
 
@@ -3579,24 +3715,26 @@ func _group_disk() -> void:
 	var dev := await _unit("nintendo_64dd_dev")
 	var dev_shell := dev.get_node_or_null("Shell") as Node3D
 	_ok(dev_shell != null, "disk/ the development unit wears the shell too")
-	if dev_shell != null:
-		var mi := dev_shell.find_child("Shell", true, false) as MeshInstance3D
-		var mat: BaseMaterial3D = mi.get_active_material(0) as BaseMaterial3D if mi != null else null
-		_ok(mat != null and mat.albedo_texture != null
-				and mat.albedo_texture.resource_path.ends_with("n64dd_drive_color_dev.png"),
-			"disk/ in the dev kit's colour")
+	_ok(_lip_colors(dev) == [Nintendo64DD.DEV_PAINT["DD_Fascia"]], "disk/ in the dev kit's colour, at every level (%s)" % [_lip_colors(dev)])
 	var dev_var := await _unit("nintendo_64dd", "dev")
-	var dv_shell := dev_var.get_node_or_null("Shell") as Node3D
-	var dv_mi := dv_shell.find_child("Shell", true, false) as MeshInstance3D if dv_shell != null else null
-	var dv_mat: BaseMaterial3D = dv_mi.get_active_material(0) as BaseMaterial3D if dv_mi != null else null
-	_ok(dv_mat != null and dv_mat.albedo_texture != null
-			and dv_mat.albedo_texture.resource_path.ends_with("n64dd_drive_color_dev.png"),
+	_ok(_lip_colors(dev_var) == [Nintendo64DD.DEV_PAINT["DD_Fascia"]],
 		"disk/ the drive asked for as its dev variant wears the dev kit's colour")
-	var rt_mi := shell.find_child("Shell", true, false) as MeshInstance3D if shell != null else null
-	var rt_mat: BaseMaterial3D = rt_mi.get_active_material(0) as BaseMaterial3D if rt_mi != null else null
-	_ok(rt_mat == null or rt_mat.albedo_texture == null
-			or not rt_mat.albedo_texture.resource_path.ends_with("n64dd_drive_color_dev.png"),
-		"disk/ while the retail drive keeps its own")
+	_ok(_lip_colors(dd).size() == 1 and _lip_colors(dd) != _lip_colors(dev),
+		"disk/ while the retail drive keeps its own (%s)" % [_lip_colors(dd)])
+	_ok((shell.scale - Vector3.ONE).length() < 0.001, "disk/ the shell is worn at its own size (%s)" % shell.scale)
+	_ok(dd.get_node_or_null("ShellLOD1") != null and dd.get_node_or_null("ShellLOD2") != null, "disk/ with its two lower levels")
+
+	# The slot's door is sprung: a disk pushes it in, and it shuts behind one taken out.
+	var sprung := await _unit("nintendo_64dd")
+	var door := sprung.get_node("Shell").find_child("SlotDoorPivot", true, false) as Node3D
+	_ok(door != null and absf(door.rotation.x) < 0.01, "disk/ empty, its slot door is shut")
+	var pushed := await _cart("n64dd", "/roms/n64dd/door.ndd")
+	sprung.restore_media_in_slot(pushed)
+	await get_tree().create_timer(0.4).timeout
+	_ok(door != null and absf(door.rotation.x - PI * 0.5) < 0.02, "disk/ a disk in, the door has swung in")
+	sprung.call("_on_media_out", 0)
+	await get_tree().create_timer(0.4).timeout
+	_ok(door != null and absf(door.rotation.x) < 0.02, "disk/ and out, it shuts")
 
 	# The disk: a real shell in place of the black floppy dress, blue for a
 	# development dump.

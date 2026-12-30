@@ -3,49 +3,39 @@
 ## Everything moves: the four face buttons, both shoulder pairs, SELECT, START,
 ## ANALOG, a rocking D-pad and both sticks.
 ##
-## That took mesh surgery. This shell comes out of the console scene, which ships
-## its four face buttons, both shoulder pairs and SELECT/START as ONE object —
-## the reason Tools/glb/prepare_ps1_pad.py went and found a different download
-## for the SCPH-1080, and the reason this pad could originally animate nothing
-## but its D-pad. They are not one SURFACE though: welded, that object falls into
-## eight loose islands, the D-pad into its four arms and each stick into two, so
-## split_playstation.separate_dualshock_controls names them from measured
-## position and joins back the ones that have to move as a piece.
+## Its shell is RetroXR-models' own, unbranded (imported-assets/controllers/playstation/
+## ps1_dualshock.glb, written by Tools/glb/prepare_unbranded_shells.py), and lies and is held as
+## Ps1Controller's does: its controls hang from `Face`, which slopes with the pad.
 ##
 ## Bindings match Ps1Controller's, since it is the same hardware map: cross is
 ## the primary button (B) because a PS1 core reads fire off B.
 class_name Ps1DualShock
 extends AnimatedController
 
+## The shell this scene ships (Ps1Controller.settle_shell).
+const OWN_SHELL := "res://imported-assets/controllers/playstation/ps1_dualshock.glb"
+## How much further out than the scene's hands this shell is held.
+const HANDS_OUT := 0.0057
+
 # --- the ANALOG lamp --------------------------------------------------------
 
-## The shell already emits: the LED's material carries emissiveFactor (1, 0, 0)
-## over a dark red lens, so it GLOWS. It lit nothing, which is the same gap the
-## console's power lamp had -- a glowing lens is not a lamp.
-##
-## nes_model's method, deliberately NOT re-derived, exactly as playstation_model
-## reuses it: brightness is set from the PEAK the light lays on the shell behind
-## the lens, and energy solved back out as peak * LED_STANDOFF^2.
+## A glowing lens is not a lamp, so a light hangs over it and lays a red wash on the pad's
+## face: nes_model's method, as the console's power lamp has it. Brightness is set from the
+## PEAK the light lays on the shell around the lens, and energy solved back out as
+## peak * LED_STANDOFF^2.
 ##
 ## Dimmer than either console's, at peak 2.0 against their 3.0: this is a lamp on
-## a pad held in the hand and read from 300 mm, not a panel indicator across a
-## room, and the lens is 4.5 x 1.8 mm against the console's.
-##
-## The ENERGY is a sixth of theirs rather than two-thirds, and comparing energies
-## across the three is meaningless: this standoff is 3 mm against their 6, and
-## d^(-2) squares that difference. Compare peaks.
+## a pad held in the hand and read from 300 mm, not a panel indicator across a room.
+## Comparing energies across the three is meaningless: this standoff is 3 mm against
+## their 6, and d^(-2) squares that difference. Compare peaks.
 const LED_STANDOFF := 0.003
 const LED_ENERGY := 0.000018
 const LED_DECAY := 2.0
 const LED_RANGE := 0.25
-## Red, from the ASSET: the material's emissive is (1, 0, 0) over a (0.133, 0, 0)
-## lens, which is a red LED that happens to be off.
 const LED_COLOR := Color(1.0, 0.12, 0.06)
 
-## The mesh, by the suffix the exporter leaves on it. Not renamed in
-## split_playstation like the controls are, because nothing has to FIND it by a
-## meaningful name -- it never moves.
-const LED_MESH_SUFFIX := "_Controller_LED_0"
+## How deep the lens lies in its well: the light stands LED_STANDOFF off the shell around it.
+const LED_WELL := 0.0011
 
 var _led_mesh: MeshInstance3D = null
 var _led_mats: Array[StandardMaterial3D] = []
@@ -69,29 +59,20 @@ var _analog_mode: bool = true
 
 @onready var _analog_button: VRButton = $AnalogButton
 
-## Measured by ray against the shell beside each cap, not taken from the recess
-## depth: the caps stand 1.04 to 1.39 mm proud on both pads, NOT the ~2.6 mm this
-## file used to claim. A 1.4 mm throw therefore pushed CIRCLE and TRIANGLE below
-## the surface and they vanished at full press. 0.8 mm is a clear press that
-## leaves a quarter of a millimetre still standing on the shallowest cap.
+## How far each control goes in, in meters: the model's own notes (RetroXR-models
+## sony/ps1/dualshock, "Controls and moving parts"). The face caps stand 2.7 mm out of the
+## shell, SELECT and START 1.3.
+const DEPTH_FACE: float = 0.0016
+const DEPTH_SMALL: float = 0.0008
+const DEPTH_SHOULDER: float = 0.002
+const TILT_STICK_DEG := 20.0
+const CLICK_STICK := 0.001
+
+## A shallower shell's travels. The xenu.ds2 mod's DualShock 2 is this class and presses its
+## own shell's controls this far.
 const PRESS_FACE: float = 0.0008
-## SELECT and START are flush membrane buttons that barely travel, and on the
-## DualShock they sit in a recess LOWER than the shell around them, so this is
-## half what the face caps get rather than merely less.
 const PRESS_SMALL: float = 0.0004
-## Shoulders hinge more than they sink, but a short straight push reads correctly
-## at the scale they are seen from.
 const PRESS_SHOULDER: float = 0.0012
-
-## The rocker sits on the shell surface, below the cross's own centre, and
-## _find_pivot's AABB fallback would rock it about its middle. Ps1Controller's
-## figure — same moulding.
-const DPAD_PIVOT_DROP: float = 0.0025
-
-## A stick pivots at its base, not at the middle of its own box. The cap sits
-## 8.6 mm tall on the shell, so dropping the pivot by half that puts it where the
-## shaft enters the dish, and the cap swings rather than skating sideways.
-const STICK_PIVOT_DROP: float = 0.0043
 
 const FACE: Dictionary = {
 	"BtnCross":    ControllerBindings.JOYPAD_B,
@@ -103,7 +84,7 @@ const SMALL: Dictionary = {
 	"BtnSelect": ControllerBindings.JOYPAD_SELECT,
 	"BtnStart":  ControllerBindings.JOYPAD_START,
 }
-## Which way a shoulder travels, in the pad's own frame.
+## Which way a shoulder travels, in its parent's frame.
 ##
 ## NOT the -Y every other control uses. The shoulders are on the pad's REAR
 ## VERTICAL FACE, stacked 1 over 2, so pressing them down slides them ALONG that
@@ -120,6 +101,11 @@ const SHOULDERS: Dictionary = {
 	"BtnL2": ControllerBindings.JOYPAD_L2,
 	"BtnR2": ControllerBindings.JOYPAD_R2,
 }
+
+
+func _ready() -> void:
+	Ps1Controller.settle_shell(self, OWN_SHELL, HANDS_OUT)
+	super()
 
 
 ## Lit while the pad is plugged into a machine. That is the honest condition for
@@ -157,11 +143,9 @@ func on_unplugged() -> void:
 func _build_analog_lamp() -> void:
 	if _led_mesh != null:
 		return
-	for n in find_children("*", "MeshInstance3D", true, false):
-		if String(n.name).ends_with(LED_MESH_SUFFIX):
-			_led_mesh = n as MeshInstance3D
-			break
+	_led_mesh = _find_mesh("AnalogLED")
 	if _led_mesh == null or _led_mesh.mesh == null:
+		push_warning("[Ps1DualShock] no AnalogLED in this shell: its lamp stays dark")
 		return
 	_led_mats.clear()
 	for i in _led_mesh.mesh.get_surface_count():
@@ -196,10 +180,10 @@ func _build_analog_lamp() -> void:
 	_led_glow.distance_fade_length = 1.0
 	_led_glow.visible = false
 	add_child(_led_glow)
-	# Measured off the lens rather than written down: the scene drops the model on
-	# its own offset, so the GLB's coordinates are not this node's.
-	var lens: Vector3 = to_local(_led_mesh.global_transform * _led_mesh.get_aabb().get_center())
-	_led_glow.position = lens + Vector3(0.0, LED_STANDOFF, 0.0)
+	# Off the lens's own top, along the face it lies in.
+	var box := _led_mesh.get_aabb()
+	var over := box.get_center() + Vector3(0.0, box.size.y * 0.5 + LED_WELL + LED_STANDOFF, 0.0)
+	_led_glow.position = to_local(_led_mesh.global_transform * over)
 
 
 ## Sit the switch on its own cap and let VRButton drive the depress, the way
@@ -211,10 +195,13 @@ func _build_analog_switch() -> void:
 	var cap := _find_mesh("BtnAnalog")
 	if cap == null or _analog_button == null:
 		return
-	_analog_button.depress_depth = PRESS_SMALL
+	_analog_button.depress_depth = DEPTH_SMALL
 	_analog_button.set_button_mesh(cap)
-	_analog_button.global_position = cap.global_transform * cap.get_aabb().get_center()
-	_analog_button.set_depress_axis_world(-global_transform.basis.y.normalized())
+	# On the cap's top, where a fingertip meets it (its box goes 5 mm down its stem), and in
+	# along the face it sits in.
+	var box := cap.get_aabb()
+	_analog_button.global_position = cap.global_transform * (box.get_center() + Vector3(0.0, box.size.y * 0.5, 0.0))
+	_analog_button.set_depress_axis_world(-(cap.get_parent() as Node3D).global_transform.basis.y.normalized())
 	if not _analog_button.button_pressed.is_connected(_on_analog_pressed):
 		_analog_button.button_pressed.connect(_on_analog_pressed)
 	_analog_button.set_latched_pressed(not _analog_mode)
@@ -257,20 +244,27 @@ func _cache_meshes() -> void:
 	_build_analog_switch.call_deferred()
 	_anim.buttons.clear()
 	for stem: String in FACE:
-		_add(stem, int(FACE[stem]), PRESS_FACE)
+		_add(stem, int(FACE[stem]), DEPTH_FACE)
 	for stem: String in SMALL:
-		_add(stem, int(SMALL[stem]), PRESS_SMALL)
+		_add(stem, int(SMALL[stem]), DEPTH_SMALL)
 	for stem: String in SHOULDERS:
-		_add(stem, int(SHOULDERS[stem]), PRESS_SHOULDER, SHOULDER_DIR)
-	_anim.dpad = _rocker("DPad", DPAD_PIVOT_DROP)
-	_anim.stick_l = _rocker("StickL", STICK_PIVOT_DROP)
-	_anim.stick_r = _rocker("StickR", STICK_PIVOT_DROP)
+		_add(stem, int(SHOULDERS[stem]), DEPTH_SHOULDER, SHOULDER_DIR)
+	# This shell's pivot markers are on the hinges, so nothing is dropped below them.
+	_anim.dpad = _rocker("DPad", 0.0)
+	_anim.stick_l = _rocker("StickL", 0.0)
+	_anim.stick_r = _rocker("StickR", 0.0)
+	_anim.stick_tilt_deg = TILT_STICK_DEG
+	_anim.stick_click = CLICK_STICK
 
 
 ## Face-up shell with the D-pad on -X puts its UP arm on -Z, so the default pitch
 ## would lift UP instead of pressing it. Same as Ps1Controller and the NES pad.
 func _dpad_pitch_sign() -> float:
 	return -1.0
+
+
+func _dpad_tilt_deg() -> float:
+	return 6.0
 
 
 func _add(stem: String, bit: int, depth: float, dir: Vector3 = Vector3.ZERO) -> void:

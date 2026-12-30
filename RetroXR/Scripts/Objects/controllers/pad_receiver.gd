@@ -23,8 +23,8 @@ const RETRO_DEVICE_JOYPAD := 1
 ## connector; a third would be one too many, so if this grows past a handful ask
 ## the console for its connector instead of listing it here.
 const PORT_CONNECTORS := {
-	"nes": "res://imported-assets/controllers/nes/nes_controller_plug.res",
-	"atari2600": "res://Scenes/Objects/controllers/atari/atari_2600_plug_cx40.res",
+	"nes": "res://imported-assets/controllers/nes/nes_plug.glb",
+	"atari2600": "res://imported-assets/controllers/atari_2600/atari_2600_plug_cx40.glb",
 }
 
 

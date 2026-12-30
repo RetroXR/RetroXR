@@ -298,33 +298,44 @@ func _test_forced_options() -> void:
 		"options/ and NAOMI on the same core is told nothing")
 
 
-## The game's own Dreamcast: its case has the modem molded on, so it grows the bay's
-## socket with nothing in it, and the Broadband Adapter's plain box slides into its
-## right rear corner with its rear end, and the RJ45 on it, out of the back.
+## The game's own Dreamcast: the bay at its right rear is an opening, so a fresh one comes with
+## the modem in it, and the Broadband Adapter goes in where the modem was, its rear end and the
+## RJ45 on it in the plane of the console's back.
 func _test_dreamcast_stock() -> void:
 	var tag := "dreamcast/stock/ "
 	var sys := await _console("dreamcast")
 	_ok(sys.get_model() is RetroSystemModelDreamcast, tag + "the game's own model")
 	var zone := sys.expansion_hardware().unit_socket("dreamcast_bay")
 	_ok(zone != null, tag + "it grows the bay's socket")
-	_ok(Array(sys.expansion_ids()).is_empty(), tag + "with no modem seeded: the case draws one",
-		str(sys.expansion_ids()))
-	_eq(sys.all_forced_options("flycast").get("reicast_bba_link"), "disabled", tag + "a bare console has no adapter")
+	_eq(Array(sys.expansion_ids()), ["dreamcast_modem"], tag + "with the modem in it from new")
+	_eq(sys.all_forced_options("flycast").get("reicast_bba_link"), "disabled", tag + "which is no Broadband Adapter")
+	var modem := zone.picked_up_object as RetroExpansion
+	_ok(modem != null and modem.expansion_id == "dreamcast_modem", tag + "the modem is held by the bay's socket")
 	var card := await _unit("dreamcast_broadband_adapter")
+	if modem != null:
+		zone.drop_object()
+		await _wait(5)
+		_ok(Array(sys.expansion_ids()).is_empty(), tag + "taken out, the bay is empty", str(sys.expansion_ids()))
+		modem.enabled = false
+		modem.freeze = true
+		modem.global_position += Vector3(0, 5, 0)
 	sys.restore_expansion(card)
 	await _wait(10)
 	_eq(card.get_host(), sys, tag + "the Broadband Adapter seats")
+	_eq(Array(sys.expansion_ids()), ["dreamcast_broadband_adapter"], tag + "alone in the bay")
 	var box := sys.body_aabb()
 	var s := card.size()
 	var mid := sys.to_local(card.global_position)
-	_ok(mid.x + s.x * 0.5 <= box.end.x + 0.0005 and mid.x > box.end.x - 0.05 and mid.z - s.z * 0.5 < box.position.z,
-		tag + "in the right rear corner, its rear end out of the back", "middle %s, console %s" % [mid, box])
+	_ok(mid.x + s.x * 0.5 <= box.end.x + 0.0005 and mid.x > box.end.x - 0.05
+			and absf(mid.z - s.z * 0.5 - box.position.z) < 0.004,
+		tag + "in the right rear corner, its rear end in the back's plane", "middle %s, console %s" % [mid, box])
 	var port := card.get_ethernet_port()
 	_ok(port != null, tag + "it grows its RJ45 socket")
 	if port != null:
 		var at := sys.to_local(port.global_position)
 		var out := sys.global_basis.inverse() * port.global_basis.z
-		_ok(at.z < box.position.z and out.z < -0.99, tag + "outside the back, facing out of it", "at %s, +Z %s" % [at, out])
+		_ok(absf(at.z - box.position.z) < 0.004 and out.z < -0.99, tag + "in the back, facing out of it",
+			"at %s, +Z %s, back %.4f" % [at, out, box.position.z])
 		_eq(port.get_machine(), sys, tag + "and it is the console's")
 	_eq(sys.all_forced_options("flycast").get("reicast_emulate_bba"), "enabled", tag + "flycast emulates the adapter")
 	_eq(sys.all_forced_options("flycast").get("reicast_bba_link"), "enabled", tag + "on the cable")

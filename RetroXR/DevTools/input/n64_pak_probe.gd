@@ -374,14 +374,16 @@ func _check_pak(pad: Node3D, zone: Node3D, name: String, mouth: float) -> void:
 	# the rim. Corners alone would pass an insert that bulges across a tapered
 	# end of the opening, which is the shape this port actually has.
 	var blocked := 0
+	var over: Array[Vector2] = []
 	for u in [0.0, 0.25, 0.5, 0.75, 1.0]:
 		for v in [0.0, 0.25, 0.5, 0.75, 1.0]:
 			var x: float = tip.position.x + tip.size.x * u
 			var z: float = tip.position.z + tip.size.z * v
 			if not _is_open(x, z):
 				blocked += 1
+				over.append(Vector2(x, z) * 1000.0)
 	_ok("%s/insert clears the opening" % name, blocked == 0,
-		"%d of 25 sampled points sit over the rim, not the hole" % blocked)
+		"%d of 25 sampled points sit over the rim, not the hole: (x, z) %s mm" % [blocked, over])
 
 	# ...and it must FILL the port, not rattle around in it. This is the case
 	# the reshape was for: the previous inserts were 28 x 8 mm in a 55 x 24 mm

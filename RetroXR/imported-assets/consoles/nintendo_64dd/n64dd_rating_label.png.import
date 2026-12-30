@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://d2bwvfqdoe0lw"
+path.bptc="res://.godot/imported/n64dd_rating_label.png-7565716e1ea6a4206b47c067819d7740.bptc.stex"
+path.astc="res://.godot/imported/n64dd_rating_label.png-7565716e1ea6a4206b47c067819d7740.astc.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/consoles/nintendo_64dd/n64dd_rating_label.png"
+dest_files=["res://.godot/imported/n64dd_rating_label.png-7565716e1ea6a4206b47c067819d7740.bptc.stex", "res://.godot/imported/n64dd_rating_label.png-7565716e1ea6a4206b47c067819d7740.astc.stex"]
+
+[params]
+
+compress/high_quality=true
+compress/hdr_compression=1
+compress/normal_map=2
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

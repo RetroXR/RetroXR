@@ -112,14 +112,20 @@ const _CART_MODELS := {
 ## the N64, Game Boy, DS/3DS, 32X, Genesis and NES cartridges' contacts and screws are metal,
 ## and so is the 64DD disk's hub.
 const _AUTHORED_MATERIALS := {"n64": true, "gb": true, "gbc": true, "nds": true, "n3ds": true, "snes": true,
-	"sega32x": true, "genesis": true, "nes": true, "n64dd": true, "arcade": true,
+	"sega32x": true, "genesis": true, "nes": true, "atari2600": true, "n64dd": true, "arcade": true,
 	"neogeo": true, "daphne": true, "dice": true}
 
 ## Models whose label mesh is UV-mapped as the sticker itself, so the art is
 ## painted onto it rather than laid over it on a quad.
 const _UV_LABELS := {"n64": true, "gb": true, "gbc": true, "nds": true, "n3ds": true, "snes": true,
-	"sega32x": true, "genesis": true, "nes": true, "arcade": true,
+	"sega32x": true, "genesis": true, "nes": true, "atari2600": true, "arcade": true,
 	"neogeo": true, "daphne": true, "dice": true}
+
+## Systems whose main label reads with its top at the CONNECTOR end: an Atari 2600 cartridge
+## stands in its slot with that label toward the television, upside down, and what the player
+## reads is the end label on top, from behind the cartridge (_dress_end_label). The menu turns
+## such a cartridge over to picture it (MenuThumbBaker.medium_kind).
+const _LABEL_READS_DOWN := {"atari2600": true}
 
 ## Names of the model's swappable label face, which _apply_label_art covers with
 ## the scraped art. The Sketchfab carts call it media_label; our own GBA scan
@@ -141,6 +147,10 @@ const _LABEL_PAPER := Color(0.93, 0.92, 0.89)
 ## Lays a quad's +Z along -Y with its image top toward +Z, so art on a -Y edge
 ## reads upright on a medium lying label-up.
 const _EDGE_BASIS := Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN)
+
+## A title on the end label of a _LABEL_READS_DOWN cartridge: on its +Y face, read from
+## above by someone behind it (its -Z side), so the text's own up is +Z.
+const _END_BASIS := Basis(Vector3.LEFT, Vector3.BACK, Vector3.UP)
 
 ## A body's child of this name is the part of it that stands OUTSIDE the slot:
 ## the Game Boy Camera's head (GbCameraShell). It is not in the cartridge's size,
@@ -680,6 +690,8 @@ func _update_label() -> void:
 	var spine := get_node_or_null("SpineTitle") as Label3D
 	if spine:
 		spine.text = game_label
+		if spine.has_meta(_TITLE_BOX):
+			fit_title(spine, spine.get_meta(_TITLE_BOX))
 	if lbl and lbl.has_meta(_TITLE_BOX):
 		fit_title(lbl, lbl.get_meta(_TITLE_BOX))
 
@@ -1228,6 +1240,8 @@ func _title_on_model_face() -> void:
 		return
 	var c := ab.get_center()
 	lbl.position = Vector3(c.x, c.y, ab.position.z + ab.size.z + 0.0006)
+	if label_reads_down(systemid):
+		lbl.basis = Basis(Vector3.BACK, PI)
 	fit_title(lbl, Vector2(ab.size.x, ab.size.y) * 0.9)
 	lbl.visible = true
 
@@ -1305,9 +1319,46 @@ func spine_strip_mesh() -> MeshInstance3D:
 	return strip if strip != null and strip.mesh != null else _model_label
 
 
+## Does this system's cartridge carry its main label upside down in the slot
+## (_LABEL_READS_DOWN)?
+static func label_reads_down(p_systemid: String) -> bool:
+	return _LABEL_READS_DOWN.has(p_systemid)
+
+
+## The game's title on the end label of a cartridge whose main label faces away from the
+## player: with art on the main label or without, the end label is the one they read.
+func _dress_end_label() -> void:
+	if not label_reads_down(systemid) or game_label.is_empty():
+		return
+	var model := get_node_or_null("CartModel")
+	var strip := model.find_child(_SPINE_STRIP_MESH, true, false) as MeshInstance3D if model != null else null
+	if strip == null or strip.mesh == null:
+		print_verbose("[Cartridge] %s: no end label on %s, no title there" % [rom_path.get_file(),
+			_body_model().get_file()])
+		return
+	var face := _label_face_bounds(strip, 1)
+	if face.size.x <= 0.0001 or face.size.z <= 0.0001:
+		return
+	var lbl := get_node_or_null("SpineTitle") as Label3D
+	if lbl == null:
+		lbl = Label3D.new()
+		lbl.name = "SpineTitle"
+		lbl.modulate = Color.BLACK
+		lbl.outline_modulate = Color.WHITE
+		lbl.outline_size = 0
+		lbl.double_sided = false
+		lbl.font_size = 48
+		add_child(lbl)
+	lbl.text = game_label
+	var c := face.get_center()
+	lbl.transform = Transform3D(_END_BASIS, Vector3(c.x, face.end.y + 0.0004, c.z))
+	fit_title(lbl, Vector2(face.size.x, face.size.z) * 0.9)
+
+
 ## The art painted onto a UV-mapped label mesh, or the title on the blank sticker
 ## when there is no art.
 func _dress_uv_label(tex: Texture2D) -> void:
+	_dress_end_label()
 	var model := get_node_or_null("CartModel")
 	var err := ERR_UNAVAILABLE if tex == null or model == null else CartridgeLabel.apply_texture(model, tex)
 	if err != OK:

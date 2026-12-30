@@ -6,10 +6,10 @@
 [ext_resource type="PackedScene" path="res://Scenes/Objects/hand_poses/hand_rounded_left.tscn" id="4_lhand"]
 [ext_resource type="PackedScene" path="res://imported-assets/controllers/snes-mouse/snes_mouse.glb" id="5_model"]
 
-; The shell, measured off the .glb: 61.0 x 36.6 x 96.0 mm. It rests ON its
-; origin, so the box is lifted half its height to wrap it.
+; The shell, 64.0 x 35.25 x 98.0 mm, on the desk at y = 0: the box is lifted half its height
+; to wrap it.
 [sub_resource type="BoxShape3D" id="BoxShape3D_mouse"]
-size = Vector3(0.061, 0.0366, 0.096)
+size = Vector3(0.064, 0.03525, 0.098)
 
 ; Deliberately larger than the shell — this is only what the laser has to hit to
 ; select the mouse, and a pointer target the size of the object is fiddly.
@@ -27,25 +27,24 @@ physics_material_override = SubResource("PhysMat_mouse")
 freeze_mode = 1
 continuous_cd = true
 script = ExtResource("1_snesmouse")
-plug_mesh_path = "res://imported-assets/controllers/snes-mouse/snes_mouse_plug.res"
+plug_mesh_path = "res://imported-assets/controllers/snes-mouse/snes_plug.glb"
 systemid = "snes"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0183, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.017625, 0)
 shape = SubResource("BoxShape3D_mouse")
 
-; RetroMouse glues THIS node to the surface plane while the mouse is in use, so
-; the model has to sit on the node's own origin — which is how the .glb was
-; exported (y 0 .. 0.0366), leaving the transform at identity.
+; RetroMouse glues THIS node to the surface plane while the mouse is in use, so the model stands
+; on the node's own origin: lifted by the 1.05 mm its feet are below its own.
 [node name="MouseVisual" type="Node3D" parent="."]
 
 [node name="Model" parent="MouseVisual" instance=ExtResource("5_model")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.00105, 0)
 
-; Where the cord leaves the nose, measured from the wire mesh before it was
-; dropped: dead centre, 7.3 mm off the desk. Parented to MouseVisual, the node
+; Where the cord leaves the nose, the shell's CordExit. Parented to MouseVisual, the node
 ; glued to the surface, so the cord leaves the shell rather than the hand.
 [node name="CableAttachPoint" type="Node3D" parent="MouseVisual"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0073, -0.048)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.00691, -0.0473)
 
 [node name="SurfaceRay" type="RayCast3D" parent="."]
 target_position = Vector3(0, -0.1, 0)

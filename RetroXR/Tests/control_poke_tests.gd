@@ -450,6 +450,20 @@ func _test_powered_off(key: String, obj: Node3D, poke: ControlPoke) -> void:
 
 # ── arm/ pivot/ ─────────────────────────────────────────────────────────────
 
+## 1 mm over the box along `out` from `from`: where a fingertip coming down there meets the cap. Asked
+## of the box's own faces, because a cross may lean on its shell (the N64's by 8 degrees), and its
+## highest corner is then well over the arm on the other side.
+func _over_box(xf: Transform3D, box: AABB, from: Vector3, out: Vector3) -> Vector3:
+	var inv := xf.affine_inverse()
+	var q := inv * from
+	var d := inv.basis * out
+	var t := INF
+	for i in 3:
+		if absf(d[i]) > 1e-6:
+			t = minf(t, ((box.end[i] if d[i] > 0.0 else box.position[i]) - q[i]) / d[i])
+	return from + out * (t + 0.001)
+
+
 func _test_rocker(label: String, poke: ControlPoke, t: Dictionary, drive: Callable) -> void:
 	var f := _frame(t)
 	var pxf: Transform3D = f["pxf"]
@@ -460,17 +474,15 @@ func _test_rocker(label: String, poke: ControlPoke, t: Dictionary, drive: Callab
 	var right := (pxf.basis * (t["right"] as Vector3)).normalized()
 	var box: AABB = f["box"]
 	var r := 0.0
-	var top := 0.0
 	for i in 8:
 		var d := xf * box.get_endpoint(i) - pivot
 		r = maxf(r, maxf(absf(d.dot(up)), absf(d.dot(right))))
-		top = maxf(top, d.dot(out))
 	var arms: Array[Vector3] = []
 	for a: Vector3 in [up, -up, right, -right]:
-		arms.append(pivot + a * r * 0.7 + out * (top + 0.001))
+		arms.append(_over_box(xf, box, pivot + a * r * 0.7, out))
 
 	await _lift(poke)
-	var s := await _poke_at(poke, pivot + out * (top + 0.001))
+	var s := await _poke_at(poke, _over_box(xf, box, pivot, out))
 	_check(label + "/pivot", int(s["btn"]) == 0, _show(s))
 	await _lift(poke)
 

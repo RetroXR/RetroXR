@@ -88,11 +88,14 @@
 ##   shell_albedo
 ##               a colour map swapped onto the shell's "shell" material, for a
 ##               second unit that is the same casting in a different finish.
+##   shell_paint {material name: Color} painted on the game's shell and its lower
+##               levels, for the same casting in another plastic.
 ##   variants    the finishes the unit comes in, offered when its row is held on the
-##               card (SpawnCatalog): [{id, label, color[, shell_albedo]}], the first
-##               the unit as it comes (SystemModelRegistry's `variants`). A variant's
-##               `shell_albedo` is laid on the game's shell in place of the row's
-##               (shell_albedo_for); a mod's shell paints its own (its `variants`, or
+##               card (SpawnCatalog): [{id, label, color[, shell_albedo][, shell_paint]}],
+##               the first the unit as it comes (SystemModelRegistry's `variants`). A
+##               variant's `shell_albedo` and `shell_paint` are laid on the game's shell in
+##               place of the row's (shell_albedo_for, shell_paint_for); a mod's shell
+##               paints its own (its `variants`, or
 ##               a hook reading SystemModelRegistry.variant_of). The 64DD's
 ##               development unit is one: the retail drive with its slot's lip blue.
 ##   unlisted    kept for the rooms that saved it, never offered on a card: a unit
@@ -624,6 +627,7 @@ const FIELDS := {
 	"shell": "",
 	"body": "",
 	"shell_albedo": "",
+	"shell_paint": {},
 	"variants": [],
 	"unlisted": false,
 	"shell_lods": [],
@@ -918,6 +922,7 @@ static func register_mod_shell(id: String, fields: Dictionary, owner_id: String)
 	if not checked.has("shell_lods"):
 		checked["shell_lods"] = []
 	checked["shell_albedo"] = ""
+	checked["shell_paint"] = {}
 	if not (variants is Dictionary):
 		return "variants is {variant id: shell fields}"
 	var by_variant := {}
@@ -1110,6 +1115,17 @@ static func shell_albedo_for(id: String, variant: String) -> String:
 					and (v as Dictionary).has("shell_albedo"):
 				return str((v as Dictionary)["shell_albedo"])
 	return shell_albedo_of(id)
+
+
+## The colors a unit of `variant` has on the game's shell, {material name: Color}: that
+## variant's own `shell_paint`, else the row's. {} on a mod's shell, as for the map above.
+static func shell_paint_for(id: String, variant: String) -> Dictionary:
+	if not variant.is_empty() and shell_owner_of(id).is_empty():
+		for v: Variant in variants_of(id):
+			if v is Dictionary and str((v as Dictionary).get("id", "")) == variant \
+					and (v as Dictionary).has("shell_paint"):
+				return (v as Dictionary)["shell_paint"]
+	return _field(id, "shell_paint")
 
 
 ## The finishes a unit comes in, as its row lists them ([] for one): offered when

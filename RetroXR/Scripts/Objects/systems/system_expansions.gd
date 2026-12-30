@@ -317,9 +317,8 @@ func block_port_cover(socket_id: String, blocked: bool) -> void:
 	if socket_id.is_empty() or model == null:
 		return
 	var zone := model.port_cover_slot(socket_id)
-	if zone == null:
-		return
-	if blocked and zone.has_snapped_object():
+	# A model with no slot of its own may still draw a cover there (the N64's shell).
+	if blocked and zone != null and zone.has_snapped_object():
 		var cover := zone.picked_up_object as Node3D
 		zone.drop_object()
 		if is_instance_valid(cover):

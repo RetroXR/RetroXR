@@ -6,7 +6,10 @@
 ## assertions; pass --shots to also write renders, which needs a real window
 ## (--headless gives back correctly sized frames with nothing drawn in them).
 ##
-##   godot --headless --path RetroXR res://DevTools/input/n64_button_probe.tscn
+## `--no-mods` keeps it to the game's own pad: with the xenu.n64pad mod installed the
+## pad wears that shell, and it is that one which is measured.
+##
+##   godot --headless --path RetroXR res://DevTools/input/n64_button_probe.tscn -- --no-mods
 ##   godot --path RetroXR --resolution 320x240 --position 20,20 \
 ##       res://DevTools/input/n64_button_probe.tscn -- --shots
 ##
@@ -100,8 +103,12 @@ func _run(shots: String) -> void:
 		_ok("bindings/distinct", not seen.has(n.name), "%s bound twice" % n.name)
 		seen[n.name] = true
 
-	_check_directions(anim)
-	await _check_travel_fits(pad, anim)
+	var shell := await _shell_body(pad)
+	if shell != null:
+		_check_directions(anim)
+		_check_travel_fits(pad, anim)
+		shell.queue_free()
+		await get_tree().process_frame
 	_check_presses(anim)
 	_check_c_stick(anim)
 	_check_dpad(anim)
@@ -142,7 +149,8 @@ func _check_directions(anim: ControlAnimator) -> void:
 			"press %v vs outward normal %v (dot %.3f)" % [dir, cap, dir.dot(-cap)])
 
 
-## The area-weighted outward normal of a control's pressable face.
+## The area-weighted outward normal of a control's pressable face, in the frame press
+## directions are given in.
 ##
 ## Face direction comes from the mesh's own NORMAL array, never from the winding
 ## of its indices. Godot's front face is CLOCKWISE while glTF's is
@@ -151,47 +159,44 @@ func _check_directions(anim: ControlAnimator) -> void:
 ## read as pressing out of its own face. The stored normals are authoritative
 ## and carry no convention to get wrong.
 ##
-## Averaging every face would cancel to nothing on a closed cap, so this takes
-## the mean first and then re-averages only the faces that agree with it, which
-## is the outward half.
+## The caps are closed solids, so averaging every face cancels to nothing, and what is
+## left over is as likely the underside as the top. Only the faces a finger can reach
+## count: a ray out of the face that meets none of the shell within REACH.
 func _cap_normal(mi: MeshInstance3D) -> Vector3:
-	if mi.mesh == null or mi.mesh.get_surface_count() == 0:
-		return Vector3.ZERO
-	var arrays: Array = mi.mesh.surface_get_arrays(0)
-	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var norms: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-	var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-	if verts.is_empty() or norms.is_empty() or idx.is_empty():
-		return Vector3.ZERO
-	var normals: Array[Vector3] = []
-	var areas: Array[float] = []
-	var total := Vector3.ZERO
-	for i in range(0, idx.size(), 3):
-		var area: float = (verts[idx[i + 1]] - verts[idx[i]]).cross(
-			verts[idx[i + 2]] - verts[idx[i]]).length() * 0.5
-		var n: Vector3 = norms[idx[i]] + norms[idx[i + 1]] + norms[idx[i + 2]]
-		if area <= 0.0 or n.length() < 1e-9:
-			continue
-		n = n.normalized()
-		normals.append(n)
-		areas.append(area)
-		total += n * area
-	if total.length() < 1e-9:
-		return Vector3.ZERO
-	var mean := total.normalized()
+	var space := mi.get_world_3d().direct_space_state
 	var cap := Vector3.ZERO
-	for i in normals.size():
-		if normals[i].dot(mean) > 0.5:
-			cap += normals[i] * areas[i]
-	if cap.length() < 1e-9:
+	for surface in (mi.mesh.get_surface_count() if mi.mesh != null else 0):
+		var arrays: Array = mi.mesh.surface_get_arrays(surface)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var norms: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		for i in range(0, idx.size(), 3):
+			var area: float = (verts[idx[i + 1]] - verts[idx[i]]).cross(
+				verts[idx[i + 2]] - verts[idx[i]]).length() * 0.5
+			var n: Vector3 = norms[idx[i]] + norms[idx[i + 1]] + norms[idx[i + 2]]
+			if area <= 0.0 or n.length() < 1e-9:
+				continue
+			var out := (mi.global_transform.basis * n).normalized()
+			var at := mi.global_transform * ((verts[idx[i]] + verts[idx[i + 1]] + verts[idx[i + 2]]) / 3.0)
+			var q := PhysicsRayQueryParameters3D.create(at + out * 0.0001, at + out * REACH)
+			q.collision_mask = SHELL_PROBE_LAYER
+			q.hit_from_inside = true
+			if space.intersect_ray(q).is_empty():
+				cap += n.normalized() * area
+	if cap.length() < 1e-12:
 		return Vector3.ZERO
 	# Into the node's parent space, which is where press directions are given.
 	return (mi.transform.basis * cap).normalized()
 
 
+## How far out of a face the shell has to leave room for it to count as reachable.
+const REACH := 0.03
+
 ## How much of a cap must still stand proud of the shell at full press. Below
-## about this the button has visibly swallowed itself.
+## about this the button has visibly swallowed itself. A cap that sits almost flush to
+## begin with (Start) keeps MIN_SHARE of what it had.
 const MIN_STANDING := 0.0008
+const MIN_SHARE := 0.4
 ## Only controls pressing roughly straight into the button face are checked for
 ## sinking. The shoulders and Z travel into the pad's rear and underside, where
 ## "how far it stands proud" is not a downward measurement at all.
@@ -208,34 +213,11 @@ const SHELL_PROBE_LAYER := 1 << 18
 ## direction is exactly what a too-deep press does.
 ##
 ## The clearance is measured BY RAYCAST against the shell, not from the shell's
-## vertices: at 2102 triangles its vertices near a button lie on panels
-## centimetres away, and sampling them answers between 4 and 29 mm for the same
-## button. Physics runs fine headless -- the dummy renderer stubs rendering, not
+## vertices, which near a button may lie on panels centimetres away. Under the
+## cap's middle the shell may be the bore's floor, so the rays go down round the cap,
+## just outside its edge. Physics runs fine headless -- the dummy renderer stubs rendering, not
 ## Jolt -- so this is a real ray against real geometry.
 func _check_travel_fits(pad: Node3D, anim: ControlAnimator) -> void:
-	var shell: MeshInstance3D = null
-	for n: Node in pad.find_children("*", "MeshInstance3D", true, false):
-		if n.name == "Body":
-			shell = n as MeshInstance3D
-	_ok("clearance/shell found", shell != null)
-	if shell == null or shell.mesh == null:
-		return
-
-	var body := StaticBody3D.new()
-	var col := CollisionShape3D.new()
-	# Its own layer, and the query masks only that layer. The pad already
-	# carries two colliders that a downward ray meets FIRST -- its own body box
-	# and the pointer box, whose top stands 2 mm above the whole controller --
-	# so an unmasked ray reports every cap as sunk 4 to 6 mm INTO the shell,
-	# which is a confident, precise, entirely wrong answer.
-	col.shape = shell.mesh.create_trimesh_shape()
-	body.collision_layer = SHELL_PROBE_LAYER
-	body.collision_mask = 0
-	body.add_child(col)
-	pad.add_child(body)
-	body.global_transform = shell.global_transform
-	await get_tree().physics_frame
-
 	var space := pad.get_world_3d().direct_space_state
 	for e: Dictionary in anim.buttons:
 		var node: MeshInstance3D = e["node"]
@@ -245,21 +227,63 @@ func _check_travel_fits(pad: Node3D, anim: ControlAnimator) -> void:
 		var aabb: AABB = node.global_transform * node.get_aabb()
 		var top: float = aabb.position.y + aabb.size.y
 		var centre: Vector3 = aabb.get_center()
-		var q := PhysicsRayQueryParameters3D.create(
-			Vector3(centre.x, top + 0.05, centre.z), Vector3(centre.x, top - 0.05, centre.z))
-		q.collide_with_areas = false
-		q.collision_mask = SHELL_PROBE_LAYER
-		var hit: Dictionary = space.intersect_ray(q)
-		if hit.is_empty():
-			_ok("clearance/%s sits over the shell" % node.name, false, "no shell under the cap")
+		var ring: Array[float] = []
+		for i in 16:
+			var round_it := Vector2.from_angle(TAU * i / 16.0) * (aabb.size.x * 0.5 + RIM_GAP)
+			var at := Vector3(centre.x + round_it.x, 0.0, centre.z + round_it.y)
+			var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * (top + 0.05), at + Vector3.UP * (top - 0.05))
+			q.collision_mask = SHELL_PROBE_LAYER
+			var hit: Dictionary = space.intersect_ray(q)
+			if hit.is_empty():
+				continue
+			ring.append((hit["position"] as Vector3).y)
+		if ring.size() < 16:
+			_ok("clearance/%s sits in the shell" % node.name, false, "the shell is under %d of 16 rays round it" % ring.size())
 			continue
-		var exposed: float = top - (hit["position"] as Vector3).y
+		# The shell slopes under the caps: what counts is the middle of the ring, not one side.
+		ring.sort()
+		var exposed: float = top - (ring[7] + ring[8]) * 0.5
+		var least: float = top - ring[15]
+		var spare := minf(MIN_STANDING, exposed * MIN_SHARE)
+		print("[n64btn] %s stands %.2f mm proud (%.2f to %.2f round it), travels %.2f" % [node.name, exposed * 1000.0,
+			least * 1000.0, (top - ring[0]) * 1000.0, float(e["depth"]) * 1000.0])
 		_ok("clearance/%s travel fits its clearance" % node.name,
-			float(e["depth"]) <= exposed - MIN_STANDING,
+			float(e["depth"]) <= exposed - spare,
 			"travels %.2f mm but stands only %.2f mm proud (needs %.2f mm spare)"
-			% [float(e["depth"]) * 1000.0, exposed * 1000.0, MIN_STANDING * 1000.0])
-	body.queue_free()
-	await get_tree().process_frame
+			% [float(e["depth"]) * 1000.0, exposed * 1000.0, spare * 1000.0])
+
+
+## How far outside a cap's edge the shell round it is measured.
+const RIM_GAP := 0.0015
+
+
+## The shell as something a ray meets, on a layer of its own.
+func _shell_body(pad: Node3D) -> StaticBody3D:
+	var shell: MeshInstance3D = null
+	for n: Node in pad.find_children("*", "MeshInstance3D", true, false):
+		if n.name == "Body":
+			shell = n as MeshInstance3D
+	_ok("clearance/shell found", shell != null, "no mesh called Body: a mod's shell? run with --no-mods")
+	if shell == null or shell.mesh == null:
+		return null
+	var body := StaticBody3D.new()
+	var col := CollisionShape3D.new()
+	# Its own layer, and the query masks only that layer. The pad already
+	# carries two colliders that a downward ray meets FIRST -- its own body box
+	# and the pointer box, whose top stands 2 mm above the whole controller --
+	# so an unmasked ray reports every cap as sunk 4 to 6 mm INTO the shell,
+	# which is a confident, precise, entirely wrong answer.
+	var shape := shell.mesh.create_trimesh_shape()
+	shape.backface_collision = true
+	col.shape = shape
+	body.collision_layer = SHELL_PROBE_LAYER
+	body.collision_mask = 0
+	body.add_child(col)
+	pad.add_child(body)
+	body.global_transform = shell.global_transform
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	return body
 
 
 ## Each entry, pressed on its own: the mesh must travel its declared depth along

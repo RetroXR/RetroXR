@@ -349,12 +349,12 @@ func _group_tray() -> void:
 	_ok(tray_hinge.box_engages and tray_shape.shape is BoxShape3D,
 		"tray/the cradle uses its box for VR activation")
 	var tray_size: Vector3 = (tray_shape.shape as BoxShape3D).size
-	var want_size := Vector3(0.114543, 0.021835938, 0.037454814)
+	var want_size := Vector3(0.1145, 0.0218, 0.0375)
 	_ok(tray_size.distance_to(want_size) < 0.000001,
 		"tray/the authored cradle box size reaches runtime")
 	var tray_in_cradle: Transform3D = cradle_geom.global_transform.affine_inverse() \
 		* tray_shape.global_transform
-	var want_origin := Vector3(-0.000053, 0.0150039685, 0.099778757)
+	var want_origin := Vector3(-0.0193, 0.0659, 0.062)
 	_ok(tray_in_cradle.origin.distance_to(want_origin) < 0.000001,
 		"tray/the authored cradle box offset reaches runtime")
 	var tray_half: Vector3 = (tray_shape.shape as BoxShape3D).size * 0.5

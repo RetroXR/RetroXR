@@ -1,0 +1,27 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://bijpkt03q5f1b"
+path.s3tc="res://.godot/imported/nes_console_underside.png-7df2dd52f72617b88f2fdf165a0ab181.s3tc.stex"
+path.etc2="res://.godot/imported/nes_console_underside.png-7df2dd52f72617b88f2fdf165a0ab181.etc2.stex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://imported-assets/consoles/nes/nes_console_underside.png"
+dest_files=["res://.godot/imported/nes_console_underside.png-7df2dd52f72617b88f2fdf165a0ab181.s3tc.stex", "res://.godot/imported/nes_console_underside.png-7df2dd52f72617b88f2fdf165a0ab181.etc2.stex"]
+
+[params]
+
+compress/high_quality=false
+compress/hdr_compression=1
+compress/normal_map=2
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

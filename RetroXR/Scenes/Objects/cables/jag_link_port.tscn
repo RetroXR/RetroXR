@@ -14,7 +14,7 @@
 ; numbers here are roughly twice that one's.
 ;
 ; Sized 16.0 x 4.8 mm, MEASURED off the shell rather than estimated: the console
-; GLB's JackSerial island is 16.1 x 4.8 (split_playstation.separate_rear_sockets).
+; GLB the game wore first had its SERIAL I/O island 16.1 x 4.8.
 ; It was 19 x 9 while this socket only ever appeared on the primitive box, where
 ; nothing contradicted it -- against the real shell that is nearly twice the
 ; height, and the plug overhung the mouth it was supposed to be entering.

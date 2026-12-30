@@ -433,9 +433,9 @@ a frame after spawning.
   counter-clockwise and rendered dark from the inside.
 - `-> Array[int]` functions must build typed arrays. `return [2, 3] if x else []` is an untyped Array at run time
   and fails the assignment (a SCRIPT ERROR that silently skipped the rest of `_build_routes`).
-- The block's pitch is the NES model's (`nes_model.gd` `_PORT_X`, 17.9 mm). `four_player_tests` measures it
+- The block's pitch is the NES shell's (`Port1Anchor` to `Port2Anchor`, 19 mm). `four_player_tests` measures it
   against the console, and the second plug's world offset from port 2 against the first's from port 1. A plug on
-  the wrong side is 35.8 mm out.
+  the wrong side is 38 mm out.
 - Half-plane cuts make a convex outline but remove the curve between notches. The Hori's outline walks the arc
   and steps in to a short flat at each socket; it is star-shaped, so the fan triangulation holds, and the
   collision is the hull.

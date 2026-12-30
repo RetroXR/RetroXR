@@ -1,4 +1,5 @@
-## Atari2600CX40 — the 2600's one-button digital joystick.
+## Atari2600CX40 — the 2600's one-button digital joystick, in RetroXR-models' own unbranded
+## shell (Tools/glb/prepare_unbranded_shells.py).
 ##
 ## The stick IS the D-pad. It has no analogue axis: the shaft closes one of four
 ## leaf switches, which is exactly what AnimatedController's rocker already

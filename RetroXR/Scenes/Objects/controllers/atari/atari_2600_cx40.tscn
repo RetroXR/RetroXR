@@ -8,14 +8,14 @@
 
 [sub_resource type="PhysicsMaterial" id="PhysMat_ctrl"]
 
-; The BASE only, 76 x 35 x 79 mm. The stick stands 47 mm proud of it and is
+; The BASE only, 88.9 mm square and 36 to its plate. The stick stands proud of it and is
 ; deliberately outside the body: a collider that swallowed it would stop the
 ; shaft ever being reachable, and it is the part you grab.
 bounce = 0.25
 friction = 0.4
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_body"]
-size = Vector3(0.0760, 0.0346, 0.0792)
+size = Vector3(0.0889, 0.036, 0.0889)
 
 [node name="Atari2600CX40" type="RigidBody3D" groups=["hand_held_device"]]
 collision_layer = 4
@@ -25,23 +25,23 @@ physics_material_override = SubResource("PhysMat_ctrl")
 freeze_mode = 1
 continuous_cd = true
 script = ExtResource("1_joyscript")
-plug_mesh_path = "res://Scenes/Objects/controllers/atari/atari_2600_plug_cx40.res"
+plug_mesh_path = "res://imported-assets/controllers/atari_2600/atari_2600_plug_cx40.glb"
 systemid = "atari2600"
 cable_length = 1.2192
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 shape = SubResource("BoxShape3D_body")
 
-; The .glb rests ON its origin (y 0..0.0809), so drop it half the BASE height to
+; The .glb rests ON its origin, so drop it half the BASE height to
 ; sit the case's middle on the centre of mass. Not half the total: that would
 ; count the stick and hang the base below where it is held.
 [node name="Model" parent="." instance=ExtResource("5_joymodel")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.01732, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.018, 0)
 
 ; The cord leaves the same edge the fire button sits on (-Z), which is the far
-; side from the holder's wrist when the stick is held upright.
+; side from the holder's wrist when the stick is held upright: the shell's CordExit.
 [node name="CableAttachPoint" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.0396)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.02, 0.002, -0.0478)
 
 [node name="PickableHighlight" type="Node3D" parent="."]
 script = ExtResource("2_pickhigh")

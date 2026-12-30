@@ -66,10 +66,16 @@ const DISC_SCENE := "res://Scenes/Objects/media/disc.tscn"
 const UMD_DISC_SCENE := "res://Scenes/Objects/media/umd_disc.tscn"
 const GAME_CASE_SCENE := "res://Scenes/Objects/media/game_case.tscn"
 
+## The kind of a cartridge that is pictured connector end up.
+const CARTRIDGE_DOWN := "cartridge_down"
+
 ## From where each kind of thing is looked at, as a direction out of its middle
 ## in its own frame (a label faces +Z; a disc lies label up).
 const VIEW_FROM := {
 	"cartridge": Vector3(0.42, 0.30, 1.0),
+	# One whose label reads with its top at the connector end (an Atari 2600's), seen with
+	# that end up: the label upright, and the end label under it (medium_kind).
+	CARTRIDGE_DOWN: Vector3(-0.42, 0.30, 1.0),
 	"disc": Vector3(0.30, 1.0, 0.55),
 	"case": Vector3(0.42, 0.26, 1.0),
 	# Anything else the menu spawns: its front is +Z, seen from a little above.
@@ -597,6 +603,9 @@ func _key_for(systemid: String, rom_path: String, as_case: bool) -> String:
 		var pictures := PicoStoryware.page_art_files(rom_path)
 		for n: int in pictures:
 			parts.append("storyware%d:%s:%d" % [n, str(pictures[n]).get_file(), FileAccess.get_modified_time(pictures[n])])
+	# Pictured the other way up since its new body, so a picture of the old one is not it.
+	if not as_case and RetroCartridge.label_reads_down(systemid):
+		parts.append(CARTRIDGE_DOWN)
 	if systemid == SnesCartShell.SYSTEMID:
 		var adapter := ExpansionCatalog.adapter_for_rom(rom_path)
 		var shell := ExpansionCatalog.variant_for_rom(adapter, rom_path) if not adapter.is_empty() else ""
@@ -1157,7 +1166,7 @@ func _bake(job: Dictionary) -> void:
 		_learn_loads(loads_key, thing)
 		held_files.clear()
 		free_companions(thing)
-		kind = "case" if bool(job["as_case"]) else ("disc" if thing is RetroDisc else "cartridge")
+		kind = "case" if bool(job["as_case"]) else medium_kind(thing)
 		if job.has("token"):
 			kind = "cable" if pose_cable(thing) else "thing"
 		_save_twin(twin_name, thing, kind)
@@ -3267,6 +3276,15 @@ static func dress_stage(viewport: SubViewport) -> Dictionary:
 	return {"env": env, "camera": camera, "sun": sun, "stage": stage}
 
 
+## The kind of picture a game's own medium takes: a disc's, a cartridge's, or that of a
+## cartridge whose label is upside down in its slot (RetroCartridge.label_reads_down).
+static func medium_kind(thing: Node) -> String:
+	if thing is RetroDisc:
+		return "disc"
+	var cart := thing as RetroCartridge
+	return CARTRIDGE_DOWN if cart != null and RetroCartridge.label_reads_down(cart.systemid) else "cartridge"
+
+
 ## Stand `camera` where `thing` fills its picture, seen as its `kind` is (VIEW_FROM).
 static func frame_camera(camera: Camera3D, thing: Node3D, kind: String) -> bool:
 	var box := visual_box(thing)
@@ -3275,6 +3293,8 @@ static func frame_camera(camera: Camera3D, thing: Node3D, kind: String) -> bool:
 	var center := thing.global_transform * box.get_center()
 	var from: Vector3 = (thing.global_transform.basis * (VIEW_FROM[kind] as Vector3)).normalized()
 	var up := Vector3.FORWARD if absf(from.y) > 0.95 else Vector3.UP
+	if kind == CARTRIDGE_DOWN:
+		up = -thing.global_transform.basis.y.normalized()
 	# The camera's own axes from where it will look, then the nearest it can
 	# stand with every corner of the box inside the picture. A sphere round the
 	# box is simpler and leaves a flat thing (a case, a disc) a third of the frame.
