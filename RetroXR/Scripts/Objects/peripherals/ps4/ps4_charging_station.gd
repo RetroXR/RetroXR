@@ -138,7 +138,6 @@ func _build() -> void:
 		s.post(shell, at - up * 22.0, up, 13.5, 14.0, 10.0, 24)
 		s.slab(dark, ConnectorShapes.rrect(6.3, 3.0, 0.4, 1), -9.0, 0.0, Transform3D(Basis(Vector3.RIGHT, Vector3.RIGHT.cross(-up).normalized() * -1.0, up).orthonormalized(), at))
 	s.commit(model, "Dock")
-	StandInSolids.words(model, "SONY", Vector3(22.7, 20.0, 0.0), 6.0, Color8(150, 150, 154), Basis(Vector3.UP, PI * 0.5))
 	StandInSolids.empty(model, "Pad1Seat", Vector3(0.0, 52.3, 33.2))
 	StandInSolids.empty(model, "Pad2Seat", Vector3(0.0, 52.3, -27.29))
 	StandInSolids.empty(model, "DCIn", Vector3(0.0, 9.0, -37.6))
