@@ -62,7 +62,8 @@ func _process(_delta: float) -> void:
 
 ## The running mods' machines of a platform the Systems page has no card for on this desk (a platform is
 ## listed by what is known of its cores, and a scratch user:// may know nothing): the walk passes none of
-## them, and a headset would have to build each to show it.
+## them, and a headset would have to build each to show it. Each in every color it comes in, and the colors
+## mods offer for a peripheral that is on no page either (a DualShock 4's).
 static func _models_off_the_page(walked: Array, running: PackedStringArray) -> Array:
 	var out: Array = []
 	for entry: String in running:
@@ -73,6 +74,19 @@ static func _models_off_the_page(walked: Array, running: PackedStringArray) -> A
 			if platform.is_empty() or walked.any(func(t: Variant) -> bool: return str(t).begins_with(head)):
 				continue
 			out.append(head + id)
+			# The first entry is the machine as it comes.
+			for v: Dictionary in SystemModelRegistry.variants_of(id).slice(1):
+				out.append("%s%s:%s:%s" % [SpawnCatalog.MODEL_AS, str(v["id"]), platform, id])
+	for key: String in SpawnCatalog._offered_variants:
+		var spawn := key.get_slice("|", key.get_slice_count("|") - 1)
+		if walked.any(func(t: Variant) -> bool: return str(t) == spawn or str(t).ends_with(":" + spawn)):
+			continue
+		if not out.has(spawn):
+			out.append(spawn)
+		for v: Dictionary in SpawnCatalog.offered_variants(key).slice(1):
+			var token := "%s%s:%s" % [SpawnCatalog.AS, str(v["id"]), spawn]
+			if not out.has(token):
+				out.append(token)
 	if not out.is_empty():
 		print("[bake] not on the page, added: %s" % [", ".join(PackedStringArray(out))])
 	return out
