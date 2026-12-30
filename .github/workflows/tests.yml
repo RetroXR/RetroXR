@@ -18,6 +18,17 @@ env:
   GODOT_VERSION: 4.8-stable   # what our engine is based on; only names the SCons cache here
 
 jobs:
+  # An unbraced `if` with a second indented line under it shipped as a crash; formatted code cannot
+  # hold one (docs/dev/building.md, "Formatting the C++"). Covers libretro-godot too, which has no CI.
+  format:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: git submodule update --init --depth 1 extensions/libretro-godot
+      - run: pip install clang-format==21.1.8   # pinned: another version formats differently
+      - run: python3 Tools/format_cpp.py --check
+
   # The suites run on OUR engine, the one the game ships on and is developed with: a stock Godot has the
   # bugs docs/patches/godot-4.8 fixes, and one of them crashed a suite on its way out here and nowhere else
   # (docs/dev/engine-patches.md, "A load's leftover pool run"). Built from Tools/engine/ENGINE_COMMIT and

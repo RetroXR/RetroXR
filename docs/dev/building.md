@@ -122,6 +122,25 @@ A hardened Mac export will need library validation disabled for downloaded unsig
 and unsigned executable memory for callback trampolines; dynarec cores may also need the
 JIT entitlement.
 
+## Formatting the C++
+
+`python Tools/format_cpp.py` formats RetroXR's extensions and libretro-godot; `--check` only reports, and is
+the `format` job of `tests.yml` (it covers libretro-godot too, which has no CI of its own). clang-format **21**
+(`pip install clang-format==21.1.8`, or the one in NDK 29: the two write the same).
+
+- **Why:** `InsertBraces`. A second indented line under an unbraced `if` ran always, and ending netplay on a
+  stopped core crashed (2026-12-30). Such code cannot pass the check. The formatter does not know what was
+  MEANT: it braces the first line and moves the second out, so read its diff. There is no compiler warning
+  for it as well: formatted code never has the misleading indentation one looks for.
+- Zephyr's rules with this project's indentation, Allman braces and 120 columns. The two `.clang-format`
+  files differ in one line, `PointerAlignment` (libretro-godot writes `Type& name`).
+- **Left alone:** a folder of other people's code has a `.clang-format` with `DisableFormat` (an ignore
+  pattern's `*` does not reach into subfolders); headers kept identical with the cores' copies and
+  `src/link/` are named in libretro-godot's `.clang-format-ignore`. A new one goes in the same way.
+- A hand-laid table goes between `// clang-format off` and `// clang-format on`.
+- The reformat was checked token by token: only spacing, line breaks and braces changed.
+  `git config blame.ignoreRevsFile .git-blame-ignore-revs` keeps it out of `git blame`.
+
 ## `**/*.info` belongs in EVERY export preset
 
 `CoreInfoDatabase` reads `res://libretro-core-info/` and `res://libretro-core-info-retroxr/`.

@@ -499,6 +499,8 @@ stops): code must not count on an idle zone's overlaps. It was 85% of the Jolt s
 
 ## Code Conventions
 
+- **Run `python Tools/format_cpp.py` after changing C++** and read its diff (clang-format 21, braces on every `if`; CI fails
+  unformatted code; building.md, "Formatting the C++").
 - C++latest (MSVC), C++20 elsewhere. Logging via `Log`, `LogOK`, `LogWarning`, `LogError`.
 - Option data reaches GDScript as `LibretroOptionCategory` / `Definition` / `Value` objects.
 - Write code that matches the surrounding file's comment density and idiom.
