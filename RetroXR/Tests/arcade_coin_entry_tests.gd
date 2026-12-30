@@ -2,10 +2,13 @@
 ## part behind each coin slot, one per currency. On the real Morphing Arcade Cabinet standing on a floor (no mod): a unit seated behind
 ## each door as it comes, the door's slot moved onto the unit's slit and its lip and label gone; a unit taken out leaves a slot that
 ## takes no coin, and one put in is the slot's again; the cabinet's menu sets them all; a save names each slot's unit and each unit's
-## coin; a form built again keeps the units it has doors for and sets down the rest; a board's rebuild into another model carries them.
+## coin; a form built again keeps the units it has doors for, sets down one set for another coin and takes its stock ones with their
+## doors; a board's rebuild into another model carries them; and a room saved and loaded with a game in the cabinet has a unit in each
+## door and none on the floor, load after load.
 extends "res://Tests/test_suite.gd"
 
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
+const CART_SCENE := preload("res://Scenes/Objects/media/cartridge.tscn")
 
 
 func _ready() -> void:
@@ -37,6 +40,8 @@ func _ready() -> void:
 	_saved(sys, entries)
 	sys = await _morph(sys, entries)
 	await _rebuild(sys)
+	await _reload("pacman", 1)
+	await _reload("tmnt", 4)
 	_finish()
 
 
@@ -298,7 +303,8 @@ func _saved(sys: Node, entries: ArcadeCoinEntries) -> void:
 		back.free()
 
 
-## A form with one coin door keeps the first door's unit and sets the second down in front; back to two, the second door gets a fresh one.
+## A form with one coin door keeps the first door's unit and sets the second, a quarter's in a token cabinet, down in front; back to
+## two, the second door gets a fresh one, which is the cabinet's stock and goes with its door the next time.
 func _morph(sys: Node, entries: ArcadeCoinEntries) -> Node:
 	var model := (sys as RetroSystem).get_model() as RetroSystemModelArcadeCabinet
 	var first := entries.unit_at(0)
@@ -318,6 +324,15 @@ func _morph(sys: Node, entries: ArcadeCoinEntries) -> Node:
 	_ok(entries.unit_at(1) != null and entries.unit_at(1) != second and entries.unit_at(1).coin_kind == ArcadeCoins.TOKEN,
 		"the second door gets a fresh unit of the cabinet's currency")
 	second.queue_free()
+	var stock := entries.unit_at(1)
+	model.morph_to(ArcadeCabinetSpecs.variant("daphne"))
+	await _wait(4)
+	_ok(not is_instance_valid(stock), "a stock unit with no door to go on goes with its door")
+	_eq(_loose_units().size(), 0, "and none is left on the floor")
+	_ok(entries.unit_at(0) == first, "the first door's unit is still the one put in it")
+	model.morph_to(ArcadeCabinetSpecs.variant("generic"))
+	await _wait(4)
+	_ok(entries.unit_at(1) != null and entries.unit_at(1).coin_kind == ArcadeCoins.TOKEN, "and the door built again gets a fresh one")
 	return sys
 
 
@@ -342,6 +357,64 @@ func _rebuild(sys: Node) -> void:
 		if not (n as Node).is_queued_for_deletion():
 			count += 1
 	_eq(count, units.size(), "no unit made twice")
+
+
+## A room with `romset`'s board in the cabinet, saved and loaded twice (in memory, by the slot loader's own passes). A load stands the
+## cabinet in its own two-door form and its board makes the game's of it after, so a one-door game's second door comes and goes: its
+## unit went on the floor, one more a load (reported on Discord). The first door's is a quarter's, put in by hand: it stays.
+func _reload(romset: String, doors: int) -> void:
+	var sp := ScenePersistence.new()
+	sp.clear_scene(self)
+	await _wait(10)
+	var sys := _spawn(Vector3.ZERO) as RetroSystem
+	await _wait(60)
+	(sys.get_model() as RetroSystemModelArcadeCabinet).set_lid_angle_deg(90.0)
+	var cart := CART_SCENE.instantiate() as Node3D
+	cart.systemid = "arcade"
+	cart.rom_path = "/tmp/%s.zip" % romset
+	cart.position = Vector3(0, 3, 0)
+	cart.freeze = true
+	add_child(cart)
+	cart.add_to_group("spawned")
+	await _wait(6)
+	var bay := sys.get_bay()
+	var slot := bay.slot if bay != null else sys.get_node("CartridgeSlot") as XRToolsSnapZone
+	slot.pick_up_object(cart)
+	await _wait(20)
+	var entries := ArcadeCoinEntries.of(sys)
+	_eq(entries.indices().size(), doors, "%s: the game's form has %d coin door(s)" % [romset, doors])
+	_eq(_loose_units().size(), 0, "%s: the board put in leaves no unit on the floor" % romset)
+	var old := entries.unit_at(0)
+	entries.slot(0).drop_object()
+	old.queue_free()
+	CoverSlots.seat_new(entries.slot(0), ArcadeCoinEntry.build(ArcadeCoins.US_QUARTER))
+	await _wait(4)
+	for load_n in [1, 2]:
+		var text := JSON.stringify(sp._collect_objects(self))
+		sp.clear_scene(self)
+		await _wait(10)
+		await sp.instantiate_objects_async(self, JSON.parse_string(text) as Array)
+		await _wait(60)
+		sys = null
+		for n in get_tree().get_nodes_in_group("spawned"):
+			if n is RetroSystem and not n.is_queued_for_deletion():
+				sys = n as RetroSystem
+		entries = ArcadeCoinEntries.of(sys)
+		var seated := entries.indices().filter(func(i: int) -> bool: return entries.unit_at(i) != null).size() if entries != null else -1
+		_eq(seated, doors, "%s, load %d: a unit in each of its doors" % [romset, load_n])
+		var loose := _loose_units()
+		_ok(loose.is_empty(), "%s, load %d: no unit on the floor" % [romset, load_n], "%d loose" % loose.size())
+		_ok(entries != null and entries.unit_at(0) != null and entries.unit_at(0).coin_kind == ArcadeCoins.US_QUARTER,
+			"%s, load %d: the first door's is still the quarter's put in it" % [romset, load_n])
+
+
+## Every unit in no slot.
+func _loose_units() -> Array[Node]:
+	var out: Array[Node] = []
+	for n in get_tree().get_nodes_in_group(ArcadeCoinEntry.GROUP):
+		if not n.is_queued_for_deletion() and not (n as XRToolsPickable).is_picked_up():
+			out.append(n)
+	return out
 
 
 func _wait(n: int) -> void:

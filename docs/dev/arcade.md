@@ -1123,6 +1123,10 @@ exactly what the cabinet is (Street Fighter II in the generic cabinet: two panel
   A front socket per player, up to the four ports a machine has (`socket_count`).
 - **Coin doors**: as many as the game has coin slots, no more than it has panels, up to four, each to its own player's port (a game with more
   doors than panels still has each door's coin sent: `ArcadeInput._door_ports`). One for an alternating game.
+  **A door the new form has not takes its coin entry unit with it** when that is the cabinet's stock one; one set for another coin (the player's choice)
+  is set down in front (`ArcadeCoinEntries.release_held`). Both were set down until 2026-12-30, and a load stands the cabinet in its OWN form before its
+  board is in, so a one-door game's second door was seeded and lost on every load: one more unit on the floor each time, and the save kept them.
+  `arcade_coin_entry_tests` loads a room twice with Pac-Man (one door) and TMNT (four) in the cabinet. Units already on the floor of an old save stay.
 - **The monitor** (`screen`: `ArcadeCabinetBuilder.tube_for`): stood on its side for a vertical game (the table's `r`), several side by side for a
   game with several screens (`s`), and of the game's class (`m`: 19 inches before 1985): the body's own tube is its `inches`
   (upright 25, wide 40, racer 27; a CRT's picture is about 87% of its class), and a game's is scaled from it, then made to fit the glass the
