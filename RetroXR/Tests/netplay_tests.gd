@@ -97,6 +97,8 @@ func _ready() -> void:
 		await _test_leave()
 	if _want("unaccepted"):
 		await _test_unaccepted()
+	if _want("stopped"):
+		await _test_stopped_core()
 	if _want("rollback"):
 		await _test_rollback()
 		await _test_rollback_pins()
@@ -3765,3 +3767,34 @@ func _test_serial_cable() -> void:
 	(host["room"] as Node).queue_free()
 	(client["room"] as Node).queue_free()
 	await get_tree().process_frame
+
+
+## A session ends on a machine whose core has already gone (it failed to load, or was switched off first).
+## The wrapper has no handlers left by then, and netplay's off switch must not reach for one.
+func _test_stopped_core() -> void:
+	if not ClassDB.class_exists("Libretro"):
+		print("[netplay] stopped/ NOT CHECKED: no Libretro class")
+		return
+	var root := OS.get_cache_dir().path_join("retroxr_netplay_stopped_%d" % OS.get_process_id())
+	DirAccess.make_dir_recursive_absolute(root)
+	var lib: Node = ClassDB.instantiate("Libretro")
+	add_child(lib)
+	lib.StartContent(root, "no_such_core", "")
+	lib.SetJoypadState(0, 5, 0, 0, 0, 0)
+	_eq(lib.PeekJoypadState(0)[0], 5, "stopped/the core's input is there while it starts")
+	lib.StopContent()
+	var until := Time.get_ticks_msec() + 5000
+	while lib.PeekJoypadState(0)[0] != 0 and Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+	_eq(lib.PeekJoypadState(0)[0], 0, "stopped/and gone once it has stopped")
+	lib.SetNetplayMode(false, 1, 0)
+	_ok(is_instance_valid(lib), "stopped/lockstep ends on a stopped core")
+	lib.SetNetplayRollback(false, 0, 8)
+	_ok(is_instance_valid(lib), "stopped/rollback ends on a stopped core")
+	lib.SetNetplayMode(true, 1, 0)
+	lib.SetNetplayMode(false, 1, 0)
+	_ok(is_instance_valid(lib), "stopped/and one that never came up can be put in and out of a session")
+	lib.queue_free()
+	await get_tree().process_frame
+	DirAccess.remove_absolute(root.path_join("temp"))
+	DirAccess.remove_absolute(root)
