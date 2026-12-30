@@ -67,7 +67,9 @@ bool SurroundDecoder::Configure(int block_frames, int sample_rate)
     }
 
     for (auto &ch : m_out)
+    {
         ch.resize(0);
+    }
 
     m_pro_logic.Configure(sample_rate);
     return true;
@@ -100,7 +102,9 @@ bool SurroundDecoder::BuildChannelMap()
 Array SurroundDecoder::Decode(const PackedVector2Array &frames)
 {
     if (m_fs == nullptr)
+    {
         return PackOutput(0);
+    }
 
     const int64_t n = frames.size();
     if (n > 0)
@@ -114,14 +118,20 @@ Array SurroundDecoder::Decode(const PackedVector2Array &frames)
     const int stride = m_block * 2;
     const int blocks = static_cast<int>(m_pending.size()) / stride;
     if (blocks == 0)
+    {
         return PackOutput(0);
+    }
 
     for (auto &ch : m_out)
+    {
         ch.resize(blocks * m_block);
+    }
 
     float *dst[CH_COUNT];
     for (int c = 0; c < CH_COUNT; ++c)
+    {
         dst[c] = m_out[c].ptrw();
+    }
 
     int produced = 0;
     for (int b = 0; b < blocks; ++b)
@@ -129,13 +139,17 @@ Array SurroundDecoder::Decode(const PackedVector2Array &frames)
         // decode() hands back an internal buffer that the next call overwrites.
         const float *src = m_fs->decode(m_pending.data() + static_cast<size_t>(b) * stride);
         if (src == nullptr)
+        {
             break;
+        }
         for (int c = 0; c < CH_COUNT; ++c)
         {
             const int si = m_src_index[c];
             float *d = dst[c] + produced;
             for (int k = 0; k < m_block; ++k)
+            {
                 d[k] = src[k * m_src_stride + si];
+            }
         }
         produced += m_block;
     }
@@ -144,7 +158,9 @@ Array SurroundDecoder::Decode(const PackedVector2Array &frames)
     // with one delay line, so a surround sound straddling two blocks is delayed
     // continuously across the seam.
     if (m_mode == MODE_DOLBY_SURROUND && produced > 0)
+    {
         m_pro_logic.Process(dst[CH_SL], dst[CH_SR], static_cast<size_t>(produced));
+    }
 
     m_pending.erase(m_pending.begin(), m_pending.begin() + static_cast<size_t>(blocks) * stride);
     return PackOutput(produced);
@@ -162,9 +178,13 @@ Array SurroundDecoder::Deinterleave(const PackedFloat32Array &frames, int channe
 
     const int produced = static_cast<int>(frames.size() / channels);
     for (auto &ch : m_out)
+    {
         ch.resize(produced);
+    }
     if (produced == 0)
+    {
         return PackOutput(0);
+    }
 
     const float *src = frames.ptr();
     for (int c = 0; c < CH_COUNT; ++c)
@@ -176,7 +196,9 @@ Array SurroundDecoder::Deinterleave(const PackedFloat32Array &frames, int channe
             continue;
         }
         for (int k = 0; k < produced; ++k)
+        {
             d[k] = src[k * channels + c];
+        }
     }
     return PackOutput(produced);
 }
@@ -184,13 +206,19 @@ Array SurroundDecoder::Deinterleave(const PackedFloat32Array &frames, int channe
 Array SurroundDecoder::PackOutput(int frames)
 {
     if (frames <= 0)
+    {
         for (auto &ch : m_out)
+        {
             ch.resize(0);
+        }
+    }
 
     Array out;
     out.resize(CH_COUNT);
     for (int c = 0; c < CH_COUNT; ++c)
+    {
         out[c] = m_out[c];
+    }
     return out;
 }
 
@@ -198,7 +226,9 @@ void SurroundDecoder::Flush()
 {
     m_pending.clear();
     if (m_fs != nullptr)
+    {
         m_fs->flush();
+    }
     m_pro_logic.Reset();
 }
 
@@ -210,7 +240,9 @@ void SurroundDecoder::SetMode(int mode)
         return;
     }
     if (mode == m_mode)
+    {
         return;
+    }
     m_mode = mode;
     // Entering the old decoder's surround from a stereo pair of rears must not
     // play out whatever the delay line held the last time it was in use.
@@ -220,52 +252,72 @@ void SurroundDecoder::SetMode(int mode)
 void SurroundDecoder::SetCircularWrap(float v)
 {
     if (m_fs)
+    {
         m_fs->set_circular_wrap(v);
+    }
 }
 void SurroundDecoder::SetShift(float v)
 {
     if (m_fs)
+    {
         m_fs->set_shift(v);
+    }
 }
 void SurroundDecoder::SetDepth(float v)
 {
     if (m_fs)
+    {
         m_fs->set_depth(v);
+    }
 }
 void SurroundDecoder::SetFocus(float v)
 {
     if (m_fs)
+    {
         m_fs->set_focus(v);
+    }
 }
 void SurroundDecoder::SetCenterImage(float v)
 {
     if (m_fs)
+    {
         m_fs->set_center_image(v);
+    }
 }
 void SurroundDecoder::SetFrontSeparation(float v)
 {
     if (m_fs)
+    {
         m_fs->set_front_separation(v);
+    }
 }
 void SurroundDecoder::SetRearSeparation(float v)
 {
     if (m_fs)
+    {
         m_fs->set_rear_separation(v);
+    }
 }
 void SurroundDecoder::SetLowCutoff(float v)
 {
     if (m_fs)
+    {
         m_fs->set_low_cutoff(v);
+    }
 }
 void SurroundDecoder::SetHighCutoff(float v)
 {
     if (m_fs)
+    {
         m_fs->set_high_cutoff(v);
+    }
 }
 void SurroundDecoder::SetBassRedirection(bool v)
 {
     if (m_fs)
+    {
         m_fs->set_bass_redirection(v);
+    }
 }
 
 void SurroundDecoder::_bind_methods()

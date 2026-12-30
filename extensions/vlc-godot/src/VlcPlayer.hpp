@@ -36,7 +36,7 @@ class VlcPlayer : public godot::RefCounted
 {
     GDCLASS(VlcPlayer, godot::RefCounted);
 
-public:
+  public:
     VlcPlayer();
     ~VlcPlayer();
 
@@ -127,24 +127,24 @@ public:
     int GetTitleCount() const;
     bool IsInMenu() const;
 
-    double GetPosition() const;   // 0..1
+    double GetPosition() const; // 0..1
     void SetPosition(double pos);
-    int64_t GetLength() const;    // ms
+    int64_t GetLength() const; // ms
     // A local file's length (ms) without playing it: libVLC's preparser, local only, waiting up to
     // `timeout_ms`. -1 when it cannot tell (not a file, a parse failure or timeout, no duration in it).
     // Blocking, and safe off the main thread once the instance exists (warm_up() on the main thread
     // first: on Android the JavaVM handoff needs it). RetroXR's cassette and LP sides are laid out by it.
     int64_t ProbeLengthMs(const godot::String &path, int timeout_ms);
-    int64_t GetTime() const;      // ms
-    void SetVolume(int volume);   // 0..100 (libVLC internal gain)
-    void SetRate(float rate);     // 1.0 = the media's own speed
+    int64_t GetTime() const;    // ms
+    void SetVolume(int volume); // 0..100 (libVLC internal gain)
+    void SetRate(float rate);   // 1.0 = the media's own speed
     float GetRate() const;
 
     // Godot-routed audio: libVLC decodes to a PCM ring buffer here; the owner
     // pulls frames each _process into an AudioStreamGenerator on a 3D player, so
     // DVD sound is spatialised at the TV and follows Godot's volume/attenuation.
-    int GetAudioRate() const;        // Hz (AudioServer's mix rate)
-    int GetAudioChannels() const;    // channels (we request stereo = 2)
+    int GetAudioRate() const;     // Hz (AudioServer's mix rate)
+    int GetAudioChannels() const; // channels (we request stereo = 2)
     // Pop up to max_frames stereo frames (L,R in -1..1); returns what was ready.
     godot::PackedVector2Array ReadAudio(int max_frames);
 
@@ -176,10 +176,10 @@ public:
     int GetSubtitle() const;
     void SetSubtitle(int id);
 
-protected:
+  protected:
     static void _bind_methods();
 
-private:
+  private:
     void EnsureInstance();
     void AttachEvents();
     void ReleasePlayer();
@@ -188,8 +188,8 @@ private:
     static void *CbLock(void *opaque, void **planes);
     static void CbUnlock(void *opaque, void *picture, void *const *planes);
     static void CbDisplay(void *opaque, void *picture);
-    static unsigned CbFormat(void **opaque, char *chroma, unsigned *width,
-                              unsigned *height, unsigned *pitches, unsigned *lines);
+    static unsigned CbFormat(void **opaque, char *chroma, unsigned *width, unsigned *height, unsigned *pitches,
+                             unsigned *lines);
     static void CbCleanup(void *opaque);
     // End-of-media event → deferred "finished" signal.
     static void CbEvent(const void *event, void *data);
@@ -197,8 +197,8 @@ private:
     static void CbAudioPlay(void *data, const void *samples, unsigned count, int64_t pts);
     static void CbAudioFlush(void *data, int64_t pts);
 
-    void *m_vlc = nullptr;   // libvlc_instance_t*
-    void *m_mp = nullptr;    // libvlc_media_player_t*
+    void *m_vlc = nullptr; // libvlc_instance_t*
+    void *m_mp = nullptr;  // libvlc_media_player_t*
 
     // SetMediaOptions()' list, consumed by the next Open().
     std::vector<std::string> m_next_media_options;
@@ -224,7 +224,7 @@ private:
     unsigned m_height = 0;
     bool m_frame_dirty = false;
     bool m_size_dirty = false;
-    int64_t m_frame_count = 0;   // pictures delivered since Open(); see GetFrameCount
+    int64_t m_frame_count = 0; // pictures delivered since Open(); see GetFrameCount
 
     godot::Ref<godot::Image> m_image;
     godot::Ref<godot::ImageTexture> m_texture;
@@ -239,7 +239,7 @@ private:
     // otherwise start back at 1.0.
     float m_rate = 1.0f;
 
-    int m_audio_rate = 48000;   // replaced by the mix rate at construction
+    int m_audio_rate = 48000; // replaced by the mix rate at construction
     int m_audio_channels = 2;
 
     // Play-date bookkeeping, all read under m_audio_mutex. libVLC stamps every

@@ -41,7 +41,9 @@ constexpr double RENDER_FOLLOW_EPS_SQ = 0.0001 * 0.0001;
 inline float FrayEase(int p_from_junction, int p_taper)
 {
     if (p_taper <= 0)
+    {
         return 1.0f;
+    }
     const float t = std::min(1.0f, static_cast<float>(p_from_junction) / static_cast<float>(p_taper));
     return t * t * (3.0f - 2.0f * t);
 }
@@ -65,16 +67,22 @@ int VerletRope::CordPointCount() const
 {
     int n = TrunkCount();
     if (m_fray_segments_start > 0)
+    {
         n += m_fray_segments_start;
+    }
     if (m_fray_segments_end > 0)
+    {
         n += m_fray_segments_end;
+    }
     return n;
 }
 
 void VerletRope::BuildMeshTopology()
 {
     if (static_cast<int>(m_cos_table.size()) != m_tube_sides)
+    {
         BuildTrigTables();
+    }
     RebuildMaterials();
 
     const int cords = m_ribbon_count > 0 ? m_ribbon_count : 1;
@@ -130,8 +138,7 @@ void VerletRope::BuildMeshTopology()
 
     Ref<ArrayMesh> am;
     am.instantiate();
-    const uint64_t fmt = static_cast<uint64_t>(Mesh::ARRAY_CUSTOM_RGBA_FLOAT)
-                         << Mesh::ARRAY_FORMAT_CUSTOM0_SHIFT;
+    const uint64_t fmt = static_cast<uint64_t>(Mesh::ARRAY_CUSTOM_RGBA_FLOAT) << Mesh::ARRAY_FORMAT_CUSTOM0_SHIFT;
     const bool merged = cords > 1 && CordsShareColour();
     if (merged)
     {
@@ -149,21 +156,23 @@ void VerletRope::BuildMeshTopology()
         int32_t *iw = all_indices.ptrw();
         const int32_t *ir = index_array.ptr();
         for (int c = 0; c < cords; ++c)
+        {
             for (int k = 0; k < per_cord; ++k)
+            {
                 iw[c * per_cord + k] = ir[k] + c * vertex_count;
+            }
+        }
         arrays[Mesh::ARRAY_VERTEX] = all_vertices;
         arrays[Mesh::ARRAY_INDEX] = all_indices;
         arrays[Mesh::ARRAY_CUSTOM0] = all_normals;
-        am->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, arrays, TypedArray<Array>(),
-                                    Dictionary(), fmt);
+        am->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, arrays, TypedArray<Array>(), Dictionary(), fmt);
         am->surface_set_material(0, m_materials[0]);
     }
     else
     {
         for (int c = 0; c < cords; ++c)
         {
-            am->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, arrays, TypedArray<Array>(),
-                                        Dictionary(), fmt);
+            am->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, arrays, TypedArray<Array>(), Dictionary(), fmt);
             am->surface_set_material(c, m_materials[c]);
         }
     }
@@ -258,13 +267,17 @@ void VerletRope::FillRingPoints(const std::vector<Vector3> &p_src, bool p_with_l
     if (sub == 1)
     {
         for (int i = 0; i < count; ++i)
+        {
             m_ring_points[i] = p_src[i];
+        }
         if (p_with_lat)
+        {
             for (int i = 0; i < count; ++i)
             {
                 m_ring_lat[i] = m_cord_lat[i];
                 m_ring_rad[i] = m_cord_rad[i];
             }
+        }
         return;
     }
     int r = 0;
@@ -281,8 +294,7 @@ void VerletRope::FillRingPoints(const std::vector<Vector3> &p_src, bool p_with_l
             const double t = static_cast<double>(s) / static_cast<double>(sub);
             const double t2 = t * t;
             const double t3 = t2 * t;
-            m_ring_points[r] = 0.5 * ((2.0 * p1) + (-p0 + p2) * t +
-                                      (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 +
+            m_ring_points[r] = 0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 +
                                       (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3);
             if (p_with_lat)
             {
@@ -342,17 +354,25 @@ void VerletRope::RenderCord(int p_cord)
     // 0xBAADF00D), which is what took motion_tests and time_of_day_tests down.
     Vector3 prev_side;
     if (Node3D *start = GetStartNode(); start != nullptr)
+    {
         prev_side = start->get_global_transform().basis.orthonormalized().xform(m_ribbon_axis);
+    }
     Vector3 prev_tangent(0, 1, 0);
     for (int i = 0; i < count; ++i)
     {
         Vector3 tangent;
         if (i == 0)
+        {
             tangent = m_ring_points[1] - m_ring_points[0];
+        }
         else if (i == count - 1)
+        {
             tangent = m_ring_points[i] - m_ring_points[i - 1];
+        }
         else
+        {
             tangent = m_ring_points[i + 1] - m_ring_points[i - 1];
+        }
         // Degeneracy guard, deliberately far below the ring spacing. At 0.0001
         // it meant 10 mm and fired on both END rings every frame: their tangent
         // is one-sided, and Catmull-Rom compresses the first and last sub-step.
@@ -362,16 +382,19 @@ void VerletRope::RenderCord(int p_cord)
         // real degeneracy is two coincident points, where carrying the frame
         // forward is what the parallel transport wants anyway.
         if (tangent.length_squared() < 1e-12)
+        {
             tangent = prev_tangent;
+        }
         else
+        {
             tangent = tangent.normalized();
+        }
         prev_tangent = tangent;
 
         Vector3 side = prev_side - tangent * prev_side.dot(tangent);
         if (side.length_squared() < 0.000001)
         {
-            const Vector3 ref = std::abs(tangent.dot(Vector3(0, 1, 0))) < 0.99 ? Vector3(0, 1, 0)
-                                                                               : Vector3(1, 0, 0);
+            const Vector3 ref = std::abs(tangent.dot(Vector3(0, 1, 0))) < 0.99 ? Vector3(0, 1, 0) : Vector3(1, 0, 0);
             side = tangent.cross(ref);
         }
         side = side.normalized();
@@ -400,8 +423,7 @@ void VerletRope::RenderCord(int p_cord)
     // connector's roll rather than a twist spread from a start that holds none.
     Node3D *end = GetEndNode();
     const bool start_is_breakout = m_fray_segments_start > 0 || GetStartNode() == nullptr;
-    if (!plain && end != nullptr && m_fray_segments_end == 0 && count >= 2 &&
-        (m_fray.empty() || start_is_breakout))
+    if (!plain && end != nullptr && m_fray_segments_end == 0 && count >= 2 && (m_fray.empty() || start_is_breakout))
     {
         const Vector3 t_end = (m_ring_points[count - 1] - m_ring_points[count - 2]).normalized();
         Vector3 want = end->get_global_transform().basis.orthonormalized().xform(m_ribbon_axis);
@@ -410,23 +432,29 @@ void VerletRope::RenderCord(int p_cord)
         {
             want = want.normalized();
             const Vector3 got = m_ring_side[count - 1];
-            double roll = std::atan2(static_cast<double>(got.cross(want).dot(t_end)),
-                                     static_cast<double>(got.dot(want)));
+            double roll =
+                std::atan2(static_cast<double>(got.cross(want).dot(t_end)), static_cast<double>(got.dot(want)));
             // Identical wires side by side look the same turned half a turn, so
             // take whichever way round is the smaller twist. With cords of
             // different colours the order is real and the exact roll is kept.
             if (CordsShareColour() && std::abs(roll) > Math::PI * 0.5)
+            {
                 roll -= roll > 0.0 ? Math::PI : -Math::PI;
+            }
             double total = 0.0;
             for (int i = 1; i < count; ++i)
+            {
                 total += m_ring_points[i].distance_to(m_ring_points[i - 1]);
+            }
             if (total > 1e-8 && std::abs(roll) > 1e-6)
             {
                 double run = 0.0;
                 for (int i = 0; i < count; ++i)
                 {
                     if (i > 0)
+                    {
                         run += m_ring_points[i].distance_to(m_ring_points[i - 1]);
+                    }
                     const Vector3 up = m_ring_up[i];
                     const Vector3 side = m_ring_side[i];
                     const Vector3 axis = up.cross(side).normalized(); // the ring's tangent
@@ -451,14 +479,15 @@ void VerletRope::RenderCord(int p_cord)
         const Vector3 up = m_ring_up[i];
         // The lateral offset rides the transport frame, so the ribbon twists
         // with the cable instead of staying pinned to a world axis.
-        Vector3 centre =
-            plain ? m_ring_points[i] : m_ring_points[i] + side * (m_ring_lat[i] * pitch);
+        Vector3 centre = plain ? m_ring_points[i] : m_ring_points[i] + side * (m_ring_lat[i] * pitch);
         const real_t rad = plain ? static_cast<real_t>(m_tube_radius) : m_ring_rad[i];
         // A bundled lead's tails are laid across its breakout block, the same
         // way for every cord: each cord's own transport frame differs.
         if (bundled_row)
+        {
             centre = m_ring_points[i] +
                      m_bundle_x[m_cord_start_n > 0 && i / sub <= m_cord_start_n ? 0 : 1] * (m_ring_lat[i] * pitch);
+        }
         for (int j = 0; j < m_tube_sides; ++j)
         {
             const Vector3 radial = side * m_cos_table[j] + up * m_sin_table[j];
@@ -477,7 +506,9 @@ void VerletRope::RenderCord(int p_cord)
 
     Ref<ArrayMesh> am = get_mesh();
     if (am.is_null())
+    {
         return;
+    }
     if (m_built_merged)
     {
         // One surface for every cord: this cord's region sits after the ones
@@ -498,31 +529,47 @@ void VerletRope::RenderCord(int p_cord)
 bool VerletRope::RibbonEndsTurned() const
 {
     if (IsPlainCord())
+    {
         return false;
+    }
     constexpr double TURNED = 0.99996; // cos 0.5 degrees
     Node3D *start = GetStartNode();
     Node3D *end = GetEndNode();
     if (start != nullptr &&
         start->get_global_transform().basis.orthonormalized().xform(m_ribbon_axis).dot(m_meshed_start_lay) < TURNED)
+    {
         return true;
+    }
     if (end != nullptr &&
         end->get_global_transform().basis.orthonormalized().xform(m_ribbon_axis).dot(m_meshed_end_lay) < TURNED)
+    {
         return true;
+    }
     return false;
 }
 
 void VerletRope::RenderTube()
 {
     if (Node3D *start = GetStartNode(); start != nullptr)
+    {
         m_meshed_start_lay = start->get_global_transform().basis.orthonormalized().xform(m_ribbon_axis);
+    }
     if (Node3D *end = GetEndNode(); end != nullptr)
+    {
         m_meshed_end_lay = end->get_global_transform().basis.orthonormalized().xform(m_ribbon_axis);
+    }
     const int cords = std::min(m_ribbon_count > 0 ? m_ribbon_count : 1, m_built_cords);
     if (Bundled())
+    {
         for (int e = 0; e < 2; ++e)
+        {
             m_bundle_x[e] = GetBreakoutTransform(e).basis.get_column(0);
+        }
+    }
     for (int c = 0; c < cords; ++c)
+    {
         RenderCord(c);
+    }
 
     // Keep culling bounds in sync — surface_update_vertex_region does NOT
     // recompute the mesh AABB (it stays a zero-size box at the origin), and this
@@ -531,7 +578,9 @@ void VerletRope::RenderTube()
     // the branches as well as the trunk; the growth covers the ribbon's width.
     AABB aabb(m_render_points[0], Vector3());
     for (size_t i = 1; i < m_render_points.size(); ++i)
+    {
         aabb = aabb.expand(m_render_points[i]);
+    }
     const double half_width = CordPitch() * 0.5 * static_cast<double>(cords - 1);
     set_custom_aabb(aabb.grow(m_collision_radius * 2.0 + half_width + std::max(m_tube_radius, m_trunk_radius)));
 }
@@ -542,46 +591,63 @@ Transform3D VerletRope::GetBreakoutTransform(int p_end)
     const FrayChain *first = nullptr;
     const FrayChain *last = nullptr;
     for (const FrayChain &fc : m_fray)
+    {
         if (fc.at_start == at_start && fc.count > 0)
         {
             if (first == nullptr)
+            {
                 first = &fc;
+            }
             last = &fc;
         }
+    }
     const int n = static_cast<int>(m_render_points.size());
     const int trunk_n = TrunkCount();
-    if (first == nullptr || trunk_n < 2 || n < trunk_n || first->head < 0 || first->head >= trunk_n ||
-        last->first >= n)
+    if (first == nullptr || trunk_n < 2 || n < trunk_n || first->head < 0 || first->head >= trunk_n || last->first >= n)
+    {
         return Transform3D();
+    }
     const int j = first->head;
     const int inner = j == 0 ? 1 : j - 1;
     const Vector3 at = m_render_points[j];
     Vector3 z = at - m_render_points[inner];
     if (z.length_squared() < 1e-12)
+    {
         return Transform3D(Basis(), at);
+    }
     z = z.normalized();
     // Between the cable coming in and the tails going out.
     Vector3 tails;
     int tail_count = 0;
     for (const FrayChain &fc : m_fray)
+    {
         if (fc.at_start == at_start && fc.count > 0 && fc.first < n)
         {
             tails += m_render_points[fc.first];
             tail_count += 1;
         }
+    }
     const Vector3 out_dir = tails / static_cast<real_t>(tail_count) - at;
     if (out_dir.length_squared() > 1e-10 && (z + out_dir.normalized()).length_squared() > 0.01)
+    {
         z = (z + out_dir.normalized()).normalized();
+    }
     // Across the fan the tails leave in; kept while they lie too close to say.
     Vector3 x = m_render_points[last->first] - m_render_points[first->first];
     x -= z * x.dot(z);
     Vector3 &kept = m_breakout_side[at_start ? 0 : 1];
     if (x.length_squared() < 0.002 * 0.002)
+    {
         x = kept - z * kept.dot(z);
+    }
     else if (kept.dot(x) < 0.0)
+    {
         x = -x; // a block looks the same turned half a turn: no flip
+    }
     if (x.length_squared() < 1e-10)
+    {
         x = z.cross(std::abs(z.y) < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0));
+    }
     x = x.normalized();
     // Lying on something, it lies FLAT on it: on edge it is wider than the
     // cable stands off the surface, and half of it would be in the floor.
@@ -590,7 +656,9 @@ Transform3D VerletRope::GetBreakoutTransform(int p_end)
     {
         const Vector3 flat = m_c_n1[j].cross(z);
         if (flat.length_squared() > 0.04)
+        {
             x = flat.dot(x) < 0.0 ? -flat.normalized() : flat.normalized();
+        }
     }
     kept = x;
     return Transform3D(Basis(x, z.cross(x), z), at);
@@ -616,7 +684,9 @@ void VerletRope::SnapshotRenderState()
         m_curr_render[i] = m_points[i];
         m_render_points[i] = m_points[i];
         if (!moved && m_prev_render[i].distance_squared_to(m_curr_render[i]) > RENDER_FOLLOW_EPS_SQ)
+        {
             moved = true;
+        }
     }
     m_interpolating = moved;
 }
@@ -629,7 +699,9 @@ void VerletRope::_process(double)
 void VerletRope::Remesh()
 {
     if (m_points.size() < 2 || m_built_cords == 0)
+    {
         return;
+    }
     // The whole rope has to be interpolated, not just its ends. Overriding only
     // the two end points put them on render time while every interior point
     // stayed on physics time, and that discontinuity pulsed the final segment
@@ -641,7 +713,9 @@ void VerletRope::Remesh()
     {
         const double f = CLAMP(Engine::get_singleton()->get_physics_interpolation_fraction(), 0.0, 1.0);
         for (size_t i = 0; i < m_render_points.size(); ++i)
+        {
             m_render_points[i] = m_prev_render[i].lerp(m_curr_render[i], f);
+        }
         m_mesh_dirty = true;
     }
     if (m_mesh_dirty)

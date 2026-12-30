@@ -24,7 +24,7 @@ class ParametricHaptics : public godot::OpenXRExtensionWrapper
 {
     GDCLASS(ParametricHaptics, godot::OpenXRExtensionWrapper)
 
-public:
+  public:
     // XrHapticParametricStreamFrameTypeEXT, restated for GDScript.
     enum Frame
     {
@@ -47,9 +47,9 @@ public:
     // Points are (seconds from the start of the effect, 0-1); a transient is
     // (seconds, strength 0-1, sharpness 0-1). Returns the XrResult: below 0 failed,
     // and nothing that was playing is disturbed then.
-    int play(const godot::String &p_action, const godot::String &p_hand,
-             const godot::PackedVector2Array &p_amplitude, const godot::PackedVector2Array &p_frequency,
-             const godot::PackedVector3Array &p_transients, Frame p_frame);
+    int play(const godot::String &p_action, const godot::String &p_hand, const godot::PackedVector2Array &p_amplitude,
+             const godot::PackedVector2Array &p_frequency, const godot::PackedVector3Array &p_transients,
+             Frame p_frame);
 
     int stop(const godot::String &p_action, const godot::String &p_hand);
 
@@ -59,15 +59,15 @@ public:
 
     godot::String result_name(int p_result);
 
-protected:
+  protected:
     static void _bind_methods();
 
-private:
+  private:
     bool ActionInfo(const godot::String &p_action, const godot::String &p_hand, XrHapticActionInfo &r_info);
 
     // Written by the engine through the pointer _get_requested_extensions hands it.
     bool m_enabled = false;
-    XrSystemHapticParametricPropertiesEXT m_system{ XR_TYPE_SYSTEM_HAPTIC_PARAMETRIC_PROPERTIES_EXT, nullptr, XR_FALSE };
+    XrSystemHapticParametricPropertiesEXT m_system{XR_TYPE_SYSTEM_HAPTIC_PARAMETRIC_PROPERTIES_EXT, nullptr, XR_FALSE};
     XrInstance m_instance = XR_NULL_HANDLE;
     XrSession m_session = XR_NULL_HANDLE;
 

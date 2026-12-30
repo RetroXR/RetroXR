@@ -37,7 +37,7 @@ namespace Xenu
 
 class ProLogicSurround
 {
-public:
+  public:
     /// The surround channel's passband and delay, from the Dolby Surround
     /// decoder specification.
     static constexpr double kHighPassHz = 100.0;
@@ -65,17 +65,16 @@ public:
         m_lp.Clear();
     }
 
-    size_t DelayFrames() const
-    {
-        return static_cast<size_t>(std::lround(kDelaySeconds * static_cast<double>(m_rate)));
-    }
+    size_t DelayFrames() const { return static_cast<size_t>(std::lround(kDelaySeconds * static_cast<double>(m_rate))); }
 
     /// Replace `sl` and `sr` in place with the one band-limited, delayed
     /// surround, `frames` samples each.
-    void Process(float* sl, float* sr, size_t frames)
+    void Process(float *sl, float *sr, size_t frames)
     {
         if (m_delay.empty())
+        {
             Configure(m_rate);
+        }
         const size_t len = m_delay.size();
         for (size_t k = 0; k < frames; ++k)
         {
@@ -89,7 +88,7 @@ public:
         }
     }
 
-private:
+  private:
     /// A second-order Butterworth section (Q = 1/sqrt 2), RBJ cookbook form,
     /// transposed direct form II. Double state: a 100 Hz pole at 48 kHz sits
     /// close enough to the unit circle that float state drifts.

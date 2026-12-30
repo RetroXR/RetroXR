@@ -46,16 +46,16 @@ constexpr int kChannels = 2;
 
 struct AudioEvent
 {
-    int64_t arrived;   ///< libvlc_clock() on entry to the play callback
-    int64_t pts;       ///< play date libVLC stamped on the block
+    int64_t arrived; ///< libvlc_clock() on entry to the play callback
+    int64_t pts;     ///< play date libVLC stamped on the block
     unsigned frames;
 };
 
 struct VideoEvent
 {
-    int64_t arrived;      ///< libvlc_clock() on entry to the display callback
-    int64_t audio_pts;    ///< pts of the most recent PCM block at that moment
-    int64_t audio_lead;   ///< that block's lead when it arrived
+    int64_t arrived;    ///< libvlc_clock() on entry to the display callback
+    int64_t audio_pts;  ///< pts of the most recent PCM block at that moment
+    int64_t audio_lead; ///< that block's lead when it arrived
 };
 
 struct Probe
@@ -76,8 +76,7 @@ struct Probe
 
 // ── video callbacks (identical shape to VlcPlayer's) ────────────────────────
 
-unsigned cb_format(void **opaque, char *chroma, unsigned *width, unsigned *height,
-                   unsigned *pitches, unsigned *lines)
+unsigned cb_format(void **opaque, char *chroma, unsigned *width, unsigned *height, unsigned *pitches, unsigned *lines)
 {
     Probe *p = static_cast<Probe *>(*opaque);
     std::memcpy(chroma, "RGBA", 4);
@@ -111,7 +110,7 @@ void cb_display(void *opaque, void *)
     Probe *p = static_cast<Probe *>(opaque);
     const int64_t now = libvlc_clock();
     std::lock_guard<std::mutex> lock(p->mutex);
-    p->video.push_back(VideoEvent{ now, p->last_audio_pts, p->last_audio_lead });
+    p->video.push_back(VideoEvent{now, p->last_audio_pts, p->last_audio_lead});
 }
 
 // ── audio callbacks ─────────────────────────────────────────────────────────
@@ -121,7 +120,7 @@ void cb_audio_play(void *data, const void *, unsigned count, int64_t pts)
     Probe *p = static_cast<Probe *>(data);
     const int64_t now = libvlc_clock();
     std::lock_guard<std::mutex> lock(p->mutex);
-    p->audio.push_back(AudioEvent{ now, pts, count });
+    p->audio.push_back(AudioEvent{now, pts, count});
     p->last_audio_pts = pts;
     p->last_audio_lead = pts - now;
 }
@@ -146,10 +145,12 @@ void quantiles(std::vector<int64_t> v, const char *label, const char *unit, doub
     auto q = [&](double f) { return v[(size_t)(f * (v.size() - 1))] / scale; };
     double mean = 0.0;
     for (int64_t x : v)
+    {
         mean += (double)x;
+    }
     mean /= (double)v.size();
-    std::printf("  %-22s n=%-6zu min %8.1f  p10 %8.1f  med %8.1f  p90 %8.1f  max %8.1f  mean %8.1f %s\n",
-                label, v.size(), q(0.0), q(0.10), q(0.50), q(0.90), q(1.0), mean / scale, unit);
+    std::printf("  %-22s n=%-6zu min %8.1f  p10 %8.1f  med %8.1f  p90 %8.1f  max %8.1f  mean %8.1f %s\n", label,
+                v.size(), q(0.0), q(0.10), q(0.50), q(0.90), q(1.0), mean / scale, unit);
 }
 
 } // namespace
@@ -176,7 +177,7 @@ int main(int argc, char **argv)
     }
 
     // Same arguments VlcPlayer passes.
-    const char *args[] = { "--no-video-title-show", "--no-snapshot-preview", "--quiet" };
+    const char *args[] = {"--no-video-title-show", "--no-snapshot-preview", "--quiet"};
     libvlc_instance_t *vlc = libvlc_new(sizeof(args) / sizeof(args[0]), args);
     if (!vlc)
     {
@@ -185,10 +186,16 @@ int main(int argc, char **argv)
     }
 
     for (char &c : path)
+    {
         if (c == '\\')
+        {
             c = '/';
+        }
+    }
     if (path.front() != '/')
+    {
         path.insert(path.begin(), '/');
+    }
     const std::string mrl = (is_dvd ? std::string("dvd://") : std::string("file://")) + path;
     std::printf("mrl: %s\n", mrl.c_str());
 
@@ -236,12 +243,13 @@ int main(int argc, char **argv)
     const double elapsed = (double)seconds;
     uint64_t frames = 0;
     for (const AudioEvent &e : audio)
+    {
         frames += e.frames;
+    }
 
     std::printf("\n== rates ==\n");
-    std::printf("  audio blocks %zu, %llu frames = %.3f x realtime (%.1f frames/block)\n",
-                audio.size(), (unsigned long long)frames,
-                (double)frames / (kRate * elapsed),
+    std::printf("  audio blocks %zu, %llu frames = %.3f x realtime (%.1f frames/block)\n", audio.size(),
+                (unsigned long long)frames, (double)frames / (kRate * elapsed),
                 audio.empty() ? 0.0 : (double)frames / (double)audio.size());
     std::printf("  pictures     %zu = %.2f fps\n", video.size(), video.size() / elapsed);
 
@@ -250,7 +258,9 @@ int main(int argc, char **argv)
         std::vector<int64_t> lead;
         lead.reserve(audio.size());
         for (const AudioEvent &e : audio)
+        {
             lead.push_back(e.pts - e.arrived);
+        }
         quantiles(lead, "lead", "ms", 1000.0);
 
         // Is the lead stable, or does it wander over the run?
@@ -262,7 +272,9 @@ int main(int argc, char **argv)
             {
                 double sum = 0.0;
                 for (size_t i = s * seg; i < (s + 1) * seg; ++i)
+                {
                     sum += (double)(audio[i].pts - audio[i].arrived);
+                }
                 std::printf(" %7.1f", sum / seg / 1000.0);
             }
             std::printf("\n");
@@ -273,7 +285,9 @@ int main(int argc, char **argv)
     {
         std::vector<int64_t> gap;
         for (size_t i = 1; i < audio.size(); ++i)
+        {
             gap.push_back(audio[i].arrived - audio[i - 1].arrived);
+        }
         quantiles(gap, "inter-arrival", "ms", 1000.0);
     }
 
@@ -281,7 +295,9 @@ int main(int argc, char **argv)
     {
         std::vector<int64_t> gap;
         for (size_t i = 1; i < video.size(); ++i)
+        {
             gap.push_back(video[i].arrived - video[i - 1].arrived);
+        }
         quantiles(gap, "inter-arrival", "ms", 1000.0);
     }
 
@@ -293,18 +309,26 @@ int main(int argc, char **argv)
     {
         std::vector<int64_t> skew;
         for (const VideoEvent &e : video)
+        {
             if (e.audio_pts != 0)
+            {
                 skew.push_back(e.audio_pts - e.arrived);
+            }
+        }
         quantiles(skew, "audio pts - display", "ms", 1000.0);
     }
 
     std::printf("\n== first second, blow by blow ==\n");
     for (size_t i = 0; i < audio.size() && i < 12; ++i)
+    {
         std::printf("  audio %2zu  t=%7.1f ms  pts=%8.1f ms  lead=%7.1f ms  frames=%u\n", i,
                     (audio[i].arrived - started) / 1000.0, (audio[i].pts - started) / 1000.0,
                     (audio[i].pts - audio[i].arrived) / 1000.0, audio[i].frames);
+    }
     for (size_t i = 0; i < video.size() && i < 6; ++i)
+    {
         std::printf("  pic   %2zu  t=%7.1f ms\n", i, (video[i].arrived - started) / 1000.0);
+    }
 
     return 0;
 }

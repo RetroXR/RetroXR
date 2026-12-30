@@ -14,16 +14,16 @@ class MetaXRAudioPlayback : public godot::AudioStreamPlayback
 {
     GDCLASS(MetaXRAudioPlayback, godot::AudioStreamPlayback)
 
-public:
-    int32_t _mix(godot::AudioFrame* p_buffer, float p_rate_scale, int32_t p_frames) override;
-    void    _start(double p_from_pos) override;
-    void    _stop() override;
-    bool    _is_playing() const override;
+  public:
+    int32_t _mix(godot::AudioFrame *p_buffer, float p_rate_scale, int32_t p_frames) override;
+    void _start(double p_from_pos) override;
+    void _stop() override;
+    bool _is_playing() const override;
 
-protected:
+  protected:
     static void _bind_methods() {}
 
-private:
+  private:
     bool m_playing = false;
 };
 
@@ -33,13 +33,13 @@ class MetaXRAudioStream : public godot::AudioStream
 {
     GDCLASS(MetaXRAudioStream, godot::AudioStream)
 
-public:
+  public:
     godot::Ref<godot::AudioStreamPlayback> _instantiate_playback() const override;
     godot::String _get_stream_name() const override;
-    double        _get_length() const override;
-    bool          _is_monophonic() const override;
+    double _get_length() const override;
+    bool _is_monophonic() const override;
 
-protected:
+  protected:
     static void _bind_methods() {}
 };
 
@@ -56,11 +56,11 @@ class MetaXRAudioMixer : public godot::AudioStreamPlayer
 {
     GDCLASS(MetaXRAudioMixer, godot::AudioStreamPlayer)
 
-public:
+  public:
     void _process(double p_delta) override;
     void _notification(int p_what);
 
-protected:
+  protected:
     static void _bind_methods() {}
 };
 

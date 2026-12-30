@@ -18,10 +18,13 @@ using Xenu::ProLogicSurround;
 
 static int g_failures = 0;
 
-static void Check(bool ok, const char* what)
+static void Check(bool ok, const char *what)
 {
     std::printf("  %s  %s\n", ok ? "PASS" : "FAIL", what);
-    if (!ok) ++g_failures;
+    if (!ok)
+    {
+        ++g_failures;
+    }
 }
 
 static const int RATE = 48000;
@@ -45,7 +48,9 @@ static double ToneRms(double hz, double l_amp, double r_amp)
     pl.Process(sl.data(), sr.data(), frames);
     double sum = 0.0;
     for (size_t k = RATE; k < frames; ++k)
+    {
         sum += static_cast<double>(sl[k]) * sl[k];
+    }
     return std::sqrt(sum / static_cast<double>(frames - RATE));
 }
 
@@ -80,7 +85,9 @@ static void TestMonoSurround()
         pl.Process(sl.data(), sr.data(), n);
         counted = counted && sl.size() == before.size();
         for (size_t k = 0; k < n; ++k)
+        {
             same = same && sl[k] == sr[k];
+        }
         total += n;
     }
     Check(counted, "frames in == frames out on every call");
@@ -106,11 +113,17 @@ static void TestDelay()
     pl.Process(sl.data(), sr.data(), n);
     bool silent_before = true;
     for (size_t k = 0; k < delay; ++k)
+    {
         silent_before = silent_before && sl[k] == 0.0f;
+    }
     size_t peak_at = 0;
     for (size_t k = 0; k < n; ++k)
+    {
         if (std::fabs(sl[k]) > std::fabs(sl[peak_at]))
+        {
             peak_at = k;
+        }
+    }
     std::printf("    impulse response peaks at frame %zu\n", peak_at);
     Check(silent_before, "nothing at all inside the first 960 frames");
     // The band-pass smears the impulse a few frames; it must start at the delay.
@@ -127,8 +140,8 @@ static void TestBand()
     const double mid = ToneRms(1000.0, 1.0, -1.0);
     const double high = ToneRms(15000.0, 1.0, -1.0);
     const double low = ToneRms(30.0, 1.0, -1.0);
-    std::printf("    1 kHz %.2f dB, 15 kHz %.2f dB, 30 Hz %.2f dB\n", Db(mid / in_rms),
-                Db(high / in_rms), Db(low / in_rms));
+    std::printf("    1 kHz %.2f dB, 15 kHz %.2f dB, 30 Hz %.2f dB\n", Db(mid / in_rms), Db(high / in_rms),
+                Db(low / in_rms));
     Check(std::fabs(Db(mid / in_rms)) < 0.5, "a 1 kHz surround keeps its level (within 0.5 dB)");
     Check(Db(high / in_rms) < -10.0, "15 kHz is at least 10 dB down");
     Check(Db(low / in_rms) < -15.0, "30 Hz is at least 15 dB down");
@@ -152,14 +165,18 @@ static void TestReset()
     const size_t n = 2048;
     std::vector<float> sl(n), sr(n);
     for (size_t k = 0; k < n; ++k)
+    {
         sl[k] = sr[k] = static_cast<float>(std::sin(2.0 * PI * 1000.0 * k / RATE));
+    }
     pl.Process(sl.data(), sr.data(), n);
     pl.Reset();
     std::vector<float> zl(n, 0.0f), zr(n, 0.0f);
     pl.Process(zl.data(), zr.data(), n);
     bool silent = true;
     for (size_t k = 0; k < n; ++k)
+    {
         silent = silent && zl[k] == 0.0f && zr[k] == 0.0f;
+    }
     Check(silent, "silence in after a reset is silence out");
 }
 
@@ -170,13 +187,22 @@ static void TestThroughDecoder()
     const unsigned N = 1024;
     DPL2FSDecoder dec;
     dec.Init(cs_5point1, N, RATE);
-    const std::vector<channel_id>& order = chn_id[static_cast<unsigned>(cs_5point1)];
+    const std::vector<channel_id> &order = chn_id[static_cast<unsigned>(cs_5point1)];
     int idx_fl = -1, idx_sl = -1, idx_sr = -1;
     for (unsigned i = 0; i < order.size(); ++i)
     {
-        if (order[i] == ci_front_left) idx_fl = static_cast<int>(i);
-        if (order[i] == ci_back_left) idx_sl = static_cast<int>(i);
-        if (order[i] == ci_back_right) idx_sr = static_cast<int>(i);
+        if (order[i] == ci_front_left)
+        {
+            idx_fl = static_cast<int>(i);
+        }
+        if (order[i] == ci_back_left)
+        {
+            idx_sl = static_cast<int>(i);
+        }
+        if (order[i] == ci_back_right)
+        {
+            idx_sr = static_cast<int>(i);
+        }
     }
     const unsigned stride = static_cast<unsigned>(order.size());
     ProLogicSurround pl;
@@ -195,9 +221,11 @@ static void TestThroughDecoder()
             in[k * 2 + 0] = static_cast<float>(R2 * std::cos(t));
             in[k * 2 + 1] = static_cast<float>(-R2 * std::cos(t));
         }
-        const float* got = dec.decode(&in[0]);
+        const float *got = dec.decode(&in[0]);
         if (got == nullptr)
+        {
             continue;
+        }
         std::vector<float> sl(N), sr(N), fl(N);
         for (unsigned k = 0; k < N; ++k)
         {
@@ -208,7 +236,9 @@ static void TestThroughDecoder()
         const std::vector<float> raw = sl;
         pl.Process(sl.data(), sr.data(), N);
         if (b < 8)
+        {
             continue;
+        }
         for (unsigned k = 0; k < N; ++k)
         {
             raw_rear += static_cast<double>(raw[k]) * raw[k];
@@ -221,13 +251,12 @@ static void TestThroughDecoder()
     const double rear_rms = std::sqrt(rear / counted);
     const double raw_rms = std::sqrt(raw_rear / counted);
     const double front_rms = std::sqrt(front / counted);
-    std::printf("    rear %.4f (Pro Logic II's own %.4f, %.2f dB), front left %.4f, |SL-SR| summed %.6f\n",
-                rear_rms, raw_rms, Db(rear_rms / raw_rms), front_rms, diff);
+    std::printf("    rear %.4f (Pro Logic II's own %.4f, %.2f dB), front left %.4f, |SL-SR| summed %.6f\n", rear_rms,
+                raw_rms, Db(rear_rms / raw_rms), front_rms, diff);
     Check(diff == 0.0, "both rears identical");
     // The case a sum instead of a difference fails: the decoder's two rears are
     // in anti-phase, so they cancel to about -55 dB.
-    Check(std::fabs(Db(rear_rms / raw_rms)) < 1.0,
-          "the surround keeps the level the 5.1 decode gave it (within 1 dB)");
+    Check(std::fabs(Db(rear_rms / raw_rms)) < 1.0, "the surround keeps the level the 5.1 decode gave it (within 1 dB)");
     Check(rear_rms > 10.0 * front_rms, "the tone is in the rears, at least 20 dB over the front");
 }
 
@@ -239,7 +268,6 @@ int main()
     TestOneSide();
     TestReset();
     TestThroughDecoder();
-    std::printf("\n%s (%d failure%s)\n", g_failures ? "FAILED" : "ok", g_failures,
-                g_failures == 1 ? "" : "s");
+    std::printf("\n%s (%d failure%s)\n", g_failures ? "FAILED" : "ok", g_failures, g_failures == 1 ? "" : "s");
     return g_failures ? 1 : 0;
 }

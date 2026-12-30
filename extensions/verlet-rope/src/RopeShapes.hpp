@@ -65,10 +65,10 @@ struct RopeNearest
 bool rope_nearest_on_shape(const RopeShape &p_shape, const godot::Vector3 &p_world, RopeNearest &r_out);
 // The point of segment a-b nearest the shape (r_t along it), and where that is
 // against the shape.
-bool rope_segment_nearest_on_shape(const RopeShape &p_shape, const godot::Vector3 &p_a,
-                                   const godot::Vector3 &p_b, double &r_t, RopeNearest &r_out);
+bool rope_segment_nearest_on_shape(const RopeShape &p_shape, const godot::Vector3 &p_a, const godot::Vector3 &p_b,
+                                   double &r_t, RopeNearest &r_out);
 
-bool rope_way_in(const RopeShape &p_shape, const godot::Vector3 &p_from, const godot::Vector3 &p_to,
-                 double p_step, double p_touch, RopeNearest &r_out);
+bool rope_way_in(const RopeShape &p_shape, const godot::Vector3 &p_from, const godot::Vector3 &p_to, double p_step,
+                 double p_touch, RopeNearest &r_out);
 
 } // namespace Xenu

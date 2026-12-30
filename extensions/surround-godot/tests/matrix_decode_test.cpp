@@ -15,10 +15,13 @@
 
 static int g_failures = 0;
 
-static void Check(bool ok, const char* what)
+static void Check(bool ok, const char *what)
 {
     std::printf("  %s  %s\n", ok ? "PASS" : "FAIL", what);
-    if (!ok) ++g_failures;
+    if (!ok)
+    {
+        ++g_failures;
+    }
 }
 
 static const unsigned N = 1024;
@@ -28,8 +31,17 @@ static const double R2 = 0.70710678118654752;
 static const double PI = 3.14159265358979323846;
 
 // Our channel order, and where each one sits in FreeSurround's output.
-enum Ch { FL, FR, C, LFE, SL, SR, CH_COUNT };
-static const char* k_names[CH_COUNT] = {"FL", "FR", "C", "LFE", "SL", "SR"};
+enum Ch
+{
+    FL,
+    FR,
+    C,
+    LFE,
+    SL,
+    SR,
+    CH_COUNT
+};
+static const char *k_names[CH_COUNT] = {"FL", "FR", "C", "LFE", "SL", "SR"};
 static const channel_id k_wanted[CH_COUNT] = {
     ci_front_left, ci_front_right, ci_front_center, ci_lfe, ci_back_left, ci_back_right,
 };
@@ -40,25 +52,33 @@ static void TestChannelOrder()
 {
     std::printf("T1 cs_5point1 enumerates its channels where the remap expects\n");
 
-    const std::vector<channel_id>& order = chn_id[static_cast<unsigned>(cs_5point1)];
+    const std::vector<channel_id> &order = chn_id[static_cast<unsigned>(cs_5point1)];
     Check(order.size() == CH_COUNT, "six channels");
     if (order.size() != CH_COUNT)
+    {
         return;
+    }
 
     const channel_id expect[CH_COUNT] = {
         ci_front_left, ci_front_center, ci_front_right, ci_back_left, ci_back_right, ci_lfe,
     };
     bool same = true;
     for (unsigned i = 0; i < CH_COUNT; ++i)
+    {
         same = same && order[i] == expect[i];
+    }
     Check(same, "in FL, FC, FR, BL, BR, LFE order");
 
     for (int c = 0; c < CH_COUNT; ++c)
     {
         g_src[c] = -1;
         for (unsigned i = 0; i < order.size(); ++i)
+        {
             if (order[i] == k_wanted[c])
+            {
                 g_src[c] = static_cast<int>(i);
+            }
+        }
         Check(g_src[c] >= 0, k_names[c]);
     }
 }
@@ -71,8 +91,7 @@ struct Levels
     double rms[CH_COUNT];
 };
 
-static Levels DecodeTone(double l_amp, double c_amp, double r_amp, double s_amp, bool lfe,
-                         double tone = TONE)
+static Levels DecodeTone(double l_amp, double c_amp, double r_amp, double s_amp, bool lfe, double tone = TONE)
 {
     DPL2FSDecoder dec;
     dec.Init(cs_5point1, N, RATE);
@@ -98,30 +117,40 @@ static Levels DecodeTone(double l_amp, double c_amp, double r_amp, double s_amp,
             in[k * 2 + 0] = static_cast<float>(lt);
             in[k * 2 + 1] = static_cast<float>(rt);
         }
-        const float* got = dec.decode(&in[0]);
+        const float *got = dec.decode(&in[0]);
         if (got == nullptr)
+        {
             continue;
+        }
         if (b < measure_from)
+        {
             continue;
+        }
         for (unsigned k = 0; k < N; ++k)
+        {
             for (int c = 0; c < CH_COUNT; ++c)
             {
                 const double v = got[k * CH_COUNT + g_src[c]];
                 sum[c] += v * v;
             }
+        }
         counted += N;
     }
 
     for (int c = 0; c < CH_COUNT; ++c)
+    {
         out.rms[c] = counted ? std::sqrt(sum[c] / counted) : 0.0;
+    }
     return out;
 }
 
-static void Report(const char* label, const Levels& lv)
+static void Report(const char *label, const Levels &lv)
 {
     std::printf("    %-14s", label);
     for (int c = 0; c < CH_COUNT; ++c)
+    {
         std::printf(" %s=%.4f", k_names[c], lv.rms[c]);
+    }
     std::printf("\n");
 }
 
@@ -214,7 +243,6 @@ int main()
     TestHardPan();
     TestLfe();
     TestLatency();
-    std::printf("\n%s (%d failure%s)\n", g_failures ? "FAILED" : "ALL PASS", g_failures,
-                g_failures == 1 ? "" : "s");
+    std::printf("\n%s (%d failure%s)\n", g_failures ? "FAILED" : "ALL PASS", g_failures, g_failures == 1 ? "" : "s");
     return g_failures ? 1 : 0;
 }

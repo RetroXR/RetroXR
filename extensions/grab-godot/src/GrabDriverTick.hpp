@@ -31,7 +31,7 @@ class GrabDriverTick : public godot::Node
 {
     GDCLASS(GrabDriverTick, godot::Node)
 
-public:
+  public:
     // grab_driver.gd's REST_AFTER and GrabState.
     static constexpr int REST_AFTER = 30;
     static constexpr int STATE_LERP = 0;
@@ -51,10 +51,10 @@ public:
     bool get_pushed_once() const { return m_pushed_once; }
     int get_rest_ticks() const { return m_rest_ticks; }
 
-protected:
+  protected:
     static void _bind_methods();
 
-private:
+  private:
     static int64_t s_holder_epoch;
 
     bool m_pushed_once = false;

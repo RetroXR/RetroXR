@@ -10,12 +10,14 @@ using namespace godot;
 namespace Xenu
 {
 
-int32_t MetaXRAudioPlayback::_mix(AudioFrame* p_buffer, float /*p_rate_scale*/, int32_t p_frames)
+int32_t MetaXRAudioPlayback::_mix(AudioFrame *p_buffer, float /*p_rate_scale*/, int32_t p_frames)
 {
     if (p_buffer == nullptr || p_frames <= 0)
+    {
         return 0;
+    }
 
-    MetaXRAudioServer* server = MetaXRAudioServer::GetSingleton();
+    MetaXRAudioServer *server = MetaXRAudioServer::GetSingleton();
     // IsShuttingDown comes first and is atomic: Shutdown() destroys the Meta
     // context a few lines after it sets the flag, and this runs on the audio
     // thread, so mixing into a context that is being torn down has to stop before
@@ -30,13 +32,22 @@ int32_t MetaXRAudioPlayback::_mix(AudioFrame* p_buffer, float /*p_rate_scale*/, 
     // and an AudioFrame array have the same layout — mix straight into it.
     static_assert(sizeof(AudioFrame) == 2 * sizeof(float), "AudioFrame is expected to be two floats");
 
-    server->MixInto(reinterpret_cast<float*>(p_buffer), p_frames);
+    server->MixInto(reinterpret_cast<float *>(p_buffer), p_frames);
     return p_frames;
 }
 
-void MetaXRAudioPlayback::_start(double /*p_from_pos*/) { m_playing = true; }
-void MetaXRAudioPlayback::_stop() { m_playing = false; }
-bool MetaXRAudioPlayback::_is_playing() const { return m_playing; }
+void MetaXRAudioPlayback::_start(double /*p_from_pos*/)
+{
+    m_playing = true;
+}
+void MetaXRAudioPlayback::_stop()
+{
+    m_playing = false;
+}
+bool MetaXRAudioPlayback::_is_playing() const
+{
+    return m_playing;
+}
 
 Ref<AudioStreamPlayback> MetaXRAudioStream::_instantiate_playback() const
 {
@@ -45,22 +56,37 @@ Ref<AudioStreamPlayback> MetaXRAudioStream::_instantiate_playback() const
     return playback;
 }
 
-String MetaXRAudioStream::_get_stream_name() const { return "MetaXRAudioMix"; }
+String MetaXRAudioStream::_get_stream_name() const
+{
+    return "MetaXRAudioMix";
+}
 
 // Endless: this is a live mix, not a clip.
-double MetaXRAudioStream::_get_length() const { return 0.0; }
+double MetaXRAudioStream::_get_length() const
+{
+    return 0.0;
+}
 
-bool MetaXRAudioStream::_is_monophonic() const { return false; }
+bool MetaXRAudioStream::_is_monophonic() const
+{
+    return false;
+}
 
 void MetaXRAudioMixer::_process(double /*p_delta*/)
 {
-    MetaXRAudioServer* server = MetaXRAudioServer::GetSingleton();
+    MetaXRAudioServer *server = MetaXRAudioServer::GetSingleton();
     if (server == nullptr)
+    {
         return;
+    }
     if (server->GetActiveVoiceCount() == 0)
+    {
         server->ReleaseMixer();
+    }
     else
+    {
         server->AttachMix();
+    }
 }
 
 // Retiring when the room falls silent is not enough on its own: quitting with
@@ -70,10 +96,14 @@ void MetaXRAudioMixer::_process(double /*p_delta*/)
 void MetaXRAudioMixer::_notification(int p_what)
 {
     if (p_what != NOTIFICATION_WM_CLOSE_REQUEST)
+    {
         return;
+    }
 
-    if (MetaXRAudioServer* server = MetaXRAudioServer::GetSingleton())
+    if (MetaXRAudioServer *server = MetaXRAudioServer::GetSingleton())
+    {
         server->PrepareForQuit();
+    }
 }
 
 } // namespace Xenu

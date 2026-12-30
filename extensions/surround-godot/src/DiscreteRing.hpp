@@ -19,7 +19,7 @@ namespace Xenu
 
 class DiscreteRing
 {
-public:
+  public:
     /// FL, FR, C, LFE, SL, SR in - the decoder's own order.
     static constexpr int kInputs = 6;
     /// The device's FL, FR, C, LFE, back L, back R, side L, side R out, which is
@@ -31,28 +31,29 @@ public:
 
     DiscreteRing() : m_ring(static_cast<size_t>(kFrames) * kInputs, 0.0f)
     {
-        for (auto& g : m_target)
+        for (auto &g : m_target)
+        {
             g.store(0.0f, std::memory_order_relaxed);
+        }
         m_applied.fill(0.0f);
     }
 
-    uint32_t Queued() const
-    {
-        return m_write.load(std::memory_order_acquire) - m_read.load(std::memory_order_acquire);
-    }
+    uint32_t Queued() const { return m_write.load(std::memory_order_acquire) - m_read.load(std::memory_order_acquire); }
 
     /// Producer. Six planes of `frames` samples each. What does not fit is
     /// dropped, and the count taken is returned.
-    uint32_t Push(const float* const planes[kInputs], uint32_t frames)
+    uint32_t Push(const float *const planes[kInputs], uint32_t frames)
     {
         const uint32_t w = m_write.load(std::memory_order_relaxed);
         const uint32_t room = kFrames - (w - m_read.load(std::memory_order_acquire));
         const uint32_t take = frames < room ? frames : room;
         for (uint32_t f = 0; f < take; ++f)
         {
-            float* slot = &m_ring[static_cast<size_t>((w + f) & (kFrames - 1)) * kInputs];
+            float *slot = &m_ring[static_cast<size_t>((w + f) & (kFrames - 1)) * kInputs];
             for (int ch = 0; ch < kInputs; ++ch)
+            {
                 slot[ch] = planes[ch] ? planes[ch][f] : 0.0f;
+            }
         }
         m_write.store(w + take, std::memory_order_release);
         return take;
@@ -68,9 +69,11 @@ public:
         const uint32_t take = frames < room ? frames : room;
         for (uint32_t f = 0; f < take; ++f)
         {
-            float* slot = &m_ring[static_cast<size_t>((w + f) & (kFrames - 1)) * kInputs];
+            float *slot = &m_ring[static_cast<size_t>((w + f) & (kFrames - 1)) * kInputs];
             for (int ch = 0; ch < kInputs; ++ch)
+            {
                 slot[ch] = 0.0f;
+            }
         }
         m_write.store(w + take, std::memory_order_release);
         return take;
@@ -83,28 +86,31 @@ public:
     /// Any thread. `gains[in * kOutputs + out]`. Reached gradually: the consumer
     /// ramps from what it last applied across one pull, so a volume key or a
     /// speaker plugged in mid-game does not click.
-    void SetMatrix(const float* gains)
+    void SetMatrix(const float *gains)
     {
         for (int i = 0; i < kGains; ++i)
+        {
             m_target[i].store(gains[i], std::memory_order_relaxed);
+        }
     }
 
-    float TargetGain(int in, int out) const
-    {
-        return m_target[in * kOutputs + out].load(std::memory_order_relaxed);
-    }
+    float TargetGain(int in, int out) const { return m_target[in * kOutputs + out].load(std::memory_order_relaxed); }
 
     /// Consumer. Routes `frames` frames through the matrix and ADDS them to
     /// `outs`, so several sources can share one device. Returns how many came
     /// from the ring; the rest of the block is silence, never a stall.
-    uint32_t MixInto(float* const outs[kOutputs], uint32_t frames)
+    uint32_t MixInto(float *const outs[kOutputs], uint32_t frames)
     {
         if (m_flush.exchange(false, std::memory_order_acq_rel))
+        {
             m_read.store(m_write.load(std::memory_order_acquire), std::memory_order_release);
+        }
 
         std::array<float, kGains> target;
         for (int i = 0; i < kGains; ++i)
+        {
             target[i] = m_target[i].load(std::memory_order_relaxed);
+        }
 
         const uint32_t r = m_read.load(std::memory_order_relaxed);
         const uint32_t avail = m_write.load(std::memory_order_acquire) - r;
@@ -119,10 +125,14 @@ public:
                 const float from = m_applied[k];
                 const float to = target[k];
                 if (from == 0.0f && to == 0.0f)
+                {
                     continue;
-                float* dst = outs[out];
+                }
+                float *dst = outs[out];
                 if (dst == nullptr)
+                {
                     continue;
+                }
                 const float step = (to - from) * inv;
                 for (uint32_t f = 0; f < take; ++f)
                 {
@@ -136,13 +146,13 @@ public:
         return take;
     }
 
-private:
-    std::vector<float> m_ring;          ///< interleaved, kInputs a frame
+  private:
+    std::vector<float> m_ring; ///< interleaved, kInputs a frame
     std::atomic<uint32_t> m_write{0};
     std::atomic<uint32_t> m_read{0};
     std::atomic<bool> m_flush{false};
     std::array<std::atomic<float>, kGains> m_target;
-    std::array<float, kGains> m_applied;   ///< consumer only
+    std::array<float, kGains> m_applied; ///< consumer only
 };
 
 } // namespace Xenu

@@ -83,7 +83,7 @@ class VerletRope : public godot::MeshInstance3D
 {
     GDCLASS(VerletRope, godot::MeshInstance3D)
 
-public:
+  public:
     // Endpoint authority is explicit at the rope boundary. AUTO preserves old
     // scenes by deriving the live state from the node, while authored roles let
     // callers state the contract without relying on RigidBody freeze/pickup
@@ -174,8 +174,8 @@ public:
     godot::Node3D *GetEndNode() const;
 
     // ── Exported properties ──────────────────────────────────────────────────
-#define XENU_ROPE_PROP(type, name, member)                                     \
-    void Set##name(type v) { member = v; }                                     \
+#define XENU_ROPE_PROP(type, name, member) \
+    void Set##name(type v) { member = v; } \
     type Get##name() const { return member; }
 
     XENU_ROPE_PROP(int, SegmentCount, m_segment_count)
@@ -267,10 +267,10 @@ public:
     // the tails, X across their fan. End 0 is the start. Identity: no fray there.
     godot::Transform3D GetBreakoutTransform(int p_end);
 
-protected:
+  protected:
     static void _bind_methods();
 
-private:
+  private:
     // One frayed branch: a chain shared by every cord bound for the same plug.
     // It hangs off `head`, a particle owned by the trunk, and owns `count`
     // particles starting at `first`; the last of those is pinned to the plug.
@@ -312,8 +312,7 @@ private:
     static void RunBatch(double p_delta, uint64_t p_frame);
     void Integrate(double p_delta);
     double SliceStiffness(double p_k) const;
-    void SolveConstraints(bool p_start_fixed, bool p_end_fixed,
-                          const godot::Vector3 &p_start_exit,
+    void SolveConstraints(bool p_start_fixed, bool p_end_fixed, const godot::Vector3 &p_start_exit,
                           const godot::Vector3 &p_end_exit);
     void ApplyContactFriction();
     // Self-collision: found once a tick, solved inside the constraint loop with
@@ -351,24 +350,23 @@ private:
     bool ShapesChangedWhileSleeping(godot::PhysicsDirectSpaceState3D *p_space);
     bool UsesShapes() const;
     godot::PhysicsDirectSpaceState3D *SpaceState() const;
-    bool SurfaceUnder(godot::PhysicsDirectSpaceState3D *p_space, const godot::Vector3 &p_from,
-                      double p_reach, godot::Vector3 &r_point, godot::Vector3 &r_normal);
+    bool SurfaceUnder(godot::PhysicsDirectSpaceState3D *p_space, const godot::Vector3 &p_from, double p_reach,
+                      godot::Vector3 &r_point, godot::Vector3 &r_normal);
     // Edge contacts (see m_edge_point).
     void UpdateEdgeContacts();
     bool PlaceEdgeContact(int s);
-    bool EdgeParam(int s, const godot::Vector3 &p_point, const godot::Vector3 &p_dir,
-                   double &r_t) const;
-    void FindEdgeFor(godot::PhysicsDirectSpaceState3D *p_space, int i,
-                     const godot::Vector3 &p_point, const godot::Vector3 &p_normal);
+    bool EdgeParam(int s, const godot::Vector3 &p_point, const godot::Vector3 &p_dir, double &r_t) const;
+    void FindEdgeFor(godot::PhysicsDirectSpaceState3D *p_space, int i, const godot::Vector3 &p_point,
+                     const godot::Vector3 &p_normal);
     bool EdgeStillThere(godot::PhysicsDirectSpaceState3D *p_space, int s);
     bool PlaneSupported(godot::PhysicsDirectSpaceState3D *p_space, int i, godot::Vector3 &r_point,
                         godot::Vector3 &r_normal);
     // Which cached contact slot a freshly reported plane belongs in: 1, 2, or 0
     // to keep both slots as they are.
-    int ChooseContactSlot(int i, const godot::Vector3 &p_point, const godot::Vector3 &p_normal,
-                          bool p_keep1, bool p_keep2) const;
-    void AssignContactSlot(int i, int p_slot, const godot::Vector3 &p_point,
-                           const godot::Vector3 &p_normal, bool &r_keep1, bool &r_keep2);
+    int ChooseContactSlot(int i, const godot::Vector3 &p_point, const godot::Vector3 &p_normal, bool p_keep1,
+                          bool p_keep2) const;
+    void AssignContactSlot(int i, int p_slot, const godot::Vector3 &p_point, const godot::Vector3 &p_normal,
+                           bool &r_keep1, bool &r_keep2);
     void ApplyAnchorCoupling();
     void UpdateSleepState();
     bool EnvironmentChangedWhileSleeping();
@@ -381,18 +379,15 @@ private:
     inline void SolveAngleBend(int a, int b, int c, double free_angle, double k);
     inline void SolveBendAnchored(int a, int b, int c, double k);
     inline void SolveMidContact(int s, bool second);
-    inline void ProjectPlane(int i, const godot::Vector3 &cp, const godot::Vector3 &n,
-                             double &lambda);
+    inline void ProjectPlane(int i, const godot::Vector3 &cp, const godot::Vector3 &n, double &lambda);
     void PinAnchors();
     inline void ResolveContact(int i, const godot::Vector3 &contact, const godot::Vector3 &normal);
-    uint64_t BendLambdaKey(int a, int b, int c, bool anchored,
-                           double allowed_dev, double strength) const;
+    uint64_t BendLambdaKey(int a, int b, int c, bool anchored, double allowed_dev, double strength) const;
     double StubWeight(double base, int k, int n) const;
     bool PlaneValid(int i, const godot::Vector3 &cp, const godot::Vector3 &n) const;
 
     // ── Anchors ──────────────────────────────────────────────────────────────
-    godot::Vector3 AnchorPoint(godot::Node3D *node, const godot::Vector3 &offset,
-                               const godot::Vector3 &fallback) const;
+    godot::Vector3 AnchorPoint(godot::Node3D *node, const godot::Vector3 &offset, const godot::Vector3 &fallback) const;
     bool AnchorsMoved() const;
     bool AnchorTeleported() const;
     EndpointRole ResolveEndpointRole(godot::Node3D *node, int configured_role) const;
@@ -403,11 +398,10 @@ private:
     godot::Vector3 PlugExitDir(godot::Node3D *node, const godot::Vector3 &axis) const;
     // Pin reactions: slot 0 is the trunk's start, 1 its end, 2+g fray chain g.
     int PinSlot(int p_particle) const;
-    inline void AddPinReaction(int p_pinned, const godot::Vector3 &p_push,
-                               const godot::Vector3 &p_arm);
+    inline void AddPinReaction(int p_pinned, const godot::Vector3 &p_push, const godot::Vector3 &p_arm);
     bool PlugIsCoupled(godot::Node3D *node, int p_configured_role) const;
-    void CouplePlug(godot::Node3D *node, int p_configured_role, const godot::Vector3 &offset,
-                    int p_slot, double p_segment_length);
+    void CouplePlug(godot::Node3D *node, int p_configured_role, const godot::Vector3 &offset, int p_slot,
+                    double p_segment_length);
     void RefreshExclusions();
     void DepenetrateLay();
     // Resolved once per tick so the hot paths don't repeat the ObjectDB lookup.
@@ -417,10 +411,7 @@ private:
     // ── Ribbon ───────────────────────────────────────────────────────────────
     // Lateral pitch between neighbouring cords. Zero means "touching".
     double CordPitch() const { return m_ribbon_spacing > 0.0 ? m_ribbon_spacing : m_tube_radius * 2.0; }
-    double FraySegLength() const
-    {
-        return m_fray_segment_length > 0.0 ? m_fray_segment_length : m_segment_length;
-    }
+    double FraySegLength() const { return m_fray_segment_length > 0.0 ? m_fray_segment_length : m_segment_length; }
     int TrunkCount() const { return m_segment_count + 1; }
     void BuildFrayChains(int &r_total);
     // Rewrite the rest distances in place, without disturbing the layout.

@@ -42,17 +42,17 @@ namespace Xenu
 /// Process-wide: a machine has one set of real speakers.
 class DiscreteSink
 {
-public:
-    static DiscreteSink& Get();
+  public:
+    static DiscreteSink &Get();
 
-    void Register(const std::shared_ptr<DiscreteRing>& ring);
-    void Unregister(const std::shared_ptr<DiscreteRing>& ring);
+    void Register(const std::shared_ptr<DiscreteRing> &ring);
+    void Unregister(const std::shared_ptr<DiscreteRing> &ring);
 
     /// Audio thread, from the pair-0 instance: one block from every source into
     /// the eight planes.
     void Pull(uint32_t frames);
     /// Audio thread: pair `pair` of the block Pull last made, added to `dst`.
-    void Write(int pair, godot::AudioFrame* dst, uint32_t frames) const;
+    void Write(int pair, godot::AudioFrame *dst, uint32_t frames) const;
 
     /// Main thread. Makes the bus, its effect and its keep-awake player the
     /// first time a source asks. False when there is no AudioServer.
@@ -62,9 +62,9 @@ public:
     void Teardown();
 
     int BusIndex() const;
-    static constexpr const char* kBusName = "SurroundOut";
+    static constexpr const char *kBusName = "SurroundOut";
 
-private:
+  private:
     mutable std::mutex m_mutex;
     std::vector<std::shared_ptr<DiscreteRing>> m_rings;
     std::vector<float> m_planes[DiscreteRing::kOutputs];
@@ -85,24 +85,24 @@ class SurroundOutput : public godot::RefCounted
 {
     GDCLASS(SurroundOutput, godot::RefCounted)
 
-public:
+  public:
     SurroundOutput();
     ~SurroundOutput() override;
 
     /// Six PackedFloat32Array of equal length, the decoder's own output. Returns
     /// the frames taken.
-    int Push(const godot::Array& planes);
+    int Push(const godot::Array &planes);
     int PushSilence(int frames);
     int Queued() const;
     void Flush();
     /// 48 gains, input major: `gains[in * 8 + out]`. See DiscreteRing.
-    void SetMatrix(const godot::PackedFloat32Array& gains);
+    void SetMatrix(const godot::PackedFloat32Array &gains);
     float GetGain(int in, int out) const;
 
-protected:
+  protected:
     static void _bind_methods();
 
-private:
+  private:
     std::shared_ptr<DiscreteRing> m_ring;
     godot::PackedFloat32Array m_planes[DiscreteRing::kInputs];
 };
@@ -111,8 +111,9 @@ class SurroundOutputInstance : public godot::AudioEffectInstance
 {
     GDCLASS(SurroundOutputInstance, godot::AudioEffectInstance)
 
-public:
-    void _process(const godot::AudioFrame* p_src_buffer, godot::AudioFrame* p_dst_buffer, int32_t p_frame_count) override;
+  public:
+    void _process(const godot::AudioFrame *p_src_buffer, godot::AudioFrame *p_dst_buffer,
+                  int32_t p_frame_count) override;
     /// Always: pair 0 is what drains the rings, and it must run whether or not
     /// the AudioServer thinks the bus has anything on it.
     bool _process_silence() const override { return true; }
@@ -121,10 +122,10 @@ public:
     /// time it is asked. -1 when it is not on the bus.
     int GetPair();
 
-protected:
+  protected:
     static void _bind_methods();
 
-private:
+  private:
     /// Found, never counted. The AudioServer remakes every instance whenever the
     /// bus's pair count changes, and the count the device reports can already be
     /// the new one while the bus is still being built at the old one -- numbering
@@ -138,10 +139,10 @@ class SurroundOutputEffect : public godot::AudioEffect
 {
     GDCLASS(SurroundOutputEffect, godot::AudioEffect)
 
-public:
+  public:
     godot::Ref<godot::AudioEffectInstance> _instantiate() override;
 
-protected:
+  protected:
     static void _bind_methods() {}
 };
 

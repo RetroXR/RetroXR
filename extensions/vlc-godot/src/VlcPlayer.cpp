@@ -47,7 +47,9 @@ static bool ensure_android_jvm()
 {
     static bool s_done = false;
     if (s_done)
+    {
         return true;
+    }
     JavaClassWrapper *jcw = JavaClassWrapper::get_singleton();
     if (!jcw)
     {
@@ -78,10 +80,14 @@ VlcPlayer::VlcPlayer()
     {
         const int mix = (int)as->get_mix_rate();
         if (mix > 0)
+        {
             m_audio_rate = mix;
+        }
     }
     if (m_audio_rate != 48000)
+    {
         UtilityFunctions::print("[VlcPlayer] audio out at ", m_audio_rate, " Hz (the mix rate)");
+    }
 
     // Four seconds of stereo headroom. Not for stall tolerance -- it has to
     // outrun libVLC's decoder, which hands over PCM up to two seconds before its
@@ -98,7 +104,9 @@ VlcPlayer::VlcPlayer()
     // copies the tree to "plugins" beside the executable (the dependencies in
     // vlc_godot.gdextension), next to libvlccore.dll, where libVLC itself looks.
     if (plugins.is_relative_path() || !DirAccess::dir_exists_absolute(plugins))
+    {
         plugins = OS::get_singleton()->get_executable_path().get_base_dir().path_join("plugins");
+    }
 #elif defined(__APPLE__)
     // macOS has a tree of its own (Tools/download/download_vlc_macos.sh): the folder
     // above holds the Windows plugins. An exported .app carries it in
@@ -106,7 +114,13 @@ VlcPlayer::VlcPlayer()
     // Contents/MacOS.
     plugins = ProjectSettings::get_singleton()->globalize_path("res://vlc-godot/macos/plugins");
     if (plugins.is_relative_path() || !DirAccess::dir_exists_absolute(plugins))
-        plugins = OS::get_singleton()->get_executable_path().get_base_dir().path_join("../Frameworks/plugins").simplify_path();
+    {
+        plugins = OS::get_singleton()
+                      ->get_executable_path()
+                      .get_base_dir()
+                      .path_join("../Frameworks/plugins")
+                      .simplify_path();
+    }
 #endif
     m_plugin_path = plugins.utf8().get_data();
 }
@@ -115,7 +129,9 @@ VlcPlayer::~VlcPlayer()
 {
     // A libvlc_new in flight owns members of this object.
     if (m_warm_thread.joinable())
+    {
         m_warm_thread.join();
+    }
     // Normally a no-op: Shutdown() has already stopped and released the player,
     // so this only runs unbounded for an owner that never called it.
     ReleasePlayer();
@@ -137,26 +153,35 @@ std::vector<godot::Ref<Xenu::VlcPlayer>> s_abandoned;
 void VlcPlayer::Shutdown(int budget_ms)
 {
     if (m_shutdown_started)
+    {
         return;
+    }
     m_shutdown_started = true;
 
     // Building the instance is a local plugin-tree walk with no network in it, so
     // this join is bounded in practice -- and it has to happen before the Stop:
     // the worker below writes m_vlc.
     if (m_warm_thread.joinable())
+    {
         m_warm_thread.join();
+    }
     if (!m_mp)
+    {
         return;
+    }
 
     // The worker holds no reference: either we wait it out below, or the
     // graveyard takes one, so `this` outlives the thread either way. A Ref
     // captured here could instead drop the last reference on the worker and
     // delete a Godot Object off the main thread.
     auto done = std::make_shared<std::atomic<bool>>(false);
-    std::thread([this, done]() {
-        ReleasePlayer();
-        done->store(true, std::memory_order_release);
-    }).detach();
+    std::thread(
+        [this, done]()
+        {
+            ReleasePlayer();
+            done->store(true, std::memory_order_release);
+        })
+        .detach();
 
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(budget_ms);
     while (!done->load(std::memory_order_acquire))
@@ -189,7 +214,9 @@ void VlcPlayer::EnsureInstance()
     // second instance.
     std::lock_guard<std::mutex> lock(m_instance_mutex);
     if (m_vlc)
+    {
         return;
+    }
     std::lock_guard<std::mutex> process_lock(s_libvlc_new_mutex);
 #ifdef __ANDROID__
     if (!ensure_android_jvm())
@@ -222,14 +249,19 @@ void VlcPlayer::EnsureInstance()
     };
     m_vlc = libvlc_new(sizeof(args) / sizeof(args[0]), args);
     if (!m_vlc)
-        UtilityFunctions::push_error("VlcPlayer: libvlc_new failed (check VLC_PLUGIN_PATH: ", String::utf8(plugins), ")");
+    {
+        UtilityFunctions::push_error("VlcPlayer: libvlc_new failed (check VLC_PLUGIN_PATH: ", String::utf8(plugins),
+                                     ")");
+    }
     m_instance_ready.store(true, std::memory_order_release);
 }
 
 void VlcPlayer::WarmUp()
 {
     if (m_instance_ready.load(std::memory_order_acquire) || m_warm_thread.joinable())
+    {
         return;
+    }
 #ifdef __ANDROID__
     // The JavaVM handoff has to run on the thread Godot called us on: it resolves
     // libvlc.so through the calling frame's classloader, and a worker thread has
@@ -242,12 +274,14 @@ void VlcPlayer::WarmUp()
         return;
     }
 #endif
-    m_warm_thread = std::thread([this]() {
-        EnsureInstance();
-        // Also on the failure paths above: a caller parked on IsReady() must not
-        // be left parked by a libvlc_new that never worked.
-        m_instance_ready.store(true, std::memory_order_release);
-    });
+    m_warm_thread = std::thread(
+        [this]()
+        {
+            EnsureInstance();
+            // Also on the failure paths above: a caller parked on IsReady() must not
+            // be left parked by a libvlc_new that never worked.
+            m_instance_ready.store(true, std::memory_order_release);
+        });
 }
 
 bool VlcPlayer::IsReady() const
@@ -298,7 +332,9 @@ static bool has_uri_scheme(const String &p)
 {
     int sep = p.find("://");
     if (sep <= 0)
+    {
         return false;
+    }
     const String scheme = p.substr(0, sep);
     for (int i = 0; i < scheme.length(); ++i)
     {
@@ -306,7 +342,9 @@ static bool has_uri_scheme(const String &p)
         const bool alpha = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
         const bool rest = (c >= '0' && c <= '9') || c == '+' || c == '-' || c == '.';
         if (i == 0 ? !alpha : !(alpha || rest))
+        {
             return false;
+        }
     }
     return true;
 }
@@ -324,12 +362,16 @@ void VlcPlayer::SetMediaOptions(const PackedStringArray &options)
     {
         String opt = options[i].strip_edges();
         if (opt.begins_with(":"))
+        {
             opt = opt.substr(1);
+        }
         const int64_t eq = opt.find("=");
         const String name = (eq >= 0 ? opt.substr(0, eq) : opt).strip_edges().to_lower();
         bool allowed = false;
         for (const char *ok : kAllowedMediaOptions)
+        {
             allowed = allowed || name == String(ok);
+        }
         if (!allowed)
         {
             UtilityFunctions::push_warning("VlcPlayer: refused media option '", name, "'");
@@ -353,7 +395,9 @@ bool VlcPlayer::Open(const String &path, bool is_dvd)
 
     EnsureInstance();
     if (!m_vlc)
+    {
         return false;
+    }
     ReleasePlayer();
 
     libvlc_instance_t *inst = static_cast<libvlc_instance_t *>(m_vlc);
@@ -374,15 +418,17 @@ bool VlcPlayer::Open(const String &path, bool is_dvd)
         // Unix-style absolute paths already start with '/': adding another slash
         // makes VLC parse `//sdcard/...` as an authority and fail to stat it.
         if (!p.begins_with("/"))
+        {
             p = String("/") + p;
+        }
         mrl = (is_dvd ? String("dvd://") : String("file://")) + p;
     }
     libvlc_media_t *media = libvlc_media_new_location(inst, mrl.utf8().get_data());
     if (!media)
     {
         const char *err = libvlc_errmsg();
-        UtilityFunctions::push_error("VlcPlayer: could not create media for ", mrl,
-                                     ": ", err ? String::utf8(err) : String("(no libvlc error)"));
+        UtilityFunctions::push_error("VlcPlayer: could not create media for ", mrl, ": ",
+                                     err ? String::utf8(err) : String("(no libvlc error)"));
         return false;
     }
 
@@ -396,12 +442,16 @@ bool VlcPlayer::Open(const String &path, bool is_dvd)
     }
     // After the default, so a playlist's own network-caching wins.
     for (const std::string &opt : media_options)
+    {
         libvlc_media_add_option(media, opt.c_str());
+    }
 
     libvlc_media_player_t *mp = libvlc_media_player_new_from_media(media);
     libvlc_media_release(media);
     if (!mp)
+    {
         return false;
+    }
     m_mp = mp;
 
     libvlc_video_set_callbacks(mp, CbLock, CbUnlock, CbDisplay, this);
@@ -416,7 +466,9 @@ bool VlcPlayer::Open(const String &path, bool is_dvd)
     // was doing. A deck that set its speed before loading would otherwise have the
     // setting silently forgotten by the load.
     if (m_rate != 1.0f)
+    {
         libvlc_media_player_set_rate(mp, m_rate);
+    }
 
     AttachEvents();
     return true;
@@ -425,7 +477,9 @@ bool VlcPlayer::Open(const String &path, bool is_dvd)
 void VlcPlayer::AttachEvents()
 {
     if (!m_mp)
+    {
         return;
+    }
     libvlc_event_manager_t *em = libvlc_media_player_event_manager(static_cast<libvlc_media_player_t *>(m_mp));
     // CbEvent uses a VLC-free signature in the header; the pointer types are
     // ABI-compatible, so cast to libvlc_callback_t at the attach site.
@@ -435,14 +489,13 @@ void VlcPlayer::AttachEvents()
     // host, a channel with no free tuner -- so the caller needs to hear about
     // the states too, or a dead stream is indistinguishable from a slow one.
     static const libvlc_event_e k_events[] = {
-        libvlc_MediaPlayerEndReached,
-        libvlc_MediaPlayerEncounteredError,
-        libvlc_MediaPlayerBuffering,
-        libvlc_MediaPlayerPlaying,
-        libvlc_MediaPlayerStopped,
+        libvlc_MediaPlayerEndReached, libvlc_MediaPlayerEncounteredError, libvlc_MediaPlayerBuffering,
+        libvlc_MediaPlayerPlaying,    libvlc_MediaPlayerStopped,
     };
     for (libvlc_event_e ev : k_events)
+    {
         libvlc_event_attach(em, ev, cb, this);
+    }
 }
 
 // ── transport ────────────────────────────────────────────────────────────────
@@ -450,25 +503,33 @@ void VlcPlayer::AttachEvents()
 void VlcPlayer::Play()
 {
     if (m_mp)
+    {
         libvlc_media_player_play(static_cast<libvlc_media_player_t *>(m_mp));
+    }
 }
 
 void VlcPlayer::Pause()
 {
     if (m_mp)
+    {
         libvlc_media_player_set_pause(static_cast<libvlc_media_player_t *>(m_mp), 1);
+    }
 }
 
 void VlcPlayer::Stop()
 {
     if (m_mp)
+    {
         libvlc_media_player_stop(static_cast<libvlc_media_player_t *>(m_mp));
+    }
 }
 
 void VlcPlayer::SetPaused(bool paused)
 {
     if (m_mp)
+    {
         libvlc_media_player_set_pause(static_cast<libvlc_media_player_t *>(m_mp), paused ? 1 : 0);
+    }
 }
 
 bool VlcPlayer::IsPlaying() const
@@ -490,7 +551,9 @@ void VlcPlayer::UpdateFrame()
         return;
     }
     if (!m_frame_dirty || m_texture.is_null() || m_image.is_null())
+    {
         return;
+    }
     m_image->set_data(m_width, m_height, false, Image::FORMAT_RGBA8, m_shared);
     m_texture->update(m_image);
     m_frame_dirty = false;
@@ -512,8 +575,8 @@ int64_t VlcPlayer::GetFrameCount() const
     return m_frame_count;
 }
 
-unsigned VlcPlayer::CbFormat(void **opaque, char *chroma, unsigned *width,
-                              unsigned *height, unsigned *pitches, unsigned *lines)
+unsigned VlcPlayer::CbFormat(void **opaque, char *chroma, unsigned *width, unsigned *height, unsigned *pitches,
+                             unsigned *lines)
 {
     VlcPlayer *self = static_cast<VlcPlayer *>(*opaque);
     unsigned w = *width;
@@ -581,8 +644,7 @@ void VlcPlayer::CbEvent(const void *event, void *data)
         self->call_deferred("emit_signal", "error");
         break;
     case libvlc_MediaPlayerBuffering:
-        self->call_deferred("emit_signal", "buffering",
-                            ev->u.media_player_buffering.new_cache);
+        self->call_deferred("emit_signal", "buffering", ev->u.media_player_buffering.new_cache);
         break;
     case libvlc_MediaPlayerPlaying:
         self->call_deferred("emit_signal", "playing");
@@ -600,20 +662,42 @@ void VlcPlayer::CbEvent(const void *event, void *data)
 void VlcPlayer::Navigate(int mode)
 {
     if (m_mp)
+    {
         libvlc_media_player_navigate(static_cast<libvlc_media_player_t *>(m_mp), (unsigned)mode);
+    }
 }
 
-void VlcPlayer::MenuUp() { Navigate(libvlc_navigate_up); }
-void VlcPlayer::MenuDown() { Navigate(libvlc_navigate_down); }
-void VlcPlayer::MenuLeft() { Navigate(libvlc_navigate_left); }
-void VlcPlayer::MenuRight() { Navigate(libvlc_navigate_right); }
-void VlcPlayer::MenuActivate() { Navigate(libvlc_navigate_activate); }
-void VlcPlayer::MenuPopup() { Navigate(libvlc_navigate_popup); }
+void VlcPlayer::MenuUp()
+{
+    Navigate(libvlc_navigate_up);
+}
+void VlcPlayer::MenuDown()
+{
+    Navigate(libvlc_navigate_down);
+}
+void VlcPlayer::MenuLeft()
+{
+    Navigate(libvlc_navigate_left);
+}
+void VlcPlayer::MenuRight()
+{
+    Navigate(libvlc_navigate_right);
+}
+void VlcPlayer::MenuActivate()
+{
+    Navigate(libvlc_navigate_activate);
+}
+void VlcPlayer::MenuPopup()
+{
+    Navigate(libvlc_navigate_popup);
+}
 
 void VlcPlayer::GoToMenu()
 {
     if (!m_mp)
+    {
         return;
+    }
     libvlc_media_player_t *mp = static_cast<libvlc_media_player_t *>(m_mp);
     // Find the first title flagged as a menu and jump to it — that returns the
     // dvdnav VM to the disc menu from anywhere in playback. (Navigate(popup)
@@ -634,27 +718,37 @@ void VlcPlayer::GoToMenu()
         libvlc_title_descriptions_release(titles, n);
     }
     if (menu_title >= 0)
+    {
         libvlc_media_player_set_title(mp, menu_title);
+    }
     else
-        libvlc_media_player_navigate(mp, libvlc_navigate_popup);   // fallback
+    {
+        libvlc_media_player_navigate(mp, libvlc_navigate_popup); // fallback
+    }
 }
 
 void VlcPlayer::NextChapter()
 {
     if (m_mp)
+    {
         libvlc_media_player_next_chapter(static_cast<libvlc_media_player_t *>(m_mp));
+    }
 }
 
 void VlcPlayer::PrevChapter()
 {
     if (m_mp)
+    {
         libvlc_media_player_previous_chapter(static_cast<libvlc_media_player_t *>(m_mp));
+    }
 }
 
 void VlcPlayer::SetChapter(int chapter)
 {
     if (m_mp)
+    {
         libvlc_media_player_set_chapter(static_cast<libvlc_media_player_t *>(m_mp), chapter);
+    }
 }
 
 int VlcPlayer::GetChapter() const
@@ -670,7 +764,9 @@ int VlcPlayer::GetChapterCount() const
 void VlcPlayer::SetTitle(int title)
 {
     if (m_mp)
+    {
         libvlc_media_player_set_title(static_cast<libvlc_media_player_t *>(m_mp), title);
+    }
 }
 
 int VlcPlayer::GetTitle() const
@@ -686,18 +782,24 @@ int VlcPlayer::GetTitleCount() const
 bool VlcPlayer::IsInMenu() const
 {
     if (!m_mp)
+    {
         return false;
+    }
     libvlc_media_player_t *mp = static_cast<libvlc_media_player_t *>(m_mp);
     int title = libvlc_media_player_get_title(mp);
     if (title < 0)
+    {
         return false;
+    }
     libvlc_title_description_t **titles = nullptr;
     int n = libvlc_media_player_get_full_title_descriptions(mp, &titles);
     bool menu = false;
     if (n > 0 && titles)
     {
         if (title < n && titles[title])
+        {
             menu = (titles[title]->i_flags & libvlc_title_menu) != 0;
+        }
         libvlc_title_descriptions_release(titles, n);
     }
     return menu;
@@ -713,7 +815,9 @@ double VlcPlayer::GetPosition() const
 void VlcPlayer::SetPosition(double pos)
 {
     if (m_mp)
+    {
         libvlc_media_player_set_position(static_cast<libvlc_media_player_t *>(m_mp), (float)pos);
+    }
 }
 
 int64_t VlcPlayer::GetLength() const
@@ -725,16 +829,24 @@ int64_t VlcPlayer::ProbeLengthMs(const String &path, int timeout_ms)
 {
     EnsureInstance();
     if (!m_vlc)
+    {
         return -1;
+    }
     String p = path.replace("\\", "/");
     if (has_uri_scheme(p))
+    {
         return -1;
+    }
     if (!p.begins_with("/"))
+    {
         p = String("/") + p;
+    }
     const String mrl = String("file://") + p;
     libvlc_media_t *media = libvlc_media_new_location(static_cast<libvlc_instance_t *>(m_vlc), mrl.utf8().get_data());
     if (!media)
+    {
         return -1;
+    }
     const int budget = timeout_ms > 0 ? timeout_ms : 3000;
     if (libvlc_media_parse_with_options(media, libvlc_media_parse_local, budget) != 0)
     {
@@ -744,14 +856,20 @@ int64_t VlcPlayer::ProbeLengthMs(const String &path, int timeout_ms)
     // The preparser runs on libVLC's own thread; its status leaves 0 when it is done, failed, skipped or timed out.
     const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(budget + 250);
     libvlc_media_parsed_status_t status = static_cast<libvlc_media_parsed_status_t>(0);
-    while ((status = libvlc_media_get_parsed_status(media)) == static_cast<libvlc_media_parsed_status_t>(0)
-           && std::chrono::steady_clock::now() < until)
+    while ((status = libvlc_media_get_parsed_status(media)) == static_cast<libvlc_media_parsed_status_t>(0) &&
+           std::chrono::steady_clock::now() < until)
+    {
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
     int64_t ms = -1;
     if (status == libvlc_media_parsed_status_done)
+    {
         ms = libvlc_media_get_duration(media);
+    }
     else
+    {
         libvlc_media_parse_stop(media);
+    }
     libvlc_media_release(media);
     return ms > 0 ? ms : -1;
 }
@@ -764,7 +882,9 @@ int64_t VlcPlayer::GetTime() const
 void VlcPlayer::SetVolume(int volume)
 {
     if (m_mp)
+    {
         libvlc_audio_set_volume(static_cast<libvlc_media_player_t *>(m_mp), volume);
+    }
 }
 
 /// Playback rate, 1.0 being the media's own speed. Remembered rather than only
@@ -776,26 +896,37 @@ void VlcPlayer::SetVolume(int volume)
 void VlcPlayer::SetRate(float rate)
 {
     if (rate <= 0.0f)
+    {
         return;
+    }
     m_rate = rate;
     if (m_mp)
+    {
         libvlc_media_player_set_rate(static_cast<libvlc_media_player_t *>(m_mp), rate);
+    }
 }
-
 
 /// What the PLAYER reports, not what was asked for -- the two differ when a demux
 /// will not do the rate.
 float VlcPlayer::GetRate() const
 {
     if (!m_mp)
+    {
         return m_rate;
+    }
     return libvlc_media_player_get_rate(static_cast<libvlc_media_player_t *>(m_mp));
 }
 
 // ── Godot-routed audio ───────────────────────────────────────────────────────
 
-int VlcPlayer::GetAudioRate() const { return m_audio_rate; }
-int VlcPlayer::GetAudioChannels() const { return m_audio_channels; }
+int VlcPlayer::GetAudioRate() const
+{
+    return m_audio_rate;
+}
+int VlcPlayer::GetAudioChannels() const
+{
+    return m_audio_channels;
+}
 
 // Depth the ring is capped at when a source stamps no usable Play dates. Purely
 // a ratchet Stop: with no timestamps there is nothing to align against.
@@ -810,7 +941,9 @@ void VlcPlayer::CbAudioPlay(void *data, const void *samples, unsigned count, int
     std::lock_guard<std::mutex> lock(self->m_audio_mutex);
     size_t cap = self->m_audio_ring.size();
     if (cap == 0)
+    {
         return;
+    }
 
     // pts is when these samples should be heard, on the clock the video output
     // schedules pictures against. Anchor it to the frame index the block starts
@@ -831,7 +964,9 @@ void VlcPlayer::CbAudioPlay(void *data, const void *samples, unsigned count, int
         self->m_audio_ring[self->m_audio_tail] = pcm[i];
         self->m_audio_tail = (self->m_audio_tail + 1) % cap;
         if (self->m_audio_count < cap)
+        {
             self->m_audio_count++;
+        }
         else
         {
             self->m_audio_head = (self->m_audio_head + 1) % cap; // overwrite oldest
@@ -858,7 +993,9 @@ int VlcPlayer::GetAudioBacklogMs() const
 {
     std::lock_guard<std::mutex> lock(m_audio_mutex);
     if (m_audio_channels < 1 || m_audio_rate < 1)
+    {
         return 0;
+    }
     return (int)((m_audio_count / (size_t)m_audio_channels) * 1000 / (size_t)m_audio_rate);
 }
 
@@ -866,9 +1003,10 @@ int VlcPlayer::GetAudioLeadMs() const
 {
     std::lock_guard<std::mutex> lock(m_audio_mutex);
     if (!m_pts_anchored || m_audio_rate < 1)
+    {
         return 0;
-    const int64_t head_pts =
-        m_anchor_pts - (m_anchor_index - m_frames_out) * 1000000 / m_audio_rate;
+    }
+    const int64_t head_pts = m_anchor_pts - (m_anchor_index - m_frames_out) * 1000000 / m_audio_rate;
     return (int)((head_pts - libvlc_clock()) / 1000);
 }
 
@@ -889,11 +1027,15 @@ PackedVector2Array VlcPlayer::ReadAudio(int max_frames)
     PackedVector2Array out;
     int ch = m_audio_channels;
     if (ch < 1 || max_frames <= 0)
+    {
         return out;
+    }
     std::lock_guard<std::mutex> lock(m_audio_mutex);
     size_t cap = m_audio_ring.size();
     if (cap == 0)
+    {
         return out;
+    }
     int frames_avail = (int)(m_audio_count / (size_t)ch);
 
     // Serve each sample at its Play date, not at some chosen queue depth.
@@ -923,12 +1065,15 @@ PackedVector2Array VlcPlayer::ReadAudio(int max_frames)
     // this application rather than of the media, and what SetAudioLeadMs is
     // for.
     const int64_t lead_target = (int64_t)m_audio_lead_ms * 1000;
-    const int64_t slack = 20000;   // 20 ms, far inside anything perceptible
+    const int64_t slack = 20000; // 20 ms, far inside anything perceptible
 
-    auto discard = [&](int n) {
+    auto discard = [&](int n)
+    {
         n = std::min(n, frames_avail);
         if (n <= 0)
+        {
             return;
+        }
         m_audio_head = (m_audio_head + (size_t)n * (size_t)ch) % cap;
         m_audio_count -= (size_t)n * (size_t)ch;
         m_frames_out += n;
@@ -937,13 +1082,16 @@ PackedVector2Array VlcPlayer::ReadAudio(int max_frames)
 
     if (m_pts_anchored)
     {
-        const int64_t head_pts =
-            m_anchor_pts - (m_anchor_index - m_frames_out) * 1000000 / m_audio_rate;
+        const int64_t head_pts = m_anchor_pts - (m_anchor_index - m_frames_out) * 1000000 / m_audio_rate;
         const int64_t lead = head_pts - libvlc_clock();
         if (lead > lead_target + slack)
-            return out;   // ahead of the picture: let the clock come to us
+        {
+            return out; // ahead of the picture: let the clock come to us
+        }
         if (lead < lead_target - slack)
+        {
             discard((int)(((lead_target - lead) * m_audio_rate) / 1000000));
+        }
     }
     else if (frames_avail > (kFallbackLeadMs + 50) * m_audio_rate / 1000)
     {
@@ -953,7 +1101,9 @@ PackedVector2Array VlcPlayer::ReadAudio(int max_frames)
 
     int frames = std::min(max_frames, frames_avail);
     if (frames <= 0)
+    {
         return out;
+    }
     out.resize(frames);
     Vector2 *w = out.ptrw();
     for (int f = 0; f < frames; f++)
@@ -967,7 +1117,9 @@ PackedVector2Array VlcPlayer::ReadAudio(int max_frames)
             m_audio_head = (m_audio_head + 1) % cap;
         }
         for (int c = 2; c < ch; c++) // discard extra channels (we request stereo)
+        {
             m_audio_head = (m_audio_head + 1) % cap;
+        }
         w[f] = Vector2((float)l / 32768.0f, (float)r / 32768.0f);
         m_audio_count -= (size_t)ch;
     }
@@ -994,24 +1146,31 @@ static Array vlc_desc_to_array(libvlc_track_description_t *t)
 Array VlcPlayer::GetAudioTracks() const
 {
     if (!m_mp)
+    {
         return Array();
+    }
     libvlc_media_player_t *mp = static_cast<libvlc_media_player_t *>(m_mp);
     libvlc_track_description_t *t = libvlc_audio_get_track_description(mp);
     Array a = vlc_desc_to_array(t);
     if (t)
+    {
         libvlc_track_description_list_release(t);
+    }
     return a;
 }
 
 // A FourCC as its four characters (VLC stores them little-endian: 'h264').
 static String fourcc_text(uint32_t c)
 {
-    char s[5] = {
-        static_cast<char>(c & 0xff), static_cast<char>((c >> 8) & 0xff),
-        static_cast<char>((c >> 16) & 0xff), static_cast<char>((c >> 24) & 0xff), 0 };
+    char s[5] = {static_cast<char>(c & 0xff), static_cast<char>((c >> 8) & 0xff), static_cast<char>((c >> 16) & 0xff),
+                 static_cast<char>((c >> 24) & 0xff), 0};
     for (int i = 0; i < 4; ++i)
+    {
         if (s[i] < 32 || s[i] > 126)
+        {
             s[i] = '?';
+        }
+    }
     return String(s).strip_edges();
 }
 
@@ -1019,12 +1178,16 @@ Dictionary VlcPlayer::GetMediaInfo() const
 {
     Dictionary out;
     if (!m_mp)
+    {
         return out;
+    }
     libvlc_media_player_t *mp = static_cast<libvlc_media_player_t *>(m_mp);
     // get_media retains; released below.
     libvlc_media_t *media = libvlc_media_player_get_media(mp);
     if (!media)
+    {
         return out;
+    }
 
     libvlc_media_track_t **tracks = nullptr;
     const unsigned count = libvlc_media_tracks_get(media, &tracks);
@@ -1033,7 +1196,9 @@ Dictionary VlcPlayer::GetMediaInfo() const
     {
         const libvlc_media_track_t *t = tracks[i];
         if (!t)
+        {
             continue;
+        }
         Dictionary d;
         d["id"] = t->i_id;
         d["codec"] = fourcc_text(t->i_codec);
@@ -1074,7 +1239,9 @@ Dictionary VlcPlayer::GetMediaInfo() const
         list.push_back(d);
     }
     if (tracks)
+    {
         libvlc_media_tracks_release(tracks, count);
+    }
     out["tracks"] = list;
 
     libvlc_media_stats_t stats = {};
@@ -1105,18 +1272,24 @@ int VlcPlayer::GetAudioTrack() const
 void VlcPlayer::SetAudioTrack(int id)
 {
     if (m_mp)
+    {
         libvlc_audio_set_track(static_cast<libvlc_media_player_t *>(m_mp), id);
+    }
 }
 
 Array VlcPlayer::GetSubtitleTracks() const
 {
     if (!m_mp)
+    {
         return Array();
+    }
     libvlc_media_player_t *mp = static_cast<libvlc_media_player_t *>(m_mp);
     libvlc_track_description_t *t = libvlc_video_get_spu_description(mp);
     Array a = vlc_desc_to_array(t);
     if (t)
+    {
         libvlc_track_description_list_release(t);
+    }
     return a;
 }
 
@@ -1128,7 +1301,9 @@ int VlcPlayer::GetSubtitle() const
 void VlcPlayer::SetSubtitle(int id)
 {
     if (m_mp)
+    {
         libvlc_video_set_spu(static_cast<libvlc_media_player_t *>(m_mp), id);
+    }
 }
 
 // ── bindings ─────────────────────────────────────────────────────────────────
@@ -1200,8 +1375,7 @@ void VlcPlayer::_bind_methods()
     ADD_SIGNAL(MethodInfo("error"));
     ADD_SIGNAL(MethodInfo("playing"));
     ADD_SIGNAL(MethodInfo("stopped"));
-    ADD_SIGNAL(MethodInfo("buffering",
-                          PropertyInfo(Variant::FLOAT, "percent")));
+    ADD_SIGNAL(MethodInfo("buffering", PropertyInfo(Variant::FLOAT, "percent")));
 }
 
 } // namespace Xenu

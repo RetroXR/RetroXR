@@ -35,7 +35,7 @@ constexpr double GATHER_MARGIN = 0.05;
 // faces is cubic in the points.
 constexpr int HULL_MAX_POINTS = 96;
 
-const char *const TYPE_NAME[RopeShape::TYPE_COUNT] = {"box", "sphere", "capsule", "cylinder",
+const char *const TYPE_NAME[RopeShape::TYPE_COUNT] = {"box",    "sphere",  "capsule", "cylinder",
                                                       "convex", "concave", "other"};
 
 // What a shape resource IS, read out of the server once.
@@ -57,20 +57,29 @@ std::unordered_map<int64_t, ShapeData> g_shape_data;
 void hull_planes(const PackedVector3Array &p_points, std::vector<Plane> &r_planes)
 {
     const int n = static_cast<int>(p_points.size());
-    const auto add = [&](const Plane &p_plane) {
+    const auto add = [&](const Plane &p_plane)
+    {
         for (const Plane &have : r_planes)
+        {
             if (have.normal.dot(p_plane.normal) > 0.9995 && std::abs(have.d - p_plane.d) < 1e-4)
+            {
                 return;
+            }
+        }
         r_planes.push_back(p_plane);
     };
     for (int i = 0; i < n; ++i)
+    {
         for (int j = i + 1; j < n; ++j)
+        {
             for (int k = j + 1; k < n; ++k)
             {
                 Vector3 normal = (p_points[j] - p_points[i]).cross(p_points[k] - p_points[i]);
                 const double len = normal.length();
                 if (len < 1e-10)
+                {
                     continue;
+                }
                 normal /= len;
                 const double d = normal.dot(p_points[i]);
                 bool above = false;
@@ -82,9 +91,13 @@ void hull_planes(const PackedVector3Array &p_points, std::vector<Plane> &r_plane
                     below = below || side < -1e-5;
                 }
                 if (above && below)
+                {
                     continue;
+                }
                 add(above ? Plane(-normal, -d) : Plane(normal, d));
             }
+        }
+    }
 }
 
 const ShapeData &shape_data(PhysicsServer3D *ps, const RID &p_shape)
@@ -92,7 +105,9 @@ const ShapeData &shape_data(PhysicsServer3D *ps, const RID &p_shape)
     const int64_t key = p_shape.get_id();
     const auto found = g_shape_data.find(key);
     if (found != g_shape_data.end())
+    {
         return found->second;
+    }
     ShapeData s;
     const Variant data = ps->shape_get_data(p_shape);
     const PhysicsServer3D::ShapeType type = ps->shape_get_type(p_shape);
@@ -124,7 +139,9 @@ const ShapeData &shape_data(PhysicsServer3D *ps, const RID &p_shape)
         const PackedVector3Array points = data;
         s.type = RopeShape::CONVEX;
         if (points.size() >= 4 && points.size() <= HULL_MAX_POINTS)
+        {
             hull_planes(points, s.hull);
+        }
         if (s.hull.size() < 4)
         {
             // Too many points, or flat: its bounding box stands in.
@@ -136,9 +153,9 @@ const ShapeData &shape_data(PhysicsServer3D *ps, const RID &p_shape)
                 lo = lo.min(p);
                 hi = hi.max(p);
             }
-            s.hull = {Plane(Vector3(1, 0, 0), hi.x),  Plane(Vector3(-1, 0, 0), -lo.x),
-                      Plane(Vector3(0, 1, 0), hi.y),  Plane(Vector3(0, -1, 0), -lo.y),
-                      Plane(Vector3(0, 0, 1), hi.z),  Plane(Vector3(0, 0, -1), -lo.z)};
+            s.hull = {Plane(Vector3(1, 0, 0), hi.x), Plane(Vector3(-1, 0, 0), -lo.x),
+                      Plane(Vector3(0, 1, 0), hi.y), Plane(Vector3(0, -1, 0), -lo.y),
+                      Plane(Vector3(0, 0, 1), hi.z), Plane(Vector3(0, 0, -1), -lo.z)};
         }
         break;
     }
@@ -247,7 +264,9 @@ bool nearest_local(const RopeShape &s, const Vector3 &p, double &r_d, Vector3 &r
     case RopeShape::CONVEX:
     {
         if (s.hull == nullptr || s.hull->empty())
+        {
             return false;
+        }
         // The face it is furthest outside of (or least far inside). Exact
         // against a face; near an edge the cord stands off a little further
         // than its radius, as from a corner cut square and not round.
@@ -277,8 +296,8 @@ bool nearest_local(const RopeShape &s, const Vector3 &p, double &r_d, Vector3 &r
 // lying over the top was put out sideways, through the panel. It is the face
 // by which the WHOLE piece inside gets out with the least travel. False when
 // no part of the segment is inside.
-bool segment_through(const Plane *p_planes, int p_count, const Vector3 &a, const Vector3 &b, double &r_t,
-                     double &r_d, Vector3 &r_q, Vector3 &r_n)
+bool segment_through(const Plane *p_planes, int p_count, const Vector3 &a, const Vector3 &b, double &r_t, double &r_d,
+                     Vector3 &r_q, Vector3 &r_n)
 {
     // The part of the segment inside every plane.
     double t0 = 0.0;
@@ -289,13 +308,21 @@ bool segment_through(const Plane *p_planes, int p_count, const Vector3 &a, const
         const double da = p_planes[k].normal.dot(a) - p_planes[k].d;
         const double db = p_planes[k].normal.dot(b) - p_planes[k].d;
         if (da > 0.0 && db > 0.0)
+        {
             return false;
+        }
         if (da > 0.0)
+        {
             t0 = std::max(t0, da / (da - db));
+        }
         else if (db > 0.0)
+        {
             t1 = std::min(t1, da / (da - db));
+        }
         if (t0 >= t1)
+        {
             return false;
+        }
     }
     const Vector3 in0 = a + ab * t0;
     const Vector3 in1 = a + ab * t1;
@@ -316,7 +343,9 @@ bool segment_through(const Plane *p_planes, int p_count, const Vector3 &a, const
         }
     }
     if (face < 0 || least < 1e-7)
+    {
         return false;
+    }
     r_t = at_first ? t0 : t1;
     r_n = p_planes[face].normal;
     r_d = -least;
@@ -333,7 +362,9 @@ bool rope_nearest_on_shape(const RopeShape &p_shape, const Vector3 &p_world, Rop
     Vector3 q;
     Vector3 n;
     if (!nearest_local(p_shape, local, d, q, n))
+    {
         return false;
+    }
     r_out.distance = d * p_shape.scale;
     r_out.point = p_shape.to_world.xform(q * p_shape.scale);
     r_out.normal = p_shape.to_world.basis.xform(n);
@@ -343,8 +374,8 @@ bool rope_nearest_on_shape(const RopeShape &p_shape, const Vector3 &p_world, Rop
 // Every shape here is convex, so the distance from the shape is a convex
 // function along the segment and stepping between "nearest point of the shape"
 // and "nearest point of the segment to that" walks down to its one minimum.
-bool rope_segment_nearest_on_shape(const RopeShape &p_shape, const Vector3 &p_a, const Vector3 &p_b,
-                                   double &r_t, RopeNearest &r_out)
+bool rope_segment_nearest_on_shape(const RopeShape &p_shape, const Vector3 &p_a, const Vector3 &p_b, double &r_t,
+                                   RopeNearest &r_out)
 {
     const Vector3 a = p_shape.to_local.xform(p_a) / p_shape.scale;
     const Vector3 b = p_shape.to_local.xform(p_b) / p_shape.scale;
@@ -358,22 +389,30 @@ bool rope_segment_nearest_on_shape(const RopeShape &p_shape, const Vector3 &p_a,
     if (p_shape.type == RopeShape::BOX)
     {
         const Vector3 h = p_shape.size;
-        const Plane faces[6] = {Plane(Vector3(1, 0, 0), h.x),  Plane(Vector3(-1, 0, 0), h.x),
-                                Plane(Vector3(0, 1, 0), h.y),  Plane(Vector3(0, -1, 0), h.y),
-                                Plane(Vector3(0, 0, 1), h.z),  Plane(Vector3(0, 0, -1), h.z)};
+        const Plane faces[6] = {Plane(Vector3(1, 0, 0), h.x), Plane(Vector3(-1, 0, 0), h.x),
+                                Plane(Vector3(0, 1, 0), h.y), Plane(Vector3(0, -1, 0), h.y),
+                                Plane(Vector3(0, 0, 1), h.z), Plane(Vector3(0, 0, -1), h.z)};
         through = segment_through(faces, 6, a, b, t, d, q, n);
     }
     else if (p_shape.type == RopeShape::CONVEX && p_shape.hull != nullptr && !p_shape.hull->empty())
+    {
         through = segment_through(p_shape.hull->data(), static_cast<int>(p_shape.hull->size()), a, b, t, d, q, n);
+    }
     for (int step = 0; step < 10 && !through; ++step)
     {
         if (!nearest_local(p_shape, a + ab * t, d, q, n))
+        {
             return false;
+        }
         if (d <= 0.0 || length_sq < 1e-12)
+        {
             break;
+        }
         const double next = CLAMP((q - a).dot(ab) / length_sq, 0.0, 1.0);
         if (std::abs(next - t) < 1e-4)
+        {
             break;
+        }
         t = next;
     }
     r_t = t;
@@ -389,12 +428,14 @@ bool rope_segment_nearest_on_shape(const RopeShape &p_shape, const Vector3 &p_a,
 // out on the wrong side): it is put back out by the face it crossed. Walked in
 // steps no longer than p_step, so a fast point cannot step clean over a panel.
 // False when it never touched, or began inside already.
-bool rope_way_in(const RopeShape &p_shape, const Vector3 &p_from, const Vector3 &p_to, double p_step,
-                 double p_touch, RopeNearest &r_out)
+bool rope_way_in(const RopeShape &p_shape, const Vector3 &p_from, const Vector3 &p_to, double p_step, double p_touch,
+                 RopeNearest &r_out)
 {
     RopeNearest was;
     if (!rope_nearest_on_shape(p_shape, p_from, was) || was.distance < 0.0)
+    {
         return false;
+    }
     const double travel = p_from.distance_to(p_to);
     const int steps = CLAMP(static_cast<int>(std::ceil(travel / std::max(p_step, 1e-4))), 1, 24);
     RopeNearest now;
@@ -402,7 +443,9 @@ bool rope_way_in(const RopeShape &p_shape, const Vector3 &p_from, const Vector3 
     {
         const Vector3 at = p_from.lerp(p_to, static_cast<double>(k) / steps);
         if (!rope_nearest_on_shape(p_shape, at, now))
+        {
             return false;
+        }
         if (now.distance < p_touch)
         {
             // The last place it was clear of the surface says which face.
@@ -421,16 +464,22 @@ void VerletRope::GatherShapes(PhysicsDirectSpaceState3D *p_space)
     m_near.clear();
     PhysicsServer3D *ps = PhysicsServer3D::get_singleton();
     if (ps == nullptr || p_space == nullptr || m_points.empty() || m_surface_collision_mask == 0)
+    {
         return;
+    }
     if (!m_gather_box.is_valid())
+    {
         m_gather_box = ps->box_shape_create();
+    }
     if (m_gather_query.is_null())
     {
         m_gather_query.instantiate();
         m_gather_query->set_shape_rid(m_gather_box);
         m_gather_query->set_collision_mask(m_surface_collision_mask);
         if (m_ray_query.is_valid())
+        {
             m_gather_query->set_exclude(m_ray_query->get_exclude());
+        }
     }
 
     Vector3 lo = m_points[0];
@@ -464,10 +513,14 @@ void VerletRope::GatherShapes(PhysicsDirectSpaceState3D *p_space)
         const RID body = hit["rid"];
         const int index = hit["shape"];
         if (!body.is_valid())
+        {
             continue;
+        }
         const RID shape = ps->body_get_shape(body, index);
         if (!shape.is_valid())
+        {
             continue;
+        }
         const ShapeData &data = shape_data(ps, shape);
         RopeShape s;
         s.type = data.type;
@@ -514,9 +567,9 @@ void VerletRope::GatherShapes(PhysicsDirectSpaceState3D *p_space)
             extent *= s.scale;
             const Basis &m = frame.basis;
             const Vector3 world_extent(
-                    std::abs(m[0][0]) * extent.x + std::abs(m[0][1]) * extent.y + std::abs(m[0][2]) * extent.z,
-                    std::abs(m[1][0]) * extent.x + std::abs(m[1][1]) * extent.y + std::abs(m[1][2]) * extent.z,
-                    std::abs(m[2][0]) * extent.x + std::abs(m[2][1]) * extent.y + std::abs(m[2][2]) * extent.z);
+                std::abs(m[0][0]) * extent.x + std::abs(m[0][1]) * extent.y + std::abs(m[0][2]) * extent.z,
+                std::abs(m[1][0]) * extent.x + std::abs(m[1][1]) * extent.y + std::abs(m[1][2]) * extent.z,
+                std::abs(m[2][0]) * extent.x + std::abs(m[2][1]) * extent.y + std::abs(m[2][2]) * extent.z);
             const Vector3 grow(reach, reach, reach);
             s.lo = frame.origin - world_extent - grow;
             s.hi = frame.origin + world_extent + grow;
@@ -536,7 +589,9 @@ void VerletRope::ContactsFromShapes()
     std::fill(m_c_flags.begin(), m_c_flags.end(), 0);
     std::fill(m_mid_contact.begin(), m_mid_contact.end(), 0);
     if (m_near.empty())
+    {
         return;
+    }
     // A surface this near gets a plane. Well past touching: a plane is a limit
     // and costs nothing until it is met, and one that is only made once the
     // cord already touches is too late for a cord pulled hard, which travels
@@ -547,21 +602,26 @@ void VerletRope::ContactsFromShapes()
     for (int i = 0; i < count; ++i)
     {
         if (m_inv_mass[i] == 0.0f)
+        {
             continue;
+        }
         const Vector3 p = m_points[i];
         double d1 = reach;
         double d2 = reach;
         for (RopeShape &shape : m_near)
         {
-            if (p.x < shape.lo.x || p.y < shape.lo.y || p.z < shape.lo.z || p.x > shape.hi.x ||
-                p.y > shape.hi.y || p.z > shape.hi.z)
+            if (p.x < shape.lo.x || p.y < shape.lo.y || p.z < shape.lo.z || p.x > shape.hi.x || p.y > shape.hi.y ||
+                p.z > shape.hi.z)
+            {
                 continue;
+            }
             if (!rope_nearest_on_shape(shape, p, at))
+            {
                 continue;
+            }
             // Inside it, or moved far enough this tick to have gone through
             // it: the face it came in by, not the one it is nearest now.
-            if (have_from && (at.distance < 0.0 ||
-                              m_tick_from[i].distance_squared_to(p) > Rad(i) * Rad(i)))
+            if (have_from && (at.distance < 0.0 || m_tick_from[i].distance_squared_to(p) > Rad(i) * Rad(i)))
             {
                 RopeNearest in;
                 if (rope_way_in(shape, m_tick_from[i], p, Rad(i), Rad(i), in))
@@ -572,9 +632,13 @@ void VerletRope::ContactsFromShapes()
                 }
             }
             if (at.distance >= d2)
+            {
                 continue;
+            }
             if (at.distance < Rad(i) * 1.3)
+            {
                 shape.touched = true;
+            }
             if (at.distance < d1)
             {
                 // The old first becomes the second, if it faces another way.
@@ -604,7 +668,9 @@ void VerletRope::ContactsFromShapes()
         const int ia = m_seg_a[s];
         const int ib = m_seg_b[s];
         if (m_inv_mass[ia] + m_inv_mass[ib] == 0.0f)
+        {
             continue;
+        }
         const Vector3 a = m_points[ia];
         const Vector3 b = m_points[ib];
         const Vector3 lo = a.min(b);
@@ -613,17 +679,22 @@ void VerletRope::ContactsFromShapes()
         double d2 = reach;
         for (RopeShape &shape : m_near)
         {
-            if (hi.x < shape.lo.x || hi.y < shape.lo.y || hi.z < shape.lo.z || lo.x > shape.hi.x ||
-                lo.y > shape.hi.y || lo.z > shape.hi.z)
+            if (hi.x < shape.lo.x || hi.y < shape.lo.y || hi.z < shape.lo.z || lo.x > shape.hi.x || lo.y > shape.hi.y ||
+                lo.z > shape.hi.z)
+            {
                 continue;
+            }
             double t = 0.5;
             if (!rope_segment_nearest_on_shape(shape, a, b, t, at))
+            {
                 continue;
+            }
             // At an end of the segment the particle there has it already
             // (unless the segment is INSIDE: then the end is the deep one).
-            if (at.distance >= 0.0 &&
-                ((t < 0.02 && m_inv_mass[ia] != 0.0f) || (t > 0.98 && m_inv_mass[ib] != 0.0f)))
+            if (at.distance >= 0.0 && ((t < 0.02 && m_inv_mass[ia] != 0.0f) || (t > 0.98 && m_inv_mass[ib] != 0.0f)))
+            {
                 continue;
+            }
             if (have_from && at.distance < 0.0 && shape.type != RopeShape::BOX && shape.type != RopeShape::CONVEX)
             {
                 // That point of the segment is inside: by the face it crossed.
@@ -646,14 +717,18 @@ void VerletRope::ContactsFromShapes()
             // way the first does, and asking a box's twelve edges each for
             // itself. The thin panel under a slow pull depends on this as it
             // is; the same panel under a yank is still lost.)
-            const auto offer = [&](double p_t, const RopeNearest &p_at) {
+            const auto offer = [&](double p_t, const RopeNearest &p_at)
+            {
                 if (p_at.distance >= d2)
+                {
                     return;
+                }
                 if (p_at.distance < SegRad(s) * 1.3)
+                {
                     shape.touched = true;
-                const bool apart = (m_mid_contact[s] & 1) &&
-                                   (m_mid_contact_normal[s].dot(p_at.normal) < 0.9 ||
-                                    std::abs(m_mid_contact_t[s] - p_t) > 0.3);
+                }
+                const bool apart = (m_mid_contact[s] & 1) && (m_mid_contact_normal[s].dot(p_at.normal) < 0.9 ||
+                                                              std::abs(m_mid_contact_t[s] - p_t) > 0.3);
                 if (p_at.distance < d1)
                 {
                     if (apart)
@@ -683,10 +758,14 @@ void VerletRope::ContactsFromShapes()
             for (const double toward : {0.15, 0.85})
             {
                 if (std::abs(toward - t) < 0.3)
+                {
                     continue;
+                }
                 RopeNearest there;
                 if (rope_nearest_on_shape(shape, a.lerp(b, toward), there) && there.distance >= 0.0)
+                {
                     offer(toward, there);
+                }
             }
         }
     }
@@ -697,8 +776,12 @@ void VerletRope::RememberSupports()
 {
     m_sleep_supports.clear();
     for (const RopeShape &shape : m_near)
+    {
         if (shape.touched)
+        {
             m_sleep_supports.push_back(shape);
+        }
+    }
 }
 
 // Whether the room has changed under a sleeping cord: something it lay on has
@@ -712,14 +795,18 @@ bool VerletRope::ShapesChangedWhileSleeping(PhysicsDirectSpaceState3D *p_space)
         for (const RopeShape &now : m_near)
         {
             if (now.body != was.body || now.shape != was.shape)
+            {
                 continue;
+            }
             still = now.to_world.origin.distance_squared_to(was.to_world.origin) < 1e-6 &&
                     now.to_world.basis.get_column(0).dot(was.to_world.basis.get_column(0)) > 0.99999 &&
                     now.to_world.basis.get_column(1).dot(was.to_world.basis.get_column(1)) > 0.99999;
             break;
         }
         if (!still)
+        {
             return true;
+        }
     }
     // Something new in the cord itself: a body put down on it.
     RopeNearest at;
@@ -727,15 +814,23 @@ bool VerletRope::ShapesChangedWhileSleeping(PhysicsDirectSpaceState3D *p_space)
     {
         bool known = false;
         for (const RopeShape &was : m_sleep_supports)
+        {
             known = known || (was.body == now.body && was.shape == now.shape);
+        }
         if (known)
+        {
             continue;
+        }
         for (size_t i = 0; i < m_points.size(); ++i)
         {
             if (m_inv_mass[i] == 0.0f)
+            {
                 continue;
+            }
             if (rope_nearest_on_shape(now, m_points[i], at) && at.distance < Rad(static_cast<int>(i)) * 0.5)
+            {
                 return true;
+            }
         }
     }
     return false;
@@ -746,10 +841,14 @@ bool VerletRope::ShapesChangedWhileSleeping(PhysicsDirectSpaceState3D *p_space)
 void VerletRope::CensusShapes(PhysicsDirectSpaceState3D *p_space)
 {
     if (++m_census_tick < 90)
+    {
         return;
+    }
     m_census_tick = 0;
     if (m_collision_mode == 0)
+    {
         GatherShapes(p_space);
+    }
     int kinds[RopeShape::TYPE_COUNT] = {};
     int triangles = 0;
     for (const RopeShape &s : m_near)
@@ -759,25 +858,39 @@ void VerletRope::CensusShapes(PhysicsDirectSpaceState3D *p_space)
     }
     String line;
     for (int t = 0; t < RopeShape::TYPE_COUNT; ++t)
+    {
         if (kinds[t] > 0)
+        {
             line += String::num_int64(kinds[t]) + " " + TYPE_NAME[t] + " ";
+        }
+    }
     if (triangles > 0)
+    {
         line += "(" + String::num_int64(triangles) + " triangles) ";
+    }
     if (line.is_empty())
+    {
         line = "nothing ";
+    }
     if (line == m_census_last)
+    {
         return;
+    }
     m_census_last = line;
-    UtilityFunctions::print("[Rope] census ", get_path(), ": ", line, "near ",
-                            static_cast<int>(m_points.size()), " particles");
+    UtilityFunctions::print("[Rope] census ", get_path(), ": ", line, "near ", static_cast<int>(m_points.size()),
+                            " particles");
 }
 
 void VerletRope::FreeGatherShape()
 {
     if (!m_gather_box.is_valid())
+    {
         return;
+    }
     if (PhysicsServer3D *ps = PhysicsServer3D::get_singleton())
+    {
         ps->free_rid(m_gather_box);
+    }
     m_gather_box = RID();
 }
 

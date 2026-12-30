@@ -37,8 +37,8 @@ using namespace MetaXRAudio;
 namespace
 {
 constexpr uint32_t RATE = 48000;
-constexpr uint32_t BLK  = 256;
-constexpr double   PI   = 3.14159265358979323846;
+constexpr uint32_t BLK = 256;
+constexpr double PI = 3.14159265358979323846;
 
 // ---------------------------------------------------------------------------
 // A Game Boy-ish source: two pulse channels and a noise channel, 4-bit output.
@@ -48,11 +48,11 @@ constexpr double   PI   = 3.14159265358979323846;
 struct GameBoy
 {
     uint32_t rng = 0x7f2b;
-    double   t   = 0.0;
+    double t = 0.0;
 
     // A short loop in semitones from A4, 0 = rest. Deliberately simple.
-    static constexpr int kMelody[16] = { 9, 12, 16, 12, 9, 12, 16, 19, 21, 19, 16, 12, 9, 7, 9, 0 };
-    static constexpr int kBass[8]    = { -3, -3, 2, 2, -6, -6, -1, -1 };
+    static constexpr int kMelody[16] = {9, 12, 16, 12, 9, 12, 16, 19, 21, 19, 16, 12, 9, 7, 9, 0};
+    static constexpr int kBass[8] = {-3, -3, 2, 2, -6, -6, -1, -1};
 
     // Oscillators are fixed-point on purpose. An earlier float version compared
     // a double phase against a duty threshold, and a last-bit difference in the
@@ -66,13 +66,11 @@ struct GameBoy
     // Q32 phase increments for semitones -12..+24 relative to A4, frozen so the
     // synth contains no libm at all and is bit-identical on every platform.
     static constexpr uint32_t kInc[37] = {
-        19685267u, 20855814u, 22095965u, 23409859u, 24801882u, 26276679u,
-        27839171u, 29494575u, 31248413u, 33106541u, 35075158u, 37160835u,
-        39370534u, 41711627u, 44191930u, 46819719u, 49603764u, 52553357u,
-        55678342u, 58989149u, 62496826u, 66213081u, 70150316u, 74321671u,
-        78741067u, 83423255u, 88383859u, 93639437u, 99207528u, 105106715u,
-        111356685u, 117978298u, 124993653u, 132426162u, 140300631u, 148643341u,
-        157482134u,
+        19685267u,  20855814u,  22095965u,  23409859u,  24801882u,  26276679u,  27839171u,  29494575u,
+        31248413u,  33106541u,  35075158u,  37160835u,  39370534u,  41711627u,  44191930u,  46819719u,
+        49603764u,  52553357u,  55678342u,  58989149u,  62496826u,  66213081u,  70150316u,  74321671u,
+        78741067u,  83423255u,  88383859u,  93639437u,  99207528u,  105106715u, 111356685u, 117978298u,
+        124993653u, 132426162u, 140300631u, 148643341u, 157482134u,
     };
     static constexpr int kIncBase = -12;
     static uint32_t Inc(int semis) { return kInc[semis - kIncBase]; }
@@ -87,7 +85,7 @@ struct GameBoy
     float Next()
     {
         constexpr uint32_t kBeatSamples = (uint32_t)(0.14 * RATE);
-        const uint32_t step_i  = sample_i / kBeatSamples;
+        const uint32_t step_i = sample_i / kBeatSamples;
         const uint32_t in_beat = sample_i - step_i * kBeatSamples;
         const int lead = kMelody[step_i % 16];
         const int bass = kBass[(step_i / 2) % 8];
@@ -129,7 +127,7 @@ constexpr int GameBoy::kBass[8];
 struct WallOcclusion
 {
     float z1 = 0.0f, z2 = 0.0f;
-    float cutoff_norm = 1.0f;   // 1.0 = open, smaller = more muffled
+    float cutoff_norm = 1.0f; // 1.0 = open, smaller = more muffled
     float loss = 1.0f;
 
     void SetBlocked(bool blocked)
@@ -137,70 +135,100 @@ struct WallOcclusion
         // Muffled but still clearly recognisable through the wall. An earlier,
         // harsher setting (~700 Hz, -9.6 dB) measured out at a 122 Hz spectral
         // centroid, which is mud rather than a room next door.
-        cutoff_norm = blocked ? 0.13f : 1.0f;    // ~2 kHz corner when blocked
-        loss        = blocked ? 0.50f : 1.0f;    // about -6 dB through the wall
+        cutoff_norm = blocked ? 0.13f : 1.0f; // ~2 kHz corner when blocked
+        loss = blocked ? 0.50f : 1.0f;        // about -6 dB through the wall
     }
 
     float Process(float x)
     {
-        z1 += cutoff_norm * (x  - z1);
+        z1 += cutoff_norm * (x - z1);
         z2 += cutoff_norm * (z1 - z2);
         return z2 * loss;
     }
 };
 
-struct Pose { float px, py, pz; float yaw_deg; };
+struct Pose
+{
+    float px, py, pz;
+    float yaw_deg;
+};
 
-void SetListener(ABI& abi, mxra_context* ctx, const Pose& p)
+void SetListener(ABI &abi, mxra_context *ctx, const Pose &p)
 {
     const double y = p.yaw_deg * PI / 180.0;
     mxra_pose lp{};
-    lp.position.x = p.px; lp.position.y = p.py; lp.position.z = p.pz;
+    lp.position.x = p.px;
+    lp.position.y = p.py;
+    lp.position.z = p.pz;
     // yaw 0 looks down -Z (Godot's convention), +yaw turns to the right.
-    lp.forward.x = (float)std::sin(y); lp.forward.y = 0.0f; lp.forward.z = (float)-std::cos(y);
-    lp.up.x = 0.0f; lp.up.y = 1.0f; lp.up.z = 0.0f;
+    lp.forward.x = (float)std::sin(y);
+    lp.forward.y = 0.0f;
+    lp.forward.z = (float)-std::cos(y);
+    lp.up.x = 0.0f;
+    lp.up.y = 1.0f;
+    lp.up.z = 0.0f;
     abi.listener_set_pose(ctx, lp);
 }
 
-void WriteWav(const std::string& path, const std::vector<float>& stereo)
+void WriteWav(const std::string &path, const std::vector<float> &stereo)
 {
-    FILE* f = std::fopen(path.c_str(), "wb");
-    if (!f) { std::printf("  !! cannot write %s\n", path.c_str()); return; }
+    FILE *f = std::fopen(path.c_str(), "wb");
+    if (!f)
+    {
+        std::printf("  !! cannot write %s\n", path.c_str());
+        return;
+    }
     const uint32_t frames = (uint32_t)(stereo.size() / 2), db = frames * 4;
-    auto u32 = [&](uint32_t v){ std::fwrite(&v,4,1,f); };
-    auto u16 = [&](uint16_t v){ std::fwrite(&v,2,1,f); };
-    std::fwrite("RIFF",1,4,f); u32(36+db); std::fwrite("WAVE",1,4,f);
-    std::fwrite("fmt ",1,4,f); u32(16); u16(1); u16(2); u32(RATE); u32(RATE*4); u16(4); u16(16);
-    std::fwrite("data",1,4,f); u32(db);
-    for (float v : stereo) { float c = v < -1 ? -1.f : (v > 1 ? 1.f : v); u16((uint16_t)(int16_t)(c*32767.f)); }
+    auto u32 = [&](uint32_t v) { std::fwrite(&v, 4, 1, f); };
+    auto u16 = [&](uint16_t v) { std::fwrite(&v, 2, 1, f); };
+    std::fwrite("RIFF", 1, 4, f);
+    u32(36 + db);
+    std::fwrite("WAVE", 1, 4, f);
+    std::fwrite("fmt ", 1, 4, f);
+    u32(16);
+    u16(1);
+    u16(2);
+    u32(RATE);
+    u32(RATE * 4);
+    u16(4);
+    u16(16);
+    std::fwrite("data", 1, 4, f);
+    u32(db);
+    for (float v : stereo)
+    {
+        float c = v < -1 ? -1.f : (v > 1 ? 1.f : v);
+        u16((uint16_t)(int16_t)(c * 32767.f));
+    }
     std::fclose(f);
 }
 
 // The Game Boy sits in room A; the listener may be in room A or through the
 // wall in room B. The wall is the plane x = 0.
-constexpr float kGameBoy[3] = { -2.2f, 0.95f, -0.4f };
-bool Blocked(const Pose& l) { return (l.px > 0.0f); }
+constexpr float kGameBoy[3] = {-2.2f, 0.95f, -0.4f};
+bool Blocked(const Pose &l)
+{
+    return (l.px > 0.0f);
+}
 
 // Godot's ATTENUATION_INVERSE_DISTANCE, matching what RetroXR already sets on
 // its emitters. A Game Boy speaker is small, so unit_size is well under a metre.
 constexpr float kUnitSize = 1.2f;
-float DistanceGain(const Pose& l)
+float DistanceGain(const Pose &l)
 {
-    const float dx = kGameBoy[0]-l.px, dy = kGameBoy[1]-l.py, dz = kGameBoy[2]-l.pz;
-    const float d = std::sqrt(dx*dx + dy*dy + dz*dz);
+    const float dx = kGameBoy[0] - l.px, dy = kGameBoy[1] - l.py, dz = kGameBoy[2] - l.pz;
+    const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
     return kUnitSize / (d > kUnitSize ? d : kUnitSize);
 }
 
-
 } // namespace
 
-int main(int argc, char** argv)
+int main(int argc, char **argv)
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
 #if defined(_WIN32)
-    const char* def = "MetaXRAudioUnity.dll";
+    const char *def = "MetaXRAudioUnity.dll";
 #else
-    const char* def = "./libMetaXRAudioUnity.so";
+    const char *def = "./libMetaXRAudioUnity.so";
 #endif
     // "--hash" prints a checksum of the raw synth output and exits, with no SDK
     // involved. Cross-platform render differences are ambiguous until you know
@@ -212,24 +240,31 @@ int main(int argc, char** argv)
         for (uint32_t i = 0; i < RATE * 6; ++i)
         {
             const float v = gb.Next();
-            uint32_t u; std::memcpy(&u, &v, 4);
-            h ^= u; h *= 1099511628211ull;
+            uint32_t u;
+            std::memcpy(&u, &v, 4);
+            h ^= u;
+            h *= 1099511628211ull;
         }
         std::printf("synth FNV1a = 0x%016llx\n", (unsigned long long)h);
         return 0;
     }
 
-    const char* lib = (argc > 1) ? argv[1] : def;
+    const char *lib = (argc > 1) ? argv[1] : def;
     const std::string prefix = (argc > 2) ? argv[2] : "gb_";
 
     ABI abi;
-    if (!Load(abi, lib)) { std::printf("failed to load %s\n", lib); return 1; }
+    if (!Load(abi, lib))
+    {
+        std::printf("failed to load %s\n", lib);
+        return 1;
+    }
 
     // Yaw convention, derived and then verified against the rendered ILD:
     // forward = (sin y, 0, -cos y), up = +Y, so right = forward x up.
     // At yaw 0 the listener faces -Z and "right" is +X. A source at -X is
     // therefore on the LEFT at yaw 0 and on the RIGHT at yaw 180.
-    auto YawFacing = [](float px, float pz) {
+    auto YawFacing = [](float px, float pz)
+    {
         // Normalise -0.0 to +0.0 before atan2. When the listener shares the
         // source's z the negation yields a negative zero, and atan2(y, -0.0)
         // differs from atan2(y, +0.0) by 180 degrees -- which showed up as the
@@ -243,36 +278,59 @@ int main(int argc, char** argv)
         return (float)(std::atan2((double)(kGameBoy[0] - px), ndz) * 180.0 / PI);
     };
     const float near_x = -1.4f, near_z = -0.4f;
-    const float far_x  = -1.4f, far_z  =  3.6f;
-    const float wall_x =  2.6f, wall_z = -0.4f;
+    const float far_x = -1.4f, far_z = 3.6f;
+    const float wall_x = 2.6f, wall_z = -0.4f;
 
-    struct Scenario { const char* file; const char* desc; Pose pose; };
+    struct Scenario
+    {
+        const char *file;
+        const char *desc;
+        Pose pose;
+    };
     const Scenario scenarios[] = {
-        { "01_facing_it",     "1 m away, looking straight at it",       { near_x, 1.60f, near_z, YawFacing(near_x, near_z) } },
-        { "02_turned_away",   "same spot, turned 180 - it is behind you",{ near_x, 1.60f, near_z, YawFacing(near_x, near_z) + 180.0f } },
-        { "03_on_your_left",  "same spot, it is off to your left",      { near_x, 1.60f, near_z, YawFacing(near_x, near_z) + 90.0f } },
-        { "04_on_your_right", "same spot, it is off to your right",     { near_x, 1.60f, near_z, YawFacing(near_x, near_z) - 90.0f } },
-        { "05_across_room",   "4 m away across the room, looking at it",{ far_x,  1.60f, far_z,  YawFacing(far_x,  far_z ) } },
-        { "06_standing_over", "standing right over it, looking down",   { -2.2f,  1.75f, -0.4f,  0.0f } },
-        { "07_wall_facing",   "next room, through the wall, facing it", { wall_x, 1.60f, wall_z, YawFacing(wall_x, wall_z) } },
-        { "08_wall_turned",   "next room, through the wall, turned away",{ wall_x, 1.60f, wall_z, YawFacing(wall_x, wall_z) + 180.0f } },
+        {"01_facing_it", "1 m away, looking straight at it", {near_x, 1.60f, near_z, YawFacing(near_x, near_z)}},
+        {"02_turned_away",
+         "same spot, turned 180 - it is behind you",
+         {near_x, 1.60f, near_z, YawFacing(near_x, near_z) + 180.0f}},
+        {"03_on_your_left",
+         "same spot, it is off to your left",
+         {near_x, 1.60f, near_z, YawFacing(near_x, near_z) + 90.0f}},
+        {"04_on_your_right",
+         "same spot, it is off to your right",
+         {near_x, 1.60f, near_z, YawFacing(near_x, near_z) - 90.0f}},
+        {"05_across_room", "4 m away across the room, looking at it", {far_x, 1.60f, far_z, YawFacing(far_x, far_z)}},
+        {"06_standing_over", "standing right over it, looking down", {-2.2f, 1.75f, -0.4f, 0.0f}},
+        {"07_wall_facing",
+         "next room, through the wall, facing it",
+         {wall_x, 1.60f, wall_z, YawFacing(wall_x, wall_z)}},
+        {"08_wall_turned",
+         "next room, through the wall, turned away",
+         {wall_x, 1.60f, wall_z, YawFacing(wall_x, wall_z) + 180.0f}},
     };
 
     std::printf("Game Boy positional scenarios\n");
     std::printf("  source at (%.1f, %.2f, %.1f); wall is the plane x = 0\n\n", kGameBoy[0], kGameBoy[1], kGameBoy[2]);
 
-    for (const Scenario& sc : scenarios)
+    for (const Scenario &sc : scenarios)
     {
         mxra_context_params p{};
-        p.size = sizeof(p); p.max_num_sources = 4; p.sample_rate = RATE; p.buffer_length = BLK;
-        mxra_context* ctx = nullptr;
-        if (abi.context_create(&ctx, &p) != MXRA_SUCCESS || !ctx) { std::printf("  ctx failed\n"); continue; }
+        p.size = sizeof(p);
+        p.max_num_sources = 4;
+        p.sample_rate = RATE;
+        p.buffer_length = BLK;
+        mxra_context *ctx = nullptr;
+        if (abi.context_create(&ctx, &p) != MXRA_SUCCESS || !ctx)
+        {
+            std::printf("  ctx failed\n");
+            continue;
+        }
 
         SetListener(abi, ctx, sc.pose);
         // Copy to a local: the SDK reads three floats straight off this pointer,
         // so it must be a real, writable-lifetime array in this frame.
-        const float src[3] = { kGameBoy[0], kGameBoy[1], kGameBoy[2] };
-        abi.source_set_position(ctx, 0, mxra_vector_3f{ src[0], src[1], src[2] });   // set once: repeated calls degrade the arm64 path
+        const float src[3] = {kGameBoy[0], kGameBoy[1], kGameBoy[2]};
+        abi.source_set_position(
+            ctx, 0, mxra_vector_3f{src[0], src[1], src[2]}); // set once: repeated calls degrade the arm64 path
         // The SDK applies no distance law by default (4 m measured the same as
         // 1 m). Of its own modes only 2 attenuates, and far too steeply for a
         // room -- 4.8 m came out at -44 dB, inaudible. So drive distance with
@@ -290,7 +348,10 @@ int main(int argc, char** argv)
         acc.reserve(blocks * BLK * 2);
         for (uint32_t b = 0; b < blocks; ++b)
         {
-            for (uint32_t i = 0; i < BLK; ++i) in[i] = wall.Process(gb.Next());
+            for (uint32_t i = 0; i < BLK; ++i)
+            {
+                in[i] = wall.Process(gb.Next());
+            }
             uint32_t st = 0;
             abi.source_process(ctx, 0, &st, in.data(), out.data(), MXRA_OUTPUT_INTERLEAVED);
             acc.insert(acc.end(), out.begin(), out.end());
@@ -298,10 +359,9 @@ int main(int argc, char** argv)
 
         const std::string path = prefix + sc.file + ".wav";
         WriteWav(path, acc);
-        const float dx = kGameBoy[0]-sc.pose.px, dy = kGameBoy[1]-sc.pose.py, dz = kGameBoy[2]-sc.pose.pz;
-        std::printf("  %-20s %-38s %5.1f m  yaw %+7.1f%s\n", sc.file, sc.desc,
-                    std::sqrt(dx*dx+dy*dy+dz*dz), sc.pose.yaw_deg,
-                    Blocked(sc.pose) ? "  [wall]" : "");
+        const float dx = kGameBoy[0] - sc.pose.px, dy = kGameBoy[1] - sc.pose.py, dz = kGameBoy[2] - sc.pose.pz;
+        std::printf("  %-20s %-38s %5.1f m  yaw %+7.1f%s\n", sc.file, sc.desc, std::sqrt(dx * dx + dy * dy + dz * dz),
+                    sc.pose.yaw_deg, Blocked(sc.pose) ? "  [wall]" : "");
         abi.context_shutdown(ctx);
         abi.context_destroy(ctx);
     }
@@ -311,19 +371,23 @@ int main(int argc, char** argv)
     // value actually changes, which is the rule the Godot voice must enforce.
     {
         mxra_context_params p{};
-        p.size = sizeof(p); p.max_num_sources = 4; p.sample_rate = RATE; p.buffer_length = BLK;
-        mxra_context* ctx = nullptr;
+        p.size = sizeof(p);
+        p.max_num_sources = 4;
+        p.sample_rate = RATE;
+        p.buffer_length = BLK;
+        mxra_context *ctx = nullptr;
         abi.context_create(&ctx, &p);
-        const float src2[3] = { kGameBoy[0], kGameBoy[1], kGameBoy[2] };
-        abi.source_set_position(ctx, 0, mxra_vector_3f{ src2[0], src2[1], src2[2] });
+        const float src2[3] = {kGameBoy[0], kGameBoy[1], kGameBoy[2]};
+        abi.source_set_position(ctx, 0, mxra_vector_3f{src2[0], src2[1], src2[2]});
         abi.source_set_attenuation(ctx, 0, 1, 0.4f, 25.0f);
 
-        GameBoy gb; WallOcclusion wall;
+        GameBoy gb;
+        WallOcclusion wall;
         const double dur = 16.0;
         const uint32_t blocks = (uint32_t)(RATE * dur / BLK);
         std::vector<float> in(BLK), out(BLK * 2), acc;
         acc.reserve(blocks * BLK * 2);
-        Pose last{ 1e9f, 0, 0, 1e9f };
+        Pose last{1e9f, 0, 0, 1e9f};
         for (uint32_t b = 0; b < blocks; ++b)
         {
             const double t = (double)(b * BLK) / RATE, u = t / dur;
@@ -336,7 +400,10 @@ int main(int argc, char** argv)
             SetListener(abi, ctx, l);
             abi.source_set_param(ctx, 0, 0, DistanceGain(l));
             wall.SetBlocked(Blocked(l));
-            for (uint32_t i = 0; i < BLK; ++i) in[i] = wall.Process(gb.Next());
+            for (uint32_t i = 0; i < BLK; ++i)
+            {
+                in[i] = wall.Process(gb.Next());
+            }
             uint32_t st = 0;
             abi.source_process(ctx, 0, &st, in.data(), out.data(), MXRA_OUTPUT_INTERLEAVED);
             acc.insert(acc.end(), out.begin(), out.end());

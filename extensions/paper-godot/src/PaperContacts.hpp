@@ -28,7 +28,7 @@ struct Patch3
 
 class Contacts
 {
-public:
+  public:
     static constexpr double CELL = 0.04;
     static constexpr int MAX_CELLS = 64;
     static constexpr double PAD = 0.000001;
@@ -36,18 +36,18 @@ public:
     void build_3d(const std::vector<Patch3> &patches, double skin)
     {
         clear();
-        for (int i = 0; i < (int)patches.size(); i++) {
+        for (int i = 0; i < (int)patches.size(); i++)
+        {
             const Patch3 &patch = patches[i];
             Vector3 n = patch.normal;
             Vector3 center = patch.center;
             double depth = patch.depth;
             center += n * (real_t)(patch.offset + skin - depth * 0.5 - (double)n.dot(center));
-            Vector3 half = Vector3(
-                    (real_t)std::sqrt(gmax(0.0, 1 - (double)n.x * (double)n.x)),
-                    (real_t)std::sqrt(gmax(0.0, 1 - (double)n.y * (double)n.y)),
-                    (real_t)std::sqrt(gmax(0.0, 1 - (double)n.z * (double)n.z)))
-                    * (real_t)patch.reach
-                + n.abs() * (real_t)depth * (real_t)0.5;
+            Vector3 half = Vector3((real_t)std::sqrt(gmax(0.0, 1 - (double)n.x * (double)n.x)),
+                                   (real_t)std::sqrt(gmax(0.0, 1 - (double)n.y * (double)n.y)),
+                                   (real_t)std::sqrt(gmax(0.0, 1 - (double)n.z * (double)n.z))) *
+                               (real_t)patch.reach +
+                           n.abs() * (real_t)depth * (real_t)0.5;
             insert(i, AABB(center - half, half * (real_t)2).grow((real_t)PAD));
         }
     }
@@ -61,14 +61,16 @@ public:
         auto it = _cells.find(cell(p + _shift));
         const std::vector<int> &nearby = it == _cells.end() ? _empty : it->second;
         if (_large.empty())
+        {
             return nearby;
+        }
         _merged = nearby;
         _merged.insert(_merged.end(), _large.begin(), _large.end());
         std::sort(_merged.begin(), _merged.end());
         return _merged;
     }
 
-private:
+  private:
     struct Key
     {
         int32_t x, y, z;
@@ -78,7 +80,8 @@ private:
     {
         size_t operator()(const Key &k) const
         {
-            return ((size_t)(uint32_t)k.x * 73856093u) ^ ((size_t)(uint32_t)k.y * 19349663u) ^ ((size_t)(uint32_t)k.z * 83492791u);
+            return ((size_t)(uint32_t)k.x * 73856093u) ^ ((size_t)(uint32_t)k.y * 19349663u) ^
+                   ((size_t)(uint32_t)k.z * 83492791u);
         }
     };
 
@@ -92,7 +95,7 @@ private:
     static Key cell(const Vector3 &p)
     {
         return Key{(int32_t)std::floor((double)p.x / CELL), (int32_t)std::floor((double)p.y / CELL),
-            (int32_t)std::floor((double)p.z / CELL)};
+                   (int32_t)std::floor((double)p.z / CELL)};
     }
 
     void insert(int index, const AABB &bounds)
@@ -100,14 +103,21 @@ private:
         Key lo = cell(bounds.position);
         Key hi = cell(bounds.get_end());
         int64_t sx = (int64_t)hi.x - lo.x + 1, sy = (int64_t)hi.y - lo.y + 1, sz = (int64_t)hi.z - lo.z + 1;
-        if (sx * sy * sz > MAX_CELLS) {
+        if (sx * sy * sz > MAX_CELLS)
+        {
             _large.push_back(index);
             return;
         }
         for (int32_t x = lo.x; x <= hi.x; x++)
+        {
             for (int32_t y = lo.y; y <= hi.y; y++)
+            {
                 for (int32_t z = lo.z; z <= hi.z; z++)
+                {
                     _cells[Key{x, y, z}].push_back(index);
+                }
+            }
+        }
     }
 
     std::unordered_map<Key, std::vector<int>, KeyHash> _cells;

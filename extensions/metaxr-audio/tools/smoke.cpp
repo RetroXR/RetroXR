@@ -25,38 +25,42 @@ using namespace MetaXRAudio;
 namespace
 {
 
-constexpr uint32_t kSampleRate  = 48000;
+constexpr uint32_t kSampleRate = 48000;
 constexpr uint32_t kBlockFrames = 256;
-constexpr uint32_t kMaxSources  = 8;
-constexpr float    kDurationSec = 4.0f;
-constexpr float    kOrbitRadius = 2.0f;
-constexpr float    kToneHz      = 440.0f;
+constexpr uint32_t kMaxSources = 8;
+constexpr float kDurationSec = 4.0f;
+constexpr float kOrbitRadius = 2.0f;
+constexpr float kToneHz = 440.0f;
 
 int g_step = 0;
 
-bool Step(bool ok, const char* what, const char* detail = nullptr)
+bool Step(bool ok, const char *what, const char *detail = nullptr)
 {
     std::printf("  [%d] %-46s %s", ++g_step, what, ok ? "ok" : "FAILED");
     if (detail && *detail)
+    {
         std::printf("  (%s)", detail);
+    }
     std::printf("\n");
     return ok;
 }
 
-bool Check(mxra_result r, const char* what)
+bool Check(mxra_result r, const char *what)
 {
     char detail[64] = {};
     if (r != MXRA_SUCCESS)
+    {
         std::snprintf(detail, sizeof(detail), "mxra_result=%u", static_cast<unsigned>(r));
+    }
     return Step(r == MXRA_SUCCESS, what, detail);
 }
 
-void WriteWav(const char* path, const std::vector<float>& interleaved_stereo, uint32_t rate)
+void WriteWav(const char *path, const std::vector<float> &interleaved_stereo, uint32_t rate)
 {
-    const uint32_t frames    = static_cast<uint32_t>(interleaved_stereo.size() / 2);
+    const uint32_t frames = static_cast<uint32_t>(interleaved_stereo.size() / 2);
     const uint32_t data_bytes = frames * 2 * sizeof(int16_t);
 
-    FILE* f = std::fopen(path, "wb");
+    FILE *f = std::fopen(path, "wb");
     if (!f)
     {
         std::printf("  !! could not open %s for writing\n", path);
@@ -66,10 +70,19 @@ void WriteWav(const char* path, const std::vector<float>& interleaved_stereo, ui
     auto u32 = [&](uint32_t v) { std::fwrite(&v, 4, 1, f); };
     auto u16 = [&](uint16_t v) { std::fwrite(&v, 2, 1, f); };
 
-    std::fwrite("RIFF", 1, 4, f);  u32(36 + data_bytes);  std::fwrite("WAVE", 1, 4, f);
-    std::fwrite("fmt ", 1, 4, f);  u32(16); u16(1); u16(2);
-    u32(rate); u32(rate * 2 * sizeof(int16_t)); u16(2 * sizeof(int16_t)); u16(16);
-    std::fwrite("data", 1, 4, f);  u32(data_bytes);
+    std::fwrite("RIFF", 1, 4, f);
+    u32(36 + data_bytes);
+    std::fwrite("WAVE", 1, 4, f);
+    std::fwrite("fmt ", 1, 4, f);
+    u32(16);
+    u16(1);
+    u16(2);
+    u32(rate);
+    u32(rate * 2 * sizeof(int16_t));
+    u16(2 * sizeof(int16_t));
+    u16(16);
+    std::fwrite("data", 1, 4, f);
+    u32(data_bytes);
 
     for (float s : interleaved_stereo)
     {
@@ -81,7 +94,7 @@ void WriteWav(const char* path, const std::vector<float>& interleaved_stereo, ui
 
 /// Mean absolute amplitude per channel, in eight equal slices of the orbit, so
 /// the caller can see the pan sweep as numbers rather than trusting their ears.
-void ReportEnvelope(const std::vector<float>& stereo)
+void ReportEnvelope(const std::vector<float> &stereo)
 {
     constexpr int kSlices = 8;
     const size_t frames = stereo.size() / 2;
@@ -98,12 +111,16 @@ void ReportEnvelope(const std::vector<float>& stereo)
             r += std::fabs(stereo[i * 2 + 1]);
         }
         const size_t n = (hi > lo) ? (hi - lo) : 1;
-        l /= n; r /= n;
+        l /= n;
+        r /= n;
         const double total = l + r;
-        const double bal   = total > 1e-9 ? (r - l) / total : 0.0;
+        const double bal = total > 1e-9 ? (r - l) / total : 0.0;
         char bar[41];
         const int pos = static_cast<int>((bal + 1.0) * 20.0);
-        for (int c = 0; c < 40; ++c) bar[c] = (c == (pos < 0 ? 0 : (pos > 39 ? 39 : pos))) ? '#' : '-';
+        for (int c = 0; c < 40; ++c)
+        {
+            bar[c] = (c == (pos < 0 ? 0 : (pos > 39 ? 39 : pos))) ? '#' : '-';
+        }
         bar[40] = '\0';
         std::printf("    %4d deg   %8.5f %8.5f   %s\n", s * 360 / kSlices, l, r, bar);
     }
@@ -112,14 +129,14 @@ void ReportEnvelope(const std::vector<float>& stereo)
 
 } // namespace
 
-int main(int argc, char** argv)
+int main(int argc, char **argv)
 {
     // Unbuffered: a wrong ABI guess crashes rather than returns, and a buffered
     // stdout would lose exactly the line naming the call that died.
     std::setvbuf(stdout, nullptr, _IONBF, 0);
 
-    const char* lib_path = (argc > 1) ? argv[1] : "MetaXRAudioUnity.dll";
-    const char* out_path = (argc > 2) ? argv[2] : "orbit.wav";
+    const char *lib_path = (argc > 1) ? argv[1] : "MetaXRAudioUnity.dll";
+    const char *out_path = (argc > 2) ? argv[2] : "orbit.wav";
 
     std::printf("Meta XR Audio SDK: Phase 0 ABI smoke test\n");
     std::printf("library: %s\n\n", lib_path);
@@ -134,11 +151,11 @@ int main(int argc, char** argv)
     // 1. Version. Unambiguous, no structs involved — if this is wrong, nothing
     //    else is worth attempting.
     int32_t major = -1, minor = -1, patch = -1;
-    const char* version_str = abi.get_version(&major, &minor, &patch);
+    const char *version_str = abi.get_version(&major, &minor, &patch);
     {
         char detail[128];
-        std::snprintf(detail, sizeof(detail), "%d.%d.%d  \"%s\"",
-                      major, minor, patch, version_str ? version_str : "(null)");
+        std::snprintf(detail, sizeof(detail), "%d.%d.%d  \"%s\"", major, minor, patch,
+                      version_str ? version_str : "(null)");
         if (!Step(major == 1 && minor == 117, "mxra_get_version reports 1.117.x", detail))
         {
             std::printf("\nFAILED: version mismatch; the vendored binary is not v85.\n");
@@ -150,12 +167,12 @@ int main(int argc, char** argv)
     // 2. Context. Passing params to create() also initialises it — create()
     //    forwards them straight to the same code path mxra_context_init uses.
     mxra_context_params params = {};
-    params.size            = sizeof(params);
+    params.size = sizeof(params);
     params.max_num_sources = kMaxSources;
-    params.sample_rate     = kSampleRate;
-    params.buffer_length   = kBlockFrames;
+    params.sample_rate = kSampleRate;
+    params.buffer_length = kBlockFrames;
 
-    mxra_context* ctx = nullptr;
+    mxra_context *ctx = nullptr;
     if (!Check(abi.context_create(&ctx, &params), "mxra_context_create(+params)"))
     {
         std::printf("\nFAILED at context creation; the params struct layout is wrong.\n");
@@ -179,9 +196,15 @@ int main(int argc, char** argv)
     // 3. Listener at the origin, looking down -Z the way Godot's camera does,
     //    expressed in this API's +forward convention.
     mxra_pose listener = {};
-    listener.position.x = 0.0f; listener.position.y = 0.0f; listener.position.z = 0.0f;
-    listener.forward.x  = 0.0f; listener.forward.y  = 0.0f; listener.forward.z  = -1.0f;
-    listener.up.x       = 0.0f; listener.up.y       = 1.0f; listener.up.z       =  0.0f;
+    listener.position.x = 0.0f;
+    listener.position.y = 0.0f;
+    listener.position.z = 0.0f;
+    listener.forward.x = 0.0f;
+    listener.forward.y = 0.0f;
+    listener.forward.z = -1.0f;
+    listener.up.x = 0.0f;
+    listener.up.y = 1.0f;
+    listener.up.z = 0.0f;
     if (!Check(abi.listener_set_pose(ctx, listener), "mxra_listener_set_pose"))
     {
         std::printf("\nFAILED: mxra_pose layout is wrong.\n");
@@ -191,12 +214,13 @@ int main(int argc, char** argv)
 
     // 4. One source, placed to the right, to prove positioning is accepted before
     //    the render loop starts moving it.
-    const float start_pos[3] = { kOrbitRadius, 0.0f, 0.0f };
-    Check(abi.source_set_position(ctx, 0, mxra_vector_3f{ start_pos[0], start_pos[1], start_pos[2] }), "mxra_source_set_position");
+    const float start_pos[3] = {kOrbitRadius, 0.0f, 0.0f};
+    Check(abi.source_set_position(ctx, 0, mxra_vector_3f{start_pos[0], start_pos[1], start_pos[2]}),
+          "mxra_source_set_position");
 
     // 5. Render the orbit.
     const uint32_t total_frames = static_cast<uint32_t>(kDurationSec * kSampleRate);
-    const uint32_t blocks       = total_frames / kBlockFrames;
+    const uint32_t blocks = total_frames / kBlockFrames;
 
     std::vector<float> mono(kBlockFrames, 0.0f);
     std::vector<float> block_out(kBlockFrames * 2, 0.0f);
@@ -217,17 +241,16 @@ int main(int argc, char** argv)
 
         // One full anticlockwise turn in the horizontal plane over the whole file,
         // starting directly to the listener's right.
-        const double t     = static_cast<double>(b) / blocks;
+        const double t = static_cast<double>(b) / blocks;
         const double angle = t * 2.0 * 3.14159265358979323846;
-        const float  pos[3] = { static_cast<float>(kOrbitRadius * std::cos(angle)),
-                                0.0f,
-                                static_cast<float>(kOrbitRadius * std::sin(angle)) };
-        abi.source_set_position(ctx, 0, mxra_vector_3f{ pos[0], pos[1], pos[2] });
+        const float pos[3] = {static_cast<float>(kOrbitRadius * std::cos(angle)), 0.0f,
+                              static_cast<float>(kOrbitRadius * std::sin(angle))};
+        abi.source_set_position(ctx, 0, mxra_vector_3f{pos[0], pos[1], pos[2]});
 
         uint32_t status = 0;
         std::fill(block_out.begin(), block_out.end(), 0.0f);
-        const mxra_result r = abi.source_process(ctx, 0, &status, mono.data(),
-                                                 block_out.data(), MXRA_OUTPUT_INTERLEAVED);
+        const mxra_result r =
+            abi.source_process(ctx, 0, &status, mono.data(), block_out.data(), MXRA_OUTPUT_INTERLEAVED);
         if (r != MXRA_SUCCESS)
         {
             char detail[64];

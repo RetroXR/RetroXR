@@ -22,20 +22,20 @@ namespace Xenu
 {
 namespace
 {
-constexpr uint32_t LOCAL_FILE_SIGNATURE        = 0x04034b50u;
-constexpr uint32_t CENTRAL_FILE_SIGNATURE      = 0x02014b50u;
-constexpr uint32_t EOCD_SIGNATURE              = 0x06054b50u;
-constexpr uint32_t ZIP64_EOCD_SIGNATURE        = 0x06064b50u;
-constexpr uint32_t ZIP64_LOCATOR_SIGNATURE     = 0x07064b50u;
-constexpr uint16_t ZIP64_EXTRA_ID              = 0x0001u;
-constexpr uint16_t METHOD_STORED                = 0u;
-constexpr uint16_t METHOD_DEFLATE               = 8u;
-constexpr size_t   EOCD_MIN_SIZE                = 22u;
-constexpr size_t   EOCD_MAX_SEARCH              = EOCD_MIN_SIZE + 0xffffu;
-constexpr int32_t  STREAM_CHUNK_SIZE            = 256 * 1024;
-constexpr uint64_t MAX_ARCHIVE_ENTRIES          = 65536u;
-constexpr int64_t  MAX_PLAN_ENTRIES             = 65536;
-constexpr char     CANCELLED_ERROR[]             = "Archive extraction cancelled";
+constexpr uint32_t LOCAL_FILE_SIGNATURE = 0x04034b50u;
+constexpr uint32_t CENTRAL_FILE_SIGNATURE = 0x02014b50u;
+constexpr uint32_t EOCD_SIGNATURE = 0x06054b50u;
+constexpr uint32_t ZIP64_EOCD_SIGNATURE = 0x06064b50u;
+constexpr uint32_t ZIP64_LOCATOR_SIGNATURE = 0x07064b50u;
+constexpr uint16_t ZIP64_EXTRA_ID = 0x0001u;
+constexpr uint16_t METHOD_STORED = 0u;
+constexpr uint16_t METHOD_DEFLATE = 8u;
+constexpr size_t EOCD_MIN_SIZE = 22u;
+constexpr size_t EOCD_MAX_SEARCH = EOCD_MIN_SIZE + 0xffffu;
+constexpr int32_t STREAM_CHUNK_SIZE = 256 * 1024;
+constexpr uint64_t MAX_ARCHIVE_ENTRIES = 65536u;
+constexpr int64_t MAX_PLAN_ENTRIES = 65536;
+constexpr char CANCELLED_ERROR[] = "Archive extraction cancelled";
 
 struct CentralEntry
 {
@@ -60,29 +60,25 @@ struct ArchiveIndex
 
 struct PlannedEntry
 {
-    const CentralEntry* archive_entry = nullptr;
+    const CentralEntry *archive_entry = nullptr;
     String output_path;
     String relative_path;
 };
 
-uint16_t Read16(const uint8_t* p)
+uint16_t Read16(const uint8_t *p)
 {
-    return static_cast<uint16_t>(p[0]) |
-        (static_cast<uint16_t>(p[1]) << 8);
+    return static_cast<uint16_t>(p[0]) | (static_cast<uint16_t>(p[1]) << 8);
 }
 
-uint32_t Read32(const uint8_t* p)
+uint32_t Read32(const uint8_t *p)
 {
-    return static_cast<uint32_t>(p[0]) |
-        (static_cast<uint32_t>(p[1]) << 8) |
-        (static_cast<uint32_t>(p[2]) << 16) |
-        (static_cast<uint32_t>(p[3]) << 24);
+    return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) | (static_cast<uint32_t>(p[2]) << 16) |
+           (static_cast<uint32_t>(p[3]) << 24);
 }
 
-uint64_t Read64(const uint8_t* p)
+uint64_t Read64(const uint8_t *p)
 {
-    return static_cast<uint64_t>(Read32(p)) |
-        (static_cast<uint64_t>(Read32(p + 4)) << 32);
+    return static_cast<uint64_t>(Read32(p)) | (static_cast<uint64_t>(Read32(p + 4)) << 32);
 }
 
 bool AddFits(uint64_t a, uint64_t b, uint64_t limit)
@@ -90,26 +86,28 @@ bool AddFits(uint64_t a, uint64_t b, uint64_t limit)
     return a <= limit && b <= limit - a;
 }
 
-bool ReadAt(const Ref<FileAccess>& file, uint64_t file_size, uint64_t offset,
-            uint8_t* destination, uint64_t size)
+bool ReadAt(const Ref<FileAccess> &file, uint64_t file_size, uint64_t offset, uint8_t *destination, uint64_t size)
 {
     if (file.is_null() || !AddFits(offset, size, file_size))
+    {
         return false;
+    }
     file->seek(offset);
     return file->get_buffer(destination, size) == size;
 }
 
-bool ReadAt(const Ref<FileAccess>& file, uint64_t file_size, uint64_t offset,
-            std::vector<uint8_t>& destination, uint64_t size)
+bool ReadAt(const Ref<FileAccess> &file, uint64_t file_size, uint64_t offset, std::vector<uint8_t> &destination,
+            uint64_t size)
 {
     if (size > static_cast<uint64_t>(std::numeric_limits<size_t>::max()))
+    {
         return false;
+    }
     destination.resize(static_cast<size_t>(size));
     return size == 0 || ReadAt(file, file_size, offset, destination.data(), size);
 }
 
-Dictionary Result(bool ok, const String& error, const Array& files,
-                  uint64_t total_size, bool cancelled = false)
+Dictionary Result(bool ok, const String &error, const Array &files, uint64_t total_size, bool cancelled = false)
 {
     Dictionary result;
     result["ok"] = ok;
@@ -120,19 +118,19 @@ Dictionary Result(bool ok, const String& error, const Array& files,
     return result;
 }
 
-bool CancellationRequested(const std::atomic_bool& cancel_requested, String& error)
+bool CancellationRequested(const std::atomic_bool &cancel_requested, String &error)
 {
     if (!cancel_requested.load(std::memory_order_acquire))
+    {
         return false;
+    }
     error = CANCELLED_ERROR;
     return true;
 }
 
-bool ParseZip64Extra(const std::vector<uint8_t>& extra,
-                     bool need_uncompressed, bool need_compressed,
-                     bool need_offset, bool need_disk,
-                     uint64_t& uncompressed, uint64_t& compressed,
-                     uint64_t& offset, uint32_t& disk, String& error)
+bool ParseZip64Extra(const std::vector<uint8_t> &extra, bool need_uncompressed, bool need_compressed, bool need_offset,
+                     bool need_disk, uint64_t &uncompressed, uint64_t &compressed, uint64_t &offset, uint32_t &disk,
+                     String &error)
 {
     size_t cursor = 0;
     while (cursor + 4 <= extra.size())
@@ -153,27 +151,29 @@ bool ParseZip64Extra(const std::vector<uint8_t>& extra,
 
         size_t field = cursor;
         const size_t end = cursor + size;
-        auto read_u64 = [&](uint64_t& value) -> bool
+        auto read_u64 = [&](uint64_t &value) -> bool
         {
             if (end - field < 8)
+            {
                 return false;
+            }
             value = Read64(extra.data() + field);
             field += 8;
             return true;
         };
-        auto read_u32 = [&](uint32_t& value) -> bool
+        auto read_u32 = [&](uint32_t &value) -> bool
         {
             if (end - field < 4)
+            {
                 return false;
+            }
             value = Read32(extra.data() + field);
             field += 4;
             return true;
         };
 
-        if ((need_uncompressed && !read_u64(uncompressed)) ||
-            (need_compressed && !read_u64(compressed)) ||
-            (need_offset && !read_u64(offset)) ||
-            (need_disk && !read_u32(disk)))
+        if ((need_uncompressed && !read_u64(uncompressed)) || (need_compressed && !read_u64(compressed)) ||
+            (need_offset && !read_u64(offset)) || (need_disk && !read_u32(disk)))
         {
             error = "Incomplete ZIP64 extra field";
             return false;
@@ -185,7 +185,7 @@ bool ParseZip64Extra(const std::vector<uint8_t>& extra,
     return false;
 }
 
-bool ParseArchive(const String& zip_path, ArchiveIndex& index, String& error)
+bool ParseArchive(const String &zip_path, ArchiveIndex &index, String &error)
 {
     index.file = FileAccess::open(zip_path, FileAccess::READ);
     if (index.file.is_null())
@@ -213,7 +213,9 @@ bool ParseArchive(const String& zip_path, ArchiveIndex& index, String& error)
     for (size_t pos = tail.size() - EOCD_MIN_SIZE + 1; pos-- > 0;)
     {
         if (Read32(tail.data() + pos) != EOCD_SIGNATURE)
+        {
             continue;
+        }
         const uint16_t comment_size = Read16(tail.data() + pos + 20);
         if (tail_offset + pos + EOCD_MIN_SIZE + comment_size == index.file_size)
         {
@@ -227,7 +229,7 @@ bool ParseArchive(const String& zip_path, ArchiveIndex& index, String& error)
         return false;
     }
 
-    const uint8_t* eocd = tail.data() + eocd_in_tail;
+    const uint8_t *eocd = tail.data() + eocd_in_tail;
     const uint64_t eocd_offset = tail_offset + eocd_in_tail;
     uint32_t disk_number = Read16(eocd + 4);
     uint32_t central_disk = Read16(eocd + 6);
@@ -236,9 +238,9 @@ bool ParseArchive(const String& zip_path, ArchiveIndex& index, String& error)
     index.central_size = Read32(eocd + 12);
     index.central_offset = Read32(eocd + 16);
 
-    const bool needs_zip64 = disk_number == 0xffffu || central_disk == 0xffffu ||
-        entries_on_disk == 0xffffu || entry_count == 0xffffu ||
-        index.central_size == 0xffffffffu || index.central_offset == 0xffffffffu;
+    const bool needs_zip64 = disk_number == 0xffffu || central_disk == 0xffffu || entries_on_disk == 0xffffu ||
+                             entry_count == 0xffffu || index.central_size == 0xffffffffu ||
+                             index.central_offset == 0xffffffffu;
 
     if (needs_zip64)
     {
@@ -248,8 +250,7 @@ bool ParseArchive(const String& zip_path, ArchiveIndex& index, String& error)
             return false;
         }
         std::array<uint8_t, 20> locator{};
-        if (!ReadAt(index.file, index.file_size, eocd_offset - locator.size(),
-                    locator.data(), locator.size()) ||
+        if (!ReadAt(index.file, index.file_size, eocd_offset - locator.size(), locator.data(), locator.size()) ||
             Read32(locator.data()) != ZIP64_LOCATOR_SIGNATURE)
         {
             error = "ZIP64 locator is missing";
@@ -259,10 +260,8 @@ bool ParseArchive(const String& zip_path, ArchiveIndex& index, String& error)
         const uint64_t zip64_offset = Read64(locator.data() + 8);
         const uint32_t disk_count = Read32(locator.data() + 16);
         std::array<uint8_t, 56> record{};
-        if (!ReadAt(index.file, index.file_size, zip64_offset,
-                    record.data(), record.size()) ||
-            Read32(record.data()) != ZIP64_EOCD_SIGNATURE ||
-            Read64(record.data() + 4) < 44)
+        if (!ReadAt(index.file, index.file_size, zip64_offset, record.data(), record.size()) ||
+            Read32(record.data()) != ZIP64_EOCD_SIGNATURE || Read64(record.data() + 4) < 44)
         {
             error = "ZIP64 directory record is invalid";
             return false;
@@ -286,8 +285,7 @@ bool ParseArchive(const String& zip_path, ArchiveIndex& index, String& error)
         error = "Split ZIP archives are not supported";
         return false;
     }
-    if (entry_count > MAX_ARCHIVE_ENTRIES ||
-        entry_count > index.central_size / 46u ||
+    if (entry_count > MAX_ARCHIVE_ENTRIES || entry_count > index.central_size / 46u ||
         entry_count > static_cast<uint64_t>(std::numeric_limits<size_t>::max()) ||
         !AddFits(index.central_offset, index.central_size, index.file_size) ||
         index.central_offset + index.central_size > eocd_offset)
@@ -313,8 +311,7 @@ bool ParseArchive(const String& zip_path, ArchiveIndex& index, String& error)
         const uint16_t name_size = Read16(header.data() + 28);
         const uint16_t extra_size = Read16(header.data() + 30);
         const uint16_t comment_size = Read16(header.data() + 32);
-        const uint64_t record_size = header.size() + static_cast<uint64_t>(name_size) +
-            extra_size + comment_size;
+        const uint64_t record_size = header.size() + static_cast<uint64_t>(name_size) + extra_size + comment_size;
         if (!AddFits(cursor, record_size, central_end))
         {
             error = "ZIP central directory entry is truncated";
@@ -329,19 +326,16 @@ bool ParseArchive(const String& zip_path, ArchiveIndex& index, String& error)
         entry.uncompressed_size = Read32(header.data() + 24);
         entry.local_header_offset = Read32(header.data() + 42);
 
-        if (!ReadAt(index.file, index.file_size, cursor + header.size(),
-                    entry.raw_name, name_size))
+        if (!ReadAt(index.file, index.file_size, cursor + header.size(), entry.raw_name, name_size))
         {
             error = "Could not read ZIP member name";
             return false;
         }
-        entry.name = String::utf8(
-            reinterpret_cast<const char*>(entry.raw_name.data()),
-            static_cast<int64_t>(entry.raw_name.size()));
+        entry.name = String::utf8(reinterpret_cast<const char *>(entry.raw_name.data()),
+                                  static_cast<int64_t>(entry.raw_name.size()));
 
         std::vector<uint8_t> extra;
-        if (!ReadAt(index.file, index.file_size,
-                    cursor + header.size() + name_size, extra, extra_size))
+        if (!ReadAt(index.file, index.file_size, cursor + header.size() + name_size, extra, extra_size))
         {
             error = "Could not read ZIP member metadata";
             return false;
@@ -354,11 +348,12 @@ bool ParseArchive(const String& zip_path, ArchiveIndex& index, String& error)
         const bool need_disk = entry_disk == 0xffffu;
         if (need_uncompressed || need_compressed || need_offset || need_disk)
         {
-            if (!ParseZip64Extra(extra, need_uncompressed, need_compressed,
-                                 need_offset, need_disk,
-                                 entry.uncompressed_size, entry.compressed_size,
-                                 entry.local_header_offset, entry_disk, error))
+            if (!ParseZip64Extra(extra, need_uncompressed, need_compressed, need_offset, need_disk,
+                                 entry.uncompressed_size, entry.compressed_size, entry.local_header_offset, entry_disk,
+                                 error))
+            {
                 return false;
+            }
         }
         if (entry_disk != 0)
         {
@@ -378,9 +373,8 @@ bool ParseArchive(const String& zip_path, ArchiveIndex& index, String& error)
     return true;
 }
 
-bool BuildPlan(const ArchiveIndex& index, const Array& requested,
-               std::vector<PlannedEntry>& plan, Array& described,
-               uint64_t& total_size, String& error)
+bool BuildPlan(const ArchiveIndex &index, const Array &requested, std::vector<PlannedEntry> &plan, Array &described,
+               uint64_t &total_size, String &error)
 {
     if (requested.is_empty())
     {
@@ -437,11 +431,13 @@ bool BuildPlan(const ArchiveIndex& index, const Array& requested,
             return false;
         }
 
-        const CentralEntry* match = nullptr;
-        for (const CentralEntry& candidate : index.entries)
+        const CentralEntry *match = nullptr;
+        for (const CentralEntry &candidate : index.entries)
         {
             if (candidate.name != entry_name)
+            {
                 continue;
+            }
             if (match != nullptr)
             {
                 error = "ZIP contains duplicate requested member: " + entry_name;
@@ -465,15 +461,14 @@ bool BuildPlan(const ArchiveIndex& index, const Array& requested,
             return false;
         }
         if (match->uncompressed_size > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) ||
-            total_size > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) -
-                match->uncompressed_size)
+            total_size > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) - match->uncompressed_size)
         {
             error = "ZIP extraction size is too large";
             return false;
         }
         total_size += match->uncompressed_size;
 
-        plan.push_back({ match, output_path, relative_path });
+        plan.push_back({match, output_path, relative_path});
         Dictionary description;
         description["entry"] = entry_name;
         description["path"] = output_path;
@@ -484,7 +479,7 @@ bool BuildPlan(const ArchiveIndex& index, const Array& requested,
     return true;
 }
 
-const std::array<uint32_t, 256>& CrcTable()
+const std::array<uint32_t, 256> &CrcTable()
 {
     static const std::array<uint32_t, 256> table = []
     {
@@ -493,7 +488,9 @@ const std::array<uint32_t, 256>& CrcTable()
         {
             uint32_t value = i;
             for (int bit = 0; bit < 8; ++bit)
+            {
                 value = (value & 1u) ? (value >> 1) ^ 0xedb88320u : value >> 1;
+            }
             values[i] = value;
         }
         return values;
@@ -501,20 +498,23 @@ const std::array<uint32_t, 256>& CrcTable()
     return table;
 }
 
-uint32_t UpdateCrc(uint32_t crc, const uint8_t* data, size_t size)
+uint32_t UpdateCrc(uint32_t crc, const uint8_t *data, size_t size)
 {
-    const auto& table = CrcTable();
+    const auto &table = CrcTable();
     for (size_t i = 0; i < size; ++i)
+    {
         crc = table[(crc ^ data[i]) & 0xffu] ^ (crc >> 8);
+    }
     return crc;
 }
 
-bool WriteChunk(const Ref<FileAccess>& output, const PackedByteArray& bytes,
-                uint64_t expected_size, uint64_t& written, uint32_t& crc,
-                String& error)
+bool WriteChunk(const Ref<FileAccess> &output, const PackedByteArray &bytes, uint64_t expected_size, uint64_t &written,
+                uint32_t &crc, String &error)
 {
     if (bytes.is_empty())
+    {
         return true;
+    }
     if (written > expected_size || static_cast<uint64_t>(bytes.size()) > expected_size - written)
     {
         error = "ZIP member expanded beyond its declared size";
@@ -530,18 +530,17 @@ bool WriteChunk(const Ref<FileAccess>& output, const PackedByteArray& bytes,
     return true;
 }
 
-bool DrainInflater(const Ref<StreamPeerGZIP>& inflater,
-                   const Ref<FileAccess>& output, uint64_t expected_size,
-                   uint64_t& written, uint32_t& crc, String& error,
-                   const std::atomic_bool& cancel_requested)
+bool DrainInflater(const Ref<StreamPeerGZIP> &inflater, const Ref<FileAccess> &output, uint64_t expected_size,
+                   uint64_t &written, uint32_t &crc, String &error, const std::atomic_bool &cancel_requested)
 {
     while (inflater->get_available_bytes() > 0)
     {
         if (CancellationRequested(cancel_requested, error))
+        {
             return false;
+        }
         const int32_t available = inflater->get_available_bytes();
-        const Array received = inflater->get_partial_data(
-            std::min<int32_t>(available, STREAM_CHUNK_SIZE));
+        const Array received = inflater->get_partial_data(std::min<int32_t>(available, STREAM_CHUNK_SIZE));
         if (received.size() != 2 || static_cast<Error>(static_cast<int64_t>(received[0])) != OK)
         {
             error = "Could not read decompressed ZIP data";
@@ -554,17 +553,17 @@ bool DrainInflater(const Ref<StreamPeerGZIP>& inflater,
             return false;
         }
         if (!WriteChunk(output, bytes, expected_size, written, crc, error))
+        {
             return false;
+        }
     }
     return true;
 }
 
-bool LocateMemberData(const ArchiveIndex& index, const CentralEntry& entry,
-                      uint64_t& data_offset, String& error)
+bool LocateMemberData(const ArchiveIndex &index, const CentralEntry &entry, uint64_t &data_offset, String &error)
 {
     std::array<uint8_t, 30> local{};
-    if (!ReadAt(index.file, index.file_size, entry.local_header_offset,
-                local.data(), local.size()) ||
+    if (!ReadAt(index.file, index.file_size, entry.local_header_offset, local.data(), local.size()) ||
         Read32(local.data()) != LOCAL_FILE_SIGNATURE)
     {
         error = "ZIP local header is invalid for: " + entry.name;
@@ -581,8 +580,7 @@ bool LocateMemberData(const ArchiveIndex& index, const CentralEntry& entry,
     }
 
     std::vector<uint8_t> local_name;
-    if (!ReadAt(index.file, index.file_size,
-                entry.local_header_offset + local.size(), local_name, name_size) ||
+    if (!ReadAt(index.file, index.file_size, entry.local_header_offset + local.size(), local_name, name_size) ||
         local_name != entry.raw_name)
     {
         error = "ZIP local member name disagrees with its directory entry: " + entry.name;
@@ -605,10 +603,9 @@ bool LocateMemberData(const ArchiveIndex& index, const CentralEntry& entry,
     return true;
 }
 
-bool ExtractStored(const ArchiveIndex& index, const CentralEntry& entry,
-                   uint64_t data_offset, const Ref<FileAccess>& output,
-                   uint64_t& written, uint32_t& crc, String& error,
-                   const std::atomic_bool& cancel_requested)
+bool ExtractStored(const ArchiveIndex &index, const CentralEntry &entry, uint64_t data_offset,
+                   const Ref<FileAccess> &output, uint64_t &written, uint32_t &crc, String &error,
+                   const std::atomic_bool &cancel_requested)
 {
     if (entry.compressed_size != entry.uncompressed_size)
     {
@@ -623,11 +620,14 @@ bool ExtractStored(const ArchiveIndex& index, const CentralEntry& entry,
     while (remaining > 0)
     {
         if (CancellationRequested(cancel_requested, error))
+        {
             return false;
-        const int32_t amount = static_cast<int32_t>(
-            std::min<uint64_t>(remaining, STREAM_CHUNK_SIZE));
+        }
+        const int32_t amount = static_cast<int32_t>(std::min<uint64_t>(remaining, STREAM_CHUNK_SIZE));
         if (index.file->get_position() != cursor)
+        {
             index.file->seek(cursor);
+        }
         if (index.file->get_buffer(chunk.ptrw(), amount) != static_cast<uint64_t>(amount))
         {
             error = "Could not read stored ZIP member: " + entry.name;
@@ -635,7 +635,9 @@ bool ExtractStored(const ArchiveIndex& index, const CentralEntry& entry,
         }
         chunk.resize(amount);
         if (!WriteChunk(output, chunk, entry.uncompressed_size, written, crc, error))
+        {
             return false;
+        }
         chunk.resize(STREAM_CHUNK_SIZE);
         cursor += amount;
         remaining -= amount;
@@ -643,10 +645,9 @@ bool ExtractStored(const ArchiveIndex& index, const CentralEntry& entry,
     return true;
 }
 
-bool ExtractDeflated(const ArchiveIndex& index, const CentralEntry& entry,
-                     uint64_t data_offset, const Ref<FileAccess>& output,
-                     uint64_t& written, uint32_t& crc, String& error,
-                     const std::atomic_bool& cancel_requested)
+bool ExtractDeflated(const ArchiveIndex &index, const CentralEntry &entry, uint64_t data_offset,
+                     const Ref<FileAccess> &output, uint64_t &written, uint32_t &crc, String &error,
+                     const std::atomic_bool &cancel_requested)
 {
     Ref<StreamPeerGZIP> inflater;
     inflater.instantiate();
@@ -663,17 +664,20 @@ bool ExtractDeflated(const ArchiveIndex& index, const CentralEntry& entry,
     // both known before decompression starts. A zlib envelope would require an
     // Adler-32 that cannot be finalized until StreamPeerGZIP has emitted the
     // tail of the member.
-    auto feed_all = [&](const PackedByteArray& input) -> bool
+    auto feed_all = [&](const PackedByteArray &input) -> bool
     {
         int32_t consumed = 0;
         while (consumed < input.size())
         {
             if (CancellationRequested(cancel_requested, error))
+            {
                 return false;
+            }
             const uint64_t written_before = written;
-            if (!DrainInflater(inflater, output, entry.uncompressed_size,
-                               written, crc, error, cancel_requested))
+            if (!DrainInflater(inflater, output, entry.uncompressed_size, written, crc, error, cancel_requested))
+            {
                 return false;
+            }
 
             const PackedByteArray pending = input.slice(consumed, input.size());
             const Array sent = inflater->put_partial_data(pending);
@@ -689,9 +693,10 @@ bool ExtractDeflated(const ArchiveIndex& index, const CentralEntry& entry,
                 return false;
             }
             consumed += just_consumed;
-            if (!DrainInflater(inflater, output, entry.uncompressed_size,
-                               written, crc, error, cancel_requested))
+            if (!DrainInflater(inflater, output, entry.uncompressed_size, written, crc, error, cancel_requested))
+            {
                 return false;
+            }
             if (just_consumed == 0 && written == written_before)
             {
                 error = "ZIP decompressor made no progress for: " + entry.name;
@@ -711,7 +716,9 @@ bool ExtractDeflated(const ArchiveIndex& index, const CentralEntry& entry,
     gzip_header[8] = 0;
     gzip_header[9] = 255; // unknown OS
     if (!feed_all(gzip_header))
+    {
         return false;
+    }
 
     PackedByteArray compressed;
     compressed.resize(STREAM_CHUNK_SIZE);
@@ -720,11 +727,14 @@ bool ExtractDeflated(const ArchiveIndex& index, const CentralEntry& entry,
     while (remaining > 0)
     {
         if (CancellationRequested(cancel_requested, error))
+        {
             return false;
-        const int32_t amount = static_cast<int32_t>(
-            std::min<uint64_t>(remaining, STREAM_CHUNK_SIZE));
+        }
+        const int32_t amount = static_cast<int32_t>(std::min<uint64_t>(remaining, STREAM_CHUNK_SIZE));
         if (index.file->get_position() != cursor)
+        {
             index.file->seek(cursor);
+        }
         if (index.file->get_buffer(compressed.ptrw(), amount) != static_cast<uint64_t>(amount))
         {
             error = "Could not read compressed ZIP member: " + entry.name;
@@ -733,19 +743,24 @@ bool ExtractDeflated(const ArchiveIndex& index, const CentralEntry& entry,
         compressed.resize(amount);
 
         if (!feed_all(compressed))
+        {
             return false;
+        }
 
         compressed.resize(STREAM_CHUNK_SIZE);
         cursor += amount;
         remaining -= amount;
     }
 
-    if (!DrainInflater(inflater, output, entry.uncompressed_size,
-                       written, crc, error, cancel_requested))
+    if (!DrainInflater(inflater, output, entry.uncompressed_size, written, crc, error, cancel_requested))
+    {
         return false;
+    }
 
     if (CancellationRequested(cancel_requested, error))
+    {
         return false;
+    }
 
     // Append the gzip CRC32 and ISIZE in little-endian order plus one byte that
     // is NOT part of the stream. At Z_STREAM_END, StreamPeerGZIP reports only
@@ -766,67 +781,83 @@ bool ExtractDeflated(const ArchiveIndex& index, const CentralEntry& entry,
     trailer[7] = static_cast<uint8_t>(isize >> 24);
     trailer[8] = 0;
     const Array finished = inflater->put_partial_data(trailer);
-    if (finished.size() != 2 ||
-        static_cast<Error>(static_cast<int64_t>(finished[0])) != OK ||
+    if (finished.size() != 2 || static_cast<Error>(static_cast<int64_t>(finished[0])) != OK ||
         static_cast<int64_t>(finished[1]) != 8)
     {
         error = "Deflate stream did not terminate cleanly for: " + entry.name;
         return false;
     }
-    return DrainInflater(inflater, output, entry.uncompressed_size,
-                         written, crc, error, cancel_requested);
+    return DrainInflater(inflater, output, entry.uncompressed_size, written, crc, error, cancel_requested);
 }
 
-void Cleanup(const std::vector<String>& parts, const std::vector<String>& finals)
+void Cleanup(const std::vector<String> &parts, const std::vector<String> &finals)
 {
-    for (const String& path : parts)
+    for (const String &path : parts)
     {
         if (FileAccess::file_exists(path))
+        {
             DirAccess::remove_absolute(path);
+        }
     }
-    for (const String& path : finals)
+    for (const String &path : finals)
     {
         if (FileAccess::file_exists(path))
+        {
             DirAccess::remove_absolute(path);
+        }
     }
 }
 }
 
-Dictionary RommArchiveExtractor::Inspect(const String& zip_path, const Array& requested)
+Dictionary RommArchiveExtractor::Inspect(const String &zip_path, const Array &requested)
 {
     if (m_cancel_requested.load(std::memory_order_acquire))
+    {
         return Result(false, CANCELLED_ERROR, Array(), 0, true);
+    }
 
     ArchiveIndex index;
     String error;
     if (!ParseArchive(zip_path, index, error))
+    {
         return Result(false, error, Array(), 0);
+    }
 
     std::vector<PlannedEntry> plan;
     Array described;
     uint64_t total_size = 0;
     if (!BuildPlan(index, requested, plan, described, total_size, error))
+    {
         return Result(false, error, Array(), 0);
+    }
     if (m_cancel_requested.load(std::memory_order_acquire))
+    {
         return Result(false, CANCELLED_ERROR, Array(), total_size, true);
+    }
     return Result(true, String(), described, total_size);
 }
 
-Dictionary RommArchiveExtractor::Extract(const String& zip_path, const Array& requested)
+Dictionary RommArchiveExtractor::Extract(const String &zip_path, const Array &requested)
 {
     if (m_cancel_requested.load(std::memory_order_acquire))
+    {
         return Result(false, CANCELLED_ERROR, Array(), 0, true);
+    }
 
     ArchiveIndex index;
     String error;
     if (!ParseArchive(zip_path, index, error))
+    {
         return Result(false, error, Array(), 0);
+    }
 
     std::vector<PlannedEntry> plan;
     Array described;
     uint64_t total_size = 0;
     if (!BuildPlan(index, requested, plan, described, total_size, error))
+    {
         return Result(false, error, Array(), 0);
+    }
 
     std::vector<String> parts;
     std::vector<String> finals;
@@ -836,12 +867,13 @@ Dictionary RommArchiveExtractor::Extract(const String& zip_path, const Array& re
     // Refuse to overwrite anything that existed before this call. This is a
     // final guard below GDScript's collision preflight: cleanup may delete only
     // files this invocation itself created.
-    for (const PlannedEntry& item : plan)
+    for (const PlannedEntry &item : plan)
     {
         if (m_cancel_requested.load(std::memory_order_acquire))
+        {
             return Result(false, CANCELLED_ERROR, Array(), total_size, true);
-        if (FileAccess::file_exists(item.output_path) ||
-            DirAccess::dir_exists_absolute(item.output_path))
+        }
+        if (FileAccess::file_exists(item.output_path) || DirAccess::dir_exists_absolute(item.output_path))
         {
             error = "Extraction target already exists: " + item.output_path;
             return Result(false, error, Array(), total_size);
@@ -862,9 +894,9 @@ Dictionary RommArchiveExtractor::Extract(const String& zip_path, const Array& re
             Cleanup(parts, finals);
             return Result(false, CANCELLED_ERROR, Array(), total_size, true);
         }
-        const PlannedEntry& item = plan[i];
-        const CentralEntry& entry = *item.archive_entry;
-        const String& part = parts[i];
+        const PlannedEntry &item = plan[i];
+        const CentralEntry &entry = *item.archive_entry;
+        const String &part = parts[i];
         if (DirAccess::make_dir_recursive_absolute(item.output_path.get_base_dir()) != OK)
         {
             error = "Could not create extraction directory for: " + item.output_path;
@@ -885,11 +917,13 @@ Dictionary RommArchiveExtractor::Extract(const String& zip_path, const Array& re
         uint32_t crc = 0xffffffffu;
         bool ok = LocateMemberData(index, entry, data_offset, error);
         if (ok && entry.method == METHOD_STORED)
-            ok = ExtractStored(index, entry, data_offset, output, written, crc, error,
-                               m_cancel_requested);
+        {
+            ok = ExtractStored(index, entry, data_offset, output, written, crc, error, m_cancel_requested);
+        }
         else if (ok)
-            ok = ExtractDeflated(index, entry, data_offset, output, written, crc, error,
-                                 m_cancel_requested);
+        {
+            ok = ExtractDeflated(index, entry, data_offset, output, written, crc, error, m_cancel_requested);
+        }
         output->close();
 
         crc ^= 0xffffffffu;
@@ -906,16 +940,14 @@ Dictionary RommArchiveExtractor::Extract(const String& zip_path, const Array& re
         if (!ok)
         {
             Cleanup(parts, finals);
-            return Result(false, error, Array(), total_size,
-                          m_cancel_requested.load(std::memory_order_acquire));
+            return Result(false, error, Array(), total_size, m_cancel_requested.load(std::memory_order_acquire));
         }
         if (m_cancel_requested.load(std::memory_order_acquire))
         {
             Cleanup(parts, finals);
             return Result(false, CANCELLED_ERROR, Array(), total_size, true);
         }
-        if (FileAccess::file_exists(item.output_path) ||
-            DirAccess::rename_absolute(part, item.output_path) != OK)
+        if (FileAccess::file_exists(item.output_path) || DirAccess::rename_absolute(part, item.output_path) != OK)
         {
             error = "Could not finalize extracted ZIP member: " + entry.name;
             Cleanup(parts, finals);
@@ -939,11 +971,8 @@ void RommArchiveExtractor::RequestCancel()
 
 void RommArchiveExtractor::_bind_methods()
 {
-    ClassDB::bind_method(D_METHOD("inspect", "zip_path", "plan"),
-                         &RommArchiveExtractor::Inspect);
-    ClassDB::bind_method(D_METHOD("extract", "zip_path", "plan"),
-                         &RommArchiveExtractor::Extract);
-    ClassDB::bind_method(D_METHOD("request_cancel"),
-                         &RommArchiveExtractor::RequestCancel);
+    ClassDB::bind_method(D_METHOD("inspect", "zip_path", "plan"), &RommArchiveExtractor::Inspect);
+    ClassDB::bind_method(D_METHOD("extract", "zip_path", "plan"), &RommArchiveExtractor::Extract);
+    ClassDB::bind_method(D_METHOD("request_cancel"), &RommArchiveExtractor::RequestCancel);
 }
 }

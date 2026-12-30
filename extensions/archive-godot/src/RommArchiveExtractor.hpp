@@ -21,26 +21,26 @@ class RommArchiveExtractor : public godot::RefCounted
 {
     GDCLASS(RommArchiveExtractor, godot::RefCounted);
 
-public:
+  public:
     /// Validate and size a preflight plan without writing anything.
     /// Returns { ok, error, files: [{entry,path,relative,size}], total_size }.
-    godot::Dictionary Inspect(const godot::String& zip_path, const godot::Array& plan);
+    godot::Dictionary Inspect(const godot::String &zip_path, const godot::Array &plan);
 
     /// Stream the selected plan to per-member .part files, validate size + CRC,
     /// then rename each completed member into place. On any failure, every part
     /// and final file created by this call is removed.
     /// Returns { ok, cancelled, error, files, total_size }.
-    godot::Dictionary Extract(const godot::String& zip_path, const godot::Array& plan);
+    godot::Dictionary Extract(const godot::String &zip_path, const godot::Array &plan);
 
     /// May be called from the main thread while Extract runs on a worker. The
     /// current operation stops at the next streaming chunk and removes all
     /// output it created.
     void RequestCancel();
 
-protected:
+  protected:
     static void _bind_methods();
 
-private:
+  private:
     std::atomic_bool m_cancel_requested{false};
 };
 }

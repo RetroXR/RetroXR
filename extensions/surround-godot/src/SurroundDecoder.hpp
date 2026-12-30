@@ -23,7 +23,7 @@ class SurroundDecoder : public godot::RefCounted
 {
     GDCLASS(SurroundDecoder, godot::RefCounted)
 
-public:
+  public:
     /// Output channel order, which is NOT the order FreeSurround emits.
     enum Channel
     {
@@ -98,10 +98,10 @@ public:
     void SetHighCutoff(float v);
     void SetBassRedirection(bool v);
 
-protected:
+  protected:
     static void _bind_methods();
 
-private:
+  private:
     /// Where each of our channels sits in FreeSurround's interleaved output,
     /// read from its own chn_id table rather than assumed.
     bool BuildChannelMap();

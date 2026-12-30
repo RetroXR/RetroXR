@@ -19,12 +19,12 @@ class PDFRenderer : public godot::RefCounted
 {
     GDCLASS(PDFRenderer, godot::RefCounted);
 
-public:
+  public:
     PDFRenderer();
     ~PDFRenderer();
 
     /// Open a PDF file at the given absolute path. Returns true on success.
-    bool Open(const godot::String& path);
+    bool Open(const godot::String &path);
 
     /// Close the currently open document and free resources.
     void Close();
@@ -47,10 +47,10 @@ public:
     static void InitLibrary();
     static void DestroyLibrary();
 
-protected:
+  protected:
     static void _bind_methods();
 
-private:
+  private:
     FPDF_DOCUMENT m_document = nullptr;
     godot::String m_path;
 };

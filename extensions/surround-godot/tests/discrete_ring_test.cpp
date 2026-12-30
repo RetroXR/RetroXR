@@ -15,22 +15,46 @@ using Xenu::DiscreteRing;
 
 static int g_failures = 0;
 
-static void Check(bool ok, const char* what)
+static void Check(bool ok, const char *what)
 {
     std::printf("  %s  %s\n", ok ? "PASS" : "FAIL", what);
-    if (!ok) ++g_failures;
+    if (!ok)
+    {
+        ++g_failures;
+    }
 }
 
-static bool Near(float a, float b) { return std::fabs(a - b) < 1e-5f; }
+static bool Near(float a, float b)
+{
+    return std::fabs(a - b) < 1e-5f;
+}
 
-enum In { FL, FR, C, LFE, SL, SR };
-enum Out { O_FL, O_FR, O_C, O_LFE, O_BL, O_BR, O_SL, O_SR };
+enum In
+{
+    FL,
+    FR,
+    C,
+    LFE,
+    SL,
+    SR
+};
+enum Out
+{
+    O_FL,
+    O_FR,
+    O_C,
+    O_LFE,
+    O_BL,
+    O_BR,
+    O_SL,
+    O_SR
+};
 
 // Input channel `ch` carries the constant (ch + 1) / 10.
-static uint32_t PushConstants(DiscreteRing& ring, uint32_t frames)
+static uint32_t PushConstants(DiscreteRing &ring, uint32_t frames)
 {
     std::vector<float> planes[DiscreteRing::kInputs];
-    const float* ptrs[DiscreteRing::kInputs];
+    const float *ptrs[DiscreteRing::kInputs];
     for (int ch = 0; ch < DiscreteRing::kInputs; ++ch)
     {
         planes[ch].assign(frames, static_cast<float>(ch + 1) / 10.0f);
@@ -45,10 +69,10 @@ struct Block
     uint32_t read = 0;
 };
 
-static Block Mix(DiscreteRing& ring, uint32_t frames)
+static Block Mix(DiscreteRing &ring, uint32_t frames)
 {
     Block b;
-    float* outs[DiscreteRing::kOutputs];
+    float *outs[DiscreteRing::kOutputs];
     for (int o = 0; o < DiscreteRing::kOutputs; ++o)
     {
         b.out[o].assign(frames, 0.0f);
@@ -58,10 +82,12 @@ static Block Mix(DiscreteRing& ring, uint32_t frames)
     return b;
 }
 
-static void Identity51(float* m)
+static void Identity51(float *m)
 {
     for (int i = 0; i < DiscreteRing::kGains; ++i)
+    {
         m[i] = 0.0f;
+    }
     m[FL * 8 + O_FL] = 1.0f;
     m[FR * 8 + O_FR] = 1.0f;
     m[C * 8 + O_C] = 1.0f;
@@ -168,14 +194,20 @@ static void TestAccumulate()
     PushConstants(a, 64);
     PushConstants(b, 64);
     float outs_mem[DiscreteRing::kOutputs][32] = {};
-    float* outs[DiscreteRing::kOutputs];
+    float *outs[DiscreteRing::kOutputs];
     for (int o = 0; o < DiscreteRing::kOutputs; ++o)
+    {
         outs[o] = outs_mem[o];
+    }
     a.MixInto(outs, 32);
     b.MixInto(outs, 32);
     for (int o = 0; o < DiscreteRing::kOutputs; ++o)
+    {
         for (int f = 0; f < 32; ++f)
+        {
             outs_mem[o][f] = 0.0f;
+        }
+    }
     a.MixInto(outs, 32);
     b.MixInto(outs, 32);
     Check(Near(outs_mem[O_C][31], 0.6f), "two centres sum");

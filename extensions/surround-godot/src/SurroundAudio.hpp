@@ -27,7 +27,7 @@ class SurroundAudio : public godot::Object
 {
     GDCLASS(SurroundAudio, godot::Object)
 
-public:
+  public:
     SurroundAudio() = default;
     ~SurroundAudio() override = default;
 
@@ -46,7 +46,7 @@ public:
     /// own queue. Null in the editor, and wherever there is no AudioServer.
     godot::Ref<godot::RefCounted> CreateOutput();
 
-protected:
+  protected:
     static void _bind_methods();
 };
 

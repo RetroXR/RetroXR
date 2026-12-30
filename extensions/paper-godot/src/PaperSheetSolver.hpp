@@ -45,7 +45,7 @@ class PaperSheetSolver : public godot::RefCounted
 {
     GDCLASS(PaperSheetSolver, godot::RefCounted)
 
-public:
+  public:
     // `steps` steps of `step_seconds` each of a sheet whose rows are `ds` apart,
     // two particles a row (+across, -across). The caller keeps the step ONE
     // length (GbThermalRibbon.STEP): where the sheet comes to rest depends a
@@ -64,19 +64,19 @@ public:
     //   fingers                  four numbers each (x y z radius).
     // Returns [positions, velocities, move_speed, body_shift, support_normal,
     // patches]; the patches come back moved into a loose sheet's recovered frame.
-    godot::Array solve(int steps, double step_seconds, godot::Vector3 gravity, godot::Vector3 angular_accel, godot::Vector3 origin,
-        godot::Vector3 frame_velocity, godot::Vector3 frame_spin, double ds, double width, double curl,
-        godot::PackedVector3Array positions, godot::PackedVector3Array velocities,
-        godot::PackedInt32Array pin_rows, godot::PackedVector3Array pin_positions,
-        godot::PackedFloat64Array patches, godot::PackedVector3Array boxes, int box_free_rows,
-        godot::PackedFloat64Array fingers);
+    godot::Array solve(int steps, double step_seconds, godot::Vector3 gravity, godot::Vector3 angular_accel,
+                       godot::Vector3 origin, godot::Vector3 frame_velocity, godot::Vector3 frame_spin, double ds,
+                       double width, double curl, godot::PackedVector3Array positions,
+                       godot::PackedVector3Array velocities, godot::PackedInt32Array pin_rows,
+                       godot::PackedVector3Array pin_positions, godot::PackedFloat64Array patches,
+                       godot::PackedVector3Array boxes, int box_free_rows, godot::PackedFloat64Array fingers);
 
     static void tune(const godot::String &what, double value);
 
-protected:
+  protected:
     static void _bind_methods();
 
-private:
+  private:
     struct Finger
     {
         godot::Vector3 center;

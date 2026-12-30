@@ -22,7 +22,7 @@ using namespace MetaXRAudio;
 namespace Xenu
 {
 
-MetaXRAudioServer* MetaXRAudioServer::s_singleton = nullptr;
+MetaXRAudioServer *MetaXRAudioServer::s_singleton = nullptr;
 
 namespace
 {
@@ -37,7 +37,9 @@ String NativeLibraryPath()
 #if defined(_WIN32)
     const String path = ProjectSettings::get_singleton()->globalize_path("res://metaxr-audio/MetaXRAudioUnity.dll");
     if (!path.is_relative_path() && FileAccess::file_exists(path))
+    {
         return path;
+    }
     return OS::get_singleton()->get_executable_path().get_base_dir().path_join("MetaXRAudioUnity.dll");
 #elif defined(__ANDROID__)
     // Packed into the APK's lib/arm64-v8a by the [dependencies] block in the
@@ -57,17 +59,21 @@ MetaXRAudioServer::MetaXRAudioServer()
     m_scratch_out.assign(kBlockFrames * 2, 0.0f);
 
     for (int i = 0; i < kMaxVoices; ++i)
+    {
         m_voices[i] = std::make_unique<Voice>();
+    }
 
     m_listener.forward.z = -1.0f;
-    m_listener.up.y      =  1.0f;
+    m_listener.up.y = 1.0f;
     // No Initialise() here on purpose -- see IsAvailable().
 }
 
 void MetaXRAudioServer::EnsureInitialised()
 {
     if (m_init_done)
+    {
         return;
+    }
     m_init_done = true;
     m_available = Initialise();
 }
@@ -75,7 +81,9 @@ void MetaXRAudioServer::EnsureInitialised()
 bool MetaXRAudioServer::IsAvailable()
 {
     if (!m_enabled)
+    {
         return false;
+    }
     EnsureInitialised();
     return m_available;
 }
@@ -101,7 +109,9 @@ MetaXRAudioServer::~MetaXRAudioServer()
 {
     Shutdown();
     if (s_singleton == this)
+    {
         s_singleton = nullptr;
+    }
 }
 
 bool MetaXRAudioServer::Initialise()
@@ -116,10 +126,12 @@ bool MetaXRAudioServer::Initialise()
 
     int32_t maj = 0, min = 0, pat = 0;
     if (m_abi.get_version)
+    {
         m_abi.get_version(&maj, &min, &pat);
+    }
     m_version = vformat("%d.%d.%d", maj, min, pat);
 
-    AudioServer* audio = AudioServer::get_singleton();
+    AudioServer *audio = AudioServer::get_singleton();
     if (audio == nullptr)
     {
         m_last_error = "AudioServer not available yet";
@@ -128,10 +140,10 @@ bool MetaXRAudioServer::Initialise()
     }
 
     mxra_context_params params{};
-    params.size            = sizeof(params);
+    params.size = sizeof(params);
     params.max_num_sources = kMaxVoices;
-    params.sample_rate     = static_cast<uint32_t>(audio->get_mix_rate());
-    params.buffer_length   = kBlockFrames;
+    params.sample_rate = static_cast<uint32_t>(audio->get_mix_rate());
+    params.buffer_length = kBlockFrames;
 
     // The SDK only accepts 16000..48000. Godot's mix rate is configurable, so a
     // project set outside that range must fall back rather than run silent.
@@ -156,15 +168,17 @@ bool MetaXRAudioServer::Initialise()
         return false;
     }
 
-    UtilityFunctions::print("[MetaXRAudio] ready: SDK ", m_version,
-                            ", ", params.sample_rate, " Hz, ", kMaxVoices, " voices");
+    UtilityFunctions::print("[MetaXRAudio] ready: SDK ", m_version, ", ", params.sample_rate, " Hz, ", kMaxVoices,
+                            " voices");
     return true;
 }
 
-AudioStreamPlayer* MetaXRAudioServer::LivePlayer() const
+AudioStreamPlayer *MetaXRAudioServer::LivePlayer() const
 {
     if (m_player_id == 0)
+    {
         return nullptr;
+    }
     return Object::cast_to<AudioStreamPlayer>(ObjectDB::get_instance(m_player_id));
 }
 
@@ -178,7 +192,7 @@ void MetaXRAudioServer::ReleaseMixer()
         m_poly.unref();
     }
 
-    if (AudioStreamPlayer* player = LivePlayer())
+    if (AudioStreamPlayer *player = LivePlayer())
     {
         // May still be waiting on its deferred add, so free it either way. At
         // process exit the tree is already gone, and queue_free() without one
@@ -216,25 +230,35 @@ void MetaXRAudioServer::ReleaseMixer()
 void MetaXRAudioServer::PrepareForQuit()
 {
     if (m_quit_prepared)
+    {
         return;
+    }
     m_quit_prepared = true;
 
     ReleaseMixer();
 
-    if (OS* os = OS::get_singleton())
+    if (OS *os = OS::get_singleton())
+    {
         os->delay_msec(100);
+    }
 }
 
 void MetaXRAudioServer::AttachMix()
 {
     if (m_poly.is_valid() || m_stream.is_null())
+    {
         return;
-    AudioStreamPlayer* player = LivePlayer();
+    }
+    AudioStreamPlayer *player = LivePlayer();
     if (player == nullptr || !player->is_playing())
+    {
         return;
+    }
     Ref<AudioStreamPlaybackPolyphonic> poly = player->get_stream_playback();
     if (poly.is_null())
+    {
         return;
+    }
     poly->play_stream(m_stream);
     m_poly = poly;
 }
@@ -257,25 +281,31 @@ void MetaXRAudioServer::Shutdown()
         m_ctx = nullptr;
     }
     if (m_abi.handle)
+    {
         Unload(m_abi);
+    }
     m_available = false;
 }
 
 void MetaXRAudioServer::EnsurePlayer()
 {
     if (!m_available || m_player_id != 0)
+    {
         return;
+    }
 
-    SceneTree* tree = Object::cast_to<SceneTree>(Engine::get_singleton()->get_main_loop());
+    SceneTree *tree = Object::cast_to<SceneTree>(Engine::get_singleton()->get_main_loop());
     if (tree == nullptr || tree->get_root() == nullptr)
+    {
         return;
+    }
 
     m_stream.instantiate();
     // One voice: the mix. See m_poly for why it is not the player's stream.
     Ref<AudioStreamPolyphonic> poly;
     poly.instantiate();
     poly->set_polyphony(1);
-    MetaXRAudioMixer* player = memnew(MetaXRAudioMixer);
+    MetaXRAudioMixer *player = memnew(MetaXRAudioMixer);
     m_player_id = static_cast<uint64_t>(player->get_instance_id());
     player->set_name("MetaXRAudioMixer");
     player->set_stream(poly);
@@ -297,35 +327,39 @@ void MetaXRAudioServer::EnsurePlayer()
 // Main-thread API
 // ---------------------------------------------------------------------------
 
-void MetaXRAudioServer::SetListenerTransform(const Transform3D& xform)
+void MetaXRAudioServer::SetListenerTransform(const Transform3D &xform)
 {
     if (!m_available)
+    {
         return;
+    }
 
-    const Vector3 origin  = xform.origin;
+    const Vector3 origin = xform.origin;
     // Godot cameras look down -Z; the SDK wants a +forward vector.
     const Vector3 forward = -xform.basis.get_column(2);
-    const Vector3 up      =  xform.basis.get_column(1);
+    const Vector3 up = xform.basis.get_column(1);
 
     const uint32_t seq = m_listener_seq.load(std::memory_order_relaxed);
-    m_listener_seq.store(seq + 1, std::memory_order_release);   // odd: write in progress
+    m_listener_seq.store(seq + 1, std::memory_order_release); // odd: write in progress
     m_listener.position.x = static_cast<float>(origin.x);
     m_listener.position.y = static_cast<float>(origin.y);
     m_listener.position.z = static_cast<float>(origin.z);
-    m_listener.forward.x  = static_cast<float>(forward.x);
-    m_listener.forward.y  = static_cast<float>(forward.y);
-    m_listener.forward.z  = static_cast<float>(forward.z);
-    m_listener.up.x       = static_cast<float>(up.x);
-    m_listener.up.y       = static_cast<float>(up.y);
-    m_listener.up.z       = static_cast<float>(up.z);
-    m_listener_seq.store(seq + 2, std::memory_order_release);   // even: settled
+    m_listener.forward.x = static_cast<float>(forward.x);
+    m_listener.forward.y = static_cast<float>(forward.y);
+    m_listener.forward.z = static_cast<float>(forward.z);
+    m_listener.up.x = static_cast<float>(up.x);
+    m_listener.up.y = static_cast<float>(up.y);
+    m_listener.up.z = static_cast<float>(up.z);
+    m_listener_seq.store(seq + 2, std::memory_order_release); // even: settled
 }
 
-void MetaXRAudioServer::SetRoom(const Vector3& size, const Vector3& centre, float reflectivity, float clutter)
+void MetaXRAudioServer::SetRoom(const Vector3 &size, const Vector3 &centre, float reflectivity, float clutter)
 {
     EnsureInitialised();
     if (!m_available || m_ctx == nullptr || !m_abi.shoebox_set_params)
+    {
         return;
+    }
 
     if (!m_room_enabled)
     {
@@ -335,20 +369,24 @@ void MetaXRAudioServer::SetRoom(const Vector3& size, const Vector3& centre, floa
     }
 
     mxra_shoebox_params p{};
-    p.size   = sizeof(p);
-    p.width  = static_cast<float>(size.x > 0.1 ? size.x : 0.1);
+    p.size = sizeof(p);
+    p.width = static_cast<float>(size.x > 0.1 ? size.x : 0.1);
     p.height = static_cast<float>(size.y > 0.1 ? size.y : 0.1);
-    p.depth  = static_cast<float>(size.z > 0.1 ? size.z : 0.1);
+    p.depth = static_cast<float>(size.z > 0.1 ? size.z : 0.1);
     p.position[0] = static_cast<float>(centre.x);
     p.position[1] = static_cast<float>(centre.y);
     p.position[2] = static_cast<float>(centre.z);
 
     const float r = reflectivity < 0.0f ? 0.0f : (reflectivity > 1.0f ? 1.0f : reflectivity);
     for (int i = 0; i < 24; ++i)
+    {
         p.materials[i] = r;
+    }
     const float c = clutter < 0.0f ? 0.0f : (clutter > 1.0f ? 1.0f : clutter);
     for (int i = 0; i < 4; ++i)
+    {
         p.clutter[i] = c;
+    }
 
     m_abi.shoebox_set_params(m_ctx, &p);
 }
@@ -357,7 +395,9 @@ void MetaXRAudioServer::ClearRoom()
 {
     EnsureInitialised();
     if (!m_available || m_ctx == nullptr || !m_room_enabled)
+    {
         return;
+    }
     m_abi.context_set_feature(m_ctx, MXRA_FEATURE_LATE_REVERBERATION, 0);
     m_abi.context_set_feature(m_ctx, MXRA_FEATURE_SIMPLE_ROOM_MODELING, 0);
     m_room_enabled = false;
@@ -367,16 +407,20 @@ int MetaXRAudioServer::CreateVoice()
 {
     EnsureInitialised();
     if (!m_available)
+    {
         return -1;
+    }
 
     EnsurePlayer();
 
     for (int i = 0; i < kMaxVoices; ++i)
     {
-        Voice& v = *m_voices[i];
+        Voice &v = *m_voices[i];
         bool expected = false;
         if (!v.active.compare_exchange_strong(expected, true, std::memory_order_acq_rel))
+        {
             continue;
+        }
 
         v.read_pos.store(0, std::memory_order_relaxed);
         v.write_pos.store(0, std::memory_order_relaxed);
@@ -393,16 +437,23 @@ int MetaXRAudioServer::CreateVoice()
         v.last_forward[0] = v.last_forward[1] = v.last_forward[2] = 1e30f;
         v.last_directivity = -1.0f;
         v.directivity.store(0.0f, std::memory_order_relaxed);
-        v.forward[0] = 0.0f; v.forward[1] = 0.0f; v.forward[2] = -1.0f;
-        v.up[0] = 0.0f; v.up[1] = 1.0f; v.up[2] = 0.0f;
+        v.forward[0] = 0.0f;
+        v.forward[1] = 0.0f;
+        v.forward[2] = -1.0f;
+        v.up[0] = 0.0f;
+        v.up[1] = 1.0f;
+        v.up[2] = 0.0f;
         if (m_abi.source_reset)
+        {
             m_abi.source_reset(m_ctx, i);
+        }
         return i;
     }
     return -1;
 }
 
-namespace {
+namespace
+{
 
 /// Admit a voice to the mix, on the first position its owner publishes.
 ///
@@ -415,11 +466,12 @@ namespace {
 /// that on admission would only move the burst later rather than remove it.
 /// Dropping the cursor is safe from this side for the same reason FlushVoice is:
 /// the mixer only ever advances read_pos.
-void AdmitOnFirstPose(Voice& v)
+void AdmitOnFirstPose(Voice &v)
 {
     if (!v.ready.exchange(true, std::memory_order_acq_rel))
-        v.read_pos.store(v.write_pos.load(std::memory_order_acquire),
-                         std::memory_order_release);
+    {
+        v.read_pos.store(v.write_pos.load(std::memory_order_acquire), std::memory_order_release);
+    }
 }
 
 } // namespace
@@ -427,17 +479,21 @@ void AdmitOnFirstPose(Voice& v)
 void MetaXRAudioServer::DestroyVoice(int id)
 {
     if (!m_available || id < 0 || id >= kMaxVoices)
+    {
         return;
+    }
     // Flagged rather than freed: the mixer may be mid-block on this voice. It
     // clears `active` itself once it has drained what is left.
     m_voices[id]->retiring.store(true, std::memory_order_release);
 }
 
-void MetaXRAudioServer::SetVoicePosition(int id, const Vector3& pos)
+void MetaXRAudioServer::SetVoicePosition(int id, const Vector3 &pos)
 {
     if (!m_available || id < 0 || id >= kMaxVoices)
+    {
         return;
-    Voice& v = *m_voices[id];
+    }
+    Voice &v = *m_voices[id];
 
     const uint32_t seq = v.pose_seq.load(std::memory_order_relaxed);
     v.pose_seq.store(seq + 1, std::memory_order_release);
@@ -449,12 +505,13 @@ void MetaXRAudioServer::SetVoicePosition(int id, const Vector3& pos)
     AdmitOnFirstPose(v);
 }
 
-void MetaXRAudioServer::SetVoicePose(int id, const Vector3& pos, const Vector3& forward,
-                                     const Vector3& up)
+void MetaXRAudioServer::SetVoicePose(int id, const Vector3 &pos, const Vector3 &forward, const Vector3 &up)
 {
     if (!m_available || id < 0 || id >= kMaxVoices)
+    {
         return;
-    Voice& v = *m_voices[id];
+    }
+    Voice &v = *m_voices[id];
 
     const Vector3 f = forward.length_squared() > 0.0 ? forward.normalized() : Vector3(0, 0, -1);
     const Vector3 u = up.length_squared() > 0.0 ? up.normalized() : Vector3(0, 1, 0);
@@ -478,89 +535,112 @@ void MetaXRAudioServer::SetVoicePose(int id, const Vector3& pos, const Vector3& 
 void MetaXRAudioServer::SetVoiceDirectivity(int id, float intensity)
 {
     if (!m_available || id < 0 || id >= kMaxVoices)
+    {
         return;
+    }
     m_voices[id]->directivity.store(std::clamp(intensity, 0.0f, 1.0f), std::memory_order_relaxed);
 }
 
 void MetaXRAudioServer::SetVoiceGain(int id, float gain)
 {
     if (!m_available || id < 0 || id >= kMaxVoices)
+    {
         return;
+    }
     m_voices[id]->gain.store(gain, std::memory_order_relaxed);
 }
 
 int MetaXRAudioServer::VoiceFramesAvailable(int id) const
 {
     if (!m_available || id < 0 || id >= kMaxVoices)
+    {
         return 0;
+    }
     return static_cast<int>(m_voices[id]->Available());
 }
 
 int MetaXRAudioServer::VoiceSpace(int id) const
 {
     if (!m_available || id < 0 || id >= kMaxVoices)
+    {
         return 0;
+    }
     return static_cast<int>(m_voices[id]->Space());
 }
 
 int MetaXRAudioServer::VoiceFramesWanted(int id) const
 {
     if (!m_available || id < 0 || id >= kMaxVoices)
+    {
         return 0;
-    const Voice& v = *m_voices[id];
+    }
+    const Voice &v = *m_voices[id];
     const uint32_t target = m_target_fill.load(std::memory_order_relaxed);
     const uint32_t queued = v.Available();
     if (queued >= target)
+    {
         return 0;
-    const uint32_t want  = target - queued;
+    }
+    const uint32_t want = target - queued;
     const uint32_t space = v.Space();
     return static_cast<int>(want < space ? want : space);
 }
 
-void MetaXRAudioServer::PushVoiceFrames(int id, const PackedFloat32Array& frames)
+void MetaXRAudioServer::PushVoiceFrames(int id, const PackedFloat32Array &frames)
 {
     if (!m_available || id < 0 || id >= kMaxVoices)
+    {
         return;
-    Voice& v = *m_voices[id];
+    }
+    Voice &v = *m_voices[id];
     if (!v.active.load(std::memory_order_acquire))
+    {
         return;
+    }
 
     const int n = static_cast<int>(frames.size());
     const uint32_t space = v.Space();
     const int count = static_cast<int>(n < static_cast<int>(space) ? n : space);
     uint32_t w = v.write_pos.load(std::memory_order_relaxed);
-    const float* src = frames.ptr();
+    const float *src = frames.ptr();
     for (int i = 0; i < count; ++i)
+    {
         v.ring[(w + i) & (Voice::kRingFrames - 1)] = src[i];
+    }
     v.write_pos.store(w + count, std::memory_order_release);
 }
 
-void MetaXRAudioServer::PushStereoFrames(int left_id, int right_id, const PackedVector2Array& frames,
-                                         int src_mode)
+void MetaXRAudioServer::PushStereoFrames(int left_id, int right_id, const PackedVector2Array &frames, int src_mode)
 {
     if (!m_available)
+    {
         return;
+    }
     const int n = static_cast<int>(frames.size());
     if (n <= 0)
+    {
         return;
-    const Vector2* src = frames.ptr();
+    }
+    const Vector2 *src = frames.ptr();
 
     // mode: 0 = left channel, 1 = right channel, 2 = downmix both to mono.
     auto push_channel = [&](int id, int mode)
     {
         if (id < 0 || id >= kMaxVoices)
+        {
             return;
-        Voice& v = *m_voices[id];
+        }
+        Voice &v = *m_voices[id];
         if (!v.active.load(std::memory_order_acquire))
+        {
             return;
+        }
         const uint32_t space = v.Space();
         const int count = static_cast<int>(n < static_cast<int>(space) ? n : space);
         uint32_t w = v.write_pos.load(std::memory_order_relaxed);
         for (int i = 0; i < count; ++i)
         {
-            const float sample = (mode == 0) ? src[i].x
-                               : (mode == 1) ? src[i].y
-                                             : (src[i].x + src[i].y) * 0.5f;
+            const float sample = (mode == 0) ? src[i].x : (mode == 1) ? src[i].y : (src[i].x + src[i].y) * 0.5f;
             v.ring[(w + i) & (Voice::kRingFrames - 1)] = sample;
         }
         v.write_pos.store(w + count, std::memory_order_release);
@@ -586,39 +666,49 @@ void MetaXRAudioServer::PushStereoFrames(int left_id, int right_id, const Packed
     const int from = (src_mode == 2) ? 1 : 0;
     switch (src_mode)
     {
-        case 1:
-        case 2:
-            push_channel(left_id, from);
-            push_channel(right_id, from);
-            break;
-        default:
-            push_channel(left_id, 0);
-            push_channel(right_id, 1);
-            break;
+    case 1:
+    case 2:
+        push_channel(left_id, from);
+        push_channel(right_id, from);
+        break;
+    default:
+        push_channel(left_id, 0);
+        push_channel(right_id, 1);
+        break;
     }
 }
 
 void MetaXRAudioServer::SetTargetLatencyMs(float ms)
 {
-    AudioServer* audio = AudioServer::get_singleton();
+    AudioServer *audio = AudioServer::get_singleton();
     if (audio == nullptr)
+    {
         return;
+    }
     const double rate = audio->get_mix_rate();
     double frames = (ms / 1000.0) * rate;
     // Below one block the producer cannot keep up with the mixer at all; above
     // half the ring there is no headroom left to absorb a burst.
     const double lo = static_cast<double>(kBlockFrames * 2);
     const double hi = static_cast<double>(Voice::kRingFrames / 2);
-    if (frames < lo) frames = lo;
-    if (frames > hi) frames = hi;
+    if (frames < lo)
+    {
+        frames = lo;
+    }
+    if (frames > hi)
+    {
+        frames = hi;
+    }
     m_target_fill.store(static_cast<uint32_t>(frames), std::memory_order_relaxed);
 }
 
 float MetaXRAudioServer::GetTargetLatencyMs() const
 {
-    AudioServer* audio = AudioServer::get_singleton();
+    AudioServer *audio = AudioServer::get_singleton();
     if (audio == nullptr)
+    {
         return 0.0f;
+    }
     return static_cast<float>(m_target_fill.load(std::memory_order_relaxed) * 1000.0 / audio->get_mix_rate());
 }
 
@@ -640,23 +730,25 @@ void MetaXRAudioServer::ResetUnderrunCount()
 Dictionary MetaXRAudioServer::GetMixStats() const
 {
     Dictionary d;
-    d["mix_calls"]  = (int64_t)m_mix_calls.load(std::memory_order_relaxed);
+    d["mix_calls"] = (int64_t)m_mix_calls.load(std::memory_order_relaxed);
     d["mix_frames"] = (int64_t)m_mix_frames.load(std::memory_order_relaxed);
-    d["blocks"]     = (int64_t)m_blocks.load(std::memory_order_relaxed);
-    d["proc_ok"]    = (int64_t)m_proc_ok.load(std::memory_order_relaxed);
-    d["proc_fail"]  = (int64_t)m_proc_fail.load(std::memory_order_relaxed);
+    d["blocks"] = (int64_t)m_blocks.load(std::memory_order_relaxed);
+    d["proc_ok"] = (int64_t)m_proc_ok.load(std::memory_order_relaxed);
+    d["proc_fail"] = (int64_t)m_proc_fail.load(std::memory_order_relaxed);
     return d;
 }
 
 void MetaXRAudioServer::FlushVoice(int id)
 {
     if (!m_available || id < 0 || id >= kMaxVoices)
+    {
         return;
+    }
     // Drop whatever is queued so a device that stops and later restarts does
     // not replay a stale tail. Moving the read cursor is safe from this side:
     // the mixer only ever advances it, and reading a slightly stale write_pos
     // just means one extra block drains.
-    Voice& v = *m_voices[id];
+    Voice &v = *m_voices[id];
     v.read_pos.store(v.write_pos.load(std::memory_order_acquire), std::memory_order_release);
 }
 
@@ -664,8 +756,12 @@ int MetaXRAudioServer::GetActiveVoiceCount() const
 {
     int n = 0;
     for (int i = 0; i < kMaxVoices; ++i)
+    {
         if (m_voices[i]->active.load(std::memory_order_relaxed))
+        {
             ++n;
+        }
+    }
     return n;
 }
 
@@ -673,13 +769,17 @@ PackedVector2Array MetaXRAudioServer::RenderOffline(int frames)
 {
     PackedVector2Array out;
     if (!m_available || frames <= 0)
+    {
         return out;
+    }
     out.resize(frames);
     std::vector<float> tmp(static_cast<size_t>(frames) * 2, 0.0f);
     MixInto(tmp.data(), frames);
-    Vector2* dst = out.ptrw();
+    Vector2 *dst = out.ptrw();
     for (int i = 0; i < frames; ++i)
+    {
         dst[i] = Vector2(tmp[i * 2], tmp[i * 2 + 1]);
+    }
     return out;
 }
 
@@ -687,30 +787,39 @@ PackedVector2Array MetaXRAudioServer::RenderOffline(int frames)
 // Audio thread
 // ---------------------------------------------------------------------------
 
-void MetaXRAudioServer::ProcessBlock(float* out_interleaved)
+void MetaXRAudioServer::ProcessBlock(float *out_interleaved)
 {
     m_blocks.fetch_add(1, std::memory_order_relaxed);
     std::memset(out_interleaved, 0, sizeof(float) * kBlockFrames * 2);
     if (!m_available || m_ctx == nullptr)
+    {
         return;
+    }
 
     // Listener pose: retry until the seqlock reads even and unchanged.
     mxra_pose listener;
     for (;;)
     {
         const uint32_t s0 = m_listener_seq.load(std::memory_order_acquire);
-        if (s0 & 1u) continue;
+        if (s0 & 1u)
+        {
+            continue;
+        }
         listener = m_listener;
         if (m_listener_seq.load(std::memory_order_acquire) == s0)
+        {
             break;
+        }
     }
     m_abi.listener_set_pose(m_ctx, listener);
 
     for (int i = 0; i < kMaxVoices; ++i)
     {
-        Voice& v = *m_voices[i];
+        Voice &v = *m_voices[i];
         if (!v.active.load(std::memory_order_acquire))
+        {
             continue;
+        }
 
         const bool retiring = v.retiring.load(std::memory_order_acquire);
 
@@ -727,8 +836,7 @@ void MetaXRAudioServer::ProcessBlock(float* out_interleaved)
             // for good.
             if (retiring)
             {
-                v.read_pos.store(v.write_pos.load(std::memory_order_acquire),
-                                 std::memory_order_release);
+                v.read_pos.store(v.write_pos.load(std::memory_order_acquire), std::memory_order_release);
                 v.active.store(false, std::memory_order_release);
             }
             continue;
@@ -738,36 +846,57 @@ void MetaXRAudioServer::ProcessBlock(float* out_interleaved)
         if (avail == 0)
         {
             if (!retiring)
+            {
                 m_underruns.fetch_add(1, std::memory_order_relaxed);
+            }
             // A retiring voice with nothing left is safe to release. Doing it
             // here rather than in DestroyVoice means the slot is never reused
             // while the mixer is still reading it.
             if (retiring)
+            {
                 v.active.store(false, std::memory_order_release);
+            }
             continue;
         }
 
         const uint32_t take = avail < kBlockFrames ? avail : kBlockFrames;
         if (take < kBlockFrames)
+        {
             m_underruns.fetch_add(1, std::memory_order_relaxed);
+        }
         uint32_t r = v.read_pos.load(std::memory_order_relaxed);
         const float g = v.gain.load(std::memory_order_relaxed);
         for (uint32_t f = 0; f < take; ++f)
+        {
             m_scratch_mono[f] = v.ring[(r + f) & (Voice::kRingFrames - 1)] * g;
+        }
         for (uint32_t f = take; f < kBlockFrames; ++f)
-            m_scratch_mono[f] = 0.0f;      // underrun: pad rather than stall
+        {
+            m_scratch_mono[f] = 0.0f; // underrun: pad rather than stall
+        }
         v.read_pos.store(r + take, std::memory_order_release);
 
         float pos[3], fwd[3], upv[3];
         for (;;)
         {
             const uint32_t s0 = v.pose_seq.load(std::memory_order_acquire);
-            if (s0 & 1u) continue;
-            pos[0] = v.pose[0]; pos[1] = v.pose[1]; pos[2] = v.pose[2];
-            fwd[0] = v.forward[0]; fwd[1] = v.forward[1]; fwd[2] = v.forward[2];
-            upv[0] = v.up[0]; upv[1] = v.up[1]; upv[2] = v.up[2];
+            if (s0 & 1u)
+            {
+                continue;
+            }
+            pos[0] = v.pose[0];
+            pos[1] = v.pose[1];
+            pos[2] = v.pose[2];
+            fwd[0] = v.forward[0];
+            fwd[1] = v.forward[1];
+            fwd[2] = v.forward[2];
+            upv[0] = v.up[0];
+            upv[1] = v.up[1];
+            upv[2] = v.up[2];
             if (v.pose_seq.load(std::memory_order_acquire) == s0)
+            {
                 break;
+            }
         }
 
         // Switch directivity on or off only when the setting itself changes. A
@@ -777,48 +906,56 @@ void MetaXRAudioServer::ProcessBlock(float* out_interleaved)
         if (dir != v.last_directivity)
         {
             if (m_abi.source_set_feature)
-                m_abi.source_set_feature(m_ctx, i, MXRA_SOURCE_ENABLE_DIRECTIVITY,
-                                         dir > 0.0f ? 1 : 0);
+            {
+                m_abi.source_set_feature(m_ctx, i, MXRA_SOURCE_ENABLE_DIRECTIVITY, dir > 0.0f ? 1 : 0);
+            }
             if (dir > 0.0f && m_abi.source_set_param)
+            {
                 m_abi.source_set_param(m_ctx, i, MXRA_SOURCE_PARAM_DIRECTIVITY_INTENSITY, dir);
+            }
             v.last_directivity = dir;
         }
 
         // Only touch the SDK when something actually changed — see the comment
         // on Voice::last_sent. A turn counts only while directivity is on,
         // because otherwise the facing is not consulted.
-        const bool moved = !v.ever_sent
-                        || pos[0] != v.last_sent[0] || pos[1] != v.last_sent[1] || pos[2] != v.last_sent[2];
-        const bool turned = dir > 0.0f
-                        && (fwd[0] != v.last_forward[0] || fwd[1] != v.last_forward[1]
-                         || fwd[2] != v.last_forward[2]);
+        const bool moved =
+            !v.ever_sent || pos[0] != v.last_sent[0] || pos[1] != v.last_sent[1] || pos[2] != v.last_sent[2];
+        const bool turned =
+            dir > 0.0f && (fwd[0] != v.last_forward[0] || fwd[1] != v.last_forward[1] || fwd[2] != v.last_forward[2]);
         if (moved || turned)
         {
             if (dir > 0.0f && m_abi.source_set_pose)
             {
                 mxra_pose p{};
-                p.position = mxra_vector_3f{ pos[0], pos[1], pos[2] };
-                p.forward  = mxra_vector_3f{ fwd[0], fwd[1], fwd[2] };
-                p.up       = mxra_vector_3f{ upv[0], upv[1], upv[2] };
+                p.position = mxra_vector_3f{pos[0], pos[1], pos[2]};
+                p.forward = mxra_vector_3f{fwd[0], fwd[1], fwd[2]};
+                p.up = mxra_vector_3f{upv[0], upv[1], upv[2]};
                 m_abi.source_set_pose(m_ctx, i, p);
             }
             else
             {
-                m_abi.source_set_position(m_ctx, i, mxra_vector_3f{ pos[0], pos[1], pos[2] });
+                m_abi.source_set_position(m_ctx, i, mxra_vector_3f{pos[0], pos[1], pos[2]});
             }
-            v.last_sent[0] = pos[0]; v.last_sent[1] = pos[1]; v.last_sent[2] = pos[2];
-            v.last_forward[0] = fwd[0]; v.last_forward[1] = fwd[1]; v.last_forward[2] = fwd[2];
+            v.last_sent[0] = pos[0];
+            v.last_sent[1] = pos[1];
+            v.last_sent[2] = pos[2];
+            v.last_forward[0] = fwd[0];
+            v.last_forward[1] = fwd[1];
+            v.last_forward[2] = fwd[2];
             v.ever_sent = true;
         }
 
         uint32_t status = 0;
-        const mxra_result pr = m_abi.source_process(m_ctx, i, &status, m_scratch_mono.data(),
-                                 m_scratch_out.data(), MXRA_OUTPUT_INTERLEAVED);
+        const mxra_result pr = m_abi.source_process(m_ctx, i, &status, m_scratch_mono.data(), m_scratch_out.data(),
+                                                    MXRA_OUTPUT_INTERLEAVED);
         if (pr == MXRA_SUCCESS)
         {
             m_proc_ok.fetch_add(1, std::memory_order_relaxed);
             for (uint32_t f = 0; f < kBlockFrames * 2; ++f)
+            {
                 out_interleaved[f] += m_scratch_out[f];
+            }
         }
         else
         {
@@ -827,7 +964,7 @@ void MetaXRAudioServer::ProcessBlock(float* out_interleaved)
     }
 }
 
-void MetaXRAudioServer::MixInto(float* out, int frames)
+void MetaXRAudioServer::MixInto(float *out, int frames)
 {
     m_mix_calls.fetch_add(1, std::memory_order_relaxed);
     m_mix_frames.fetch_add((uint64_t)frames, std::memory_order_relaxed);
@@ -842,9 +979,7 @@ void MetaXRAudioServer::MixInto(float* out, int frames)
         const uint32_t left = kBlockFrames - m_block_used;
         const uint32_t want = static_cast<uint32_t>(frames - written);
         const uint32_t take = left < want ? left : want;
-        std::memcpy(out + written * 2,
-                    m_block.data() + m_block_used * 2,
-                    sizeof(float) * take * 2);
+        std::memcpy(out + written * 2, m_block.data() + m_block_used * 2, sizeof(float) * take * 2);
         m_block_used += take;
         written += static_cast<int>(take);
     }
@@ -858,7 +993,8 @@ void MetaXRAudioServer::_bind_methods()
     ClassDB::bind_method(D_METHOD("get_version"), &MetaXRAudioServer::GetVersion);
     ClassDB::bind_method(D_METHOD("get_last_error"), &MetaXRAudioServer::GetLastError);
     ClassDB::bind_method(D_METHOD("set_listener_transform", "transform"), &MetaXRAudioServer::SetListenerTransform);
-    ClassDB::bind_method(D_METHOD("set_room", "size", "centre", "reflectivity", "clutter"), &MetaXRAudioServer::SetRoom);
+    ClassDB::bind_method(D_METHOD("set_room", "size", "centre", "reflectivity", "clutter"),
+                         &MetaXRAudioServer::SetRoom);
     ClassDB::bind_method(D_METHOD("clear_room"), &MetaXRAudioServer::ClearRoom);
     ClassDB::bind_method(D_METHOD("create_voice"), &MetaXRAudioServer::CreateVoice);
     ClassDB::bind_method(D_METHOD("destroy_voice", "id"), &MetaXRAudioServer::DestroyVoice);
@@ -869,7 +1005,8 @@ void MetaXRAudioServer::_bind_methods()
     ClassDB::bind_method(D_METHOD("voice_frames_wanted", "id"), &MetaXRAudioServer::VoiceFramesWanted);
     ClassDB::bind_method(D_METHOD("set_enabled", "enabled"), &MetaXRAudioServer::SetEnabled);
     ClassDB::bind_method(D_METHOD("is_enabled"), &MetaXRAudioServer::IsEnabled);
-    ClassDB::bind_method(D_METHOD("set_voice_pose", "id", "position", "forward", "up"), &MetaXRAudioServer::SetVoicePose);
+    ClassDB::bind_method(D_METHOD("set_voice_pose", "id", "position", "forward", "up"),
+                         &MetaXRAudioServer::SetVoicePose);
     ClassDB::bind_method(D_METHOD("set_voice_directivity", "id", "intensity"), &MetaXRAudioServer::SetVoiceDirectivity);
     ClassDB::bind_method(D_METHOD("push_voice_frames", "id", "frames"), &MetaXRAudioServer::PushVoiceFrames);
     ClassDB::bind_method(D_METHOD("push_stereo_frames", "left_id", "right_id", "frames", "src_mode"),

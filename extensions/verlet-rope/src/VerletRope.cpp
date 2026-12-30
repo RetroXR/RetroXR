@@ -26,9 +26,9 @@ constexpr const char *CABLE_SHADER_PATH = "res://Shaders/cable.gdshader";
 
 // ── Binding ─────────────────────────────────────────────────────────────────
 
-#define XENU_BIND_PROP(name, getter, setter, variant_type)                     \
-    ClassDB::bind_method(D_METHOD(setter, "value"), &VerletRope::Set##name);   \
-    ClassDB::bind_method(D_METHOD(getter), &VerletRope::Get##name);            \
+#define XENU_BIND_PROP(name, getter, setter, variant_type) \
+    ClassDB::bind_method(D_METHOD(setter, "value"), &VerletRope::Set##name); \
+    ClassDB::bind_method(D_METHOD(getter), &VerletRope::Get##name); \
     ADD_PROPERTY(PropertyInfo(variant_type, #name), setter, getter);
 
 void VerletRope::_bind_methods()
@@ -55,13 +55,12 @@ void VerletRope::_bind_methods()
 
     ClassDB::bind_method(D_METHOD("set_damping", "value"), &VerletRope::SetDamping);
     ClassDB::bind_method(D_METHOD("get_damping"), &VerletRope::GetDamping);
-    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "damping", PROPERTY_HINT_RANGE, "0.0,1.0"),
-                 "set_damping", "get_damping");
+    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "damping", PROPERTY_HINT_RANGE, "0.0,1.0"), "set_damping", "get_damping");
 
     ClassDB::bind_method(D_METHOD("set_constraint_iterations", "value"), &VerletRope::SetConstraintIterations);
     ClassDB::bind_method(D_METHOD("get_constraint_iterations"), &VerletRope::GetConstraintIterations);
-    ADD_PROPERTY(PropertyInfo(Variant::INT, "constraint_iterations"),
-                 "set_constraint_iterations", "get_constraint_iterations");
+    ADD_PROPERTY(PropertyInfo(Variant::INT, "constraint_iterations"), "set_constraint_iterations",
+                 "get_constraint_iterations");
 
     ADD_GROUP("Stiffness", "");
     ClassDB::bind_method(D_METHOD("set_stretch_stiffness", "value"), &VerletRope::SetStretchStiffness);
@@ -71,46 +70,39 @@ void VerletRope::_bind_methods()
 
     ClassDB::bind_method(D_METHOD("set_bend_stiffness", "value"), &VerletRope::SetBendStiffness);
     ClassDB::bind_method(D_METHOD("get_bend_stiffness"), &VerletRope::GetBendStiffness);
-    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "bend_stiffness", PROPERTY_HINT_RANGE, "0.0,1.0"),
-                 "set_bend_stiffness", "get_bend_stiffness");
+    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "bend_stiffness", PROPERTY_HINT_RANGE, "0.0,1.0"), "set_bend_stiffness",
+                 "get_bend_stiffness");
 
     ClassDB::bind_method(D_METHOD("set_stretch_compliance", "value"), &VerletRope::SetStretchCompliance);
     ClassDB::bind_method(D_METHOD("get_stretch_compliance"), &VerletRope::GetStretchCompliance);
-    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "stretch_compliance", PROPERTY_HINT_RANGE,
-                              "0.0,0.01,0.0000001,or_greater"),
-                 "set_stretch_compliance", "get_stretch_compliance");
+    ADD_PROPERTY(
+        PropertyInfo(Variant::FLOAT, "stretch_compliance", PROPERTY_HINT_RANGE, "0.0,0.01,0.0000001,or_greater"),
+        "set_stretch_compliance", "get_stretch_compliance");
 
     ClassDB::bind_method(D_METHOD("set_bend_compliance", "value"), &VerletRope::SetBendCompliance);
     ClassDB::bind_method(D_METHOD("get_bend_compliance"), &VerletRope::GetBendCompliance);
-    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "bend_compliance", PROPERTY_HINT_RANGE,
-                              "0.0,0.01,0.0000001,or_greater"),
+    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "bend_compliance", PROPERTY_HINT_RANGE, "0.0,0.01,0.0000001,or_greater"),
                  "set_bend_compliance", "get_bend_compliance");
 
     ClassDB::bind_method(D_METHOD("set_contact_compliance", "value"), &VerletRope::SetContactCompliance);
     ClassDB::bind_method(D_METHOD("get_contact_compliance"), &VerletRope::GetContactCompliance);
-    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "contact_compliance", PROPERTY_HINT_RANGE,
-                              "0.0,0.01,0.0000001,or_greater"),
-                 "set_contact_compliance", "get_contact_compliance");
+    ADD_PROPERTY(
+        PropertyInfo(Variant::FLOAT, "contact_compliance", PROPERTY_HINT_RANGE, "0.0,0.01,0.0000001,or_greater"),
+        "set_contact_compliance", "get_contact_compliance");
 
     ClassDB::bind_method(D_METHOD("set_max_bend_degrees", "value"), &VerletRope::SetMaxBendDegrees);
     ClassDB::bind_method(D_METHOD("get_max_bend_degrees"), &VerletRope::GetMaxBendDegrees);
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "max_bend_degrees", PROPERTY_HINT_RANGE, "0.0,180.0"),
                  "set_max_bend_degrees", "get_max_bend_degrees");
 
-    ClassDB::bind_method(D_METHOD("set_bend_stiffen_degrees", "value"),
-                         &VerletRope::SetBendStiffenDegrees);
-    ClassDB::bind_method(D_METHOD("get_bend_stiffen_degrees"),
-                         &VerletRope::GetBendStiffenDegrees);
-    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "bend_stiffen_degrees",
-                              PROPERTY_HINT_RANGE, "0.0,180.0"),
+    ClassDB::bind_method(D_METHOD("set_bend_stiffen_degrees", "value"), &VerletRope::SetBendStiffenDegrees);
+    ClassDB::bind_method(D_METHOD("get_bend_stiffen_degrees"), &VerletRope::GetBendStiffenDegrees);
+    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "bend_stiffen_degrees", PROPERTY_HINT_RANGE, "0.0,180.0"),
                  "set_bend_stiffen_degrees", "get_bend_stiffen_degrees");
 
-    ClassDB::bind_method(D_METHOD("set_bend_limit_degrees", "value"),
-                         &VerletRope::SetBendLimitDegrees);
-    ClassDB::bind_method(D_METHOD("get_bend_limit_degrees"),
-                         &VerletRope::GetBendLimitDegrees);
-    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "bend_limit_degrees",
-                              PROPERTY_HINT_RANGE, "0.0,180.0"),
+    ClassDB::bind_method(D_METHOD("set_bend_limit_degrees", "value"), &VerletRope::SetBendLimitDegrees);
+    ClassDB::bind_method(D_METHOD("get_bend_limit_degrees"), &VerletRope::GetBendLimitDegrees);
+    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "bend_limit_degrees", PROPERTY_HINT_RANGE, "0.0,180.0"),
                  "set_bend_limit_degrees", "get_bend_limit_degrees");
 
     ADD_GROUP("Rendering", "");
@@ -124,8 +116,7 @@ void VerletRope::_bind_methods()
 
     ClassDB::bind_method(D_METHOD("set_smoothing", "value"), &VerletRope::SetSmoothing);
     ClassDB::bind_method(D_METHOD("get_smoothing"), &VerletRope::GetSmoothing);
-    ADD_PROPERTY(PropertyInfo(Variant::INT, "smoothing", PROPERTY_HINT_RANGE, "0,3"),
-                 "set_smoothing", "get_smoothing");
+    ADD_PROPERTY(PropertyInfo(Variant::INT, "smoothing", PROPERTY_HINT_RANGE, "0,3"), "set_smoothing", "get_smoothing");
 
     ClassDB::bind_method(D_METHOD("set_rope_color", "value"), &VerletRope::SetRopeColor);
     ClassDB::bind_method(D_METHOD("get_rope_color"), &VerletRope::GetRopeColor);
@@ -142,7 +133,8 @@ void VerletRope::_bind_methods()
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "collision_radius"), "set_collision_radius", "get_collision_radius");
     ClassDB::bind_method(D_METHOD("set_fray_collision_radius", "value"), &VerletRope::SetFrayCollisionRadius);
     ClassDB::bind_method(D_METHOD("get_fray_collision_radius"), &VerletRope::GetFrayCollisionRadius);
-    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "fray_collision_radius"), "set_fray_collision_radius", "get_fray_collision_radius");
+    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "fray_collision_radius"), "set_fray_collision_radius",
+                 "get_fray_collision_radius");
 
     ClassDB::bind_method(D_METHOD("set_surface_friction", "value"), &VerletRope::SetSurfaceFriction);
     ClassDB::bind_method(D_METHOD("get_surface_friction"), &VerletRope::GetSurfaceFriction);
@@ -150,8 +142,8 @@ void VerletRope::_bind_methods()
                  "set_surface_friction", "get_surface_friction");
     ClassDB::bind_method(D_METHOD("set_static_friction", "value"), &VerletRope::SetStaticFriction);
     ClassDB::bind_method(D_METHOD("get_static_friction"), &VerletRope::GetStaticFriction);
-    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "static_friction", PROPERTY_HINT_RANGE, "0.0,2.0"),
-                 "set_static_friction", "get_static_friction");
+    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "static_friction", PROPERTY_HINT_RANGE, "0.0,2.0"), "set_static_friction",
+                 "get_static_friction");
     ClassDB::bind_method(D_METHOD("set_kinetic_friction", "value"), &VerletRope::SetKineticFriction);
     ClassDB::bind_method(D_METHOD("get_kinetic_friction"), &VerletRope::GetKineticFriction);
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "kinetic_friction", PROPERTY_HINT_RANGE, "0.0,2.0"),
@@ -167,12 +159,11 @@ void VerletRope::_bind_methods()
 
     ClassDB::bind_method(D_METHOD("set_substeps", "value"), &VerletRope::SetSubsteps);
     ClassDB::bind_method(D_METHOD("get_substeps"), &VerletRope::GetSubsteps);
-    ADD_PROPERTY(PropertyInfo(Variant::INT, "substeps", PROPERTY_HINT_RANGE, "1,8,1"), "set_substeps",
-                 "get_substeps");
+    ADD_PROPERTY(PropertyInfo(Variant::INT, "substeps", PROPERTY_HINT_RANGE, "1,8,1"), "set_substeps", "get_substeps");
     ClassDB::bind_method(D_METHOD("set_wave_damping", "value"), &VerletRope::SetWaveDamping);
     ClassDB::bind_method(D_METHOD("get_wave_damping"), &VerletRope::GetWaveDamping);
-    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "wave_damping", PROPERTY_HINT_RANGE, "0,0.5,0.01"),
-                 "set_wave_damping", "get_wave_damping");
+    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "wave_damping", PROPERTY_HINT_RANGE, "0,0.5,0.01"), "set_wave_damping",
+                 "get_wave_damping");
     ClassDB::bind_method(D_METHOD("set_collision_mode", "value"), &VerletRope::SetCollisionMode);
     ClassDB::bind_method(D_METHOD("get_collision_mode"), &VerletRope::GetCollisionMode);
     ADD_PROPERTY(PropertyInfo(Variant::INT, "collision_mode", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NONE),
@@ -203,13 +194,11 @@ void VerletRope::_bind_methods()
 
     ClassDB::bind_method(D_METHOD("set_start_exit_axis", "value"), &VerletRope::SetStartExitAxis);
     ClassDB::bind_method(D_METHOD("get_start_exit_axis"), &VerletRope::GetStartExitAxis);
-    ADD_PROPERTY(PropertyInfo(Variant::VECTOR3, "start_exit_axis"),
-                 "set_start_exit_axis", "get_start_exit_axis");
+    ADD_PROPERTY(PropertyInfo(Variant::VECTOR3, "start_exit_axis"), "set_start_exit_axis", "get_start_exit_axis");
 
     ClassDB::bind_method(D_METHOD("set_end_exit_axis", "value"), &VerletRope::SetEndExitAxis);
     ClassDB::bind_method(D_METHOD("get_end_exit_axis"), &VerletRope::GetEndExitAxis);
-    ADD_PROPERTY(PropertyInfo(Variant::VECTOR3, "end_exit_axis"),
-                 "set_end_exit_axis", "get_end_exit_axis");
+    ADD_PROPERTY(PropertyInfo(Variant::VECTOR3, "end_exit_axis"), "set_end_exit_axis", "get_end_exit_axis");
 
     ClassDB::bind_method(D_METHOD("set_start_endpoint_role", "value"), &VerletRope::SetStartEndpointRole);
     ClassDB::bind_method(D_METHOD("get_start_endpoint_role"), &VerletRope::GetStartEndpointRole);
@@ -225,29 +214,28 @@ void VerletRope::_bind_methods()
 
     ClassDB::bind_method(D_METHOD("set_start_anchor_offset", "value"), &VerletRope::SetStartAnchorOffset);
     ClassDB::bind_method(D_METHOD("get_start_anchor_offset"), &VerletRope::GetStartAnchorOffset);
-    ADD_PROPERTY(PropertyInfo(Variant::VECTOR3, "start_anchor_offset"),
-                 "set_start_anchor_offset", "get_start_anchor_offset");
+    ADD_PROPERTY(PropertyInfo(Variant::VECTOR3, "start_anchor_offset"), "set_start_anchor_offset",
+                 "get_start_anchor_offset");
 
     ClassDB::bind_method(D_METHOD("set_end_anchor_offset", "value"), &VerletRope::SetEndAnchorOffset);
     ClassDB::bind_method(D_METHOD("get_end_anchor_offset"), &VerletRope::GetEndAnchorOffset);
-    ADD_PROPERTY(PropertyInfo(Variant::VECTOR3, "end_anchor_offset"),
-                 "set_end_anchor_offset", "get_end_anchor_offset");
+    ADD_PROPERTY(PropertyInfo(Variant::VECTOR3, "end_anchor_offset"), "set_end_anchor_offset", "get_end_anchor_offset");
 
     ClassDB::bind_method(D_METHOD("set_end_stiffness", "value"), &VerletRope::SetEndStiffness);
     ClassDB::bind_method(D_METHOD("get_end_stiffness"), &VerletRope::GetEndStiffness);
-    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "end_stiffness", PROPERTY_HINT_RANGE, "0.0,1.0"),
-                 "set_end_stiffness", "get_end_stiffness");
+    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "end_stiffness", PROPERTY_HINT_RANGE, "0.0,1.0"), "set_end_stiffness",
+                 "get_end_stiffness");
 
     ClassDB::bind_method(D_METHOD("set_end_stiff_segments", "value"), &VerletRope::SetEndStiffSegments);
     ClassDB::bind_method(D_METHOD("get_end_stiff_segments"), &VerletRope::GetEndStiffSegments);
-    ADD_PROPERTY(PropertyInfo(Variant::INT, "end_stiff_segments", PROPERTY_HINT_RANGE, "0,8"),
-                 "set_end_stiff_segments", "get_end_stiff_segments");
+    ADD_PROPERTY(PropertyInfo(Variant::INT, "end_stiff_segments", PROPERTY_HINT_RANGE, "0,8"), "set_end_stiff_segments",
+                 "get_end_stiff_segments");
 
     ADD_GROUP("Ribbon", "");
     ClassDB::bind_method(D_METHOD("set_ribbon_count", "value"), &VerletRope::SetRibbonCount);
     ClassDB::bind_method(D_METHOD("get_ribbon_count"), &VerletRope::GetRibbonCount);
-    ADD_PROPERTY(PropertyInfo(Variant::INT, "ribbon_count", PROPERTY_HINT_RANGE, "1,8"),
-                 "set_ribbon_count", "get_ribbon_count");
+    ADD_PROPERTY(PropertyInfo(Variant::INT, "ribbon_count", PROPERTY_HINT_RANGE, "1,8"), "set_ribbon_count",
+                 "get_ribbon_count");
 
     ClassDB::bind_method(D_METHOD("set_ribbon_spacing", "value"), &VerletRope::SetRibbonSpacing);
     ClassDB::bind_method(D_METHOD("get_ribbon_spacing"), &VerletRope::GetRibbonSpacing);
@@ -258,8 +246,7 @@ void VerletRope::_bind_methods()
 
     ClassDB::bind_method(D_METHOD("set_ribbon_colors", "value"), &VerletRope::SetRibbonColors);
     ClassDB::bind_method(D_METHOD("get_ribbon_colors"), &VerletRope::GetRibbonColors);
-    ADD_PROPERTY(PropertyInfo(Variant::PACKED_COLOR_ARRAY, "ribbon_colors"),
-                 "set_ribbon_colors", "get_ribbon_colors");
+    ADD_PROPERTY(PropertyInfo(Variant::PACKED_COLOR_ARRAY, "ribbon_colors"), "set_ribbon_colors", "get_ribbon_colors");
 
     ClassDB::bind_method(D_METHOD("set_ribbon_axis", "value"), &VerletRope::SetRibbonAxis);
     ClassDB::bind_method(D_METHOD("get_ribbon_axis"), &VerletRope::GetRibbonAxis);
@@ -273,23 +260,23 @@ void VerletRope::_bind_methods()
 
     ClassDB::bind_method(D_METHOD("set_fray_segments_end", "value"), &VerletRope::SetFraySegmentsEnd);
     ClassDB::bind_method(D_METHOD("get_fray_segments_end"), &VerletRope::GetFraySegmentsEnd);
-    ADD_PROPERTY(PropertyInfo(Variant::INT, "fray_segments_end", PROPERTY_HINT_RANGE, "0,16"),
-                 "set_fray_segments_end", "get_fray_segments_end");
+    ADD_PROPERTY(PropertyInfo(Variant::INT, "fray_segments_end", PROPERTY_HINT_RANGE, "0,16"), "set_fray_segments_end",
+                 "get_fray_segments_end");
 
     ClassDB::bind_method(D_METHOD("set_fray_start_groups", "value"), &VerletRope::SetFrayStartGroups);
     ClassDB::bind_method(D_METHOD("get_fray_start_groups"), &VerletRope::GetFrayStartGroups);
-    ADD_PROPERTY(PropertyInfo(Variant::PACKED_INT32_ARRAY, "fray_start_groups"),
-                 "set_fray_start_groups", "get_fray_start_groups");
+    ADD_PROPERTY(PropertyInfo(Variant::PACKED_INT32_ARRAY, "fray_start_groups"), "set_fray_start_groups",
+                 "get_fray_start_groups");
 
     ClassDB::bind_method(D_METHOD("set_fray_end_groups", "value"), &VerletRope::SetFrayEndGroups);
     ClassDB::bind_method(D_METHOD("get_fray_end_groups"), &VerletRope::GetFrayEndGroups);
-    ADD_PROPERTY(PropertyInfo(Variant::PACKED_INT32_ARRAY, "fray_end_groups"),
-                 "set_fray_end_groups", "get_fray_end_groups");
+    ADD_PROPERTY(PropertyInfo(Variant::PACKED_INT32_ARRAY, "fray_end_groups"), "set_fray_end_groups",
+                 "get_fray_end_groups");
 
     ClassDB::bind_method(D_METHOD("set_fray_segment_length", "value"), &VerletRope::SetFraySegmentLength);
     ClassDB::bind_method(D_METHOD("get_fray_segment_length"), &VerletRope::GetFraySegmentLength);
-    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "fray_segment_length"),
-                 "set_fray_segment_length", "get_fray_segment_length");
+    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "fray_segment_length"), "set_fray_segment_length",
+                 "get_fray_segment_length");
 
     ClassDB::bind_method(D_METHOD("set_fray_taper_segments", "value"), &VerletRope::SetFrayTaperSegments);
     ClassDB::bind_method(D_METHOD("get_fray_taper_segments"), &VerletRope::GetFrayTaperSegments);
@@ -299,14 +286,12 @@ void VerletRope::_bind_methods()
     // Anchors — plain properties, assigned from GDScript after instancing.
     ClassDB::bind_method(D_METHOD("set_start_node", "node"), &VerletRope::SetStartNode);
     ClassDB::bind_method(D_METHOD("get_start_node"), &VerletRope::GetStartNode);
-    ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "start_node", PROPERTY_HINT_NODE_TYPE, "Node3D",
-                              PROPERTY_USAGE_NONE),
+    ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "start_node", PROPERTY_HINT_NODE_TYPE, "Node3D", PROPERTY_USAGE_NONE),
                  "set_start_node", "get_start_node");
 
     ClassDB::bind_method(D_METHOD("set_end_node", "node"), &VerletRope::SetEndNode);
     ClassDB::bind_method(D_METHOD("get_end_node"), &VerletRope::GetEndNode);
-    ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "end_node", PROPERTY_HINT_NODE_TYPE, "Node3D",
-                              PROPERTY_USAGE_NONE),
+    ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "end_node", PROPERTY_HINT_NODE_TYPE, "Node3D", PROPERTY_USAGE_NONE),
                  "set_end_node", "get_end_node");
 
     // Methods. _init_points keeps its GDScript name (leading underscore and
@@ -316,8 +301,7 @@ void VerletRope::_bind_methods()
     ClassDB::bind_static_method("VerletRope", D_METHOD("set_focus", "position"), &VerletRope::SetFocus);
     ClassDB::bind_static_method("VerletRope", D_METHOD("set_sleep_poll_stride", "stride"),
                                 &VerletRope::SetSleepPollStride);
-    ClassDB::bind_static_method("VerletRope", D_METHOD("get_sleep_poll_stride"),
-                                &VerletRope::GetSleepPollStride);
+    ClassDB::bind_static_method("VerletRope", D_METHOD("get_sleep_poll_stride"), &VerletRope::GetSleepPollStride);
     ClassDB::bind_method(D_METHOD("rest_length"), &VerletRope::RestLength);
     ClassDB::bind_method(D_METHOD("get_points"), &VerletRope::GetPoints);
     ClassDB::bind_method(D_METHOD("restore_points", "points"), &VerletRope::RestorePoints);
@@ -372,7 +356,9 @@ void VerletRope::SetStartNode(Node3D *p_node)
 Node3D *VerletRope::GetStartNode() const
 {
     if (m_start_node_id == 0)
+    {
         return nullptr;
+    }
     return Object::cast_to<Node3D>(ObjectDB::get_instance(m_start_node_id));
 }
 
@@ -385,7 +371,9 @@ void VerletRope::SetEndNode(Node3D *p_node)
     {
         const int last = TrunkCount() - 1;
         if (last >= 0 && last < static_cast<int>(m_inv_mass.size()))
+        {
             m_inv_mass[last] = p_node ? 0.0f : 1.0f;
+        }
         Wake();
         RefreshExclusions();
     }
@@ -394,7 +382,9 @@ void VerletRope::SetEndNode(Node3D *p_node)
 Node3D *VerletRope::GetEndNode() const
 {
     if (m_end_node_id == 0)
+    {
         return nullptr;
+    }
     return Object::cast_to<Node3D>(ObjectDB::get_instance(m_end_node_id));
 }
 
@@ -403,41 +393,45 @@ void VerletRope::CacheAnchors()
     m_start_cached = GetStartNode();
     m_end_cached = GetEndNode();
     for (FrayChain &fc : m_fray)
-        fc.cached = fc.node_id == 0
-                        ? nullptr
-                        : Object::cast_to<Node3D>(ObjectDB::get_instance(fc.node_id));
+    {
+        fc.cached = fc.node_id == 0 ? nullptr : Object::cast_to<Node3D>(ObjectDB::get_instance(fc.node_id));
+    }
 }
 
 bool VerletRope::ReconcileAnchors()
 {
     Node3D *new_start = GetStartNode();
     Node3D *new_end = GetEndNode();
-    bool changed = (m_start_cached != nullptr) != (new_start != nullptr) ||
-                   (m_end_cached != nullptr) != (new_end != nullptr);
+    bool changed =
+        (m_start_cached != nullptr) != (new_start != nullptr) || (m_end_cached != nullptr) != (new_end != nullptr);
     if (!m_points.empty())
     {
         if ((m_start_cached != nullptr) != (new_start != nullptr))
+        {
             m_inv_mass[0] = new_start ? 0.0f : 1.0f;
+        }
         if ((m_end_cached != nullptr) != (new_end != nullptr))
         {
             const int last = TrunkCount() - 1;
             if (last >= 0 && last < static_cast<int>(m_inv_mass.size()))
+            {
                 m_inv_mass[last] = new_end ? 0.0f : 1.0f;
+            }
         }
     }
     m_start_cached = new_start;
     m_end_cached = new_end;
     for (FrayChain &fc : m_fray)
     {
-        Node3D *resolved = fc.node_id == 0
-                               ? nullptr
-                               : Object::cast_to<Node3D>(ObjectDB::get_instance(fc.node_id));
+        Node3D *resolved = fc.node_id == 0 ? nullptr : Object::cast_to<Node3D>(ObjectDB::get_instance(fc.node_id));
         const bool anchor_changed = (fc.cached != nullptr) != (resolved != nullptr);
         if (anchor_changed && !m_points.empty())
         {
             const int last = fc.first + fc.count - 1;
             if (last >= 0 && last < static_cast<int>(m_inv_mass.size()))
+            {
                 m_inv_mass[last] = resolved ? 0.0f : 1.0f;
+            }
         }
         changed = changed || anchor_changed;
         fc.cached = resolved;
@@ -459,7 +453,9 @@ namespace
 template <typename T> void GrowTo(std::vector<T> &v, int index)
 {
     if (index >= static_cast<int>(v.size()))
+    {
         v.resize(static_cast<size_t>(index) + 1);
+    }
 }
 
 Node3D *ResolveId(uint64_t id)
@@ -471,7 +467,9 @@ Node3D *ResolveId(uint64_t id)
 void VerletRope::SetFrayStartNode(int p_group, Node3D *p_node)
 {
     if (p_group < 0)
+    {
         return;
+    }
     GrowTo(m_fray_start_ids, p_group);
     m_fray_start_ids[p_group] = p_node ? p_node->get_instance_id() : 0;
     // A chain already built for this group picks the change up immediately.
@@ -479,7 +477,9 @@ void VerletRope::SetFrayStartNode(int p_group, Node3D *p_node)
     for (FrayChain &fc : m_fray)
     {
         if (!fc.at_start)
+        {
             continue;
+        }
         if (g++ == p_group)
         {
             const bool changed = fc.node_id != m_fray_start_ids[p_group];
@@ -499,21 +499,27 @@ void VerletRope::SetFrayStartNode(int p_group, Node3D *p_node)
 Node3D *VerletRope::GetFrayStartNode(int p_group) const
 {
     if (p_group < 0 || p_group >= static_cast<int>(m_fray_start_ids.size()))
+    {
         return nullptr;
+    }
     return ResolveId(m_fray_start_ids[p_group]);
 }
 
 void VerletRope::SetFrayEndNode(int p_group, Node3D *p_node)
 {
     if (p_group < 0)
+    {
         return;
+    }
     GrowTo(m_fray_end_ids, p_group);
     m_fray_end_ids[p_group] = p_node ? p_node->get_instance_id() : 0;
     int g = 0;
     for (FrayChain &fc : m_fray)
     {
         if (fc.at_start)
+        {
             continue;
+        }
         if (g++ == p_group)
         {
             const bool changed = fc.node_id != m_fray_end_ids[p_group];
@@ -533,38 +539,48 @@ void VerletRope::SetFrayEndNode(int p_group, Node3D *p_node)
 Node3D *VerletRope::GetFrayEndNode(int p_group) const
 {
     if (p_group < 0 || p_group >= static_cast<int>(m_fray_end_ids.size()))
+    {
         return nullptr;
+    }
     return ResolveId(m_fray_end_ids[p_group]);
 }
 
 void VerletRope::SetFrayStartAnchorOffset(int p_group, const Vector3 &p_offset)
 {
     if (p_group < 0)
+    {
         return;
+    }
     GrowTo(m_fray_start_offsets, p_group);
     m_fray_start_offsets[p_group] = p_offset;
     int g = 0;
     for (FrayChain &fc : m_fray)
+    {
         if (fc.at_start && g++ == p_group)
         {
             fc.offset = p_offset;
             break;
         }
+    }
 }
 
 void VerletRope::SetFrayEndAnchorOffset(int p_group, const Vector3 &p_offset)
 {
     if (p_group < 0)
+    {
         return;
+    }
     GrowTo(m_fray_end_offsets, p_group);
     m_fray_end_offsets[p_group] = p_offset;
     int g = 0;
     for (FrayChain &fc : m_fray)
+    {
         if (!fc.at_start && g++ == p_group)
         {
             fc.offset = p_offset;
             break;
         }
+    }
 }
 
 // World position of a fray group's terminal particle — where its plug sits.
@@ -572,8 +588,12 @@ Vector3 VerletRope::GetFrayStartPoint(int p_group) const
 {
     int g = 0;
     for (const FrayChain &fc : m_fray)
+    {
         if (fc.at_start && g++ == p_group)
+        {
             return m_points[static_cast<size_t>(fc.first) + fc.count - 1];
+        }
+    }
     return Vector3();
 }
 
@@ -581,8 +601,12 @@ Vector3 VerletRope::GetFrayEndPoint(int p_group) const
 {
     int g = 0;
     for (const FrayChain &fc : m_fray)
+    {
         if (!fc.at_start && g++ == p_group)
+        {
             return m_points[static_cast<size_t>(fc.first) + fc.count - 1];
+        }
+    }
     return Vector3();
 }
 
@@ -632,7 +656,9 @@ void VerletRope::_ready()
 Color VerletRope::CordColor(int p_cord) const
 {
     if (p_cord >= 0 && p_cord < m_ribbon_colors.size())
+    {
         return m_ribbon_colors[p_cord];
+    }
     return m_rope_color;
 }
 
@@ -658,15 +684,21 @@ void VerletRope::RebuildMaterials()
         }
     }
     for (int c = 0; c < cords; ++c)
+    {
         m_materials[c]->set_shader_parameter("cable_color", CordColor(c));
+    }
 }
 
 bool VerletRope::CordsShareColour() const
 {
     const int cords = m_ribbon_count > 0 ? m_ribbon_count : 1;
     for (int c = 1; c < cords; ++c)
+    {
         if (CordColor(c) != CordColor(0))
+        {
             return false;
+        }
+    }
     return true;
 }
 
@@ -676,18 +708,26 @@ void VerletRope::SetRopeColor(const Color &p_color)
 {
     m_rope_color = p_color;
     for (size_t c = 0; c < m_materials.size(); ++c)
+    {
         m_materials[c]->set_shader_parameter("cable_color", CordColor(static_cast<int>(c)));
+    }
     if (m_built_cords > 1 && m_built_merged != CordsShareColour())
+    {
         BuildMeshTopology();
+    }
 }
 
 void VerletRope::SetRibbonColors(const PackedColorArray &p_colors)
 {
     m_ribbon_colors = p_colors;
     for (size_t c = 0; c < m_materials.size(); ++c)
+    {
         m_materials[c]->set_shader_parameter("cable_color", CordColor(static_cast<int>(c)));
+    }
     if (m_built_cords > 1 && m_built_merged != CordsShareColour())
+    {
         BuildMeshTopology();
+    }
 }
 
 // Changing the cord count changes the surface count, so the mesh has to be
@@ -703,9 +743,13 @@ double VerletRope::RestLength() const
 {
     double len = m_segment_count * m_segment_length;
     if (m_fray_segments_start > 0)
+    {
         len += m_fray_segments_start * FraySegLength();
+    }
     if (m_fray_segments_end > 0)
+    {
         len += m_fray_segments_end * FraySegLength();
+    }
     return len;
 }
 
@@ -715,7 +759,9 @@ PackedVector3Array VerletRope::GetPoints() const
     out.resize(static_cast<int64_t>(m_points.size()));
     Vector3 *w = out.ptrw();
     for (size_t i = 0; i < m_points.size(); ++i)
+    {
         w[i] = m_points[i];
+    }
     return out;
 }
 
@@ -723,12 +769,16 @@ bool VerletRope::RestorePoints(const PackedVector3Array &p_points)
 {
     m_taut_clear = false;
     if (p_points.size() != static_cast<int64_t>(m_points.size()) || m_points.empty())
+    {
         return false;
+    }
     for (int i = 0; i < p_points.size(); ++i)
     {
         const Vector3 p = p_points[i];
         if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z))
+        {
             return false;
+        }
     }
     // Reject corrupt or stale topology rather than injecting an arbitrarily
     // stretched chain. A valid saved lay may be under tension, but four times a
@@ -736,10 +786,14 @@ bool VerletRope::RestorePoints(const PackedVector3Array &p_points)
     for (int s = 0; s < static_cast<int>(m_seg_a.size()); ++s)
     {
         if (p_points[m_seg_a[s]].distance_to(p_points[m_seg_b[s]]) > m_seg_rest[s] * 4.0)
+        {
             return false;
+        }
     }
     for (int i = 0; i < p_points.size(); ++i)
+    {
         m_points[i] = p_points[i];
+    }
     m_prev_points = m_points;
     PinAnchors();
     std::fill(m_c_flags.begin(), m_c_flags.end(), 0);
@@ -761,7 +815,9 @@ Dictionary VerletRope::GetContactDebug(int p_index) const
 {
     Dictionary out;
     if (p_index < 0 || p_index >= static_cast<int>(m_points.size()))
+    {
         return out;
+    }
     out["flags"] = m_c_flags[p_index];
     out["n1"] = m_c_n1[p_index];
     out["p1"] = m_c_p1[p_index];
@@ -809,7 +865,9 @@ Dictionary VerletRope::GetSleepMetrics() const
 void VerletRope::NudgePoint(int p_index, const Vector3 &p_delta)
 {
     if (p_index < 0 || p_index >= static_cast<int>(m_points.size()) || m_inv_mass[p_index] == 0.0f)
+    {
         return;
+    }
     m_points[p_index] += p_delta;
     Wake();
 }
@@ -823,7 +881,9 @@ Dictionary VerletRope::ClosestPoint(const Vector3 &p_world) const
     out["index"] = -1;
     const int trunk = TrunkCount();
     if (static_cast<int>(m_points.size()) < trunk || trunk < 3)
+    {
         return out;
+    }
     double best_sq = 1e30;
     int best = -1;
     Vector3 best_at;
@@ -836,18 +896,26 @@ Dictionary VerletRope::ClosestPoint(const Vector3 &p_world) const
         const Vector3 at = a + ab * t;
         const double d_sq = at.distance_squared_to(p_world);
         if (d_sq >= best_sq)
+        {
             continue;
+        }
         int pick = t < 0.5 ? i : i + 1;
         if (m_inv_mass[pick] == 0.0f)
+        {
             pick = pick == i ? i + 1 : i;
+        }
         if (m_inv_mass[pick] == 0.0f)
+        {
             continue;
+        }
         best_sq = d_sq;
         best = pick;
         best_at = at;
     }
     if (best < 0)
+    {
         return out;
+    }
     out["index"] = best;
     out["position"] = best_at;
     out["distance"] = std::sqrt(best_sq);
@@ -865,7 +933,9 @@ Dictionary VerletRope::ClosestPointToRay(const Vector3 &p_origin, const Vector3 
     const int trunk = TrunkCount();
     const Vector3 dir = p_dir.normalized();
     if (static_cast<int>(m_points.size()) < trunk || trunk < 3 || dir == Vector3())
+    {
         return out;
+    }
     double best_sq = 1e30;
     int best = -1;
     double best_s = 0.0;
@@ -887,19 +957,27 @@ Dictionary VerletRope::ClosestPointToRay(const Vector3 &p_origin, const Vector3 
         const Vector3 at = a + ab * t;
         const double d_sq = at.distance_squared_to(p_origin + dir * s);
         if (d_sq >= best_sq)
+        {
             continue;
+        }
         int pick = t < 0.5 ? i : i + 1;
         if (m_inv_mass[pick] == 0.0f)
+        {
             pick = pick == i ? i + 1 : i;
+        }
         if (m_inv_mass[pick] == 0.0f)
+        {
             continue;
+        }
         best_sq = d_sq;
         best = pick;
         best_s = s;
         best_at = at;
     }
     if (best < 0)
+    {
         return out;
+    }
     out["index"] = best;
     out["position"] = best_at;
     out["distance"] = std::sqrt(best_sq);
@@ -912,8 +990,12 @@ Dictionary VerletRope::ClosestPointToRay(const Vector3 &p_origin, const Vector3 
 bool VerletRope::IsHeld(int p_index) const
 {
     for (const Hold &h : m_holds)
+    {
         if (h.index == p_index)
+        {
             return true;
+        }
+    }
     return false;
 }
 
@@ -921,7 +1003,9 @@ bool VerletRope::HoldPoint(int p_index, const Vector3 &p_world)
 {
     if (p_index < 0 || p_index >= TrunkCount() || p_index >= static_cast<int>(m_points.size()) ||
         m_inv_mass[p_index] == 0.0f)
+    {
         return false;
+    }
     Hold h;
     h.index = p_index;
     h.target = p_world;
@@ -940,10 +1024,14 @@ void VerletRope::MoveHold(int p_index, const Vector3 &p_world)
     for (Hold &h : m_holds)
     {
         if (h.index != p_index)
+        {
             continue;
+        }
         // A hand held still lets the cord sleep in it.
         if (h.target.distance_squared_to(p_world) > 1e-8)
+        {
             Wake();
+        }
         h.target = p_world;
         return;
     }
@@ -955,7 +1043,9 @@ void VerletRope::ReleaseHold(int p_index)
     {
         const Hold h = m_holds[k];
         if (h.index != p_index)
+        {
             continue;
+        }
         m_holds.erase(m_holds.begin() + static_cast<std::ptrdiff_t>(k));
         if (p_index < static_cast<int>(m_points.size()))
         {
@@ -976,7 +1066,9 @@ int VerletRope::PointCount() const
 Vector3 VerletRope::PointPosition(int p_index) const
 {
     if (p_index < 0 || p_index >= static_cast<int>(m_points.size()))
+    {
         return Vector3();
+    }
     return m_points[p_index];
 }
 
@@ -987,7 +1079,9 @@ void VerletRope::RefreshSegmentRest()
     const int trunk_segs = TrunkCount() - 1;
     const double fray_rest = FraySegLength();
     for (size_t s = 0; s < m_seg_rest.size(); ++s)
+    {
         m_seg_rest[s] = static_cast<int>(s) < trunk_segs ? m_segment_length : fray_rest;
+    }
 }
 
 void VerletRope::SetSegmentLength(double p_length)
@@ -1012,7 +1106,9 @@ void VerletRope::SetRopeLength(double p_length)
 void VerletRope::Wake()
 {
     if (m_asleep)
+    {
         m_diag_wake_call += 1;
+    }
     m_asleep = false;
     m_sleep_environment_frame = 0;
     m_environment_change_polls = 0;
@@ -1037,7 +1133,9 @@ void VerletRope::SleepNow()
     // rope stopped mid-oscillation doesn't resume it.
     m_prev_points = m_points;
     if (UsesShapes())
+    {
         RememberSupports();
+    }
 
     // A free plug uses a spherical collision shape but its cable anchor sits
     // several centimetres off-centre. Jolt can leave that sphere microscopically
@@ -1047,15 +1145,21 @@ void VerletRope::SleepNow()
     // plug bodies asleep with it. Mounted controller anchors are plain Node3D
     // children and PlugIsFixed() keeps their ancestor bodies out of this path;
     // held and socketed plugs are fixed for the same reason.
-    if (m_start_body != nullptr &&
-        EndpointIsFree(ResolveEndpointRole(m_start_cached, m_start_endpoint_role)))
+    if (m_start_body != nullptr && EndpointIsFree(ResolveEndpointRole(m_start_cached, m_start_endpoint_role)))
+    {
         m_start_body->set_sleeping(true);
-    if (m_end_body != nullptr &&
-        EndpointIsFree(ResolveEndpointRole(m_end_cached, m_end_endpoint_role)))
+    }
+    if (m_end_body != nullptr && EndpointIsFree(ResolveEndpointRole(m_end_cached, m_end_endpoint_role)))
+    {
         m_end_body->set_sleeping(true);
+    }
     for (const FrayChain &fc : m_fray)
+    {
         if (fc.body != nullptr && !PlugIsFixed(fc.cached))
+        {
             fc.body->set_sleeping(true);
+        }
+    }
 }
 
 // Work out the fray chains at one end and append their particles to the layout.
@@ -1073,7 +1177,9 @@ void VerletRope::BuildFrayChains(int &r_total)
     m_lat_end.assign(cords, 0.0f);
     m_lat_trunk.assign(cords, 0.0f);
     for (int c = 0; c < cords; ++c)
+    {
         m_lat_trunk[c] = static_cast<float>(c) - 0.5f * static_cast<float>(cords - 1);
+    }
 
     struct End
     {
@@ -1087,31 +1193,33 @@ void VerletRope::BuildFrayChains(int &r_total)
         const std::vector<Vector3> *offsets;
     };
     const End ends[2] = {
-        {true, m_fray_segments_start, &m_fray_start_groups, 0, &m_cord_start_chain, &m_lat_start,
-         &m_fray_start_ids, &m_fray_start_offsets},
-        {false, m_fray_segments_end, &m_fray_end_groups, TrunkCount() - 1, &m_cord_end_chain,
-         &m_lat_end, &m_fray_end_ids, &m_fray_end_offsets},
+        {true, m_fray_segments_start, &m_fray_start_groups, 0, &m_cord_start_chain, &m_lat_start, &m_fray_start_ids,
+         &m_fray_start_offsets},
+        {false, m_fray_segments_end, &m_fray_end_groups, TrunkCount() - 1, &m_cord_end_chain, &m_lat_end,
+         &m_fray_end_ids, &m_fray_end_offsets},
     };
 
     for (const End &e : ends)
     {
         if (e.tail <= 0)
+        {
             continue;
+        }
         int dense[8] = {0};
         int raw_of_group[8] = {0};
         int groups = 0;
         for (int c = 0; c < cords; ++c)
         {
-            const int raw = e.ids->size() == 0
-                                ? c
-                                : (c < e.ids->size() ? static_cast<int>((*e.ids)[c]) : 0);
+            const int raw = e.ids->size() == 0 ? c : (c < e.ids->size() ? static_cast<int>((*e.ids)[c]) : 0);
             int g = -1;
             for (int k = 0; k < groups; ++k)
+            {
                 if (raw_of_group[k] == raw)
                 {
                     g = k;
                     break;
                 }
+            }
             if (g < 0)
             {
                 g = groups;
@@ -1123,10 +1231,13 @@ void VerletRope::BuildFrayChains(int &r_total)
         int size_of[8] = {0};
         int index_in[8] = {0};
         for (int c = 0; c < cords; ++c)
+        {
             index_in[c] = size_of[dense[c]]++;
+        }
         for (int c = 0; c < cords; ++c)
-            (*e.lat)[c] = static_cast<float>(index_in[c]) -
-                          0.5f * static_cast<float>(size_of[dense[c]] - 1);
+        {
+            (*e.lat)[c] = static_cast<float>(index_in[c]) - 0.5f * static_cast<float>(size_of[dense[c]] - 1);
+        }
 
         const int base = static_cast<int>(m_fray.size());
         for (int g = 0; g < groups; ++g)
@@ -1140,14 +1251,20 @@ void VerletRope::BuildFrayChains(int &r_total)
             fc.offset = g < static_cast<int>(e.offsets->size()) ? (*e.offsets)[g] : Vector3();
             float lat_sum = 0.0f;
             for (int c = 0; c < cords; ++c)
+            {
                 if (dense[c] == g)
+                {
                     lat_sum += m_lat_trunk[c];
+                }
+            }
             fc.lat_mean = lat_sum / static_cast<float>(size_of[g]);
             m_fray.push_back(fc);
             r_total += e.tail;
         }
         for (int c = 0; c < cords; ++c)
+        {
             (*e.cord_chain)[c] = base + dense[c];
+        }
     }
 }
 
@@ -1200,11 +1317,19 @@ void VerletRope::InitPoints()
     }
     const int seg_count = static_cast<int>(m_seg_a.size());
     for (int s = 0; s < seg_count; ++s)
+    {
         if (m_next_seg[m_seg_a[s]] < 0)
+        {
             m_next_seg[m_seg_a[s]] = s;
+        }
+    }
     for (int s = 0; s < seg_count; ++s)
+    {
         if (m_prev_seg[m_seg_b[s]] < 0)
+        {
             m_prev_seg[m_seg_b[s]] = s;
+        }
+    }
     m_edge_point.assign(seg_count, Vector3());
     m_edge_dir.assign(seg_count, Vector3());
     m_edge_n1.assign(seg_count, Vector3());
@@ -1245,19 +1370,31 @@ void VerletRope::InitPoints()
     // contact resolution cannot get it back out.
     Vector3 start_pos;
     if (m_start_cached != nullptr)
+    {
         start_pos = AnchorPoint(m_start_cached, m_start_anchor_offset, Vector3());
+    }
     else if (plug_n[0] > 0)
+    {
         start_pos = plug_mid[0] / static_cast<real_t>(plug_n[0]);
+    }
     else
+    {
         start_pos = get_global_position();
+    }
 
     Vector3 end_pos;
     if (m_end_cached != nullptr)
+    {
         end_pos = AnchorPoint(m_end_cached, m_end_anchor_offset, Vector3());
+    }
     else if (plug_n[1] > 0)
+    {
         end_pos = plug_mid[1] / static_cast<real_t>(plug_n[1]);
+    }
     else
+    {
         end_pos = start_pos + Vector3(0, -m_segment_count * m_segment_length, 0);
+    }
 
     for (int i = 0; i < trunk_n; ++i)
     {
@@ -1271,13 +1408,15 @@ void VerletRope::InitPoints()
     // so two of them don't begin life exactly on top of each other.
     Vector3 ribbon_dir = m_ribbon_axis;
     if (m_start_cached != nullptr)
+    {
         ribbon_dir = m_start_cached->get_global_transform().basis.orthonormalized().xform(m_ribbon_axis);
+    }
     ribbon_dir = ribbon_dir.length_squared() > 1e-12 ? ribbon_dir.normalized() : Vector3(1, 0, 0);
     for (const FrayChain &fc : m_fray)
     {
         const Vector3 from = m_points[fc.head];
-        const Vector3 hang = from + Vector3(0, -fc.count * FraySegLength(), 0) +
-                             ribbon_dir * (fc.lat_mean * CordPitch());
+        const Vector3 hang =
+            from + Vector3(0, -fc.count * FraySegLength(), 0) + ribbon_dir * (fc.lat_mean * CordPitch());
         const Vector3 to = AnchorPoint(fc.cached, fc.offset, hang);
         for (int k = 0; k < fc.count; ++k)
         {
@@ -1286,7 +1425,9 @@ void VerletRope::InitPoints()
             m_prev_points[fc.first + k] = m_points[fc.first + k];
         }
         if (fc.cached)
+        {
             m_inv_mass[fc.first + fc.count - 1] = 0.0f;
+        }
     }
 
     // Particle 0 has always been pinned unconditionally, because it was always a
@@ -1295,18 +1436,26 @@ void VerletRope::InitPoints()
     // carry, and pinning it welds the cable to wherever start_pos landed. Left
     // exactly as it was when there is no start fray.
     if (m_start_cached != nullptr || at_start == 0)
+    {
         m_inv_mass[0] = 0.0f;
+    }
     if (m_end_cached)
+    {
         m_inv_mass[trunk_n - 1] = 0.0f;
+    }
 
     // A junction takes one stretch constraint from the trunk and one from every
     // branch, so at equal inverse mass the branches outvote the trunk and the
     // joint chatters. Weighting it like the small moulded boot that is really
     // there settles it. A pinned junction is left alone.
     if (at_start > 0 && m_inv_mass[0] != 0.0f)
+    {
         m_inv_mass[0] = 1.0f / static_cast<float>(1 + at_start);
+    }
     if (at_end > 0 && m_inv_mass[trunk_n - 1] != 0.0f)
+    {
         m_inv_mass[trunk_n - 1] = 1.0f / static_cast<float>(1 + at_end);
+    }
     // A cord laid afresh in a hand is still in it.
     for (size_t k = m_holds.size(); k-- > 0;)
     {
@@ -1327,19 +1476,25 @@ void VerletRope::InitPoints()
     {
         m_self_group[0] = 1;
         if (trunk_n > 1)
+        {
             m_self_group[1] = 1;
+        }
     }
     if (at_end > 0)
     {
         m_self_group[trunk_n - 1] = 2;
         if (trunk_n > 1)
+        {
             m_self_group[trunk_n - 2] = 2;
+        }
     }
     for (const FrayChain &fc : m_fray)
     {
         const uint8_t id = fc.at_start ? 1 : 2;
         for (int k = 0; k < fc.count && k < 2; ++k)
+        {
             m_self_group[fc.first + k] = id;
+        }
     }
 
     // The surface count and the ring count both follow from the layout above, so
@@ -1348,13 +1503,17 @@ void VerletRope::InitPoints()
     const int cords = m_ribbon_count > 0 ? m_ribbon_count : 1;
     const int rings = (CordPointCount() - 1) * Subdiv() + 1;
     if (cords != m_built_cords || rings != m_built_rings || m_tube_sides != m_built_sides)
+    {
         BuildMeshTopology();
+    }
 
     Wake();
     m_sleep_anchor_start = AnchorPoint(m_start_cached, m_start_anchor_offset, start_pos);
     m_sleep_anchor_end = AnchorPoint(m_end_cached, m_end_anchor_offset, end_pos);
     for (FrayChain &fc : m_fray)
+    {
         fc.sleep_pos = AnchorPoint(fc.cached, fc.offset, m_points[fc.first + fc.count - 1]);
+    }
     RefreshExclusions();
     // The straight lay above ignores the world, so furniture on the line leaves
     // particles buried in it. Deferred to the first Step, where space-state
@@ -1398,11 +1557,17 @@ void VerletRope::RefreshExclusions()
                 if (rb != nullptr)
                 {
                     if (a_idx == 0)
+                    {
                         m_start_body = rb;
+                    }
                     else if (a_idx == 1)
+                    {
                         m_end_body = rb;
+                    }
                     else
+                    {
                         m_fray[a_idx - 2].body = rb;
+                    }
                 }
                 break;
             }
@@ -1410,29 +1575,46 @@ void VerletRope::RefreshExclusions()
         }
     }
     if (m_ray_query.is_valid())
+    {
         m_ray_query->set_exclude(rids);
+    }
     if (m_shape_query.is_valid())
+    {
         m_shape_query->set_exclude(rids);
+    }
     if (m_segment_shape_query.is_valid())
+    {
         m_segment_shape_query->set_exclude(rids);
+    }
     if (m_point_query.is_valid())
+    {
         m_point_query->set_exclude(rids);
+    }
     if (m_gather_query.is_valid())
+    {
         m_gather_query->set_exclude(rids);
+    }
 }
 
 bool VerletRope::AnchorsMoved() const
 {
     if (AnchorPoint(m_start_cached, m_start_anchor_offset, m_sleep_anchor_start)
             .distance_squared_to(m_sleep_anchor_start) > WAKE_ANCHOR_EPS_SQ)
+    {
         return true;
-    if (AnchorPoint(m_end_cached, m_end_anchor_offset, m_sleep_anchor_end)
-            .distance_squared_to(m_sleep_anchor_end) > WAKE_ANCHOR_EPS_SQ)
+    }
+    if (AnchorPoint(m_end_cached, m_end_anchor_offset, m_sleep_anchor_end).distance_squared_to(m_sleep_anchor_end) >
+        WAKE_ANCHOR_EPS_SQ)
+    {
         return true;
+    }
     for (const FrayChain &fc : m_fray)
-        if (AnchorPoint(fc.cached, fc.offset, fc.sleep_pos).distance_squared_to(fc.sleep_pos) >
-            WAKE_ANCHOR_EPS_SQ)
+    {
+        if (AnchorPoint(fc.cached, fc.offset, fc.sleep_pos).distance_squared_to(fc.sleep_pos) > WAKE_ANCHOR_EPS_SQ)
+        {
             return true;
+        }
+    }
     return false;
 }
 

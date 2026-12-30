@@ -56,7 +56,9 @@ const Names &names()
 double vote(double a, double b)
 {
     if (a == 0.0 && b == 0.0)
+    {
         return 0.0;
+    }
     return b / (a + b);
 }
 
@@ -65,10 +67,14 @@ double vote(double a, double b)
 Object *valid_object(const Variant &v)
 {
     if (v.get_type() != Variant::OBJECT)
+    {
         return nullptr;
+    }
     const ObjectID id = v;
     if (!id.is_valid())
+    {
         return nullptr;
+    }
     return ObjectDB::get_instance(uint64_t(id));
 }
 } // namespace
@@ -80,8 +86,7 @@ void GrabDriverTick::_bind_methods()
     ClassDB::bind_method(D_METHOD("get_rest_ticks"), &GrabDriverTick::get_rest_ticks);
     ClassDB::bind_static_method("GrabDriverTick", D_METHOD("set_holder_epoch", "epoch"),
                                 &GrabDriverTick::set_holder_epoch);
-    ClassDB::bind_static_method("GrabDriverTick", D_METHOD("get_holder_epoch"),
-                                &GrabDriverTick::get_holder_epoch);
+    ClassDB::bind_static_method("GrabDriverTick", D_METHOD("get_holder_epoch"), &GrabDriverTick::get_holder_epoch);
 }
 
 void GrabDriverTick::set_holder_epoch(int64_t p_epoch)
@@ -131,18 +136,22 @@ void GrabDriverTick::_physics_process(double p_delta)
     Variant primary_v = driver->get(n.primary);
     Object *primary = valid_object(primary_v);
     if (primary == nullptr)
+    {
         return;
+    }
     Node3D *by = Object::cast_to<Node3D>(valid_object(primary->get(n.by)));
     if (by == nullptr)
+    {
         return;
+    }
 
     Variant secondary_v = driver->get(n.secondary);
     Object *secondary = valid_object(secondary_v);
     int64_t state = driver->get(n.state);
 
     // Resting in a snap zone that has not moved, with the holder graph unchanged: nothing to compute.
-    if (m_pushed_once && state == STATE_SNAP && primary == m_primary_cached_ptr &&
-        m_primary_by_zone && secondary == nullptr && !m_constrains)
+    if (m_pushed_once && state == STATE_SNAP && primary == m_primary_cached_ptr && m_primary_by_zone &&
+        secondary == nullptr && !m_constrains)
     {
         Transform3D zone_xf = by->get_global_transform();
         if (zone_xf.is_equal_approx(m_rest_zone_xf) && s_holder_epoch == m_priority_epoch)
@@ -169,7 +178,9 @@ void GrabDriverTick::_physics_process(double p_delta)
     {
         Node3D *sby = Object::cast_to<Node3D>(valid_object(secondary->get(n.by)));
         if (sby == nullptr)
+        {
             return; // the script would stop here on a freed secondary grabber too
+        }
         const Transform3D secondary_xf = secondary->get(n.transform);
 
         double position_lerp = vote(primary->get(n.drive_position), secondary->get(n.drive_position));
@@ -179,9 +190,8 @@ void GrabDriverTick::_physics_process(double p_delta)
         Transform3D x2 = sby->get_global_transform() * secondary_xf.affine_inverse();
 
         // Independently lerp the angle and position.
-        destination = Transform3D(
-            x1.basis.slerp(x2.basis, real_t(angle_lerp)),
-            x1.origin.lerp(x2.origin, real_t(position_lerp)));
+        destination =
+            Transform3D(x1.basis.slerp(x2.basis, real_t(angle_lerp)), x1.origin.lerp(x2.origin, real_t(position_lerp)));
 
         double drive_aim = secondary->get(n.drive_aim);
         if (drive_aim > 0.0)
@@ -225,9 +235,13 @@ void GrabDriverTick::_physics_process(double p_delta)
             driver->set(n.state, STATE_SNAP);
             driver->call(n.update_weight);
             if (Object *p = valid_object(driver->get(n.primary)))
+            {
                 p->call(n.set_arrived);
+            }
             if (Object *s = valid_object(driver->get(n.secondary)))
+            {
                 s->call(n.set_arrived);
+            }
         }
     }
 
@@ -235,7 +249,9 @@ void GrabDriverTick::_physics_process(double p_delta)
     primary_v = driver->get(n.primary);
     primary = valid_object(primary_v);
     if (primary == nullptr)
+    {
         return; // let go mid-tick: the script would have stopped on `primary.by` too
+    }
     if (primary != m_primary_cached_ptr)
     {
         m_primary_cached = primary_v;
@@ -245,7 +261,9 @@ void GrabDriverTick::_physics_process(double p_delta)
 
     // Snap-zone preview of an object held by anything but a socket: the room's to decide, so the script's.
     if (state == STATE_SNAP && valid_object(driver->get(n.target)) != nullptr && !m_primary_by_zone)
+    {
         destination = driver->call(n.preview_step, destination, p_delta);
+    }
 
     // The holder graph changed: this driver may now sit at another depth of a stack of sockets.
     if (m_primary_by_zone && s_holder_epoch != m_priority_epoch)
@@ -253,9 +271,13 @@ void GrabDriverTick::_physics_process(double p_delta)
         m_priority_epoch = s_holder_epoch;
         int64_t want = driver->call(n.priority_for, primary_v);
         if (want != driver->get_physics_process_priority())
+        {
             driver->set_physics_process_priority(int32_t(want));
+        }
         if (want != get_physics_process_priority())
+        {
             set_physics_process_priority(int32_t(want));
+        }
     }
 
     // A held object that is turned by the hand rather than carried says where the hold really puts it.
@@ -271,18 +293,24 @@ void GrabDriverTick::_physics_process(double p_delta)
         driver->set(n.constrain_target_field, target_obj != nullptr ? Variant(target_obj) : Variant());
     }
     if (m_constrains)
+    {
         destination = target_obj->call(n.constrain_grab, destination);
+    }
 
     // Always push once, however the driver was built.
     if (m_pushed_once && driver->get_global_transform().is_equal_approx(destination))
+    {
         return;
+    }
     m_pushed_once = true;
 
     // Apply the destination transform.
     driver->set_global_transform(destination);
     driver->force_update_transform();
     if (target != nullptr)
+    {
         target->force_update_transform();
+    }
 }
 
 } // namespace Xenu

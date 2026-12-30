@@ -60,45 +60,53 @@ using namespace MetaXRAudio;
 namespace
 {
 constexpr uint32_t RATE = 48000;
-constexpr uint32_t BLK  = 256;
+constexpr uint32_t BLK = 256;
 constexpr uint32_t SECS = 4;
 }
 
-int main(int argc, char** argv)
+int main(int argc, char **argv)
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
 #if defined(_WIN32)
-    const char* def = "MetaXRAudioUnity.dll";
+    const char *def = "MetaXRAudioUnity.dll";
 #else
-    const char* def = "./libMetaXRAudioUnity.so";
+    const char *def = "./libMetaXRAudioUnity.so";
 #endif
-    const char* lib  = (argc > 1) ? argv[1] : def;
-    const char* outp = (argc > 2) ? argv[2] : "repro.raw";
+    const char *lib = (argc > 1) ? argv[1] : def;
+    const char *outp = (argc > 2) ? argv[2] : "repro.raw";
 
     ABI abi;
-    if (!Load(abi, lib)) { std::printf("could not load %s\n", lib); return 1; }
+    if (!Load(abi, lib))
+    {
+        std::printf("could not load %s\n", lib);
+        return 1;
+    }
 
     int32_t maj = 0, min = 0, pat = 0;
     abi.get_version(&maj, &min, &pat);
     std::printf("SDK %d.%d.%d\n\n", maj, min, pat);
 
-    FILE* fo = std::fopen(outp, "wb");
-    if (!fo) { std::printf("cannot write %s\n", outp); return 1; }
+    FILE *fo = std::fopen(outp, "wb");
+    if (!fo)
+    {
+        std::printf("cannot write %s\n", outp);
+        return 1;
+    }
 
     // 0 = call set_position once before the loop; N = additionally re-call it
     // every Nth block with the identical value.
-    const int modes[] = { 0, 1, 4, 16 };
-    const char* labels[] = { "once, never again", "every block", "every 4th block", "every 16th block" };
+    const int modes[] = {0, 1, 4, 16};
+    const char *labels[] = {"once, never again", "every block", "every 4th block", "every 16th block"};
 
     for (int m = 0; m < 4; ++m)
     {
         mxra_context_params p{};
         p.size = sizeof(p);
         p.max_num_sources = 8;
-        p.sample_rate     = RATE;
-        p.buffer_length   = BLK;
+        p.sample_rate = RATE;
+        p.buffer_length = BLK;
 
-        mxra_context* ctx = nullptr;
+        mxra_context *ctx = nullptr;
         if (abi.context_create(&ctx, &p) != MXRA_SUCCESS || !ctx)
         {
             std::printf("  context creation failed\n");
@@ -107,11 +115,11 @@ int main(int argc, char** argv)
 
         mxra_pose listener{};
         listener.forward.z = -1.0f;
-        listener.up.y      =  1.0f;
+        listener.up.y = 1.0f;
         abi.listener_set_pose(ctx, listener);
 
-        const float pos[3] = { 2.0f, 0.0f, 0.0f };   // never changes
-        abi.source_set_position(ctx, 0, mxra_vector_3f{ pos[0], pos[1], pos[2] });        // always set once up front
+        const float pos[3] = {2.0f, 0.0f, 0.0f};                                 // never changes
+        abi.source_set_position(ctx, 0, mxra_vector_3f{pos[0], pos[1], pos[2]}); // always set once up front
 
         const uint32_t blocks = RATE * SECS / BLK;
         std::vector<float> tone(BLK), out(BLK * 2), acc;
@@ -122,15 +130,24 @@ int main(int argc, char** argv)
 
         for (uint32_t b = 0; b < blocks; ++b)
         {
-            for (uint32_t i = 0; i < BLK; ++i) { tone[i] = 0.25f * (float)std::sin(phase); phase += inc; }
+            for (uint32_t i = 0; i < BLK; ++i)
+            {
+                tone[i] = 0.25f * (float)std::sin(phase);
+                phase += inc;
+            }
 
             const int every = modes[m];
             if (every > 0 && (b % every) == 0)
-                abi.source_set_position(ctx, 0, mxra_vector_3f{ pos[0], pos[1], pos[2] });   // redundant: identical bits
+            {
+                abi.source_set_position(ctx, 0, mxra_vector_3f{pos[0], pos[1], pos[2]}); // redundant: identical bits
+            }
 
             uint32_t status = 0;
             abi.source_process(ctx, 0, &status, tone.data(), out.data(), MXRA_OUTPUT_INTERLEAVED);
-            for (uint32_t i = 0; i < BLK; ++i) acc.push_back(out[i * 2]);   // left channel
+            for (uint32_t i = 0; i < BLK; ++i)
+            {
+                acc.push_back(out[i * 2]); // left channel
+            }
         }
 
         std::fwrite(acc.data(), sizeof(float), acc.size(), fo);
