@@ -91,6 +91,8 @@ static func free_node(node: Node, duration: float = DURATION) -> void:
 		node.queue_free()
 		return
 	spatial.set_meta(META, true)
+	# Whatever in it keeps bodies of the room's (a cash box's coins) sends them the same way now, at their own size.
+	spatial.propagate_call(&"before_vanish")
 
 	# Nothing may touch it while it shrinks: it must not be grabbed again, and it
 	# must not be re-detected by the box that is deleting it.

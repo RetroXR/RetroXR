@@ -2717,6 +2717,13 @@ headset layer (`OpenXRCompositionLayerQuad`), sampled once, at **Graphics > Scre
   and the rifle's eyepiece, the Wii U GamePad, the VMU, the PocketStation.
 - **A glass may face any way in its own mesh** (`ScreenLayer.front`, its box's thinnest side): the PocketStation's is a
   `PlaneMesh`, facing +Y, and was measured 21 x 0 mm until this was asked. All 18 others face +Z.
+- **And it may LEAN in its own mesh, so ask `ScreenLayer.glass_of`, never `front(get_aabb())`** (2026-12-30). A cabinet
+  built from a model (TMNT, Turtles in Time, Aero City, Blast City, New Net City, NAOMI Universal, Atomiswave) keeps the
+  tube's lean in the `Screen` mesh's vertices, 19 to 42 degrees, with no turn on the node. Its box is then nearly as deep as it is
+  tall, and the layer was laid upright along that box through a leaning hole: reported as a picture that sticks out of
+  the cabinet from the side and hurts to look at from the front. The front is now the triangles' own (area-weighted),
+  worked out once a mesh and kept on it. A desktop never shows this fault, since its screens are drawn in the room.
+  `screen_layer_tests` `lean/`; seen on a headset: OWED.
 - **Focus mode's floating screen stays in the room**: at its size the two were as sharp as each other, with a 320 x 240
   and a 1440 x 1080 picture, in the middle and at the ends, and a layer cost 0.7-2.0 ms.
 - **It stays in the room** with a picture that differs per eye (Virtual Boy, a 3DS's top screen in 3D), off a headset,

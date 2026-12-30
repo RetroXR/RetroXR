@@ -870,6 +870,20 @@ func configure(tray: MeshInstance3D, inner: AABB, round := {}, steel := true) ->
 		_refresh()
 
 
+## The container is being deleted (Vanish.free_node): the coins in it go the way it goes. It is never queued for deletion,
+## so _exit_tree below does not take them, and by then the tray they are asked against has shrunk to nothing.
+func before_vanish() -> void:
+	var going := 0
+	for token in tokens:
+		if is_instance_valid(token) and not token.freeze and _inside.has(token.get_instance_id()):
+			Vanish.free_node(token)
+			going += 1
+	tokens.clear()
+	set_physics_process(false)
+	if going > 0:
+		print("[Arcade] %s deleted: its %d coins go with it" % [_box.name, going])
+
+
 func _exit_tree() -> void:
 	# A container that is REMOVED (deleted by the player, cleared with its room for a load) takes its coins with it: they
 	# are bodies of the room's, not its children, and a save keeps them as its count. Left behind, a load made the box

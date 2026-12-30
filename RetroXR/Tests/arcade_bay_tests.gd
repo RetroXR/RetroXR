@@ -16,6 +16,7 @@
 ##   ext/       a machine cabled to the bay's phono IN is the cabinet's picture source, and only while cabled
 ##   disc/      the JAMMA bay has a CD-ROM bay under it: a disc rides in and out, EJECT pushes it half out,
 ##              a game with a disc will not start without both, and each says what it is missing
+##   delete/    a cabinet deleted takes its bay, the board in the bay and the coins in its cash box with it
 ##   names/     the four kinds have scenes, labels and a card row, and the lead is a lead the room can restore
 extends "res://Tests/test_suite.gd"
 
@@ -114,6 +115,8 @@ func _run() -> void:
 		await _group_follow()
 	if _want("pull"):
 		await _group_pull()
+	if _want("delete"):
+		await _group_delete()
 	if _want("frank"):
 		await _group_frank()
 	if _want("cable"):
@@ -1229,3 +1232,37 @@ func _group_names() -> void:
 		"names: the arcade card keeps the Morphing Arcade Cabinet and every bay")
 	_ok(CoreRecommendations.core_for("arcade") == "fbneo", "names: the arcade tile's default core is FinalBurn Neo")
 	_ok(Connectors.label_of("jamma_plug") == "a JAMMA harness plug", "names: the plug has a name")
+
+
+## The player's delete (Trash.delete_with_dependents, which shrinks things away): nothing of the cabinet's is left in the
+## room. The board in the bay was let go when the bay had shrunk, and lay there a tenth its size; the coins stayed.
+func _group_delete() -> void:
+	for style: String in ["shrink", "fall"]:
+		var sys := await _cabinet("arcade_cabinet_generic", "arcade")
+		var board := await _board("arcade", sys.global_position + Vector3(0, 0, 1.5))
+		sys.restore_cartridge(board)
+		await _wait(30)
+		var bay := sys.get_bay()
+		_ok(bay != null and bay.slot != null and bay.slot.picked_up_object == board, "delete/%s: the board is in the cabinet's bay" % style)
+		var cash: Node = null
+		for n in get_tree().get_nodes_in_group(PortCover.GROUP):
+			if n.get_node_or_null("CashPhysics") != null:
+				cash = n.get_node("CashPhysics")
+		_ok(cash != null, "delete/%s: it has a cash box" % style)
+		if cash != null:
+			for i in 5:
+				cash.call("bank")
+				await _wait(12)
+			await _wait(60)
+		_eq(get_tree().get_nodes_in_group(ArcadeToken.GROUP).size(), 5, "delete/%s: five coins in it" % style)
+		if style == "shrink":
+			Vanish.shrink_in_place(Trash.delete_with_dependents.bind(sys))
+		else:
+			Trash.delete_with_dependents(sys)
+		await _wait(int(Vanish.DURATION * Engine.physics_ticks_per_second) + 60)
+		_ok(not is_instance_valid(sys), "delete/%s: the cabinet is gone" % style)
+		_ok(not is_instance_valid(board), "delete/%s: and the board in its bay" % style,
+			"left at scale %.3f" % (board.global_basis.get_scale().x if is_instance_valid(board) and board.is_inside_tree() else 0.0))
+		_eq(get_tree().get_nodes_in_group(ArcadeBayUnit.GROUP).size(), 0, "delete/%s: and the bay" % style)
+		_eq(get_tree().get_nodes_in_group(ArcadeToken.GROUP).size(), 0, "delete/%s: and its coins" % style)
+		await _clear()

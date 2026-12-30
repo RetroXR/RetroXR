@@ -384,6 +384,42 @@ func _fronts() -> void:
 	_ok(size.distance_to(Vector2(0.021, 0.021)) < 0.0005, "front/the PocketStation's screen is 21 mm square (%.1f x %.1f)" % [size.x * 1000.0, size.y * 1000.0])
 	_ok(glass.basis.z.normalized().dot(screen.global_basis.y.normalized()) > 0.999, "front/and faces out of its lid")
 	pocket.queue_free()
+	_leaning()
+
+
+## An arcade cabinet's tube leans in its own mesh, bulging: the layer must lie on it, not along its box.
+func _leaning() -> void:
+	for lean: float in [0.0, 19.0, 42.0, 60.0]:
+		var glass := MeshInstance3D.new()
+		glass.mesh = _tube(Vector2(0.5, 0.375), 0.012, Basis(Vector3.RIGHT, -deg_to_rad(lean)))
+		add_child(glass)
+		glass.rotation = Vector3(0.0, 0.7, 0.0)
+		var out := glass.global_basis * (Basis(Vector3.RIGHT, -deg_to_rad(lean)) * Vector3.BACK)
+		var turned := ScreenLayer._front_of(glass)
+		var box: AABB = ScreenLayer.glass_of(glass.mesh)[1]
+		var size := ScreenLayer._size_of(turned, box)
+		_ok(rad_to_deg(turned.basis.z.angle_to(out)) < 0.6, "lean/a tube leaning %d degrees is faced squarely" % lean, str(turned.basis.z))
+		_ok(size.distance_to(Vector2(0.5, 0.375)) < 0.002 and box.size.z < 0.015, "lean/and is its own size at %d" % lean, str(box))
+		_ok(is_equal_approx(turned.basis.determinant(), 1.0) and absf(turned.basis.x.y) < 0.001, "lean/its picture level at %d" % lean)
+		glass.queue_free()
+	var shut := BoxMesh.new()
+	_eq(ScreenLayer.facing(MeshArraysCache.faces(shut)), Vector3.ZERO, "lean/a closed box looks no way")
+	var away := _tube(Vector2(0.5, 0.375), 0.012, Basis(Vector3.UP, PI))
+	_ok((ScreenLayer.glass_of(away)[0] as Basis).z.dot(Vector3.FORWARD) > 0.999, "lean/a glass facing the other way in its mesh is seen from its front")
+
+
+## A tube's face: a grid bulging `deep` toward +Z in its middle, turned by `turn`.
+func _tube(size: Vector2, deep: float, turn: Basis) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 8
+	for y in n:
+		for x in n:
+			for c: Vector2 in [Vector2(0, 0), Vector2(0, 1), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(1, 0)]:
+				var at := (Vector2(x, y) + c) / n - Vector2(0.5, 0.5)
+				st.set_normal(turn * Vector3.BACK)
+				st.add_vertex(turn * Vector3(at.x * size.x, at.y * size.y, deep * (1.0 - 2.0 * at.length_squared())))
+	return st.commit()
 
 
 func _wearing(path: String) -> ShaderMaterial:

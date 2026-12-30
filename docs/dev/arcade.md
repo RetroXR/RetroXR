@@ -367,6 +367,14 @@ coins' bodies are at. Abrupt stops can legitimately throw coins out of the open 
   coins inside it; and a restore holds a container's coins still with it (`_hold_still`
   walks `CashPhysics.tokens`), so sixty coins' weight is not on a pail that has none yet.
   `DevTools/models/arcade_coin_bucket_load_probe` reads a save and restore.
+- **A cabinet the PLAYER deletes takes everything in it (2026-12-30).** Reported: "deleted cabs are still dropping
+  objects and they're tiny". Two causes. `Trash.delete_with_dependents` freed what was snapped into the thing deleted
+  but not what was snapped into THAT: the board in the bay (and a JVS lead in its converter) was let go when the bay
+  had already shrunk, and lay in the room at a tenth of its size. It now recurses. And the player's delete is `Vanish`,
+  which takes the node out of the tree and is never `is_queued_for_deletion()`, so the rule above did not hold and the
+  cash box's coins stayed. `Vanish.free_node` now calls `before_vanish()` down the node it is given, before it shrinks:
+  **a thing that keeps bodies of the room's sends them away there, not in `_exit_tree` alone.**
+  `arcade_bay_tests` `delete/`, by both deletes (the menu's shrink and the trash can's fall).
 
 ### Coin buckets (2026-12-08)
 

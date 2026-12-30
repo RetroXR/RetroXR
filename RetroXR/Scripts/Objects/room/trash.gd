@@ -66,8 +66,10 @@ static func set_highlight(pickable: XRToolsPickable, in_trash: bool) -> void:
 ## - its cable (rope + plug live at the scene root, not under the pickable)
 ##   is freed, plug dropped out of any snap zone first
 ## - a modular PC releases removable media and hard disks with images first
-## - other media snapped into its slots (cartridge/disc/tape/memory card) is freed
-##   too — otherwise it stays frozen in mid-air where the slot was
+## - other things snapped into its slots (cartridge/disc/tape/memory card, an arcade
+##   cabinet's bay) are deleted too, each with its own dependents — otherwise they stay
+##   frozen in mid-air where the slot was. What sits in a snapped thing (the board in the
+##   bay) is let go only when that has shrunk away, and lay in the room at a tenth its size
 ## - a controller plugged into one of its ports goes with it, cable and all —
 ##   a pad wired to a machine that no longer exists is not something to leave
 ##   standing in the room
@@ -106,10 +108,6 @@ static func delete_with_dependents(pickable: XRToolsPickable, seen: Dictionary =
 			continue
 		var held: Node3D = occupant
 		zone.drop_object()
-		if tower != null and held is PcPart:
-			# The motherboard owns its own sockets for CPU, RAM and cards.
-			delete_with_dependents(held as PcPart, seen)
-			continue
 		if held is ControllerPlug:
 			# A controller is not a lead: its plug is the tail of a device, and
 			# binning the machine it is plugged into bins the controller too,
@@ -127,8 +125,8 @@ static func delete_with_dependents(pickable: XRToolsPickable, seen: Dictionary =
 			free_lead(held as RcaPlug)
 			continue
 		print("[Trash] deleting snapped '%s'" % held.name)
-		if held.has_method("drop_and_free"):
-			held.call("drop_and_free")
+		if held is XRToolsPickable:
+			delete_with_dependents(held as XRToolsPickable, seen)
 		else:
 			Vanish.free_node(held)
 

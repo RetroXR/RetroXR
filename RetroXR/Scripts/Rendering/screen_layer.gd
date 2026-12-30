@@ -394,7 +394,7 @@ func _choose(eye: Camera3D) -> void:
 		if not _wants(o):
 			continue
 		var glass := _front_of(o.mesh)
-		var box := lying(o.mesh.mesh.get_aabb())
+		var box: AABB = glass_of(o.mesh.mesh)[1]
 		var score := looks(at, glass * Transform3D(Basis(), box.get_center()), _size_of(glass, box))
 		if carries(o.mesh):
 			score = maxf(score * KEEP, 0.001)
@@ -424,7 +424,7 @@ func _choose(eye: Camera3D) -> void:
 ## Whether this layer wants another size: the glass was resized, or the player came nearer or went away.
 func _outgrown(s: Slot, eye: Vector3) -> bool:
 	var glass := _front_of(s.offer.mesh)
-	var now := _size_of(glass, lying(s.offer.mesh.mesh.get_aabb()))
+	var now := _size_of(glass, glass_of(s.offer.mesh.mesh)[1])
 	var settled := now.is_equal_approx(s.offer.glass)
 	s.offer.glass = now
 	var steps := steps_for(eye.distance_to(glass * s.box.get_center()), s.offer.near_m, s.steps)
@@ -436,9 +436,51 @@ static func outgrown(has: Vector2i, wants: Vector2i) -> bool:
 	return maxf(by.x, by.y) > RESIZED or minf(by.x, by.y) < 1.0 / RESIZED
 
 
-## The turn that puts a glass's front along +Z. A glass is flat, so its front is along the
-## thinnest side of its box: Z for nearly all, Y for a PlaneMesh (the PocketStation's). One
-## that faces the other way along it scores as seen from behind, and stays in the room.
+## A glass leaning less than this in its own mesh is taken to stand along its box.
+const LEAN_DEG := 0.5
+## Kept on a mesh: [its box, the turn that puts its front along +Z, its box turned so] (glass_of).
+const GLASS_META := &"screen_layer_glass"
+
+
+## [the turn that puts a glass's front along +Z, the glass's own box turned so].
+##
+## Asked of its triangles, not of its box alone: an arcade cabinet's model has the tube's lean in its vertices (TMNT's 42
+## degrees), its box is then nearly as deep as it is tall, and a layer laid along that box stood upright through a leaning
+## hole. The picture stuck out of the cabinet from the side and the two eyes disagreed about it from the front.
+static func glass_of(mesh: Mesh) -> Array:
+	var box := mesh.get_aabb()
+	var kept: Array = mesh.get_meta(GLASS_META, [])
+	if not kept.is_empty() and kept[0] == box:
+		return [kept[1], kept[2]]
+	var turn := front(box)
+	var lies := lying(box)
+	# A box with no depth can hold no lean: nothing to read back.
+	if box.get_shortest_axis_size() > box.get_longest_axis_size() * 0.001:
+		var n := facing(MeshArraysCache.faces(mesh))
+		if n != Vector3.ZERO and rad_to_deg(n.angle_to(turn.z)) > LEAN_DEG:
+			var up := Vector3.UP if absf(n.y) < 0.95 else Vector3.FORWARD
+			var x := up.cross(n).normalized()
+			turn = Basis(x, n.cross(x), n)
+			lies = MeshArraysCache.bounds(mesh, Transform3D(turn.inverse(), Vector3.ZERO))
+			print("[ScreenLayer] a glass leans %.1f degrees in its mesh: %.0f x %.0f mm, %.0f deep" % [
+				rad_to_deg(n.angle_to(front(box).z)), lies.size.x * 1000.0, lies.size.y * 1000.0, lies.size.z * 1000.0])
+	mesh.set_meta(GLASS_META, [box, turn, lies])
+	return [turn, lies]
+
+
+## The way a glass's triangles look, taken together (the side that is drawn), or ZERO for a closed body, which looks every way.
+static func facing(faces: PackedVector3Array) -> Vector3:
+	var sum := Vector3.ZERO
+	var area := 0.0
+	for i in range(0, faces.size() - 2, 3):
+		var n := (faces[i + 2] - faces[i]).cross(faces[i + 1] - faces[i])
+		sum += n
+		area += n.length()
+	return sum.normalized() if area > 0.0 and sum.length() > area * 0.5 else Vector3.ZERO
+
+
+## The same by its box alone: a flat glass's front is along the thinnest side, Z for nearly all, Y for a PlaneMesh
+## (the PocketStation's).
 static func front(box: AABB) -> Basis:
 	match box.size.min_axis_index():
 		Vector3.AXIS_X:
@@ -454,7 +496,7 @@ static func lying(box: AABB) -> AABB:
 
 
 static func _front_of(mesh: MeshInstance3D) -> Transform3D:
-	return mesh.get_global_transform_interpolated() * Transform3D(front(mesh.mesh.get_aabb()), Vector3.ZERO)
+	return mesh.get_global_transform_interpolated() * Transform3D(glass_of(mesh.mesh)[0] as Basis, Vector3.ZERO)
 
 
 static func _size_of(glass: Transform3D, box: AABB) -> Vector2:
@@ -469,7 +511,7 @@ func _put_up(o: Offer, eye: Camera3D, before: Slot = null) -> void:
 	s.offer = o
 	s.density = QualityManager.screen_buffer_scale
 	s.mesh_was = o.mesh.mesh
-	s.box = lying(o.mesh.mesh.get_aabb())
+	s.box = glass_of(o.mesh.mesh)[1]
 	var glass := _front_of(o.mesh)
 	var size := _size_of(glass, s.box)
 	s.before = before
@@ -566,7 +608,7 @@ func _follow(s: Slot, eye: Camera3D) -> void:
 ## window the size of it: the picture is still a flat one, and what the glass does by the
 ## angle it is seen at (its sheen, a lit LCD) comes out as it does in the room.
 func _place(s: Slot, eye: Camera3D) -> void:
-	s.box = lying(s.offer.mesh.mesh.get_aabb())
+	s.box = glass_of(s.offer.mesh.mesh)[1]
 	var glass := _front_of(s.offer.mesh)
 	var size := _size_of(glass, s.box)
 	var flat := glass.basis.orthonormalized()
