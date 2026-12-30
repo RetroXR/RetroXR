@@ -1127,6 +1127,10 @@ exactly what the cabinet is (Street Fighter II in the generic cabinet: two panel
   is set down in front (`ArcadeCoinEntries.release_held`). Both were set down until 2026-12-30, and a load stands the cabinet in its OWN form before its
   board is in, so a one-door game's second door was seeded and lost on every load: one more unit on the floor each time, and the save kept them.
   `arcade_coin_entry_tests` loads a room twice with Pac-Man (one door) and TMNT (four) in the cabinet. Units already on the floor of an old save stay.
+  **A board that turns the cabinet into another one (`rebuild_system`) sees to them the same way**: each cabinet says when its doors are built
+  (`ArcadeCoinEntries.doors_built`), and the old one's units with no door on the new one are released, "stock" being the OLD cabinet's coin. Until
+  2026-12-30 they lay loose inside it: two of the TMNT cabinet's four, each time another game turned it back into the Morphing Cabinet. The release is
+  deferred, so a four-player board's own form is built first and its doors take theirs.
 - **The monitor** (`screen`: `ArcadeCabinetBuilder.tube_for`): stood on its side for a vertical game (the table's `r`), several side by side for a
   game with several screens (`s`), and of the game's class (`m`: 19 inches before 1985): the body's own tube is its `inches`
   (upright 25, wide 40, racer 27; a CRT's picture is about 87% of its class), and a game's is scaled from it, then made to fit the glass the

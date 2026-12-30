@@ -118,6 +118,7 @@ func _build_coin_entries() -> void:
 	for door in _coins:
 		if is_instance_valid(door) and str(door.name).begins_with("CoinDoor"):
 			entries.build(door.player, door, seat, door, true)
+	entries.doors_built()
 
 
 ## Find the modules by type and attach the ones not attached yet (all of them on the first call; after a

@@ -297,6 +297,7 @@ func _build_coin_entries() -> void:
 		entries.build(n - 1, parent, parent.global_transform.affine_inverse() * seat.global_transform,
 			_coin_modules.get(n - 1) as ArcadeCoinModule, false)
 		part.visible = false
+	entries.doors_built()
 
 
 ## The model's lift-off panels (<Name>LiftOff meshes): each a cover slot round the panel, the panel hidden there and worn by the

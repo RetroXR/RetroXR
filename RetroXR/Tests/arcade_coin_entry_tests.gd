@@ -3,7 +3,7 @@
 ## each door as it comes, the door's slot moved onto the unit's slit and its lip and label gone; a unit taken out leaves a slot that
 ## takes no coin, and one put in is the slot's again; the cabinet's menu sets them all; a save names each slot's unit and each unit's
 ## coin; a form built again keeps the units it has doors for, sets down one set for another coin and takes its stock ones with their
-## doors; a board's rebuild into another model carries them; and a room saved and loaded with a game in the cabinet has a unit in each
+## doors; a board's rebuild into another model carries them, and sees the same way to one it has no door for; and a room saved and loaded with a game in the cabinet has a unit in each
 ## door and none on the floor, load after load.
 extends "res://Tests/test_suite.gd"
 
@@ -40,6 +40,8 @@ func _ready() -> void:
 	_saved(sys, entries)
 	sys = await _morph(sys, entries)
 	await _rebuild(sys)
+	await _rebuild_fewer_doors()
+	await _rebuild_more_doors()
 	await _reload("pacman", 1)
 	await _reload("tmnt", 4)
 	_finish()
@@ -359,15 +361,14 @@ func _rebuild(sys: Node) -> void:
 	_eq(count, units.size(), "no unit made twice")
 
 
-## A room with `romset`'s board in the cabinet, saved and loaded twice (in memory, by the slot loader's own passes). A load stands the
-## cabinet in its own two-door form and its board makes the game's of it after, so a one-door game's second door comes and goes: its
-## unit went on the floor, one more a load (reported on Discord). The first door's is a quarter's, put in by hand: it stays.
-func _reload(romset: String, doors: int) -> void:
-	var sp := ScenePersistence.new()
-	sp.clear_scene(self)
+## A cabinet with a board in it, everything before it cleared away. "" for no board.
+func _cabinet_with(romset: String) -> RetroSystem:
+	ScenePersistence.new().clear_scene(self)
 	await _wait(10)
 	var sys := _spawn(Vector3.ZERO) as RetroSystem
 	await _wait(60)
+	if romset.is_empty():
+		return sys
 	(sys.get_model() as RetroSystemModelArcadeCabinet).set_lid_angle_deg(90.0)
 	var cart := CART_SCENE.instantiate() as Node3D
 	cart.systemid = "arcade"
@@ -381,14 +382,76 @@ func _reload(romset: String, doors: int) -> void:
 	var slot := bay.slot if bay != null else sys.get_node("CartridgeSlot") as XRToolsSnapZone
 	slot.pick_up_object(cart)
 	await _wait(20)
+	return sys
+
+
+## A quarter's unit put in slot `index` in place of the one there, as a player swaps it.
+func _put_quarter(entries: ArcadeCoinEntries, index: int) -> ArcadeCoinEntry:
+	var old := entries.unit_at(index)
+	entries.slot(index).drop_object()
+	old.queue_free()
+	CoverSlots.seat_new(entries.slot(index), ArcadeCoinEntry.build(ArcadeCoins.US_QUARTER))
+	await _wait(4)
+	return entries.unit_at(index)
+
+
+## A two-door cabinet built again as one with a single door (the laserdisc one; a mod's for the game in the bay): the second door's
+## stock unit goes with it, and one the player set for another coin is set down in front. It lay loose inside the new cabinet.
+func _rebuild_fewer_doors() -> void:
+	for swapped in [false, true]:
+		var what := "a quarter's in a token cabinet" if swapped else "a stock one"
+		var sys := await _cabinet_with("")
+		var entries := ArcadeCoinEntries.of(sys)
+		var first := entries.unit_at(0)
+		var second := entries.unit_at(1)
+		if swapped:
+			second = await _put_quarter(entries, 1)
+		var made := ScenePersistence.new().rebuild_system(sys, "arcade_cabinet_daphne")
+		await _wait(30)
+		var now := ArcadeCoinEntries.of(made)
+		_ok(now != null and now.indices().size() == 1 and now.unit_at(0) == first,
+			"rebuilt with one door (the second's unit %s): the first door's unit is on it" % what)
+		if not swapped:
+			_ok(not is_instance_valid(second), "the second door's stock unit went with its door")
+			_eq(_loose_units().size(), 0, "and none is loose in the new cabinet")
+		else:
+			var there := is_instance_valid(second) and second.visible and not second.is_picked_up() and not second.freeze
+			_ok(there, "the unit set for another coin is kept, loose")
+			var at := made.global_transform.affine_inverse() * second.global_position if there else Vector3.ZERO
+			_ok(at.z > 0.4, "in front of the new cabinet, not inside it", str(at))
+
+
+## Built again with a four-player board in it, a cabinet stands in its own two doors first and takes the game's four a moment later:
+## the third and fourth doors' units wait for them, and are the ones they were.
+func _rebuild_more_doors() -> void:
+	var sys := await _cabinet_with("tmnt")
+	var entries := ArcadeCoinEntries.of(sys)
+	await _put_quarter(entries, 3)
+	var units: Array = []
+	for i in entries.indices():
+		units.append(entries.unit_at(i))
+	_eq(units.size(), 4, "a four-player board: four doors to carry across")
+	var made := ScenePersistence.new().rebuild_system(sys, "arcade_cabinet_generic")
+	await _wait(60)
+	var now := ArcadeCoinEntries.of(made)
+	var same := now != null and now.indices().size() == 4
+	if same:
+		for i in 4:
+			same = same and is_instance_valid(units[i]) and now.unit_at(i) == units[i]
+	_ok(same, "rebuilt with the board in it, each of the four doors has the unit it had")
+	_eq(_loose_units().size(), 0, "and none is loose")
+
+
+## A room with `romset`'s board in the cabinet, saved and loaded twice (in memory, by the slot loader's own passes). A load stands the
+## cabinet in its own two-door form and its board makes the game's of it after, so a one-door game's second door comes and goes: its
+## unit went on the floor, one more a load (reported on Discord). The first door's is a quarter's, put in by hand: it stays.
+func _reload(romset: String, doors: int) -> void:
+	var sp := ScenePersistence.new()
+	var sys := await _cabinet_with(romset)
 	var entries := ArcadeCoinEntries.of(sys)
 	_eq(entries.indices().size(), doors, "%s: the game's form has %d coin door(s)" % [romset, doors])
 	_eq(_loose_units().size(), 0, "%s: the board put in leaves no unit on the floor" % romset)
-	var old := entries.unit_at(0)
-	entries.slot(0).drop_object()
-	old.queue_free()
-	CoverSlots.seat_new(entries.slot(0), ArcadeCoinEntry.build(ArcadeCoins.US_QUARTER))
-	await _wait(4)
+	await _put_quarter(entries, 0)
 	for load_n in [1, 2]:
 		var text := JSON.stringify(sp._collect_objects(self))
 		sp.clear_scene(self)

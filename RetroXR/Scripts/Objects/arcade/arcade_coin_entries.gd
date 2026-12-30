@@ -6,9 +6,10 @@
 ## (default_kind: a US cabinet's quarter, the RETRO XR token on the Morphing Arcade Cabinet) as it is built. On one being restored
 ## (ScenePersistence marks it CoverSlots.RESTORING) the save says (told()): each slot's unit, or null for one taken out; a slot the
 ## save does not name (a save from before units) gets a fresh one. A board that turns the cabinet into another (rebuild_system) is
-## such a restore, so the units come across. A form built again in place (RetroSystemModelArcadeCabinet.morph_to) frees its doors:
-## hold_units() first and the doors built again take them back, and release_held() sees to any whose slot the new form has not: the
-## cabinet's stock unit goes with its door, one the player set for another coin is set down.
+## such a restore, so the units come across (doors_built() sees to one for a door the new cabinet has not). A form built again in
+## place (RetroSystemModelArcadeCabinet.morph_to) frees its doors: hold_units() first and the doors built again take them back, and
+## release_held() sees to any whose slot the new form has not: the cabinet's stock unit goes with its door, one the player set for
+## another coin is set down.
 ##
 ## A seated unit dresses its slot (ArcadeCoinModule.set_entry): the slot takes coins while one is in and not while none is, and a door
 ## that is the form's own (the Morphing cabinet's) moves its slot onto the unit's slit and hides its own lip and label.
@@ -22,6 +23,8 @@ const SLOT_GROUP := &"arcade_coin_entry_slot"
 const GRAB_DISTANCE := 0.06
 ## On a restored machine: what its save said about its units (told()).
 const _SAVED := &"coin_entries_saved"
+## On a machine built again from another (rebuilt_from): that one's stock kind, until its doors are built and its units placed.
+const _REBUILT_STOCK := &"coin_entries_rebuilt_stock"
 
 ## The currency a slot with no unit of its own gets (ArcadeCoins kind).
 var default_kind := ArcadeCoins.TOKEN
@@ -36,7 +39,7 @@ var _told := false
 var _settled: Dictionary = {}
 ## index -> a unit held while its door is built again (hold_units).
 var _held: Dictionary = {}
-## The cabinet's stock kind as the units were held: the new form's doors may bring another default_kind before release_held().
+## The stock kind of the cabinet the held units came off: the new doors may bring another default_kind before release_held().
 var _held_stock := ArcadeCoins.TOKEN
 ## Units let go by a machine being rebuilt are left as they are (ScenePersistence holds them still for the new one).
 var _rebuilding := false
@@ -67,6 +70,38 @@ static func told(host: Node, saved: Dictionary) -> void:
 	var entries := of(host)
 	if entries != null:
 		entries.restore(saved)
+
+
+## ScenePersistence.rebuild_system's word on a machine made in place of `old`, before it enters the room: what was `old`'s stock.
+static func rebuilt_from(made: Node, old: Node) -> void:
+	var entries := of(old)
+	if made != null and entries != null:
+		made.set_meta(_REBUILT_STOCK, entries.default_kind)
+
+
+## The cabinet's word that it has built every door it has now. On a machine built again from another, the old one's units these doors
+## have no slot for are released as a form's are: they lay loose inside the new cabinet, where the old one's doors had been (until
+## 2026-12-30). Deferred: a board seated in this frame has asked for its form already, whose doors may be the ones they are for.
+func doors_built() -> void:
+	var host := get_parent()
+	if host != null and host.has_meta(_REBUILT_STOCK):
+		_release_unplaced.call_deferred()
+
+
+func _release_unplaced() -> void:
+	var host := get_parent()
+	if host == null or not _told or not host.has_meta(_REBUILT_STOCK):
+		return
+	_held_stock = str(host.get_meta(_REBUILT_STOCK))
+	host.remove_meta(_REBUILT_STOCK)
+	for i: int in _saved.keys():
+		var unit: Variant = _saved[i]
+		if slot(i) != null or not is_instance_valid(unit):
+			continue
+		_saved.erase(i)
+		if unit is ArcadeCoinEntry and not (unit as ArcadeCoinEntry).is_picked_up():
+			_held[i] = unit
+	release_held()
 
 
 ## The slot behind door `module`'s coin slot, index `index` (the slot's player order on the cabinet), under `parent` (a node that
@@ -214,7 +249,7 @@ func hold_units() -> void:
 	_slots.clear()
 
 
-## After the form is built: a unit whose door the new form has not. The cabinet's stock one goes with its door, as it came with it (a
+## After the doors are built: a unit whose door the cabinet has no more. The cabinet's stock one goes with its door, as it came with it (a
 ## door built again gets a fresh one); one set for another coin is the player's choice and is set down loose in front of the cabinet.
 ## Every one was set down until 2026-12-30, and a load stands the cabinet in its own two-door form before its board is in: each load
 ## of a one-door game (Pac-Man) seeded the second door and then put its unit on the floor, where the next save kept it.
@@ -227,10 +262,10 @@ func release_held() -> void:
 		if not is_instance_valid(unit):
 			continue
 		if unit.coin_kind == _held_stock:
-			print("[CoinEntries] %s: the new form has no door %d; its stock %s unit goes with it" % [_host_name(), i + 1, unit.coin_kind])
+			print("[CoinEntries] %s: no door %d any more; its stock %s unit goes with it" % [_host_name(), i + 1, unit.coin_kind])
 			unit.queue_free()
 			continue
-		print("[CoinEntries] %s: the new form has no door %d; its %s unit is set down in front" % [_host_name(), i + 1, unit.coin_kind])
+		print("[CoinEntries] %s: no door %d any more; its %s unit is set down in front" % [_host_name(), i + 1, unit.coin_kind])
 		_unhold(unit)
 		if host != null:
 			unit.global_position = host.global_transform * Vector3(-0.15 + 0.1 * k, 0.05, 0.6)

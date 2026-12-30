@@ -2317,6 +2317,7 @@ func rebuild_system(sys: RetroSystem, model_id: String, morph_origin: String = "
 		_let_go(held)
 		return null
 	made.set_meta(CoverSlots.RESTORING, true)
+	ArcadeCoinEntries.rebuilt_from(made, sys)
 	root.add_child(made)
 	made.global_transform = at
 	made.add_to_group("spawned")
