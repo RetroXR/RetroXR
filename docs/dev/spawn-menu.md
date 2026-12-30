@@ -69,6 +69,13 @@ the menu's scripts read the theme while they load, and the reverse is a cycle
   starts a group. A row's small print is NOT drawn under it: it is stowed and read live by
   `MenuHintBar`, the bar at the foot, while the row is pointed at (under the row as well it
   was the same sentence twice).
+  **A row's show-and-hide checks are its own method (`Row._sync`), never a lambda
+  (2026-12-30).** A list's row looks again a moment after a child leaves, and closing the menu
+  makes every child leave: as lambdas the checks ran once their rows were freed, and each quit
+  or rebuild of the menu logged 234 `Lambda capture ... was freed` (117 checks, two captures
+  each). Godot drops a queued call to a METHOD of a freed object without a word; it cannot do
+  that for a lambda in a static function, which belongs to the script. `menu_layout_tests`
+  holds every menu it closes to none.
 - `ChipBar`'s deferred callbacks check `is_instance_valid`: a menu torn down mid-frame
   otherwise raises script errors in suites.
 
@@ -147,8 +154,6 @@ palette goes through them, never back to painted bars.
 [--point=<name>] [--no-mods] [--theme=retroxr_classic] [--add-bodies --body=<name>]`
 (game_card.png, game_card_body.png, game_card_pick.png; `--add-bodies` adds a palette-only
 body and a no-tint body to the system as two mods would, plain boxes, for the run).
-The probe prints `Lambda capture ... was freed` at quit with or without this card: not this
-card's.
 
 **The color and region cards are pictures too (2026-12-06).** On the pop-out card
 (`_card_pictures`: the card, not the page laid over the menu, which keeps its bars and rows),

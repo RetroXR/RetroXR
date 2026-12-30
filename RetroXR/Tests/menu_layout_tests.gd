@@ -17,13 +17,34 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 361
+const EXPECTED_CASES := 369
 
 var _stage: Control = null
+var _heard := Heard.new()
+
+
+## Counts "Lambda capture ... was freed": something still queued for a node that is gone.
+class Heard extends Logger:
+	var _lock := Mutex.new()
+	var _lambdas := 0
+
+	func _log_error(_function: String, _file: String, _line: int, code: String, rationale: String,
+			_editor_notify: bool, _error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
+		if (code + rationale).contains("Lambda capture"):
+			_lock.lock()
+			_lambdas += 1
+			_lock.unlock()
+
+	func lambdas() -> int:
+		_lock.lock()
+		var n := _lambdas
+		_lock.unlock()
+		return n
 
 
 func _ready() -> void:
 	suite_tag = "menulayout"
+	OS.add_logger(_heard)
 	get_tree().create_timer(40.0).timeout.connect(func() -> void:
 		push_error("[menulayout] TIMEOUT")
 		get_tree().quit(1))
@@ -53,6 +74,9 @@ func _ready() -> void:
 	await _group_list()
 	MenuTheme.use(MenuThemeTokens.DEFAULT_ID)
 
+	await get_tree().process_frame
+	_eq(_heard.lambdas(), 0, "suite/no menu closed here left anything queued for its rows")
+	OS.remove_logger(_heard)
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
 	_finish()
 
@@ -595,6 +619,17 @@ func _group_groups() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_ok(results_holder.visible, "groups/and is one once it is filled")
+	results.get_child(0).queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_ok(not results_holder.visible, "groups/and none again once it is emptied")
+	results.visible = false
+	results.add_child(Label.new())
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_ok(not results_holder.visible, "groups/a list the view hides is no row, filled or not")
+	results.visible = true
+	_ok(results_holder.visible, "groups/until the view shows it")
 
 	# The panel is resizable: the columns are the page's to choose.
 	var scroll := page.get_parent() as ScrollContainer
@@ -626,6 +661,38 @@ func _group_groups() -> void:
 	MenuSettingGrid.arrange(plain)
 	_eq((_bands(plain)[0] as Control).get_child_count(), 2, "groups/a page with no sections is grouped at its rules")
 	plain.get_parent().queue_free()
+	await _group_groups_closing()
+
+
+## Every row's list says its children are leaving as the menu closes, and the
+## checks that asks for are still queued when the rows are gone: 234 errors a quit.
+func _group_groups_closing() -> void:
+	var page := _page(1000)
+	MenuStyle.section(page, "Found")
+	var found := MenuStyle.vbox(4)
+	page.add_child(found)
+	for i in 3:
+		found.add_child(Label.new())
+	await get_tree().process_frame
+	MenuSettingGrid.arrange(page)
+	await get_tree().process_frame
+	var row := found.get_parent().get_parent() as Control
+	_ok(row.visible, "groups/a list filled before it is laid out is a row")
+
+	var scroll := page.get_parent()
+	_stage.remove_child(scroll)
+	found.get_child(0).free()
+	_stage.add_child(scroll)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_ok(row.visible, "groups/and still is when its page has been away and come back")
+
+	var heard := _heard.lambdas()
+	scroll.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_ok(not is_instance_valid(row), "groups/a page closed takes its rows with it")
+	_eq(_heard.lambdas() - heard, 0, "groups/and nothing is asked of a row that is gone")
 
 
 func _group_classic_rows() -> void:

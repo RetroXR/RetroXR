@@ -274,10 +274,36 @@ static func _group(group: Dictionary) -> VBoxContainer:
 	return block
 
 
+## A row's panel, shown and hidden with the control in it. The checks are the
+## row's OWN method, so one still queued as the menu closes goes with the row: as
+## a lambda it outlived it, and every quit logged 234 "Lambda capture was freed".
+class Row extends PanelContainer:
+	var _control: Control = null
+	## A list the view fills in later (a scan's results): no row while empty.
+	var _is_list := false
+
+	func follow(control: Control) -> void:
+		_control = control
+		_is_list = control is BoxContainer and not MenuSettingGrid.is_setting(control)
+		control.visibility_changed.connect(_sync)
+		if _is_list:
+			# Deferred: a child on its way out is still counted as it says so.
+			control.child_entered_tree.connect(_sync.unbind(1), CONNECT_DEFERRED)
+			control.child_exiting_tree.connect(_sync.unbind(1), CONNECT_DEFERRED)
+		_sync()
+
+	func _sync() -> void:
+		if not is_instance_valid(_control):
+			return
+		var shown := _control.visible and (not _is_list or _control.get_child_count() > 0)
+		if visible != shown:
+			visible = shown
+
+
 ## One row of a group: the control (and its small print) with the group's
 ## padding, and a hairline over every row but the first.
-static func _row(control: Control, hint: Control, first: bool) -> PanelContainer:
-	var holder := PanelContainer.new()
+static func _row(control: Control, hint: Control, first: bool) -> Row:
+	var holder := Row.new()
 	holder.theme_type_variation = &"GroupRowFirst" if first else &"GroupRow"
 	holder.visible = control.visible
 	var column := VBoxContainer.new()
@@ -308,23 +334,7 @@ static func _row(control: Control, hint: Control, first: bool) -> PanelContainer
 		# small a target for a laser.
 		MenuStyle.press_anywhere(holder, sw)
 	_floor_labels(control, holder, hint)
-	# A list the view fills in later (a scan's results) is no row while empty.
-	if control is BoxContainer and not is_setting(control):
-		var refill := func() -> void:
-			if is_instance_valid(holder) and is_instance_valid(control):
-				holder.visible = control.visible and control.get_child_count() > 0
-		control.child_entered_tree.connect(func(_n: Node) -> void: refill.call_deferred())
-		control.child_exiting_tree.connect(func(_n: Node) -> void: refill.call_deferred())
-		refill.call()
-	# Hidden by the view (a setting that does not apply here): no empty row.
-	control.visibility_changed.connect(func() -> void:
-		if not is_instance_valid(holder):
-			return
-		var show := control.visible
-		if control is BoxContainer and not is_setting(control):
-			show = show and control.get_child_count() > 0
-		if holder.visible != show:
-			holder.visible = show)
+	holder.follow(control)
 	return holder
 
 
