@@ -197,6 +197,9 @@ in place, so a failed run has no old set to put back: run the whole step then. W
 cannot see is a change in a SCRIPT that shapes a thing (a catalog row, the pose a lead's
 picture is given), a shader include or an import setting: a script digest would call every
 copy stale on every commit. After such a change run the whole step.
+`--match=ps4,dualshock4` beside `--stale` ships only the tokens that hold one of those words (a new
+machine's, while other copies are stale for someone else's unfinished work). A machine whose core is
+not on the desk has no card, so the walk misses it: name its tokens in `menu_extra_tokens.json`.
 
 **It takes nothing away.** The parts of the copies it replaced stay in `menu_copies/parts/`, and
 a thing no page offers any more keeps its row. When a texture they draw with is deleted the
