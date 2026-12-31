@@ -1,6 +1,7 @@
 ## PokeWake — the poke widgets in reach of a fingertip are awake; the rest sleep.
 ##
-## Every VRButton, VRSlider and VRKnob used to ask PokeTip, every frame, whether a
+## Every VRButton, VRSlider and VRKnob (and, since 2026-12-31, every plain VRHinge,
+## ArcadeCoinSlot and ArcadePanelGrip) used to ask PokeTip, every frame, whether a
 ## hand was near it: 137 buttons alone in the Starlight Arcade, each a script call
 ## and a pair of distance tests, for a room where at most a handful are ever in
 ## reach. The widgets are Area3Ds on the pointable layer, so the physics engine
@@ -84,7 +85,8 @@ static func can_sleep(widget: Area3D) -> bool:
 
 
 static func is_poke_widget(node: Object) -> bool:
-	return node is VRButton or node is VRSlider or node is VRKnob
+	return node is VRButton or node is VRSlider or node is VRKnob or node is VRHinge \
+		or node is ArcadeCoinSlot or node is ArcadePanelGrip
 
 
 func _ready() -> void:

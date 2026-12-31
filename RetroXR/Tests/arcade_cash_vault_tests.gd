@@ -79,6 +79,7 @@ func _ready() -> void:
 	_ok(wall != null and not wall.disabled and (wall.shape as BoxShape3D).size.x > room.size.x - 0.001,
 		"shut, the mouth is closed to coins by a wall of the cabinet's own")
 	var wall_shut := wall.position if wall != null else Vector3.ZERO
+	_ok(not cash.is_physics_processing(), "shut and still, the coin panel is not stepped")
 	panel.rotation.x = deg_to_rad(ArcadeCashBox.OPEN_DEG)
 	await _wait(5)
 	var wall_box := AABB(wall.position - (wall.shape as BoxShape3D).size * 0.5, (wall.shape as BoxShape3D).size) if wall != null else AABB()

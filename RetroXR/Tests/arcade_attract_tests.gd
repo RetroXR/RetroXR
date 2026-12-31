@@ -291,6 +291,22 @@ func _group_rules() -> void:
 		"rules: a screen facing away is not in view, however centred")
 	_ok(ArcadeAttract.screen_in_view([{"xf": eye, "proj": desk}], Transform3D(Basis.IDENTITY, Vector3(0.0, 0, -0.1)), size),
 		"rules: and one right at the face still is")
+	# Against the plain way, corner by corner: a thousand glasses about a head, the same answer for each.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261231
+	var wrong := 0
+	var in_view := 0
+	for i in 1000:
+		var way := Basis.from_euler(Vector3(rng.randf_range(-1.2, 1.2), rng.randf_range(-PI, PI), rng.randf_range(-0.4, 0.4)))
+		var glass := Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.6, 0.6), rng.randf_range(-PI, PI), 0.0)),
+			way * Vector3(0, 0, -rng.randf_range(0.05, 6.0)) + Vector3(3, 1.6, -2))
+		var eyes: Array = []
+		for side: float in [-1.0, 1.0]:
+			eyes.append({"xf": Transform3D(Basis(Vector3.UP, 0.7 - side * 0.07), Vector3(3, 1.6, -2) + Vector3(side * 0.032, 0, 0)), "proj": hmd})
+		var want := _plain_in_view(eyes, glass, size)
+		in_view += int(want)
+		wrong += int(ArcadeAttract.screen_in_view(eyes, glass, size) != want)
+	_ok(wrong == 0 and in_view > 100 and in_view < 900, "rules: a thousand glasses judged as corner by corner (%d differ, %d in view)" % [wrong, in_view])
 	_ok(not ArcadeAttract.screen_in_view([], ahead, size), "rules: with nothing to look through, nothing is seen (the cabinet decides what that means)")
 
 	# Who gets a video: the nearest, ties to the lower index.
@@ -470,6 +486,28 @@ func _playing_now(cabs: Array[ArcadeAttract]) -> Array[int]:
 		if cabs[i].is_video_playing():
 			out.append(i)
 	return out
+
+
+## Whether a glass is in view, worked out the long way: each corner to the eye and then onto the picture.
+func _plain_in_view(views: Array, glass: Transform3D, size: Vector2) -> bool:
+	for view: Dictionary in views:
+		var xf: Transform3D = view["xf"]
+		if glass.basis.z.dot(xf.origin - glass.origin) <= 0.0:
+			continue
+		var box := Rect2()
+		var front := 0
+		for corner: Vector2 in [Vector2(-1, -1), Vector2(-1, 1), Vector2(1, -1), Vector2(1, 1)]:
+			var half := corner * size * 0.5 * ArcadeAttract.GLASS_GROW
+			var e := xf.affine_inverse() * (glass * Vector3(half.x, half.y, 0.0))
+			var clip: Vector4 = (view["proj"] as Projection) * Vector4(e.x, e.y, e.z, 1.0)
+			if clip.w > 0.0001:
+				var at := Vector2(clip.x, clip.y) / clip.w
+				box = Rect2(at, Vector2.ZERO) if front == 0 else box.expand(at)
+				front += 1
+		var edge := 1.0 + ArcadeAttract.VIEW_MARGIN
+		if front > 0 and (front < 4 or (box.end.x >= -edge and box.position.x <= edge and box.end.y >= -edge and box.position.y <= edge)):
+			return true
+	return false
 
 
 ## A wall in front of a cabinet, through real rays.
@@ -904,6 +942,26 @@ func _group_screen() -> void:
 	var screen := model.modules_of_kind(ArcadeProfiles.KIND_SCREEN)[0] as ArcadeScreenModule
 	_ok(absf(screen.current_aspect() - 16.0 / 9.0) < 0.01, "screen: at the picture's own shape (%f)" % screen.current_aspect())
 	_ok(screen.get_screen().get_surface_override_material(0) != null, "screen: the tube is lit with it")
+	# Up and unchanged it is not written again; anything about it changed is.
+	var worn := screen.get_screen().get_surface_override_material(0) as ShaderMaterial
+	worn.set_shader_parameter("source_tex", null)
+	screen.tick(0.1)
+	_ok(worn.get_shader_parameter("source_tex") == null, "screen: a still that is up already is not set again on every tick")
+	var tall := ImageTexture.create_from_image(Image.create(9, 16, false, Image.FORMAT_RGBA8))
+	screen.present(tall, false, true, 0.1)
+	_ok(worn.get_shader_parameter("source_tex") == tall and screen.current_aspect() < 1.0, "screen: another picture is, with its own shape")
+	tall.set_image(Image.create(32, 16, false, Image.FORMAT_RGBA8))
+	screen.present(tall, false, true, 0.1)
+	_ok(absf(screen.current_aspect() - 2.0) < 0.01, "screen: and the same one grown to another shape")
+	screen.tick(0.1)
+	screen.get_screen().set_surface_override_material(0, null)
+	screen.tick(0.1)
+	_ok(screen.get_screen().get_surface_override_material(0) == worn and worn.get_shader_parameter("source_tex") == tex,
+		"screen: a tube that wears something else gets its picture back")
+	screen.present(tex, false, false, 0.1)
+	worn.set_shader_parameter("source_tex", null)
+	screen.present(tex, false, true, 0.1)
+	_ok(worn.get_shader_parameter("source_tex") == tex, "screen: the show after a game that ran is set anew")
 	# A headset layer (ScreenLayer) is for the cabinet somebody stands at: it is offered what the tube wears, or nothing.
 	var glass := screen.get_screen().global_transform * screen.get_screen().get_aabb().get_center()
 	var cam := Camera3D.new()

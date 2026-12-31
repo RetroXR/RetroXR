@@ -69,6 +69,8 @@ var _held: MeshInstance3D = null
 var _held_by: XRController3D = null
 var _side := {}
 var _refill := 0.0
+# Frames idle so far (PokeWake.tick).
+var _poke_idle := 0
 ## Loose tokens (ArcadeToken) near the slot: instance id -> whether each was in the slot's box last physics frame.
 var _token_side := {}
 ## The token in a hand shown at the mouth while a pointer is on the slot, or null; how far through its hop it is.
@@ -83,6 +85,7 @@ const PRESENT_HOPS := 1.6
 func _ready() -> void:
 	add_to_group(GROUP)
 	collision_layer |= POINTABLE_LAYER
+	PokeWake.ensure(self)
 	_outline = WidgetOutline.attach(self)
 	var lamp := get_node_or_null("ButtonMesh") as MeshInstance3D
 	if lamp != null:
@@ -238,7 +241,10 @@ func _process(delta: float) -> void:
 		if best == null:
 			_side.clear()
 		_hide_held()
+		_poke_idle = PokeWake.tick(self, _refill > 0.0 or not _hover.is_empty()
+			or PokeTip.any_tip_within(_controllers, slot_pos, PokeTip.WIDGET_NEAR), _poke_idle)
 		return
+	_poke_idle = 0
 	var pose := held_coin_pose(PokeTip.tip_of(best), best.global_basis, slot_pos, slot_basis())
 	var went_in := hand_step(best.get_instance_id(), pose.origin, _refill <= 0.0)
 	if _refill > 0.0:

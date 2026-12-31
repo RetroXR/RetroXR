@@ -466,6 +466,34 @@ func _run_seated() -> void:
 	var rest := await _rest(zone)
 	_ok(rest.x < 0.0001, "handed to its slot, the box stays still", "%.4f m of travel" % rest.x)
 	_ok(rest.y < 0.0001, "handed to its slot, the box and its coin collider are on the seat", "%.4f m off" % rest.y)
+	# Empty and at rest there is nothing to step; moved or given a coin, there is again.
+	var empty := box.get_node("CashPhysics")
+	await _frames(20)
+	_ok(not empty.is_physics_processing(), "empty and at rest in its slot, it is not stepped at all")
+	var stand := zone.get_parent() as Node3D
+	stand.position.x += 0.1
+	await _frames(3)
+	_ok(empty.is_physics_processing() and empty._follow.origin.distance_to(box.global_position) < 0.0999,
+		"its slot moved, its coin collider sets off after it", "%.4f m off" % empty._follow.origin.distance_to(box.global_position))
+	await _frames(90)
+	rest = await _rest(zone)
+	_ok(rest.y < 0.0001 and not empty.is_physics_processing(), "and is on it when it stops, and rests again", "%.4f m off" % rest.y)
+	stand.position.x -= 0.1
+	await _frames(90)
+	empty.bank()
+	await _frames(3)
+	_ok(empty.is_physics_processing() and empty.tokens.size() == 1, "given a coin it is stepped again")
+	await _frames(200)
+	_ok(_contained() == 1 and empty.is_physics_processing(), "and for as long as the coin is in it")
+	empty.unbank()
+	await _frames(90)
+	_ok(not empty.is_physics_processing(), "the coin gone, it rests")
+	var tray: MeshInstance3D = empty._tray
+	var dropped := ArcadeToken.make(tray.global_transform * Transform3D(Basis.IDENTITY, tray.mesh.get_aabb().get_center()), self)
+	await _frames(40)
+	_ok(empty.tokens.has(dropped), "a coin dropped into it by hand wakes it and is its own")
+	empty.unbank()
+	await _frames(5)
 	# Full, in a slot that moves (its cabinet carried) and stops.
 	box.get_node("CashPhysics").free()
 	box.set_meta(cabinet.CASH_COINS_META, 60)

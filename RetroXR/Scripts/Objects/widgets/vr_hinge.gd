@@ -158,6 +158,8 @@ var _poke_rearm_required: Dictionary = {}
 var _poke_prev_tips: Dictionary = {}
 var _poke_release_velocity_deg := 0.0
 var _release_angular_velocity_deg := 0.0
+# Frames idle so far (PokeWake.tick).
+var _poke_idle := 0
 
 
 # The scene save finds every control it records through this group (one
@@ -168,6 +170,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	collision_layer |= POINTABLE_LAYER
+	PokeWake.ensure(self)
 	_build_icon()
 	await get_tree().process_frame
 	# Removed during that frame (a preview thrown away, a room change): get_tree() is null now.
@@ -272,6 +275,16 @@ func _process(delta: float) -> void:
 		_step_release_momentum(delta)
 	_held_prev = held
 	_update_icon()
+	if _sleeps():
+		_poke_idle = PokeWake.tick(self, near or held or _pointer_hover or not _muted_pickups.is_empty()
+			or not is_zero_approx(_release_angular_velocity_deg), _poke_idle)
+
+
+## Whether it may stop polling with no hand near (PokeWake). A plain hinge moves only when something works it. A kind with a
+## `_process` or an `_on_idle` of its own (a spring, a closer, a mod's lid) has motion this one knows nothing of: it never
+## sleeps unless it says so here itself.
+func _sleeps() -> bool:
+	return get_script() == VRHinge
 
 
 ## Desktop reticle / VR laser support (same contract as VRButton/VRSlider). Press
@@ -282,6 +295,7 @@ func _process(delta: float) -> void:
 ## angle while held (see _unhandled_input), which is finer and steadier than
 ## dragging the ray. In VR the laser pointer keeps its press-drag.
 func pointer_event(event: XRToolsPointerEvent) -> void:
+	PokeWake.wake(self)
 	var vr := get_viewport().use_xr
 	match event.event_type:
 		XRToolsPointerEvent.Type.ENTERED:

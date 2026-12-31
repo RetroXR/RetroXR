@@ -18,6 +18,8 @@ func _ready() -> void:
 	await _switched_off_stays_off()
 	await _laser_wakes()
 	await _slider_and_knob()
+	await _hinges()
+	await _slot_and_grip()
 	await _kill_switch()
 	XRServer.remove_tracker(_finger)
 	_finish()
@@ -188,6 +190,98 @@ func _slider_and_knob() -> void:
 	_place(FAR)
 	slider.free()
 	knob.free()
+
+
+func _boxed(area: Area3D, at: Vector3) -> void:
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3.ONE * 0.03
+	shape.shape = box
+	area.add_child(shape)
+	area.position = at
+	add_child(area)
+
+
+## A kind of hinge with motion of its own, as a mod's lid is: PokeWake must not put it to sleep in the middle of it.
+class OwnMotion extends VRHinge:
+	var steps := 0
+	func _on_idle(_delta: float) -> void:
+		steps += 1
+
+
+func _hinges() -> void:
+	var plain := VRHinge.new()
+	plain.target = Node3D.new()
+	plain.add_child(plain.target)
+	plain.poke_release_momentum = true
+	_boxed(plain, Vector3(0, -3, 0))
+	var own := OwnMotion.new()
+	own.target = Node3D.new()
+	own.add_child(own.target)
+	_boxed(own, Vector3(1.5, -3, 0))
+	await _ticks(2)
+	_ok(plain.is_processing(), "hinge/a new hinge polls at first")
+	await _asleep_soon(plain)
+	_ok(not plain.is_processing(), "hinge/out of reach a plain one stops")
+	var before := own.steps
+	await _ticks(PokeWake.SLEEP_AFTER + 5)
+	_ok(own.is_processing() and own.steps > before + PokeWake.SLEEP_AFTER, "hinge/a kind with motion of its own never does")
+	_place(Vector3(0, -3, 0.4))
+	await _ticks(2)
+	_ok(plain.is_processing(), "hinge/a fingertip 40 cm away wakes it")
+	_place(FAR)
+	await _asleep_soon(plain)
+	_ok(not plain.is_processing(), "hinge/the hand gone, it sleeps again")
+	# Pushed and let go: it swings on until it has stopped, and only then sleeps.
+	plain._release_angular_velocity_deg = 100.0
+	plain.poke_momentum_damping_deg_per_sec2 = 0.0
+	plain.max_deg = 100000.0
+	PokeWake.wake(plain)
+	await _ticks(PokeWake.SLEEP_AFTER + 10)
+	_ok(plain.is_processing(), "hinge/still swinging it stays awake")
+	plain._release_angular_velocity_deg = 0.0
+	await _asleep_soon(plain)
+	_ok(not plain.is_processing(), "hinge/and at rest it sleeps")
+	var pointer := Node3D.new()
+	add_child(pointer)
+	plain.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.ENTERED, pointer, plain, plain.global_position, plain.global_position))
+	await _asleep_soon(plain)
+	_ok(plain.is_processing() and plain._icon.visible, "hinge/a pointer on it wakes it, shows its hand and keeps it awake")
+	plain.pointer_event(XRToolsPointerEvent.new(XRToolsPointerEvent.Type.EXITED, pointer, plain, plain.global_position, plain.global_position))
+	await _asleep_soon(plain)
+	_ok(not plain.is_processing() and not plain._icon.visible, "hinge/the pointer gone, the hand is put away before it sleeps")
+	pointer.free()
+	plain.free()
+	own.free()
+
+
+func _slot_and_grip() -> void:
+	var slot := ArcadeCoinSlot.new()
+	slot.set_token(BoxMesh.new(), StandardMaterial3D.new())
+	_boxed(slot, Vector3(0, -6, 0))
+	var grip := ArcadePanelGrip.new()
+	_boxed(grip, Vector3(0.2, -6, 0))
+	await _ticks(PokeWake.SLEEP_AFTER + 10)
+	_ok(not slot.is_processing() and not grip.is_processing(), "arcade/a coin slot and a panel sleep out of reach")
+	_place(slot.mouth() - slot.insert_dir_world() * 0.02)
+	await _ticks(3)
+	_ok(slot.is_processing() and grip.is_processing(), "arcade/a hand at them wakes both")
+	_ok(slot.held_by() != null, "arcade/and it has a coin at its fingertip")
+	_ok(grip._vr_near, "arcade/and the panel lights")
+	await _ticks(PokeWake.SLEEP_AFTER + 10)
+	_ok(slot.held_by() != null and grip._vr_near, "arcade/and both stay so while it is there")
+	_place(FAR)
+	await _ticks(3)
+	_ok(slot.held_by() == null and not grip._vr_near, "arcade/the hand gone, the coin and the light go")
+	await _ticks(PokeWake.SLEEP_AFTER + 10)
+	_ok(not slot.is_processing() and not grip.is_processing(), "arcade/and they sleep again")
+	slot.set_interactive(false)
+	_place(slot.global_position)
+	await _ticks(3)
+	_ok(not slot.is_processing(), "arcade/a slot with no unit behind it is not woken")
+	_place(FAR)
+	slot.free()
+	grip.free()
 
 
 func _kill_switch() -> void:

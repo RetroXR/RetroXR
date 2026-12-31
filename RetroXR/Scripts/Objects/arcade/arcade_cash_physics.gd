@@ -110,6 +110,8 @@ func _ready() -> void:
 	process_physics_priority = 100
 	_box.picked_up.connect(_held)
 	_box.dropped.connect(_let_go)
+	_box.picked_up.connect(_wake.unbind(1))
+	_box.dropped.connect(_wake.unbind(1))
 	_refresh()
 
 
@@ -166,11 +168,21 @@ func _is_idle() -> bool:
 
 ## The tray where the last whole tick found it.
 var _idle_tray := Transform3D.IDENTITY
+## Tells when the tray has moved, with its box or in it, and which tray it is on.
+var _pose: PoseWatch = null
+var _pose_of: MeshInstance3D = null
+
+
+func _wake() -> void:
+	set_physics_process(true)
 
 
 func _physics_process(delta: float) -> void:
 	if _is_idle():
 		_watch_at(delta)
+		# Nothing in it and nothing near it: there is nothing to look for until it is moved, taken or given a coin (_wake).
+		if tokens.is_empty() and _nearby.is_empty() and _pose_of == _tray and is_instance_valid(_pose):
+			set_physics_process(false)
 		return
 	# Ray grabs do not emit the body's picked_up, so how it is held is read here, after the drivers.
 	_follow_box(delta)
@@ -867,6 +879,12 @@ func _lies_in(place: Vector3) -> bool:
 ## the cash boxes' brushed sheet (a cup or a pail keeps its own materials).
 func configure(tray: MeshInstance3D, inner: AABB, round := {}, steel := true) -> void:
 	_tray = tray
+	if _pose_of != tray:
+		if is_instance_valid(_pose):
+			_pose.queue_free()
+		_pose = PoseWatch.on(tray, _wake)
+		_pose_of = tray
+	_wake()
 	_inner = inner
 	_round = round
 	# brushed sheet steel, not a flat gray (ArcadeCashBox.steel)
@@ -963,6 +981,7 @@ func _spawn(at: Transform3D, coin_key := "") -> void:
 	token.quiet_until = maxi(token.quiet_until, _quiet_until)
 	token.continuous_cd = not _box.freeze
 	tokens.append(token)
+	_wake()
 	_owners[token.get_instance_id()] = self
 	# (as _coin_pose placed it: in the shell's tray while carried, the drawn one otherwise)
 	var frame := _follow * _tray_local if _mode == Mode.CARRIED and is_instance_valid(_guard) else _tray.global_transform
@@ -1058,6 +1077,7 @@ func _adopt_one(token: ArcadeToken, frame: Transform3D) -> void:
 	if is_instance_valid(mine) and ((mine as Node).get("tokens") as Array).has(token):
 		return
 	tokens.append(token)
+	_wake()
 	_owners[id] = self
 	_inside[id] = true
 	_mesh_of(token)
@@ -1097,6 +1117,7 @@ func _watch_mouth() -> void:
 	_mouth.transform = _box.global_transform.affine_inverse() * _tray.global_transform
 	_mouth.body_entered.connect(func(body: Node) -> void:
 		if body is ArcadeToken:
-			_nearby[body.get_instance_id()] = body)
+			_nearby[body.get_instance_id()] = body
+			_wake())
 	_mouth.body_exited.connect(func(body: Node) -> void:
 		_nearby.erase(body.get_instance_id()))

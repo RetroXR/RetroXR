@@ -605,6 +605,28 @@ Reported from a Quest 3: about 30 cabinets, and with half of them on the room br
     | the same with no ranking (`--legs=16r`) | 28, 28 | 2, 15 |
 
     A ranking still lands in a late frame one time in ten (three in ten before): the rays and the views are what is left of it.
+  - **What an idle cabinet still ran each frame, and the look at who is in view** (2026-12-31; 32 cabinets, Quest 3, on the charger, a
+    RELEASE build this time, `--legs=0,16,0,16 --scripts`, two legs each):
+
+    | | before | after |
+    |---|---:|---:|
+    | app CPU, none playing | 1.15, 1.17 cores | 1.07, 1.08 |
+    | app CPU, 16 playing | 2.10, 2.11 | 1.97, 1.97 |
+    | script callbacks a frame | 701 | 440 |
+    | the 32 asked whether they are in view | 0.48-0.63 ms | 0.28-0.39 ms |
+    | one ranking | 1.6-2.1 ms | 1.3-2.0 ms |
+    | late frames of ~577, none and 16 playing | 14, 6 and 1, 3 | 7, 1 and 0, 1 |
+
+    - Coin-door hinges, coin slots and panels poll for a hand only with one near (`PokeWake`, control-poke.md).
+    - An EMPTY cash box at rest in its slot, and the coin panel, are not stepped until they move (`PoseWatch`: Godot's own transform note)
+      or a coin comes (`ArcadeCashPhysics._wake`). One with a coin in it is stepped every tick as before.
+    - A still that is up already is not set on the tube again (`ArcadeScreenModule._showing`).
+    - In view: one matrix a view, made once a frame; the middle of the glass on the picture settles it for nearly every glass in view, and
+      its corners are only worked out for the rest. The glass itself is looked up once a form (`ArcadeAttract._glass`).
+    - **A release build costs the same as a debug one here** (1.2 and 1.15 cores): most of it is not the scripts. What is left of theirs is the
+      attract of those that play, `ArcadeInsides`' four looks a second, and the panels within `FarIdle.DISTANCE`, stepped every frame.
+    - A release build is measured with its `user://attractroom.cfg` written through a debug build of the same key first (`run-as` refuses a
+      release one) and the release installed over it.
   - So a Quest's default is 16 (`AppPrefs.ATTRACT_VIDEOS_QUEST`), a PC's 32; the player can type more, or No Limit. Only cabinets in view, and one more that is heard, ever play.
 
 ## Videos on a Quest's own decoder (2026-12-30)

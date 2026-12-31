@@ -260,6 +260,9 @@ const CAST_DOWN_DEG := 15.0
 const CAST_REACH := 2.2
 var _cast_light: ScreenCastLight = null
 var _cast_on := false
+## The attract picture whose settings are all written (its texture's instance id, 0 for none), and its size.
+var _showing := 0
+var _showing_size := Vector2.ZERO
 
 
 func cast_light() -> ScreenCastLight:
@@ -433,6 +436,14 @@ func present(tex: Texture2D, external: bool, attract: bool, delta: float) -> voi
 	_presented = _picture_count()
 	# The tier follows the quality setting, as the TV's does (RetroTV.crt_shader), without a rebuild.
 	var tier := crt_shader()
+	# A still, or a video that keeps its texture, up already: all below is as it was left.
+	var showing := tex.get_instance_id() if attract and not external else 0
+	if showing != 0 and showing == _showing and _material.shader == tier and Vector2(tex.get_size()) == _showing_size \
+			and _screen.get_surface_override_material(0) == _material:
+		_update_lens(null, delta)
+		return
+	_showing = showing
+	_showing_size = tex.get_size()
 	if _material.shader != tier:
 		for material: ShaderMaterial in [_material] + _wing_materials:
 			material.shader = tier

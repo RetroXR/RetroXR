@@ -186,6 +186,7 @@ func _build_coin_panel(cabinet: Node3D, doors: Array[Node3D], w: float, h: float
 		_panel_turn = Node3D.new()
 		_panel_turn.name = "CoinPanel"
 		_panel_axis.add_child(_panel_turn)
+		PoseWatch.on(_panel_turn, func() -> void: set_physics_process(true))
 	else:
 		# rebuilt shut (a morph while it stood open built it crooked: its parts are laid at the shut pose)
 		_panel_turn.rotation = Vector3.ZERO
@@ -286,6 +287,7 @@ func _add_panel_wall(host: Node3D, room: AABB) -> void:
 		turn_shut = _panel_turn.global_transform
 		_panel_turn.rotation = r
 	_panel_wall_rel = turn_shut.affine_inverse() * shut
+	set_physics_process(true)
 	_panel_wall.global_transform = shut
 	_add_lining(host, cab, room)
 
@@ -339,6 +341,8 @@ func _physics_process(_delta: float) -> void:
 						(t as RigidBody3D).freeze = false
 						(t as RigidBody3D).sleeping = false
 	_was_open = open
+	# As it stands until the panel turns or the cabinet moves (the watch on the panel).
+	set_physics_process(false)
 
 
 ## The cabinet going (deleted, or the room cleared): the tray in its vault goes with it, and the coins in that tray. Left, it was

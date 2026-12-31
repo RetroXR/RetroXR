@@ -165,6 +165,9 @@ unchanged while they run.
   woken this frame runs from the next: a finger put straight onto a sleeping key
   still presses it once (`poke_wake_tests press/`).
 - `PokeWake.enabled = false` is the kill switch and the control leg: nothing sleeps.
+- **Plain `VRHinge`s, `ArcadeCoinSlot`s and `ArcadePanelGrip`s sleep too** (2026-12-31: 64, 63 and 70 of them with 32 cabinets). A hinge that is
+  held, hovered or still swinging stays awake, and **a KIND of hinge (any script that extends VRHinge, a mod's too) never sleeps unless its
+  `_sleeps()` says so**: its spring, closer or lid may move with no hand near, which the base knows nothing of.
 - `ControlPoke.poll` itself returns at once with no hand within `NEAR` and nothing held, once
   `SETTLE_FRAMES` (45) have let a released cap ease back: it walked every cap of every handheld
   for nobody, 1.63 ms a frame in the Starlight Arcade, 0.26 ms after (`control_poke_tests` `idle_*`).

@@ -173,36 +173,45 @@ static func wanted(pref: bool, override_mode: int, has_game: bool, external: boo
 ## VIEW_MARGIN (a fraction of the picture) because a head turns faster than a decode can be woken.
 ## From behind it is the cabinet's back, never the glass.
 static func screen_in_view(views: Array, screen_xf: Transform3D, size: Vector2) -> bool:
-	var half := Vector2(size.x, size.y) * 0.5 * GLASS_GROW
-	var corners: Array[Vector3] = []
-	for sx: float in [-1.0, 1.0]:
-		for sy: float in [-1.0, 1.0]:
-			corners.append(screen_xf.origin + screen_xf.basis.x.normalized() * (sx * half.x) \
-				+ screen_xf.basis.y.normalized() * (sy * half.y))
-	var normal := screen_xf.basis.z.normalized()
+	var normal := screen_xf.basis.z
+	var right := Vector3.ZERO
+	var up := Vector3.ZERO
 	for view: Dictionary in views:
-		var xf: Transform3D = view["xf"]
-		if normal.dot(xf.origin - screen_xf.origin) <= 0.0:
+		if normal.dot((view["xf"] as Transform3D).origin - screen_xf.origin) <= 0.0:
 			continue
-		if _rect_in_picture(xf.affine_inverse(), view["proj"] as Projection, corners):
+		var clip: Projection = view["clip"] if view.has("clip") else _world_to_picture(view)
+		var o := screen_xf.origin
+		var middle: Vector4 = clip * Vector4(o.x, o.y, o.z, 1.0)
+		# The middle of the glass on the picture settles it, and that is nearly every glass in view.
+		if middle.w > 0.0001 and absf(middle.x) <= middle.w and absf(middle.y) <= middle.w:
+			return true
+		if right == Vector3.ZERO:
+			right = screen_xf.basis.x.normalized() * (size.x * 0.5 * GLASS_GROW)
+			up = screen_xf.basis.y.normalized() * (size.y * 0.5 * GLASS_GROW)
+		if _rect_in_picture(middle, clip * Vector4(right.x, right.y, right.z, 0.0), clip * Vector4(up.x, up.y, up.z, 0.0)):
 			return true
 	return false
 
 
-## The corners (world) against one view: do their box on the picture and the picture overlap?
-static func _rect_in_picture(world_to_eye: Transform3D, proj: Projection, corners: Array[Vector3]) -> bool:
+## The world straight onto a view's picture (before the divide): one matrix a view, the same for every glass.
+static func _world_to_picture(view: Dictionary) -> Projection:
+	return (view["proj"] as Projection) * Projection((view["xf"] as Transform3D).affine_inverse())
+
+
+## The glass on one view's picture, as its middle and half its width and height there: do the box its corners cover and the
+## picture overlap?
+static func _rect_in_picture(middle: Vector4, right: Vector4, up: Vector4) -> bool:
 	var lo := Vector2(INF, INF)
 	var hi := Vector2(-INF, -INF)
 	var behind := 0
-	for c in corners:
-		var e: Vector3 = world_to_eye * c
-		var clip: Vector4 = proj * Vector4(e.x, e.y, e.z, 1.0)
+	for clip: Vector4 in [middle - right - up, middle - right + up, middle + right - up, middle + right + up]:
 		if clip.w <= 0.0001:
 			behind += 1
 			continue
-		lo = Vector2(minf(lo.x, clip.x / clip.w), minf(lo.y, clip.y / clip.w))
-		hi = Vector2(maxf(hi.x, clip.x / clip.w), maxf(hi.y, clip.y / clip.w))
-	if behind == corners.size():
+		var at := Vector2(clip.x, clip.y) / clip.w
+		lo = lo.min(at)
+		hi = hi.max(at)
+	if behind == 4:
 		return false
 	# A corner behind the eye stretches the box without limit: with the others in front, the glass crosses
 	# the view's plane and is as good as seen.
@@ -889,6 +898,8 @@ func _views() -> Array:
 	if frame != _views_frame:
 		_views_frame = frame
 		_views_now = _read_views()
+		for view: Dictionary in _views_now:
+			view["clip"] = _world_to_picture(view)
 	return _views_now
 
 
@@ -910,18 +921,35 @@ func _read_views() -> Array:
 ## The glass in world space: where the screen mesh is, facing the way the cabinet does (its +Z).
 func _screen_transform() -> Transform3D:
 	var xf := _host.global_transform
-	var model: Node = _model()
-	if model != null and model.has_method("get_builtin_screen"):
-		var screen: Variant = model.call("get_builtin_screen")
+	var screen := _glass()
+	if screen != null:
+		xf.origin = screen.global_transform * _glass_middle
+	return xf
+
+
+## What the cabinet's picture is drawn on, or null; found once per model and form (a morph frees the old form's screen).
+func _glass() -> Node3D:
+	var model := _model()
+	if model != _glass_model or not is_instance_valid(_glass_node) or _mesh_of_glass() != _glass_mesh:
+		_glass_model = model
+		var screen: Variant = model.call("get_builtin_screen") if model != null and model.has_method("get_builtin_screen") else null
+		_glass_node = screen as Node3D
+		_glass_mesh = _mesh_of_glass()
 		# The middle of what the screen draws: a model cabinet's screen mesh has its glass in its points, the node itself at the
 		# cabinet's origin on the floor, so its position alone put the "glass" at the player's feet: close up, looking at the
 		# real glass, that point was out of the picture and the video stopped (the owner, 2026-11-15: "will freeze alot").
-		if screen is MeshInstance3D and (screen as MeshInstance3D).mesh != null:
-			var mi := screen as MeshInstance3D
-			xf.origin = mi.global_transform * mi.get_aabb().get_center()
-		elif screen is Node3D:
-			xf.origin = (screen as Node3D).global_position
-	return xf
+		_glass_middle = (_glass_node as MeshInstance3D).get_aabb().get_center() if _glass_mesh != null else Vector3.ZERO
+	return _glass_node
+
+
+func _mesh_of_glass() -> Mesh:
+	return (_glass_node as MeshInstance3D).mesh if _glass_node is MeshInstance3D else null
+
+
+var _glass_node: Node3D = null
+var _glass_mesh: Mesh = null
+var _glass_model: Node = null
+var _glass_middle := Vector3.ZERO
 
 
 func _speaker_position() -> Vector3:

@@ -50,12 +50,15 @@ var _hovered := false
 var _glow: ArcadePanelGlow = null
 var _controllers: Array[XRController3D] = []
 var _squeezing: Dictionary = {}
+# Frames idle so far (PokeWake.tick).
+var _poke_idle := 0
 
 
 func _ready() -> void:
 	collision_layer |= POINTABLE_LAYER
 	collision_mask = 0
 	monitoring = false
+	PokeWake.ensure(self)
 	if desktop_rect.has_area() and not get_viewport().use_xr:
 		_narrow_to_desktop_rect()
 	_glow = ArcadePanelGlow.new()
@@ -181,6 +184,8 @@ func _process(_delta: float) -> void:
 		if near != _vr_near:
 			_vr_near = near
 			_refresh()
+	_poke_idle = PokeWake.tick(self, _squeezing.values().has(true)
+		or PokeTip.any_tip_within(_controllers, global_position, PokeTip.WIDGET_NEAR), _poke_idle)
 
 
 var _vr_near := false
