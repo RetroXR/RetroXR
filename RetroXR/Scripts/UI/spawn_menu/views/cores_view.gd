@@ -967,17 +967,6 @@ func _populate_bios_detail(systemid: String, vbox: VBoxContainer) -> void:
 	var cores: Array = _bios_cores_by_system.get(systemid, [])
 	var multi := cores.size() > 1
 
-	var path_row := HBoxContainer.new()
-	var path_lbl := Label.new()
-	path_lbl.text = "Files go in:  %s" % CoreDownloadManager.default_system_dir("<core>")
-	path_lbl.add_theme_font_size_override("font_size", 14)
-	path_lbl.add_theme_color_override("font_color", MenuStyle.COLOR_DESC)
-	path_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	path_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	path_row.add_child(path_lbl)
-	vbox.add_child(path_row)
-	vbox.add_child(HSeparator.new())
-
 	for extra: Dictionary in _BIOS_EXTRA_CORES.get(systemid, []):
 		vbox.add_child(_build_bios_core_row(extra))
 		vbox.add_child(HSeparator.new())
@@ -991,6 +980,7 @@ func _populate_bios_detail(systemid: String, vbox: VBoxContainer) -> void:
 		var head := _build_bios_section_header(cn, str(entry["display_name"]) if multi else "")
 		if head != null:
 			vbox.add_child(head)
+		vbox.add_child(_build_bios_folder_label(cn))
 
 		if SystemAssetCatalog.has_archive(cn):
 			vbox.add_child(_build_bios_archive_row(cn, rows))
@@ -1003,6 +993,17 @@ func _populate_bios_detail(systemid: String, vbox: VBoxContainer) -> void:
 				vbox.add_child(_build_bios_picker(r, systemid))
 
 		vbox.add_child(HSeparator.new())
+
+
+## Where this core's files go, spelled out per core. One line for the page with a
+## "<core>" placeholder read as if the rows' own paths were the whole of it, and
+## a PS2 BIOS went to system/pcsx2/bios for ARMSX2 (issue 40).
+func _build_bios_folder_label(core_name: String) -> Label:
+	var lbl := MenuStyle.label("Files go in:  %s/" % CoreDownloadManager.default_system_dir(core_name),
+		14, MenuStyle.COLOR_DESC)
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return lbl
 
 
 ## Cores that belong to a machine without being its emulator: a peripheral with a

@@ -55,6 +55,7 @@ func _ready() -> void:
 	_test_firmware_index()
 	_test_firmware_md5s()
 	_test_bios_download_all()
+	_test_bios_folder_per_core()
 	_test_stale_download_button()
 	_test_stale_bios_button()
 	_test_stats_unchanged()
@@ -620,6 +621,28 @@ func _test_bios_download_all() -> void:
 
 	view.queue_free()
 	fw.free()
+
+
+## The BIOS page names each core's own folder. It said system/<core> once for the
+## page, and a player put a PS2 BIOS in system/pcsx2/bios for ARMSX2 (issue 40).
+func _test_bios_folder_per_core() -> void:
+	var view := SpawnMenuCoresView.new()
+	add_child(view)
+	view._bios_cores_by_system = {"ps2": [
+		{"core_name": "armsx2", "display_name": "ARMSX2"},
+		{"core_name": "pcee2", "display_name": "PCEE2"},
+	]}
+	var box := VBoxContainer.new()
+	view.add_child(box)
+	view._populate_bios_detail("ps2", box)
+	var folders: Array = []
+	for node: Node in box.find_children("*", "Label", true, false):
+		if (node as Label).text.begins_with("Files go in:"):
+			folders.append((node as Label).text.get_slice("  ", 1))
+	_eq(folders, [CoreDownloadManager.default_system_dir("armsx2") + "/",
+		CoreDownloadManager.default_system_dir("pcee2") + "/"],
+		"bios_folder/each core on the page names its own folder, with no placeholder")
+	view.queue_free()
 
 
 ## A core's row is freed with its detail page while its job waits in the queue;
