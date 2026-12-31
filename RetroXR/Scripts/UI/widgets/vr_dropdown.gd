@@ -85,6 +85,9 @@ var _grid_cols := 1
 var _font_size := 18
 var _placeholder := ""
 var _toggle_glyph := 0
+## The toggle's font, and the current option's own over it (null: it has none).
+var _toggle_font: Font = null
+var _own_font: Font = null
 # Frame of the last accepted activation, to swallow the duplicate press that
 # xr-tools delivers in the same frame.
 var _last_activate_frame := -1
@@ -92,7 +95,8 @@ var _last_activate_frame := -1
 
 ## options: Array of [display_name: String, id: Variant] — with an optional
 ## third element, a Texture2D glyph shown on that option and on the toggle when
-## it is the current value. Entries without one behave exactly as before.
+## it is the current value, or a Font its name is drawn in, in both places.
+## Entries without one behave exactly as before.
 static func create(
 		label_text: String,
 		options: Array,
@@ -128,7 +132,8 @@ func _build(label_text: String, toggle_min_size: Vector2) -> void:
 	_toggle = Button.new()
 	# The open/closed chevron is a Nerd Font glyph, so the toggle carries the
 	# symbol font whether or not a caller sets a leading glyph of its own.
-	_toggle.add_theme_font_override("font", MenuIcons.symbols())
+	_toggle_font = MenuIcons.symbols()
+	_toggle.add_theme_font_override("font", _toggle_font)
 	_toggle.custom_minimum_size = toggle_min_size
 	_toggle.add_theme_font_size_override("font_size", _font_size)
 	_toggle.focus_mode = Control.FOCUS_NONE
@@ -198,7 +203,6 @@ func _build_inline() -> void:
 		var opt_id: Variant = entry[1]
 
 		var btn := Button.new()
-		btn.add_theme_font_override("font", MenuIcons.symbols())
 		btn.text = _tick(opt_id) + opt_label
 		var glyph := _icon_for(entry)
 		if glyph:
@@ -208,7 +212,9 @@ func _build_inline() -> void:
 			# of varying text widths. This caps width and keeps aspect.
 			btn.add_theme_constant_override("icon_max_width", 26 if _grid_cols > 1 else 32)
 		btn.custom_minimum_size = Vector2(0, 40 if _grid_cols > 1 else 48)
-		btn.add_theme_font_size_override("font_size", 16 if _grid_cols > 1 else _font_size)
+		var px := 16 if _grid_cols > 1 else _font_size
+		btn.add_theme_font_override("font", DropdownOptions2D.row_font(entry, null, px))
+		btn.add_theme_font_size_override("font_size", px)
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -275,6 +281,7 @@ func set_label_visible(shown: bool) -> void:
 ## text — a FontVariation with the symbols font as a fallback does.
 func set_toggle_glyph(codepoint: int, font: Font) -> void:
 	_toggle_glyph = codepoint
+	_toggle_font = font
 	_toggle.add_theme_font_override("font", font)
 	_toggle.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_label.visible = false
@@ -353,6 +360,13 @@ func _current_icon() -> Texture2D:
 	return null
 
 
+func _current_font() -> Font:
+	for entry: Array in _options:
+		if entry[1] == _current_id:
+			return DropdownOptions2D.font_for(entry, null)
+	return null
+
+
 func _refresh_labels() -> void:
 	for i in range(_opt_btns.size()):
 		_opt_btns[i].text = _tick(_ids[i]) + (_options[i][0] as String)
@@ -363,6 +377,10 @@ func _refresh_toggle_arrow() -> void:
 	var prefix := (String.chr(_toggle_glyph) + "   ") if _toggle_glyph != 0 else ""
 	var arrow := String.chr(MenuIcons.COLLAPSE if _is_open else MenuIcons.EXPAND)
 	_toggle.text = prefix + _current_label() + " " + arrow
+	var own := _current_font()
+	if own != _own_font:
+		_own_font = own
+		_toggle.add_theme_font_override("font", _toggle_font if own == null else MenuIcons.with_symbols(own))
 	var glyph := _current_icon()
 	_toggle.icon = glyph
 	if glyph:

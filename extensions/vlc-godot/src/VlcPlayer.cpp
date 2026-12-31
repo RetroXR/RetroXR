@@ -1,4 +1,8 @@
 #include "VlcPlayer.hpp"
+#include "CardSubtitles.hpp"
+#include "SurfaceVideo.hpp"
+#include "YuvMatrix.hpp"
+#include "YuvToRgba.hpp"
 
 #include <godot_cpp/classes/audio_server.hpp>
 #include <godot_cpp/classes/dir_access.hpp>
@@ -17,9 +21,20 @@
 
 #include <algorithm>
 #include <chrono>
+#include <initializer_list>
+#include <iterator>
+#include <memory>
 #include <thread>
+#include <cstdarg>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
+
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <dlfcn.h>
+#endif
 
 using namespace godot;
 
@@ -36,6 +51,15 @@ static void set_plugin_path_env(const char *path)
 }
 
 #ifdef __ANDROID__
+// RetroXR's own addition to libVLC (docs/patches/libvlc-android): not in the vendored headers.
+extern "C" void libvlc_media_player_set_android_windows(libvlc_media_player_t *mp, void *video, void *subtitles,
+                                                        void (*region)(void *opaque, int left, int top, int right,
+                                                                       int bottom),
+                                                        void *opaque);
+
+// What GetDecodedChroma() answers for pictures we never see: libVLC's own name for them.
+static constexpr uint32_t kDrawnByDecoder = 'A' | 'N' << 8 | 'O' << 16 | 'P' << 24;
+
 // libvlc_new() aborts the whole process (assert s_jvm != NULL in libVLC's
 // android/specific.c) unless libvlc.so's JNI_OnLoad has run — and Godot loads
 // GDExtension dependencies with dlopen, which never calls JNI_OnLoad. Route a
@@ -68,8 +92,69 @@ static bool ensure_android_jvm()
 }
 #endif
 
+namespace
+{
+// Players whose Stop outran its budget. Holding a Ref keeps the object -- and so
+// the opaque pointer libVLC's callbacks still carry -- alive until the Stop is
+// through. Under the mutex: a cabinet's attract video is shut down on a worker.
+struct Abandoned
+{
+    godot::Ref<Xenu::VlcPlayer> player;
+    std::shared_ptr<std::atomic<bool>> stopped;
+};
+std::mutex s_abandoned_mutex;
+
+// Never destroyed: as a plain static it went with the library, after the engine, and letting go
+// of a player then crashed every exit that had abandoned one.
+std::vector<Abandoned> &abandoned_players()
+{
+    static std::vector<Abandoned> *all = new std::vector<Abandoned>();
+    return *all;
+}
+
+void release_stopped_players()
+{
+    std::vector<Abandoned> stopped; // let go of after the lock
+    std::lock_guard<std::mutex> lock(s_abandoned_mutex);
+    std::vector<Abandoned> &all = abandoned_players();
+    const auto from = std::stable_partition(all.begin(), all.end(), [](const Abandoned &a)
+                                            { return !a.stopped->load(std::memory_order_acquire); });
+    std::move(from, all.end(), std::back_inserter(stopped));
+    all.erase(from, all.end());
+}
+
+// Keep this library's code in the process until the very end.
+void stay_loaded()
+{
+#ifdef _WIN32
+    HMODULE self = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                       reinterpret_cast<LPCWSTR>(&stay_loaded), &self);
+#else
+    Dl_info self = {};
+    if (dladdr(reinterpret_cast<void *>(&stay_loaded), &self) != 0)
+    {
+        dlopen(self.dli_fname, RTLD_NOW | RTLD_NODELETE);
+    }
+#endif
+}
+} // namespace
+
+void VlcPlayer::ShutdownAll()
+{
+    release_stopped_players();
+    std::lock_guard<std::mutex> lock(s_abandoned_mutex);
+    if (!abandoned_players().empty())
+    {
+        UtilityFunctions::print("[VlcPlayer] ", static_cast<int64_t>(abandoned_players().size()),
+                                " player(s) still stopping: left to the end of the process");
+        stay_loaded(); // their threads are in it
+    }
+}
+
 VlcPlayer::VlcPlayer()
 {
+    release_stopped_players();
     // Decode at the rate the room MIXES at, not a fixed 48 kHz. Every owner
     // pushes our PCM frame-for-frame into a SpatialAudioEmitter, which plays it
     // at AudioServer's rate; project.godot asks for 48000 but a device may give
@@ -142,22 +227,12 @@ VlcPlayer::~VlcPlayer()
     }
 }
 
-namespace
-{
-// Players whose Stop outran its budget. Holding a Ref keeps the object -- and so
-// the opaque pointer libVLC's callbacks still carry -- alive for the process
-// lifetime. Under the mutex: a cabinet's attract video is shut down on a worker.
-std::mutex s_abandoned_mutex;
-std::vector<godot::Ref<Xenu::VlcPlayer>> s_abandoned;
-} // namespace
-
 void VlcPlayer::Shutdown(int budget_ms)
 {
-    if (m_shutdown_started)
+    if (m_shutdown_started.exchange(true))
     {
         return;
     }
-    m_shutdown_started = true;
 
     // Building the instance is a local plugin-tree walk with no network in it, so
     // this join is bounded in practice -- and it has to happen before the Stop:
@@ -191,9 +266,9 @@ void VlcPlayer::Shutdown(int budget_ms)
         {
             UtilityFunctions::push_warning(
                 "VlcPlayer: stop exceeded ", budget_ms,
-                " ms; abandoning the player (its thread and libVLC instance leak for this process)");
+                " ms; abandoning the player (its thread and libVLC instance stay until it is through)");
             std::lock_guard<std::mutex> lock(s_abandoned_mutex);
-            s_abandoned.push_back(godot::Ref<VlcPlayer>(this));
+            abandoned_players().push_back({godot::Ref<VlcPlayer>(this), done});
             return;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -209,16 +284,64 @@ void VlcPlayer::Shutdown(int budget_ms)
 // reads, so it is set under the same lock.
 static std::mutex s_libvlc_new_mutex;
 
-void VlcPlayer::EnsureInstance()
+namespace
+{
+struct SubtitleStyle
+{
+    std::string font;
+    int percent = 100;
+    unsigned serial = 0; // of the call that set it; 0: never
+};
+std::mutex s_subtitle_mutex;
+SubtitleStyle s_subtitle_style;
+bool s_no_text_renderer = false; // under s_libvlc_new_mutex
+} // namespace
+
+void VlcPlayer::SetSubtitleStyle(const String &font, int percent)
+{
+    const std::string family = font.utf8().get_data();
+    percent = std::clamp(percent, 10, 500);
+    std::lock_guard<std::mutex> lock(s_subtitle_mutex);
+    if (s_subtitle_style.serial > 0 && family == s_subtitle_style.font && percent == s_subtitle_style.percent)
+    {
+        return;
+    }
+    s_subtitle_style = {family, percent, s_subtitle_style.serial + 1};
+    UtilityFunctions::print("[VlcPlayer] subtitles from the next video on: ", font, " at ", percent, "%");
+}
+
+#ifndef __ANDROID__
+static void log_to_stderr(void *, int level, const libvlc_log_t *ctx, const char *format, va_list args)
+{
+    const char *module = nullptr;
+    libvlc_log_get_context(ctx, &module, nullptr, nullptr);
+    char line[1024];
+    std::vsnprintf(line, sizeof line, format, args);
+    std::fprintf(stderr, "[VLC %d] %s: %s\n", level, module ? module : "?", line);
+}
+#endif
+
+void VlcPlayer::EnsureInstance(bool restyle)
 {
     // Held for the whole of libvlc_new: WarmUp() and Open() both come through
     // here, from different threads, and the loser must wait rather than build a
     // second instance.
     std::lock_guard<std::mutex> lock(m_instance_mutex);
+    SubtitleStyle style;
+    {
+        std::lock_guard<std::mutex> style_lock(s_subtitle_mutex);
+        style = s_subtitle_style;
+    }
     if (m_vlc)
     {
-        return;
+        if (!restyle || style.serial == m_subtitle_style)
+        {
+            return;
+        }
+        libvlc_release(static_cast<libvlc_instance_t *>(m_vlc));
+        m_vlc = nullptr;
     }
+    m_subtitle_style = style.serial;
     std::lock_guard<std::mutex> process_lock(s_libvlc_new_mutex);
 #ifdef __ANDROID__
     if (!ensure_android_jvm())
@@ -231,7 +354,7 @@ void VlcPlayer::EnsureInstance()
     const char *plugins = m_plugin_path.c_str();
     set_plugin_path_env(plugins);
 
-    const char *args[] = {
+    std::vector<const char *> args = {
         "--no-video-title-show",
         "--no-snapshot-preview",
         // Rate changes must bend PITCH, not preserve it. VLC's default is to
@@ -250,12 +373,43 @@ void VlcPlayer::EnsureInstance()
         "--quiet",
 #endif
     };
-    m_vlc = libvlc_new(sizeof(args) / sizeof(args[0]), args);
+    const std::string font = "--freetype-font=" + style.font;
+    const std::string size = "--sub-text-scale=" + std::to_string(style.percent);
+    const size_t without = args.size();
+    if (style.serial > 0 && !s_no_text_renderer)
+    {
+        args.push_back(size.c_str());
+        if (!style.font.empty())
+        {
+            args.push_back(font.c_str());
+        }
+    }
+    m_vlc = libvlc_new(static_cast<int>(args.size()), args.data());
+    if (!m_vlc && args.size() > without)
+    {
+        // An option nobody has is refused, and the font is the text renderer's: a Linux distribution
+        // may have that plugin in a package of its own.
+        m_vlc = libvlc_new(static_cast<int>(without), args.data());
+        if (m_vlc)
+        {
+            s_no_text_renderer = true;
+            UtilityFunctions::push_warning("[VlcPlayer] this libVLC has no text renderer (its freetype plugin): "
+                                           "text subtitles will not show");
+        }
+    }
     if (!m_vlc)
     {
         UtilityFunctions::push_error("VlcPlayer: libvlc_new failed (check VLC_PLUGIN_PATH: ", String::utf8(plugins),
                                      ")");
     }
+#ifndef __ANDROID__
+    // Everything libVLC says, on stderr: which decoder it tried and why it gave that up. A
+    // Quest's debug build has it in logcat (-vv above).
+    else if (std::getenv("XENU_VLC_LOG") != nullptr)
+    {
+        libvlc_log_set(static_cast<libvlc_instance_t *>(m_vlc), log_to_stderr, nullptr);
+    }
+#endif
     m_instance_ready.store(true, std::memory_order_release);
 }
 
@@ -307,13 +461,22 @@ void VlcPlayer::ReleasePlayer()
     // The player is released above, so no VLC thread can be writing here.
     {
         std::lock_guard<std::mutex> lock(m_mutex);
+#ifdef __ANDROID__
+        if (m_surface)
+        {
+            m_surface->Close();
+            m_surface.reset();
+        }
+#endif
         m_width = 0;
         m_height = 0;
         m_frame_dirty = false;
         m_size_dirty = false;
         m_frame_count = 0;
+        m_decoded_chroma = 0;
         m_shared.resize(0);
         m_decode.clear();
+        m_yuv.reset();
     }
     {
         std::lock_guard<std::mutex> lock(m_audio_mutex);
@@ -391,18 +554,49 @@ void VlcPlayer::SetMediaOptions(const PackedStringArray &options)
     }
 }
 
+void VlcPlayer::SetHardwareDecoding(bool enabled)
+{
+    m_hardware_decoding = enabled;
+}
+
+bool VlcPlayer::GetHardwareDecoding() const
+{
+    return m_hardware_decoding;
+}
+
+void VlcPlayer::SetGpuConversion(bool enabled)
+{
+    m_gpu_conversion = enabled;
+}
+
+void VlcPlayer::SetDirectRendering(bool enabled)
+{
+    m_direct_rendering = enabled;
+}
+
+bool VlcPlayer::GetDirectRendering() const
+{
+    return m_direct_rendering;
+}
+
+bool VlcPlayer::GetGpuConversion() const
+{
+    return m_gpu_conversion;
+}
+
 bool VlcPlayer::Open(const String &path, bool is_dvd)
 {
     // Taken now, so a failed Open() does not leave them waiting for the next one.
     std::vector<std::string> media_options;
     media_options.swap(m_next_media_options);
 
-    EnsureInstance();
+    ReleasePlayer();
+    EnsureInstance(true);
     if (!m_vlc)
     {
         return false;
     }
-    ReleasePlayer();
+    m_use_gpu = m_gpu_conversion && YuvToRgba::Prepare();
 
     libvlc_instance_t *inst = static_cast<libvlc_instance_t *>(m_vlc);
     String p = path.replace("\\", "/");
@@ -444,6 +638,34 @@ bool VlcPlayer::Open(const String &path, bool is_dvd)
         // (300 ms) underruns on the first GOP.
         libvlc_media_add_option(media, ":network-caching=1500");
     }
+#ifdef __ANDROID__
+    std::shared_ptr<SurfaceVideo> surface;
+    if (m_hardware_decoding && (is_url || !is_dvd))
+    {
+        // libVLC never picks MediaCodec unasked: its modules have priority 0. "all" after them
+        // is the software decoder, for what the headset has no decoder for (MPEG-2, so a DVD
+        // image is not even asked about) or refuses.
+        libvlc_media_add_option(media, ":codec=mediacodec_ndk,mediacodec_jni,all");
+        if (m_direct_rendering)
+        {
+            surface = SurfaceVideo::Open();
+        }
+        if (!surface)
+        {
+            libvlc_media_add_option(media, ":no-mediacodec-dr"); // its pictures come to CbLock
+        }
+    }
+#endif
+#ifdef _WIN32
+    if (m_hardware_decoding && m_use_gpu && CardSubtitles::Load(m_plugin_path))
+    {
+        // libvlc_video_set_callbacks below turns the graphics card's decoder off for its player; the media's
+        // own option wins. Software for what the card has no decoder for.
+        // XENU_VLC_HW: d3d11va, dxva2 or none, to try one.
+        const char *only = std::getenv("XENU_VLC_HW");
+        libvlc_media_add_option(media, (std::string(":avcodec-hw=") + (only ? only : "any")).c_str());
+    }
+#endif
     // After the default, so a playlist's own network-caching wins.
     for (const std::string &opt : media_options)
     {
@@ -454,12 +676,29 @@ bool VlcPlayer::Open(const String &path, bool is_dvd)
     libvlc_media_release(media);
     if (!mp)
     {
+#ifdef __ANDROID__
+        if (surface)
+        {
+            surface->Close();
+        }
+#endif
         return false;
     }
     m_mp = mp;
 
     libvlc_video_set_callbacks(mp, CbLock, CbUnlock, CbDisplay, this);
     libvlc_video_set_format_callbacks(mp, CbFormat, CbCleanup);
+#ifdef __ANDROID__
+    if (surface)
+    {
+        libvlc_media_player_set_android_windows(
+            mp, surface->VideoWindow(), surface->SubtitleWindow(),
+            [](void *self, int left, int top, int right, int bottom)
+            { static_cast<SurfaceVideo *>(self)->SubtitleRegion(left, top, right, bottom); }, surface.get());
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_surface = surface;
+    }
+#endif
 
     // Route audio to Godot: decode to interleaved S16 stereo at the mix rate into our ring
     // buffer; the owner drains it into an AudioStreamGenerator on a 3D player.
@@ -541,28 +780,80 @@ bool VlcPlayer::IsPlaying() const
     return m_mp && libvlc_media_player_is_playing(static_cast<libvlc_media_player_t *>(m_mp));
 }
 
+// A FourCC as its four characters (VLC stores them little-endian: 'h264').
+static String fourcc_text(uint32_t c)
+{
+    char s[5] = {static_cast<char>(c & 0xff), static_cast<char>((c >> 8) & 0xff), static_cast<char>((c >> 16) & 0xff),
+                 static_cast<char>((c >> 24) & 0xff), 0};
+    for (int i = 0; i < 4; ++i)
+    {
+        if (s[i] < 32 || s[i] > 126)
+        {
+            s[i] = '?';
+        }
+    }
+    return String(s).strip_edges();
+}
+
 // ── video frame handoff ──────────────────────────────────────────────────────
 
 void VlcPlayer::UpdateFrame()
 {
     std::lock_guard<std::mutex> lock(m_mutex);
-    if (m_size_dirty && m_width > 0 && m_height > 0)
+#ifdef __ANDROID__
+    if (m_surface && m_surface->Update())
+    {
+        const unsigned width = static_cast<unsigned>(m_surface->Width());
+        const unsigned height = static_cast<unsigned>(m_surface->Height());
+        if (width != m_width || height != m_height)
+        {
+            m_width = width;
+            m_height = height;
+            m_decoded_chroma = kDrawnByDecoder;
+            UtilityFunctions::print("[VlcPlayer] picture ", m_width, "x", m_height, ", drawn by the headset's decoder");
+        }
+        m_texture = m_surface->Texture();
+        return;
+    }
+#endif
+    const bool resized = m_size_dirty && m_width > 0 && m_height > 0;
+    if (resized)
+    {
+        // NV12 on a Quest and DX11 or DXA9 on Windows (DX10, DXA0: 10 bits) are the hardware's decoder, I420 the
+        // software one.
+        UtilityFunctions::print("[VlcPlayer] picture ", m_width, "x", m_height, ", decoded as ",
+                                fourcc_text(m_decoded_chroma), m_hardware_decoding ? "" : " (hardware decoding off)",
+                                ", converted on the ", m_yuv ? "GPU" : "CPU");
+        m_size_dirty = false;
+    }
+    if (m_yuv)
+    {
+        m_yuv->Update();
+        // Not before it holds a picture: until then the last media's stays.
+        const Ref<Texture2D> converted = m_yuv->Texture();
+        if (converted.is_valid())
+        {
+            m_texture = converted;
+        }
+        return;
+    }
+    if (resized)
     {
         // With the first picture when it is here already: an empty one is a dark frame.
         const bool filled = m_frame_dirty && m_shared.size() == (int64_t)m_width * m_height * 4;
         m_image = filled ? Image::create_from_data(m_width, m_height, false, Image::FORMAT_RGBA8, m_shared)
                          : Image::create_empty(m_width, m_height, false, Image::FORMAT_RGBA8);
-        m_texture = ImageTexture::create_from_image(m_image);
-        m_size_dirty = false;
+        m_image_texture = ImageTexture::create_from_image(m_image);
+        m_texture = m_image_texture;
         m_frame_dirty = false;
         return;
     }
-    if (!m_frame_dirty || m_texture.is_null() || m_image.is_null())
+    if (!m_frame_dirty || m_image_texture.is_null() || m_image.is_null())
     {
         return;
     }
     m_image->set_data(m_width, m_height, false, Image::FORMAT_RGBA8, m_shared);
-    m_texture->update(m_image);
+    m_image_texture->update(m_image);
     m_frame_dirty = false;
 }
 
@@ -579,24 +870,185 @@ Vector2i VlcPlayer::GetVideoSize() const
 int64_t VlcPlayer::GetFrameCount() const
 {
     std::lock_guard<std::mutex> lock(m_mutex);
+#ifdef __ANDROID__
+    if (m_surface)
+    {
+        return m_frame_count + m_surface->Pictures();
+    }
+#endif
     return m_frame_count;
+}
+
+// The size libVLC offers is the decoder's buffer, padding and all (1920x1090 for a 1080p file).
+// Asked for as it is, libVLC stretches the picture over the padding; the media knows its true size.
+// (A broadcast's .ts does not say it this early, and stays stretched by those ten lines.)
+static void drop_padding(libvlc_media_player_t *mp, unsigned &width, unsigned &height)
+{
+    constexpr unsigned kMostPadding = 128;
+    unsigned w = 0;
+    unsigned h = 0;
+    if (libvlc_video_get_size(mp, 0, &w, &h) != 0)
+    {
+        return;
+    }
+    if (w > width || h > height)
+    {
+        std::swap(w, h); // a phone's video: the media's size is from before it was turned
+    }
+    if (w > 0 && h > 0 && w <= width && h <= height && width - w < kMostPadding && height - h < kMostPadding)
+    {
+        width = w;
+        height = h;
+    }
+}
+
+// A Windows graphics card's decoder: its picture is in video memory, and libVLC copies it out for us.
+static bool from_graphics_card(uint32_t decoded)
+{
+    const std::string chroma(reinterpret_cast<const char *>(&decoded), 4);
+    return chroma == "DX11" || chroma == "DX10" || chroma == "DXA9" || chroma == "DXA0";
+}
+
+// What to ask libVLC for so the GPU can do the rest, given what the decoder has. False for a
+// format that is not 4:2:0 (screen captures, 4:4:4), which would lose color on the way.
+static bool planes_for_gpu(char *chroma, YuvToRgba::Format &format)
+{
+    const auto offered = [chroma](std::initializer_list<const char *> any)
+    { return std::any_of(any.begin(), any.end(), [chroma](const char *c) { return std::memcmp(chroma, c, 4) == 0; }); };
+    // DXA9 and DX11: a graphics card's picture, still in video memory.
+    if (offered({"NV12", "DXA9", "DX11"}))
+    {
+        std::memcpy(chroma, "NV12", 4);
+        return true;
+    }
+    if (offered({"P010"}))
+    {
+        format.wide_white = 255 << 8;
+        return true;
+    }
+    format.three_planes = true;
+    // A card's of 10 bits: not P010, which libVLC cannot draw a subtitle on.
+    if (offered({"DXA0", "DX10"}))
+    {
+        std::memcpy(chroma, "I0AL", 4);
+        format.wide_white = 255 << 2;
+        return true;
+    }
+    if (offered({"J420"}))
+    {
+        format.full_range = true;
+        return true;
+    }
+    if (offered({"I420", "IYUV", "YV12"}))
+    {
+        std::memcpy(chroma, "I420", 4);
+        return true;
+    }
+    // 9, 10 and 12 bits a sample, the lower ones of two bytes: as they are.
+    const std::pair<const char *, unsigned> wide[] = {{"I09L", 9}, {"I0AL", 10}, {"I0CL", 12}};
+    for (const auto &[name, bits] : wide)
+    {
+        if (offered({name}))
+        {
+            format.wide_white = 255u << (bits - 8);
+            return true;
+        }
+    }
+    return false;
+}
+
+// A phone's video, which libVLC turns upright on its way to us.
+static bool is_turned(libvlc_media_player_t *mp)
+{
+    libvlc_media_t *media = libvlc_media_player_get_media(mp);
+    if (!media)
+    {
+        return false;
+    }
+    libvlc_media_track_t **tracks = nullptr;
+    const unsigned count = libvlc_media_tracks_get(media, &tracks);
+    bool turned = false;
+    for (unsigned i = 0; i < count; ++i)
+    {
+        turned |=
+            tracks[i]->i_type == libvlc_track_video && tracks[i]->video->i_orientation != libvlc_video_orient_top_left;
+    }
+    libvlc_media_tracks_release(tracks, count);
+    libvlc_media_release(media);
+    return turned;
 }
 
 unsigned VlcPlayer::CbFormat(void **opaque, char *chroma, unsigned *width, unsigned *height, unsigned *pitches,
                              unsigned *lines)
 {
     VlcPlayer *self = static_cast<VlcPlayer *>(*opaque);
-    unsigned w = *width;
-    unsigned h = *height;
-    std::memcpy(chroma, "RGBA", 4);
-    *pitches = w * 4;
-    *lines = h;
+    libvlc_media_player_t *mp = static_cast<libvlc_media_player_t *>(self->m_mp);
+    const unsigned stored_width = *width;
+    const unsigned stored_height = *height;
+    drop_padding(mp, *width, *height);
+    const unsigned w = *width;
+    const unsigned h = *height;
+    uint32_t decoded = 0;
+    std::memcpy(&decoded, chroma, 4);
+
+    const bool to_gpu = self->m_use_gpu && YuvToRgba::Ready();
+    const bool from_card = from_graphics_card(decoded);
+    if (from_card && !(to_gpu && IsHighDefinition(w, h)))
+    {
+        // No: libVLC asks again with what it has next, its software decoder last. A small video costs the CPU
+        // no less with the card's decoder (the copy out of video memory) and has the card draw twice the power
+        // (docs/dev/performance.md, "Videos on a PC's graphics card"); this is the first we hear of the size.
+        return 0;
+    }
+
+    std::shared_ptr<YuvToRgba> yuv;
+    YuvToRgba::Format format;
+    format.width = w;
+    format.height = h;
+    if (from_card && !is_turned(mp))
+    {
+        // As it is, padding and all: the copy out of video memory stretches nothing, and the shader leaves the
+        // padding out. Without it libVLC would copy every picture once more.
+        *width = stored_width;
+        *height = stored_height;
+    }
+    format.stored_width = *width;
+    format.stored_height = *height;
+    if (to_gpu && planes_for_gpu(chroma, format))
+    {
+        yuv = std::make_shared<YuvToRgba>(format);
+        for (int i = 0; i < yuv->PlaneCount(); ++i)
+        {
+            pitches[i] = yuv->PlanePitch(i);
+            lines[i] = yuv->PlaneLines(i);
+        }
+    }
+    else
+    {
+        std::memcpy(chroma, "RGBA", 4);
+        *pitches = w * 4;
+        *lines = h;
+    }
+#ifdef _WIN32
+    self->m_card_picture = {};
+    if (from_card && yuv)
+    {
+        CardPicture &card = self->m_card_picture;
+        std::memcpy(card.chroma, chroma, 4);
+        card.width = *width;
+        card.height = *height;
+        std::copy_n(pitches, yuv->PlaneCount(), card.pitches.begin());
+        std::copy_n(lines, yuv->PlaneCount(), card.lines.begin());
+    }
+#endif
     {
         std::lock_guard<std::mutex> lock(self->m_mutex);
         self->m_width = w;
         self->m_height = h;
-        self->m_decode.assign((size_t)w * h * 4, 0);
-        self->m_shared.resize((int64_t)w * h * 4);
+        self->m_decoded_chroma = decoded;
+        self->m_yuv = yuv;
+        self->m_decode.assign(yuv ? 0 : (size_t)w * h * 4, 0);
+        self->m_shared.resize(yuv ? 0 : (int64_t)w * h * 4);
         self->m_size_dirty = true;
         self->m_frame_dirty = false;
     }
@@ -606,6 +1058,9 @@ unsigned VlcPlayer::CbFormat(void **opaque, char *chroma, unsigned *width, unsig
 void VlcPlayer::CbCleanup(void *opaque)
 {
     VlcPlayer *self = static_cast<VlcPlayer *>(opaque);
+#ifdef _WIN32
+    CardSubtitles::Forget(self);
+#endif
     std::lock_guard<std::mutex> lock(self->m_mutex);
     self->m_decode.clear();
 }
@@ -613,15 +1068,29 @@ void VlcPlayer::CbCleanup(void *opaque)
 void *VlcPlayer::CbLock(void *opaque, void **planes)
 {
     VlcPlayer *self = static_cast<VlcPlayer *>(opaque);
+    if (self->m_yuv)
+    {
+        self->m_yuv->Lock(planes);
+        return nullptr;
+    }
     planes[0] = self->m_decode.empty() ? nullptr : self->m_decode.data();
     return nullptr;
 }
 
 void VlcPlayer::CbUnlock(void *opaque, void *picture, void *const *planes)
 {
-    (void)opaque;
     (void)picture;
+#ifdef _WIN32
+    VlcPlayer *self = static_cast<VlcPlayer *>(opaque);
+    const CardPicture &card = self->m_card_picture;
+    if (card.width > 0)
+    {
+        CardSubtitles::Draw(self, card.chroma, card.width, card.height, planes, card.pitches.data(), card.lines.data());
+    }
+#else
+    (void)opaque;
     (void)planes;
+#endif
 }
 
 void VlcPlayer::CbDisplay(void *opaque, void *picture)
@@ -629,6 +1098,12 @@ void VlcPlayer::CbDisplay(void *opaque, void *picture)
     (void)picture;
     VlcPlayer *self = static_cast<VlcPlayer *>(opaque);
     std::lock_guard<std::mutex> lock(self->m_mutex);
+    if (self->m_yuv)
+    {
+        self->m_yuv->Publish();
+        ++self->m_frame_count;
+        return;
+    }
     if (!self->m_decode.empty() && (size_t)self->m_shared.size() == self->m_decode.size())
     {
         std::memcpy(self->m_shared.ptrw(), self->m_decode.data(), self->m_decode.size());
@@ -641,7 +1116,12 @@ void VlcPlayer::CbEvent(const void *event, void *data)
 {
     const libvlc_event_t *ev = static_cast<const libvlc_event_t *>(event);
     VlcPlayer *self = static_cast<VlcPlayer *>(data);
-    // Runs on a libVLC thread: never touch Godot objects here, only defer.
+    // Runs on a libVLC thread: never touch Godot objects here, only defer. Of one that is
+    // shut down nobody is listening, and an abandoned one may outlast the engine.
+    if (self->m_shutdown_started)
+    {
+        return;
+    }
     switch (ev->type)
     {
     case libvlc_MediaPlayerEndReached:
@@ -835,7 +1315,17 @@ int64_t VlcPlayer::GetLength() const
 int64_t VlcPlayer::ProbeLengthMs(const String &path, int timeout_ms)
 {
     EnsureInstance();
-    if (!m_vlc)
+    // Kept: this may be a worker, and an Open() meanwhile may build another.
+    std::unique_ptr<libvlc_instance_t, decltype(&libvlc_release)> instance(nullptr, &libvlc_release);
+    {
+        std::lock_guard<std::mutex> lock(m_instance_mutex);
+        if (m_vlc)
+        {
+            libvlc_retain(static_cast<libvlc_instance_t *>(m_vlc));
+            instance.reset(static_cast<libvlc_instance_t *>(m_vlc));
+        }
+    }
+    if (!instance)
     {
         return -1;
     }
@@ -849,7 +1339,7 @@ int64_t VlcPlayer::ProbeLengthMs(const String &path, int timeout_ms)
         p = String("/") + p;
     }
     const String mrl = String("file://") + p;
-    libvlc_media_t *media = libvlc_media_new_location(static_cast<libvlc_instance_t *>(m_vlc), mrl.utf8().get_data());
+    libvlc_media_t *media = libvlc_media_new_location(instance.get(), mrl.utf8().get_data());
     if (!media)
     {
         return -1;
@@ -1166,19 +1656,10 @@ Array VlcPlayer::GetAudioTracks() const
     return a;
 }
 
-// A FourCC as its four characters (VLC stores them little-endian: 'h264').
-static String fourcc_text(uint32_t c)
+String VlcPlayer::GetDecodedChroma() const
 {
-    char s[5] = {static_cast<char>(c & 0xff), static_cast<char>((c >> 8) & 0xff), static_cast<char>((c >> 16) & 0xff),
-                 static_cast<char>((c >> 24) & 0xff), 0};
-    for (int i = 0; i < 4; ++i)
-    {
-        if (s[i] < 32 || s[i] > 126)
-        {
-            s[i] = '?';
-        }
-    }
-    return String(s).strip_edges();
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_decoded_chroma ? fourcc_text(m_decoded_chroma) : String();
 }
 
 Dictionary VlcPlayer::GetMediaInfo() const
@@ -1322,6 +1803,15 @@ void VlcPlayer::_bind_methods()
     ClassDB::bind_method(D_METHOD("warm_up"), &VlcPlayer::WarmUp);
     ClassDB::bind_method(D_METHOD("is_ready"), &VlcPlayer::IsReady);
     ClassDB::bind_method(D_METHOD("probe_length_ms", "path", "timeout_ms"), &VlcPlayer::ProbeLengthMs, DEFVAL(3000));
+    ClassDB::bind_static_method("VlcPlayer", D_METHOD("set_subtitle_style", "font", "percent"),
+                                &VlcPlayer::SetSubtitleStyle);
+    ClassDB::bind_method(D_METHOD("set_hardware_decoding", "enabled"), &VlcPlayer::SetHardwareDecoding);
+    ClassDB::bind_method(D_METHOD("get_hardware_decoding"), &VlcPlayer::GetHardwareDecoding);
+    ClassDB::bind_method(D_METHOD("set_gpu_conversion", "enabled"), &VlcPlayer::SetGpuConversion);
+    ClassDB::bind_method(D_METHOD("get_gpu_conversion"), &VlcPlayer::GetGpuConversion);
+    ClassDB::bind_method(D_METHOD("set_direct_rendering", "enabled"), &VlcPlayer::SetDirectRendering);
+    ClassDB::bind_method(D_METHOD("get_direct_rendering"), &VlcPlayer::GetDirectRendering);
+    ClassDB::bind_method(D_METHOD("get_decoded_chroma"), &VlcPlayer::GetDecodedChroma);
     ClassDB::bind_method(D_METHOD("play"), &VlcPlayer::Play);
     ClassDB::bind_method(D_METHOD("pause"), &VlcPlayer::Pause);
     ClassDB::bind_method(D_METHOD("stop"), &VlcPlayer::Stop);

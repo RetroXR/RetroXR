@@ -1,0 +1,12 @@
+diff --git a/buildsystem/compile-libvlc.sh b/buildsystem/compile-libvlc.sh
+index 84630d8..4dad4d8 100755
+--- a/buildsystem/compile-libvlc.sh
++++ b/buildsystem/compile-libvlc.sh
+@@ -339,6 +339,7 @@ VLC_CONTRIB_ARGS="\
+ 
+ VLC_CONFIGURE_ARGS="\
+     --with-pic \
++    --disable-fontconfig \
+     --disable-nls \
+     --enable-realrtsp \
+     --enable-avformat \

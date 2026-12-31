@@ -79,6 +79,9 @@ the menu's scripts read the theme while they load, and the reverse is a cycle
 - `ChipBar`'s deferred callbacks check `is_instance_valid`: a menu torn down mid-frame
   otherwise raises script errors in suites.
 
+**A dropdown item may carry a font** (2026-12-30): the subtitle fonts are each written in themselves, in the panel's list, the
+pop-out's and on the closed box (`subtitle_tests` `face/`).
+
 **Dropdowns (2026-12-05).** A `VRDropdown`'s list is its own quad in front of the panel
 (`DropdownPanel`), and four rules go with that. **Every dropdown on a host panel opens its list in
 the SAME quad** (`DropdownPanel.shared_on`, 2026-12-23): each had its own, and the menu built 44 of

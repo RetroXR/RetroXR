@@ -79,6 +79,13 @@ class StubSource extends Node3D:
 
 
 ## The set's own tuner, reduced to the one thing the glass reads off it.
+class CountingSource extends StubSource:
+	var count := 0
+
+	func get_picture_count() -> int:
+		return count
+
+
 ## A TVTuner subclass rather than a StubSource because RetroTV holds its tuner by
 ## type — and because neither libVLC nor a real HDHomeRun is part of the question,
 ## which is what route a broadcast takes onto the glass. The channel LIST is real:
@@ -307,6 +314,8 @@ func _run() -> void:
 		["display/pulling the aerial drops the dial back to the switch's channel", _d_aerial_pulled],
 		["display/a save from before the aerial comes back on RF", _d_legacy_tv_source],
 		["display/the afterglow does not carry over from the last machine", _d_no_ghost],
+		["display/a new texture for every frame is still one picture", _d_frame_ring],
+		["display/a source that counts its pictures has the phosphor run once for each", _d_counted],
 		["display/a source's own stage shader is used", _d_stage],
 		["display/glass controls follow sliders, source, power and save", _d_glass_wear],
 		["display/two sets get their own window of one picture", _d_stage_per_tv],
@@ -3341,6 +3350,98 @@ func _d_no_ghost() -> void:
 	await _wait(1)
 	_ok(tv.display()._phosphor_fresh > 0 or _prev_is(tv, second.texture),
 		"and the picture that comes back does not blend with the old one")
+
+
+## A core or a decoder that draws on the GPU hands every frame over in a texture of its own. That is one picture
+## moving, not a new source each time: its afterglow stays, and the fit is not worked out again. Another size is.
+func _d_frame_ring() -> void:
+	var tv := _tv()
+	await _wait(30)
+	var src := StubSource.new()
+	var ring: Array[Texture2D] = [_a_texture(Color.RED), _a_texture(Color.GREEN), _a_texture(Color.BLUE)]
+	src.texture = ring[0]
+	await _seat_stub(tv, RetroTV.Source.COMPOSITE_1, src)
+	await _wait(8)
+	var restarts := 0
+	for i in 9:
+		src.texture = ring[i % ring.size()]
+		await _wait(1)
+		if tv.display()._phosphor_fresh > 0:
+			restarts += 1
+	_check_eq(restarts, 0, "a new texture for each frame keeps the afterglow of the frames before")
+	await _wait(1)
+	_check_eq(_shown(tv), src.texture, "and the newest one is what is shown")
+	src.texture = ImageTexture.create_from_image(Image.create(48, 24, false, Image.FORMAT_RGBA8))
+	await _wait(1)
+	_ok(tv.display()._phosphor_fresh > 0 or _prev_is(tv, src.texture), "a picture of another size starts afresh")
+
+
+## A film's phosphor runs once a picture, its trail the mean over the frames that picture is up, and a picture that stays
+## is shown as it is. ScreenLayer hears of each change, and only then.
+func _d_counted() -> void:
+	_check_eq(TvDisplay.trail_over(0.3, 1), 0.3, "one frame a picture: the trail is what it always was")
+	_ok(is_equal_approx(TvDisplay.trail_over(0.3, 2), 0.195), "two: the mean of 0.3 and 0.09")
+	var tv := _tv()
+	await _wait(30)
+	var src := CountingSource.new()
+	src.texture = _a_texture()
+	await _seat_stub(tv, RetroTV.Source.COMPOSITE_1, src)
+	var d := tv.display()
+	src.count = 1
+	await _wait(1)
+	var ran := d._phosphor_frame
+	_ok(d._crt_material.get_shader_parameter("source_tex") is ViewportTexture, "a new picture runs it")
+	await _wait(2)
+	_check_eq(d._phosphor_frame, ran, "the same picture does not run it again")
+	_ok(d._crt_material.get_shader_parameter("source_tex") is ViewportTexture, "and its trail stays up meanwhile")
+	await _wait(TvDisplay.TRAIL_FRAMES)
+	_check_eq(d._crt_material.get_shader_parameter("source_tex"), src.texture, "a picture that stays loses the trail")
+	src.count = 2
+	await _wait(1)
+	_ok(d._phosphor_frame > ran, "and the next one runs it")
+	src.count = 3
+	await _wait(1)
+	_ok(d._phosphor_fresh > 0 or not _prev_is(tv, src.texture), "against the picture before")
+
+	# Another source at the very same count is not the same picture.
+	var other := CountingSource.new()
+	other.texture = _a_texture(Color.GREEN)
+	add_child(other)
+	_spawned.append(other)
+	tv.panel()._connected_systems[RetroTV.Source.COMPOSITE_2] = other
+	src.count += 1
+	other.count = src.count
+	await _wait(1)
+	ran = d._phosphor_frame
+	tv.set_source(RetroTV.Source.COMPOSITE_2)
+	await _wait(1)
+	_ok(d._phosphor_frame > ran, "a source at the same count as the last one is run afresh")
+	tv.set_source(RetroTV.Source.COMPOSITE_1)
+	tv.hide_osd()    # the input's name
+	await _wait(1)
+
+	# What ScreenLayer asks. The tube's full stage has grain of its own and is never still; the headset's is.
+	d._crt_material.shader = load("res://Shaders/crt_effect.gdshader")
+	_ok(d.glass_stamp() == null, "the full tube stage moves by itself")
+	d._crt_material.shader = load("res://Shaders/crt_effect_mobile.gdshader")
+	await _wait(TvDisplay.TRAIL_FRAMES + 2)
+	var stamp: Variant = d.glass_stamp()
+	await _wait(2)
+	_ok(stamp != null and d.glass_stamp() == stamp, "a picture that stays is one stamp")
+	src.count += 1
+	await _wait(1)
+	_ok(d.glass_stamp() != stamp, "a new one another")
+	tv.show_osd_timed("PLAY", 5.0)
+	_ok(d.glass_stamp() == null, "with the OSD up it is drawn every frame")
+	tv.hide_osd()
+	_ok(d.glass_stamp() != null, "and rests again after")
+	var plain := StubSource.new()
+	plain.texture = _a_texture()
+	await _seat_stub(tv, RetroTV.Source.COMPOSITE_3, plain)
+	await _wait(3)
+	ran = d._phosphor_frame
+	await _wait(3)
+	_ok(d.glass_stamp() == null and d._phosphor_frame == ran + 3, "a source that keeps no count is run and drawn every frame")
 
 
 ## True when either accumulation buffer is blending against `tex` itself — which is

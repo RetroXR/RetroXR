@@ -116,6 +116,9 @@ var poke_controls:    bool = true
 ## Whether controllers play shaped effects and a pad's two motors apart (Haptics.play,
 ## HapticDriver) where the headset can; off, every one is the plain pulse.
 var detailed_haptics: bool = true
+## How text subtitles look on the VCR, the DVD player and the tuner (SubtitleStyle): a font id and a percentage.
+var subtitle_font: String = SubtitleStyle.DEFAULT_FONT
+var subtitle_size: int = SubtitleStyle.DEFAULT_SIZE
 ## How a hand holds a stylus or the Pico's pen, in degrees off the hold it comes with, down the controller's handle:
 ## its tip tilted forward, and turned to the right (the left hand's is mirrored). The holding hand's stick sets them
 ## (HeldToolTurn) and OPTIONS > General shows them.
@@ -522,6 +525,17 @@ func set_held_outline(on: bool) -> bool:
 	return saved
 
 
+## Change how text subtitles look, save it, and tell the players (each from its next video on).
+func set_subtitle_style(font: String, percent: int) -> void:
+	if font == subtitle_font and percent == subtitle_size:
+		return
+	subtitle_font = font
+	subtitle_size = percent
+	var saved := save_prefs()
+	print("[Prefs] subtitles -> %s at %d%%%s" % [font, percent, "" if saved else " (NOT saved)"])
+	SubtitleStyle.apply(font, percent)
+
+
 ## How the MODS tab lists things: `key` is "mods_compact" or "mods_group_packs".
 func set_mods_view(key: String, on: bool) -> void:
 	if key not in ["mods_compact", "mods_group_packs"] or bool(get(key)) == on:
@@ -680,6 +694,7 @@ func _ready() -> void:
 	# write goes through the setters.
 	ControllerModel.draw_hands = controller_hands
 	SystemFilter.enabled = system_filter
+	SubtitleStyle.apply(subtitle_font, subtitle_size)
 	# RA is a later autoload, so the name here is the login name until RA has read
 	# its config and calls this again.
 	apply_core_identity()
@@ -810,6 +825,8 @@ func load_prefs() -> void:
 	controller_hands = JsonStore.get_bool(data, "controller_hands", controller_hands)
 	poke_controls    = JsonStore.get_bool(data, "poke_controls",    poke_controls)
 	detailed_haptics = JsonStore.get_bool(data, "detailed_haptics", detailed_haptics)
+	subtitle_font    = JsonStore.get_string(data, "subtitle_font",  subtitle_font)
+	subtitle_size    = clampi(JsonStore.get_int(data, "subtitle_size", subtitle_size), 10, 500)
 	# New keys: "stylus_hide_hand", "stylus_tilt" and "stylus_turn" were written on every save while the defaults were
 	# off, 0 and 0, whether chosen or not.
 	stylus_hide_hand = JsonStore.get_bool(data, "stylus_hand_hidden", stylus_hide_hand)
@@ -917,6 +934,8 @@ func _prefs_dict() -> Dictionary:
 		"controller_hands": controller_hands,
 		"poke_controls":    poke_controls,
 		"detailed_haptics": detailed_haptics,
+		"subtitle_font":    subtitle_font,
+		"subtitle_size":    subtitle_size,
 		"stylus_hand_hidden": stylus_hide_hand,
 		"stylus_hold_tilt": stylus_tilt,
 		"stylus_hold_turn": stylus_turn,

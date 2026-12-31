@@ -24,6 +24,9 @@
 ## than 3.2 lose it too, as the headset goes over to a smaller copy (2026-12-25, performance.md). It was one size for each kind
 ## of screen, and a GBA held to the face had 208 x 136, less than the game's own 240 x 160.
 ##
+## It is drawn again only when it has to be (_must_draw): never for a screen the player cannot see, and for one whose owner
+## says when its glass changed (`offer`'s `stamp`), not between two pictures. The headset goes on showing the last one.
+##
 ## A layer costs a Quest 3 about 0.15 ms, so `most` of them are up at once: the screens that
 ## are on and look the largest. Needs RetroXR's engine (OpenXRCompositionLayer.mipmap_count);
 ## without it, off a headset, or for a picture that differs per eye, the screen is drawn in
@@ -78,6 +81,12 @@ const BACK_OFF := 1.15
 const KEEP := 1.4
 ## Frames a new layer is drawn before the hole opens on it.
 const SETTLE_FRAMES := 3
+## A screen whose glass has not changed is drawn again all the same this often, for the room's light on it.
+const REFRESH_MSEC := 100
+## And when the eye has moved by this much of its distance from the glass: a bulging tube and its sheen look different from there.
+const EYE_MOVED := 0.01
+## How much wider than an eye's view a screen counts as seen in: a head turns 4 degrees in a frame.
+const WIDER := 1.25
 ## Meta's filter for a layer with more pixels than the panel shows of it, at its best (2). Its sharpening, which the room
 ## has, was as clear up close and shimmered three times as much from 1.2 m.
 const FILTER := "XR_FB_composition_layer_settings/manual/supersampling_mode"
@@ -86,6 +95,8 @@ const HOLE := preload("res://Shaders/screen_layer_hole.gdshader")
 
 ## The switch (tests and measurements).
 static var enabled := true
+## Every layer drawn every frame, as they were until 2026-12-31 (measurements).
+static var redraw_all := false
 static var _offers: Array[Offer] = []
 static var _node: ScreenLayer = null
 ## Shader -> how it treats the two eyes (_eyes_of).
@@ -102,6 +113,9 @@ class Offer:
 	var mesh: MeshInstance3D
 	var near_m: float
 	var showing: Callable
+	## Answers with something that differs once what is on the glass does, or null for a glass that never keeps still. Without
+	## one the layer is drawn every frame.
+	var stamp: Callable
 	var layers := 0
 	## Its glass at the last look, to tell a size that has settled from one being dragged.
 	var glass := Vector2.ZERO
@@ -125,26 +139,33 @@ class Slot:
 	var hole: MeshInstance3D
 	var cut: ShaderMaterial
 	var corners := Vector3.INF
+	## Frames it has been up.
 	var drawn := 0
+	## What its glass was, from where it was seen and when, as its picture was last drawn.
+	var stamp: Variant = null
+	var seen_from := Vector3.INF
+	var drawn_msec := 0
 	var size := Vector2.ZERO
 
 
 # ── For the screens ───────────────────────────────────────────────────────────
 
 ## Let this screen have a layer whenever `showing` answers true. Once is enough: a freed
-## mesh is forgotten.
-static func offer(mesh: MeshInstance3D, near_m: float, showing: Callable) -> void:
+## mesh is forgotten. `stamp`: see Offer.
+static func offer(mesh: MeshInstance3D, near_m: float, showing: Callable, stamp := Callable()) -> void:
 	if mesh == null or not can_run():
 		return
 	for o in _offers:
 		if o.mesh == mesh:
 			o.near_m = near_m
 			o.showing = showing
+			o.stamp = stamp
 			return
 	var o := Offer.new()
 	o.mesh = mesh
 	o.near_m = near_m
 	o.showing = showing
+	o.stamp = stamp
 	_offers.append(o)
 	if not is_instance_valid(_node):
 		_node = ScreenLayer.new()
@@ -262,6 +283,55 @@ static func looks(eye: Transform3D, glass: Transform3D, size_m: Vector2) -> floa
 	return angle if dir.dot(-eye.basis.z.normalized()) > 0.4 else angle * 0.25
 
 
+## What the player looks through: [where it is, its projection] for each eye of a headset, or the camera's own.
+static func views_of(viewport: Viewport) -> Array:
+	var out: Array = []
+	var xr := XRServer.primary_interface
+	if viewport.use_xr and xr != null and xr.is_initialized():
+		for v in xr.get_view_count():
+			out.append([xr.get_transform_for_view(v, XRServer.world_origin), xr.get_projection_for_view(v, 1.0, 0.05, 100.0)])
+		return out
+	var cam := viewport.get_camera_3d()
+	if cam != null:
+		out.append([cam.global_transform, cam.get_camera_projection()])
+	return out
+
+
+## Whether a glass (its middle, +Z in front) is in any of `views`, or within WIDER of being. True with nothing to look through.
+static func in_view(views: Array, glass: Transform3D, size: Vector2) -> bool:
+	for view: Array in views:
+		var from := (view[0] as Transform3D).affine_inverse() * glass
+		var across := from.basis.x.normalized() * size.x * 0.5
+		var up := from.basis.y.normalized() * size.y * 0.5
+		var p: Projection = view[1]
+		# How many of its corners are past each side of the view, and behind the eye: all four past one is out of it.
+		var left := 0
+		var right := 0
+		var below := 0
+		var above := 0
+		var behind := 0
+		for corner: Vector3 in [from.origin - across - up, from.origin + across - up, from.origin - across + up, from.origin + across + up]:
+			var at := p * Vector4(corner.x, corner.y, corner.z, 1.0)
+			var edge := at.w * WIDER
+			left += int(at.x < -edge)
+			right += int(at.x > edge)
+			below += int(at.y < -edge)
+			above += int(at.y > edge)
+			behind += int(at.w <= 0.0)
+		if maxi(maxi(maxi(left, right), maxi(below, above)), behind) < 4:
+			return true
+	return views.is_empty()
+
+
+## The same for a screen of the room as the player sees it now.
+static func sees(mesh: MeshInstance3D) -> bool:
+	if mesh == null or mesh.mesh == null or not mesh.is_inside_tree():
+		return false
+	var box: AABB = glass_of(mesh.mesh)[1]
+	var glass := _front_of(mesh)
+	return in_view(views_of(mesh.get_viewport()), Transform3D(glass.basis, glass * box.get_center()), _size_of(glass, box))
+
+
 ## `size` with as much added at the sides, or above and below, as gives it the shape of `px`:
 ## what the layer shows. Its pixels are rounded, and the headset has not as many to the
 ## degree across as up, so a layer the size of the glass itself drew its picture 3% narrow.
@@ -360,8 +430,11 @@ func _process(delta: float) -> void:
 	if _since_look >= LOOK_S:
 		_since_look = 0.0
 		_choose(eye)
+	if _slots.is_empty():
+		return
+	var views := views_of(get_viewport())
 	for s in _slots.duplicate():
-		_follow(s, eye)
+		_follow(s, eye, views)
 
 
 static func _wants(o: Offer) -> bool:
@@ -587,8 +660,10 @@ func _free(s: Slot) -> void:
 
 
 ## The layer, its camera and the hole, all from the one pose the glass is drawn at.
-func _follow(s: Slot, eye: Camera3D) -> void:
+func _follow(s: Slot, eye: Camera3D, views: Array) -> void:
 	_place(s, eye)
+	# Never UPDATE_ONCE, for which the engine makes the headset a new set of images each time.
+	s.view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if _must_draw(s, eye, views) else SubViewport.UPDATE_DISABLED
 	s.drawn += 1
 	if s.drawn == SETTLE_FRAMES:
 		s.hole.visible = true
@@ -602,6 +677,25 @@ func _follow(s: Slot, eye: Camera3D) -> void:
 		var mask := eye_mask(eye.cull_mask)
 		if eye.cull_mask != mask:
 			eye.cull_mask = mask
+
+
+## Whether this layer's picture is drawn this frame. One that is not shows what it last had.
+func _must_draw(s: Slot, eye: Camera3D, views: Array) -> bool:
+	if s.drawn <= SETTLE_FRAMES or redraw_all:
+		return true
+	var glass := s.layer.global_transform
+	if not in_view(views, glass, s.size):
+		s.stamp = null
+		return false
+	var stamp: Variant = s.offer.stamp.call() if s.offer.stamp.is_valid() else null
+	var from := glass.affine_inverse() * eye.global_position
+	var now := Time.get_ticks_msec()
+	if stamp != null and stamp == s.stamp and now - s.drawn_msec < REFRESH_MSEC and from.distance_to(s.seen_from) < EYE_MOVED * from.length():
+		return false
+	s.stamp = stamp
+	s.seen_from = from
+	s.drawn_msec = now
+	return true
 
 
 ## The camera stands where the player's head is, looking straight at the glass through a

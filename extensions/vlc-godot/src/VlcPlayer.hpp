@@ -2,9 +2,11 @@
 
 // VlcPlayer — a libVLC-backed video/DVD engine exposed to GDScript.
 //
-// Owns a libVLC instance + media player, decodes into a CPU RGBA buffer via
-// libVLC's video callbacks, and hands the latest frame to Godot as an
-// ImageTexture (poll GetTexture() after calling UpdateFrame() each frame).
+// Owns a libVLC instance + media player, takes the decoded pictures through
+// libVLC's video callbacks, and hands the latest one to Godot as a texture
+// (poll GetTexture() after calling UpdateFrame() each frame). The decoder's own
+// YUV planes are converted by the GPU (YuvToRgba); libVLC converts them to RGBA
+// on the CPU where there is no RenderingDevice, or for a rarer pixel format.
 // For DVDs it opens dvd:// (dvdnav) so real disc menus render into the picture;
 // menu navigation and chapter/title control are forwarded to libVLC.
 //
@@ -23,8 +25,10 @@
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/vector2i.hpp>
 
+#include <array>
 #include <atomic>
 #include <cstdint>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -32,6 +36,11 @@
 
 namespace Xenu
 {
+
+class SurfaceVideo;
+
+class YuvToRgba;
+
 class VlcPlayer : public godot::RefCounted
 {
     GDCLASS(VlcPlayer, godot::RefCounted);
@@ -80,11 +89,37 @@ class VlcPlayer : public godot::RefCounted
     // does. It must outlive it -- `this` is the opaque pointer libVLC hands back
     // to every video and audio callback, so freeing it while the media player is
     // still alive is a use-after-free, which is worse than the hitch. Abandoning
-    // leaks the object, its libVLC instance and one thread for the process
-    // lifetime; it mirrors Libretro::AbandonWrapper, for the same reason.
+    // keeps the object, its libVLC instance and one thread until the Stop is
+    // through and the next player is made; it mirrors Libretro::AbandonWrapper,
+    // for the same reason. Not only a dead source is this slow: a video with
+    // subtitles, stopped as it opens, takes up to six seconds (libVLC's subtitle
+    // decoder sleeps that long for a video output that is gone already).
     //
     // Idempotent, and safe to skip: the destructor still tears down, unbounded.
     void Shutdown(int budget_ms = 2000);
+    // The extension is going away.
+    static void ShutdownAll();
+
+    // How text subtitles look, on every player: a font family of the system's ("" = libVLC's own
+    // pick) and a percentage of libVLC's size (10-500). libVLC reads both as its instance is built,
+    // so Open() builds a new one when they have changed; a video that is open keeps what it has.
+    // Subtitles that are pictures (a DVD's) and those with styles of their own (.ass) are not touched.
+    static void SetSubtitleStyle(const godot::String &font, int percent);
+
+    // Android: let the headset's own video decoder take what it can (MediaCodec), software
+    // the rest. On by default; read by the next Open(). Does nothing elsewhere.
+    void SetHardwareDecoding(bool enabled);
+    bool GetHardwareDecoding() const;
+    // Convert pictures on the GPU (on by default; read by the next Open()). Off is for comparing.
+    void SetGpuConversion(bool enabled);
+    bool GetGpuConversion() const;
+    // Android: have the headset's decoder draw straight into the texture, its pictures never in our
+    // memory (on by default; read by the next Open()). What it cannot decode comes as before.
+    void SetDirectRendering(bool enabled);
+    bool GetDirectRendering() const;
+    // The pixel format the decoder hands over, before the conversion to RGBA: "I420" from the
+    // software decoder, "NV12" from MediaCodec, "ANOP" drawn directly. Empty until the first picture is set up.
+    godot::String GetDecodedChroma() const;
 
     void Play();
     void Pause();
@@ -180,7 +215,8 @@ class VlcPlayer : public godot::RefCounted
     static void _bind_methods();
 
   private:
-    void EnsureInstance();
+    // `restyle`: build it again if SetSubtitleStyle() has been called since. No player may be open.
+    void EnsureInstance(bool restyle = false);
     void AttachEvents();
     void ReleasePlayer();
 
@@ -197,14 +233,20 @@ class VlcPlayer : public godot::RefCounted
     static void CbAudioPlay(void *data, const void *samples, unsigned count, int64_t pts);
     static void CbAudioFlush(void *data, int64_t pts);
 
-    void *m_vlc = nullptr; // libvlc_instance_t*
-    void *m_mp = nullptr;  // libvlc_media_player_t*
+    void *m_vlc = nullptr;         // libvlc_instance_t*
+    void *m_mp = nullptr;          // libvlc_media_player_t*
+    unsigned m_subtitle_style = 0; // which SetSubtitleStyle() m_vlc was built with
 
     // SetMediaOptions()' list, consumed by the next Open().
     std::vector<std::string> m_next_media_options;
 
+    bool m_hardware_decoding = true;
+    bool m_gpu_conversion = true;
+    bool m_direct_rendering = true;
+    bool m_use_gpu = false; // this media: asked for, and there is a RenderingDevice
+
     // Shutdown() has run. The destructor then has nothing left to block on.
-    bool m_shutdown_started = false;
+    std::atomic<bool> m_shutdown_started{false};
 
     // Instance construction, which WarmUp() may be running on its own thread
     // while the main thread calls Open(). m_instance_ready reports that the
@@ -218,16 +260,34 @@ class VlcPlayer : public godot::RefCounted
     std::string m_plugin_path;
 
     mutable std::mutex m_mutex;
-    std::vector<uint8_t> m_decode;   // VLC writes here (single plane, RGBA)
-    godot::PackedByteArray m_shared; // last complete frame, mutex-guarded
+#ifdef __ANDROID__
+    std::shared_ptr<SurfaceVideo> m_surface; // set: MediaCodec may draw into it, or decide not to
+#endif
+    std::shared_ptr<YuvToRgba> m_yuv; // set: the GPU converts, and the two below stay empty
+    std::vector<uint8_t> m_decode;    // VLC writes here (single plane, RGBA)
+    godot::PackedByteArray m_shared;  // last complete frame, mutex-guarded
     unsigned m_width = 0;
     unsigned m_height = 0;
+    uint32_t m_decoded_chroma = 0; // FourCC, what CbFormat was offered
+#ifdef _WIN32
+    // The video output's thread: the card's picture as it comes to CbLock. Else width 0.
+    struct CardPicture
+    {
+        char chroma[4] = {};
+        unsigned width = 0;
+        unsigned height = 0;
+        std::array<unsigned, 5> pitches = {}; // libVLC's PICTURE_PLANE_MAX
+        std::array<unsigned, 5> lines = {};
+    };
+    CardPicture m_card_picture;
+#endif
     bool m_frame_dirty = false;
     bool m_size_dirty = false;
     int64_t m_frame_count = 0; // pictures delivered since Open(); see GetFrameCount
 
     godot::Ref<godot::Image> m_image;
-    godot::Ref<godot::ImageTexture> m_texture;
+    godot::Ref<godot::ImageTexture> m_image_texture;
+    godot::Ref<godot::Texture2D> m_texture; // what GetTexture() answers, of either kind
 
     // Audio PCM ring buffer (interleaved int16), filled on VLC's audio thread.
     mutable std::mutex m_audio_mutex;

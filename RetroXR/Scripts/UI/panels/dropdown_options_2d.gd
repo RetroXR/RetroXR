@@ -127,7 +127,18 @@ func set_density(d: float) -> void:
 	_dress_panel()
 
 
-## options: Array of [display_name: String, id: Variant, (Texture2D), (variation)].
+## The font an option is drawn in: its own, a Font in the icon's place (a list of fonts, each name in itself), else `font`.
+static func font_for(entry: Array, font: Font) -> Font:
+	return entry[2] if entry.size() > 2 and entry[2] is Font else font
+
+
+## That font as a row of a list is written in it, tick and all.
+static func row_font(entry: Array, font: Font, font_size: int) -> Font:
+	var own := font_for(entry, null)
+	return MenuIcons.with_symbols(font) if own == null else MenuIcons.with_symbols_at(own, font_size)
+
+
+## options: Array of [display_name: String, id: Variant, (Texture2D or Font), (variation)].
 ## The fourth element is a Button theme variation (&"DangerButton"), for a card
 ## whose rows are actions.
 func set_options(options: Array, current_id: Variant, font: Font = null,
@@ -159,7 +170,7 @@ func set_options(options: Array, current_id: Variant, font: Font = null,
 			btn.add_theme_color_override("font_color", COLOR_TITLE)
 		# The tick is a Nerd Font glyph. The caller's font is the panel's, and it
 		# cannot draw one, so it goes in with the glyph table behind it.
-		btn.add_theme_font_override("font", MenuIcons.with_symbols(font))
+		btn.add_theme_font_override("font", row_font(entry, font, font_size))
 		if entry.size() > 2 and entry[2] is Texture2D:
 			btn.icon = entry[2]
 			btn.add_theme_constant_override("icon_max_width", 32)
@@ -206,9 +217,9 @@ static func wanted_size(option_count: int, columns: int, col_px: float = 300.0,
 ## "Australia / New Zealand (Type I)" ran off its right edge.
 static func column_px(options: Array, font: Font, font_size: int = 22, at_least: float = 300.0,
 		scroll_bar: bool = true) -> float:
-	var f := MenuIcons.with_symbols(font)
 	var widest := 0.0
 	for entry: Array in options:
+		var f := row_font(entry, font, font_size)
 		var text := "%s %s" % [String.chr(MenuIcons.CHECK), str(entry[0])]
 		var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		if entry.size() > 2 and entry[2] is Texture2D:

@@ -58,9 +58,11 @@ var _repair := false
 var _wait := 8.0
 ## `--tab-wait=S`: seconds on each tab before its still (a page that measures
 ## on a worker, OPTIONS > Storage); `--scrolls=N`: N more stills of each tab,
-## each a page further down.
+## each a page further down. `--open="Subtitle Font"`: of each tab holding a dropdown of that name, one more with its
+## list open and one with its last option chosen (shown only, not saved).
 var _tab_wait := 0.0
 var _scrolls := 0
+var _open := ""
 var _theme := ""
 ## Never in the tree: only its spawn code is borrowed.
 var _controller: Node3D = null
@@ -107,6 +109,8 @@ func _ready() -> void:
 			_tab_wait = float(a.trim_prefix("--tab-wait="))
 		elif a.begins_with("--scrolls="):
 			_scrolls = int(a.trim_prefix("--scrolls="))
+		elif a.begins_with("--open="):
+			_open = a.trim_prefix("--open=")
 		elif a.begins_with("--tabs="):
 			_tabs = a.trim_prefix("--tabs=").to_upper().split(",", false)
 		elif a.begins_with("--system="):
@@ -190,6 +194,8 @@ func _ready() -> void:
 			if _tab_wait > 0.0:
 				await get_tree().create_timer(_tab_wait).timeout
 			await _shoot("%s_%s" % [label, tabs.get_tab_title(i)])
+			if not _open.is_empty():
+				await _shoot_open(tabs, "%s_%s" % [label, tabs.get_tab_title(i)])
 			for k in _scrolls:
 				for node: Node in tabs.find_children("*", "ScrollContainer", true, false):
 					var sc := node as ScrollContainer
@@ -595,6 +601,20 @@ func _visible_tabs() -> TabContainer:
 		if t.is_visible_in_tree():
 			return t
 	return null
+
+
+func _shoot_open(page: Node, shot: String) -> void:
+	for node: Node in page.find_children("*", "VBoxContainer", true, false):
+		var drop := node as VRDropdown
+		if drop == null or drop._label.text != _open or not drop.is_visible_in_tree():
+			continue
+		drop._on_toggle_pressed()
+		await _settle(10)
+		await _shoot("%s_open" % shot)
+		drop.select_id(drop._ids.back())
+		drop.close()
+		await _settle(10)
+		await _shoot("%s_last" % shot)
 
 
 func _shoot(shot: String) -> void:

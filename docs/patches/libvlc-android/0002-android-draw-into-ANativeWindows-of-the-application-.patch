@@ -1,0 +1,382 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Wed, 30 Dec 2026 23:29:51 -0500
+Subject: [PATCH 2/2] android: draw into ANativeWindows of the application's
+ own
+
+libvlc_media_player_set_android_windows() takes two ANativeWindows (of an
+AImageReader, say) in place of an AWindow, whose surfaces are Java's. MediaCodec
+draws into the first; the subtitles come on the second, as transparent RGBA the
+size of the picture, queued just before the picture they belong to and only when
+they change. A callback says what part of them has anything on it.
+
+What MediaCodec cannot decode still goes to libvlc_video_set_callbacks().
+
+A picture is handed over as soon as it is due, without a release time, and a
+window is not cleared through EGL first: that would tie it to one producer.
+A video that has to be rotated is not decoded into the window, which has no
+transform to give it.
+---
+ include/vlc/libvlc_media_player.h      | 28 +++++++++++++
+ lib/libvlc.sym                         |  1 +
+ lib/media_player.c                     | 28 +++++++++++++
+ modules/codec/omxil/mediacodec.c       |  8 +++-
+ modules/codec/omxil/mediacodec_jni.c   |  5 +++
+ modules/video_output/android/display.c | 19 ++++++++-
+ modules/video_output/android/utils.c   | 58 ++++++++++++++++++++++++++
+ modules/video_output/android/utils.h   | 20 +++++++++
+ 8 files changed, 164 insertions(+), 3 deletions(-)
+
+diff --git a/include/vlc/libvlc_media_player.h b/include/vlc/libvlc_media_player.h
+index f8e78f4..8c425da 100644
+--- a/include/vlc/libvlc_media_player.h
++++ b/include/vlc/libvlc_media_player.h
+@@ -590,6 +590,34 @@ LIBVLC_API void *libvlc_media_player_get_hwnd ( libvlc_media_player_t *p_mi );
+ LIBVLC_API void libvlc_media_player_set_android_context( libvlc_media_player_t *p_mi,
+                                                          void *p_awindow_handler );
+ 
++/**
++ * The part of the next subtitles buffer that has anything on it, in its pixels;
++ * all 0 when there is none. Called just before the buffer is queued.
++ */
++typedef void (*libvlc_android_subtitles_region_cb)( void *p_opaque, int i_left,
++                                                    int i_top, int i_right,
++                                                    int i_bottom );
++
++/**
++ * Have MediaCodec draw straight into ANativeWindows of the application's own
++ * (an AImageReader's, for one), with no Java object. Pictures MediaCodec does
++ * not decode go to the callbacks of libvlc_video_set_callbacks(), which must be
++ * called first.
++ *
++ * \param p_mi the media player
++ * \param p_video ANativeWindow for the video, or NULL for the callbacks alone.
++ *        It must outlive the playback.
++ * \param p_subtitles ANativeWindow for the subtitles, RGBA, the size of the
++ *        video: a buffer is queued only when they change
++ * \param region called before each buffer of p_subtitles, or NULL
++ * \param p_opaque for region
++ */
++LIBVLC_API void libvlc_media_player_set_android_windows( libvlc_media_player_t *p_mi,
++                                                         void *p_video,
++                                                         void *p_subtitles,
++                                                         libvlc_android_subtitles_region_cb region,
++                                                         void *p_opaque );
++
+ /**
+  * Set the EFL Evas Object.
+  *
+diff --git a/lib/libvlc.sym b/lib/libvlc.sym
+index 02276b6..df9dd99 100644
+--- a/lib/libvlc.sym
++++ b/lib/libvlc.sym
+@@ -188,6 +188,7 @@ libvlc_media_player_release
+ libvlc_media_player_retain
+ libvlc_media_player_set_agl
+ libvlc_media_player_set_android_context
++libvlc_media_player_set_android_windows
+ libvlc_media_player_set_chapter
+ libvlc_media_player_set_equalizer
+ libvlc_media_player_set_hwnd
+diff --git a/lib/media_player.c b/lib/media_player.c
+index 0fd04c5..e22514d 100644
+--- a/lib/media_player.c
++++ b/lib/media_player.c
+@@ -663,6 +663,10 @@ libvlc_media_player_new( libvlc_instance_t *instance )
+ #endif
+ #ifdef __ANDROID__
+     var_Create (mp, "drawable-androidwindow", VLC_VAR_ADDRESS);
++    var_Create (mp, "drawable-anw-video", VLC_VAR_ADDRESS);
++    var_Create (mp, "drawable-anw-subtitles", VLC_VAR_ADDRESS);
++    var_Create (mp, "drawable-anw-region", VLC_VAR_ADDRESS);
++    var_Create (mp, "drawable-anw-opaque", VLC_VAR_ADDRESS);
+ #endif
+ #ifdef HAVE_EVAS
+     var_Create (mp, "drawable-evasobject", VLC_VAR_ADDRESS);
+@@ -1283,6 +1287,30 @@ void libvlc_media_player_set_android_context( libvlc_media_player_t *p_mi,
+ #endif
+ }
+ 
++/**************************************************************************
++ * set_android_windows
++ **************************************************************************/
++void libvlc_media_player_set_android_windows( libvlc_media_player_t *p_mi,
++                                              void *p_video,
++                                              void *p_subtitles,
++                                              libvlc_android_subtitles_region_cb region,
++                                              void *p_opaque )
++{
++    assert (p_mi != NULL);
++#ifdef __ANDROID__
++    var_SetAddress (p_mi, "drawable-anw-video", p_video);
++    var_SetAddress (p_mi, "drawable-anw-subtitles", p_subtitles);
++    var_SetAddress (p_mi, "drawable-anw-region", region);
++    var_SetAddress (p_mi, "drawable-anw-opaque", p_opaque);
++    /* What MediaCodec cannot draw itself still goes to the callbacks */
++    var_SetString (p_mi, "vout", p_video ? "android-opaque,vmem" : "vmem");
++    var_SetString (p_mi, "window", p_video ? "any" : "none");
++#else
++    (void) p_video; (void) p_subtitles; (void) region; (void) p_opaque;
++    libvlc_printerr ("can't set android windows: ANDROID build required");
++#endif
++}
++
+ /**************************************************************************
+  * set_evas_object
+  **************************************************************************/
+diff --git a/modules/codec/omxil/mediacodec.c b/modules/codec/omxil/mediacodec.c
+index e0b959c..2579c7e 100644
+--- a/modules/codec/omxil/mediacodec.c
++++ b/modules/codec/omxil/mediacodec.c
+@@ -473,7 +473,7 @@ static int UpdateVout(decoder_t *p_dec)
+ 
+     assert(p_dummy_hwpic->p_sys);
+     assert(p_dummy_hwpic->p_sys->hw.p_surface);
+-    assert(p_dummy_hwpic->p_sys->hw.p_jsurface);
++    /* No p_jsurface for an application's ANativeWindow */
+ 
+     p_sys->video.p_surface = p_dummy_hwpic->p_sys->hw.p_surface;
+     p_sys->video.p_jsurface = p_dummy_hwpic->p_sys->hw.p_jsurface;
+@@ -742,7 +742,11 @@ static int OpenDecoder(vlc_object_t *p_this, pf_MediaCodecApi_init pf_init)
+         p_sys->video.i_input_height =
+         p_dec->fmt_out.video.i_visible_height = p_dec->fmt_out.video.i_height;
+ 
+-        if (var_InheritBool(p_dec, CFG_PREFIX "dr"))
++        /* MediaCodec rotates by a transform on the surface's buffers, which the
++         * consumer of an application's ANativeWindow is not told of. */
++        if (var_InheritBool(p_dec, CFG_PREFIX "dr")
++         && (p_dec->fmt_in.video.orientation == ORIENT_NORMAL
++          || var_InheritAddress(p_dec, "drawable-anw-video") == NULL))
+         {
+             /* Direct rendering: Request a valid OPAQUE Vout in order to get
+              * the surface attached to it */
+diff --git a/modules/codec/omxil/mediacodec_jni.c b/modules/codec/omxil/mediacodec_jni.c
+index a9721c1..66ef1e1 100644
+--- a/modules/codec/omxil/mediacodec_jni.c
++++ b/modules/codec/omxil/mediacodec_jni.c
+@@ -632,6 +632,11 @@ static int Start(mc_api *api, union mc_api_args *p_args)
+                                                  jmime,
+                                                  p_args->video.i_width,
+                                                  p_args->video.i_height);
++        if (p_args->video.p_surface && !p_args->video.p_jsurface)
++        {
++            msg_Err(api->p_obj, "an ANativeWindow alone needs the NDK's MediaCodec");
++            goto error;
++        }
+         jsurface = p_args->video.p_jsurface;
+         b_direct_rendering = !!jsurface;
+ 
+diff --git a/modules/video_output/android/display.c b/modules/video_output/android/display.c
+index 25cef43..a5cee10 100644
+--- a/modules/video_output/android/display.c
++++ b/modules/video_output/android/display.c
+@@ -135,6 +135,7 @@ struct vout_display_sys_t
+     buffer_bounds *p_sub_buffer_bounds;
+     int64_t i_sub_last_order;
+     ARect sub_last_region;
++    ARect sub_region; /* of the picture locked */
+ 
+     bool b_has_subpictures;
+ 
+@@ -765,6 +766,10 @@ static void ClearSurface(vout_display_t *vd)
+ {
+     vout_display_sys_t *sys = vd->sys;
+ 
++    /* The application keeps the last picture, or drops it, as it likes */
++    if (AWindowHandler_isNative(sys->p_awh))
++        return;
++
+     if (sys->p_window->b_opaque)
+     {
+         /* Clear the surface to black with OpenGL ES 2 */
+@@ -1031,6 +1036,7 @@ static void SubpicturePrepare(vout_display_t *vd, subpicture_t *subpicture)
+     ARect memset_bounds;
+ 
+     SubtitleRegionToBounds(subpicture, &memset_bounds);
++    sys->sub_region = memset_bounds;
+ 
+     if( subpicture )
+     {
+@@ -1113,7 +1119,9 @@ static void Prepare(vout_display_t *vd, picture_t *picture,
+             sys->b_has_subpictures = false;
+         }
+     }
+-    if (sys->p_window->b_opaque
++    /* An application's window has no compositor behind it to hold a picture
++     * until its date: it is released from Display, on time. */
++    if (sys->p_window->b_opaque && !AWindowHandler_isNative(sys->p_awh)
+      && AndroidOpaquePicture_CanReleaseAtTime(picture->p_sys))
+     {
+         vlc_tick_t now = mdate();
+@@ -1132,6 +1140,15 @@ static void Display(vout_display_t *vd, picture_t *picture,
+ {
+     vout_display_sys_t *sys = vd->sys;
+ 
++    /* Whoever draws the two together finds a picture's subtitles there already */
++    if (sys->p_sub_pic && AWindowHandler_isNative(sys->p_awh)
++     && sys->p_sub_pic->p_sys->b_locked)
++    {
++        AWindowHandler_setSubtitlesRegion(sys->p_awh, &sys->sub_region);
++        AndroidWindow_UnlockPicture(sys, sys->p_sub_window, sys->p_sub_pic,
++                                    true);
++    }
++
+     if (sys->p_window->b_opaque)
+         AndroidOpaquePicture_Release(picture->p_sys, true);
+     else
+diff --git a/modules/video_output/android/utils.c b/modules/video_output/android/utils.c
+index 77443b0..599b6d1 100644
+--- a/modules/video_output/android/utils.c
++++ b/modules/video_output/android/utils.c
+@@ -41,6 +41,11 @@ struct AWindowHandler
+         ANativeWindow *p_anw;
+     } views[AWindow_Max];
+ 
++    bool b_native;
++    ANativeWindow *p_native[AWindow_Max]; /* the application's */
++    void (*pf_region)(void *, int, int, int, int);
++    void *p_region_opaque;
++
+     void *p_anw_dl;
+     ptr_ANativeWindow_fromSurface pf_winFromSurface;
+     ptr_ANativeWindow_release pf_winRelease;
+@@ -508,6 +513,25 @@ AWindowHandler_new(vout_window_t *wnd, awh_events_t *p_events)
+ #define AWINDOW_REGISTER_FLAGS_HAS_VIDEO_LAYOUT_LISTENER 0x2
+ 
+     AWindowHandler *p_awh;
++    ANativeWindow *p_video = var_InheritAddress(wnd, ANW_VIDEO_VAR);
++    if (p_video != NULL)
++    {
++        p_awh = calloc(1, sizeof(AWindowHandler));
++        if (!p_awh)
++            return NULL;
++        p_awh->wnd = wnd;
++        p_awh->event.cb = *p_events;
++        p_awh->b_native = true;
++        p_awh->p_native[AWindow_Video] = p_video;
++        p_awh->p_native[AWindow_Subtitles] =
++            var_InheritAddress(wnd, ANW_SUBTITLES_VAR);
++        p_awh->pf_region = var_InheritAddress(wnd, ANW_REGION_VAR);
++        p_awh->p_region_opaque = var_InheritAddress(wnd, ANW_OPAQUE_VAR);
++        p_awh->b_has_video_layout_listener = true;
++        LoadNativeWindowAPI(p_awh);
++        return p_awh;
++    }
++
+     JNIEnv *p_env;
+     JavaVM *p_jvm = var_InheritAddress(wnd, "android-jvm");
+     jobject jobj = var_InheritAddress(wnd, "drawable-androidwindow");
+@@ -593,6 +617,14 @@ AWindowHandler_releaseANativeWindowEnv(AWindowHandler *p_awh, JNIEnv *p_env,
+ void
+ AWindowHandler_destroy(AWindowHandler *p_awh)
+ {
++    if (p_awh->b_native)
++    {
++        if (p_awh->p_anw_dl)
++            dlclose(p_awh->p_anw_dl);
++        free(p_awh);
++        return;
++    }
++
+     JNIEnv *p_env = AWindowHandler_getEnv(p_awh);
+ 
+     if (p_env)
+@@ -649,6 +681,9 @@ AWindowHandler_getANativeWindow(AWindowHandler *p_awh, enum AWindow_ID id)
+ 
+     JNIEnv *p_env;
+ 
++    if (p_awh->b_native)
++        return p_awh->p_native[id];
++
+     if (p_awh->views[id].p_anw)
+         return p_awh->views[id].p_anw;
+ 
+@@ -670,6 +705,9 @@ AWindowHandler_getSurface(AWindowHandler *p_awh, enum AWindow_ID id)
+ {
+     assert(id < AWindow_Max);
+ 
++    if (p_awh->b_native)
++        return NULL;
++
+     if (p_awh->views[id].jsurface)
+         return p_awh->views[id].jsurface;
+ 
+@@ -681,6 +719,9 @@ AWindowHandler_getSurface(AWindowHandler *p_awh, enum AWindow_ID id)
+ void AWindowHandler_releaseANativeWindow(AWindowHandler *p_awh,
+                                          enum AWindow_ID id)
+ {
++    if (p_awh->b_native)
++        return;
++
+     JNIEnv *p_env = AWindowHandler_getEnv(p_awh);
+     if (p_env)
+         AWindowHandler_releaseANativeWindowEnv(p_awh, p_env, id);
+@@ -713,6 +754,20 @@ AndroidNativeWindow_onWindowSize(JNIEnv* env, jobject clazz, jlong handle,
+         p_awh->event.cb.on_new_window_size(p_awh->wnd, width, height);
+ }
+ 
++bool
++AWindowHandler_isNative(AWindowHandler *p_awh)
++{
++    return p_awh->b_native;
++}
++
++void
++AWindowHandler_setSubtitlesRegion(AWindowHandler *p_awh, const ARect *p_region)
++{
++    if (p_awh->pf_region)
++        p_awh->pf_region(p_awh->p_region_opaque, p_region->left, p_region->top,
++                         p_region->right, p_region->bottom);
++}
++
+ bool
+ AWindowHandler_canSetVideoLayout(AWindowHandler *p_awh)
+ {
+@@ -726,6 +781,9 @@ AWindowHandler_setVideoLayout(AWindowHandler *p_awh,
+                               int i_sar_num, int i_sar_den)
+ {
+     assert(p_awh->b_has_video_layout_listener);
++    if (p_awh->b_native)
++        return VLC_SUCCESS;
++
+     JNIEnv *p_env = AWindowHandler_getEnv(p_awh);
+     if (!p_env)
+         return VLC_EGENERIC;
+diff --git a/modules/video_output/android/utils.h b/modules/video_output/android/utils.h
+index ccc802b..73ab50f 100644
+--- a/modules/video_output/android/utils.h
++++ b/modules/video_output/android/utils.h
+@@ -35,6 +35,13 @@
+ 
+ typedef struct AWindowHandler AWindowHandler;
+ 
++/* ANativeWindows given by the application, instead of an AWindow Java object
++ * (libvlc_media_player_set_android_windows()) */
++#define ANW_VIDEO_VAR "drawable-anw-video"
++#define ANW_SUBTITLES_VAR "drawable-anw-subtitles"
++#define ANW_REGION_VAR "drawable-anw-region"
++#define ANW_OPAQUE_VAR "drawable-anw-opaque"
++
+ enum AWindow_ID {
+     AWindow_Video,
+     AWindow_Subtitles,
+@@ -151,6 +158,19 @@ ANativeWindow *AWindowHandler_getANativeWindow(AWindowHandler *p_awh,
+ void AWindowHandler_releaseANativeWindow(AWindowHandler *p_awh,
+                                          enum AWindow_ID id);
+ 
++/**
++ * Whether the application gave its own ANativeWindows: there is no Java side,
++ * and what consumes them takes a picture as soon as it is queued.
++ */
++bool AWindowHandler_isNative(AWindowHandler *p_awh);
++
++/**
++ * Tell the application what part of the next subtitles buffer has anything on
++ * it. Only for its own ANativeWindows.
++ */
++void AWindowHandler_setSubtitlesRegion(AWindowHandler *p_awh,
++                                       const ARect *p_region);
++
+ /**
+  * Returns true if the video layout can be changed
+  */

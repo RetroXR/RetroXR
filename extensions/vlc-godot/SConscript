@@ -49,14 +49,19 @@ if is_linux:
 
 if is_android:
     env.Append(CXXFLAGS=['-std=c++20'])
-    # libVLC 3.x arm64: the monolithic libvlc.so (core + all plugins, extracted
-    # from the LibVLC Android AAR org.videolan.android:libvlc-all) lives in the
-    # shipped output dir and is bundled into the APK via the .gdextension
+    # libVLC 3.x arm64: the monolithic libvlc.so (core + all plugins, our own
+    # build of it: Tools/build_libvlc_android.sh) lives in the shipped output
+    # dir and is bundled into the APK via the .gdextension
     # [dependencies]; link the extension against that same copy (no duplicate).
     # Keep the '#': it anchors the path to the SConstruct dir. Stripped, it
     # resolves from the Temp variant dir and lands on vlc-godot/RetroXR/...
     env.Append(LIBPATH=[output_dir])
     env.Append(LIBS=['vlc'])
+    # SurfaceVideo: the decoder's GPU buffers, and a GL context to draw them with. They need
+    # Android 8 and godot-cpp asks for 7; the app itself asks for 10 (export_presets.cfg).
+    env.Append(LIBS=['EGL', 'GLESv3', 'mediandk', 'android', 'vulkan'])
+    for flags in ('CCFLAGS', 'LINKFLAGS'):
+        env[flags] = [str(f).replace('-linux-android24', '-linux-android29') for f in env[flags]]
 
 if is_macos:
     # VideoLAN's universal libVLC, fetched into macos/ beside the output by

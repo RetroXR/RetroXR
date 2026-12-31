@@ -252,6 +252,21 @@ static func with_symbols(base: Font) -> Font:
 	return fv
 
 
+## The same with spaces as wide as the menu font's at this size: the names of a list whose rows are each in a font of
+## their own then start in one line, as the room for the tick is made of spaces.
+static func with_symbols_at(base: Font, size: int) -> Font:
+	var key := "%d at %d" % [base.get_instance_id(), size]
+	if not _wrapped.has(key):
+		var fv := FontVariation.new()
+		fv.base_font = base
+		fv.fallbacks = _glyph_fallbacks()
+		var widths: Array = [symbols(), base].map(func(f: Font) -> float:
+			return f.get_string_size(" ".repeat(20), HORIZONTAL_ALIGNMENT_LEFT, -1, size).x / 20.0)
+		fv.spacing_space = roundi(widths[0] - widths[1])
+		_wrapped[key] = fv
+	return _wrapped[key]
+
+
 ## The font region_flag() strings must be drawn in. Its glyphs are colour
 ## bitmaps at one embedded size, scaled to the label's font size — which is why
 ## its import keeps embedded bitmaps and generates mipmaps.

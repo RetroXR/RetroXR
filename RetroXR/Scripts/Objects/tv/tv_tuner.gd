@@ -374,6 +374,11 @@ func picture_texture() -> Texture2D:
 	return _vlc.get_texture() as Texture2D
 
 
+## Counts up with each new picture (TvDisplay._picture).
+func get_picture_count() -> int:
+	return _vlc.get_frame_count() if _vlc != null else TvDisplay.UNCOUNTED
+
+
 ## Snow, for every state that has no picture. The set installs this one directly:
 ## static is generated across the whole tube whatever shape a picture would have
 ## been, so there is nothing for it to sample and nothing to fit.

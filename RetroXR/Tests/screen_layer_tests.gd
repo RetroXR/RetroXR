@@ -20,6 +20,8 @@ class FakeHost extends Node3D:
 func _ready() -> void:
 	suite_tag = "screen_layer"
 	_sums()
+	_in_view()
+	await _redraws()
 	_eyes()
 	_corners()
 	_masks()
@@ -105,6 +107,73 @@ func _steps() -> void:
 	_eq(ScreenLayer.pixels_at(glass, near, far, per, 2.0, 0), made[0], "steps/a picture whose size is not known keeps the whole of it")
 	for path: String in ScreenLayer.REACH:
 		_ok(ResourceLoader.exists(path), "steps/%s is a shader" % path.get_file())
+
+
+## Which screens the player can see: by the eyes' own views, with a little to spare.
+func _in_view() -> void:
+	var p := Projection.create_perspective(90.0, 1.0, 0.05, 100.0)
+	var views := [[Transform3D(Basis(), Vector3(-0.03, 0, 0)), p], [Transform3D(Basis(), Vector3(0.03, 0, 0)), p]]
+	var tv := Vector2(0.4, 0.3)
+	_ok(ScreenLayer.in_view(views, Transform3D(Basis(), Vector3(0, 0, -1.2)), tv), "view/a set in front is seen")
+	_ok(not ScreenLayer.in_view(views, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, 1.2)), tv), "view/one behind is not")
+	_ok(not ScreenLayer.in_view(views, Transform3D(Basis(), Vector3(2.5, 0, -1.2)), tv), "view/nor one well to the side")
+	_ok(not ScreenLayer.in_view(views, Transform3D(Basis(), Vector3(0, -2.5, -1.2)), tv), "view/nor one at the feet")
+	_ok(ScreenLayer.in_view(views, Transform3D(Basis(), Vector3(1.35, 0, -1.2)), tv), "view/one with an edge in it is")
+	_ok(ScreenLayer.in_view(views, Transform3D(Basis(), Vector3(1.6, 0, -1.2)), tv), "view/and one a turn of the head would bring in this frame")
+	_ok(ScreenLayer.in_view(views, Transform3D(Basis(), Vector3(0, 0, -0.1)), Vector2(4, 3)), "view/one so near that every corner is out of it is seen")
+	_ok(ScreenLayer.in_view([], Transform3D(), tv), "view/with nothing to look through it counts as seen")
+
+
+## When a layer's picture is drawn again: with its glass, the eye or the time, and never out of sight.
+func _redraws() -> void:
+	var node := ScreenLayer.new()
+	add_child(node)
+	node.set_process(false)
+	var eye := Camera3D.new()
+	add_child(eye)
+	var s := ScreenLayer.Slot.new()
+	s.offer = ScreenLayer.Offer.new()
+	s.size = Vector2(0.4, 0.3)
+	s.layer = Node3D.new()
+	node.add_child(s.layer)
+	s.layer.position = Vector3(0, 0, -1.2)
+	var views := [[Transform3D(), Projection.create_perspective(90.0, 1.0, 0.05, 100.0)]]
+	var draws := func() -> bool: return node._must_draw(s, eye, views)
+	s.drawn = ScreenLayer.SETTLE_FRAMES
+	s.layer.position.z = 1.2
+	_ok(draws.call(), "redraw/a new layer is drawn wherever it is, or its hole would open on nothing")
+	s.drawn += 1
+	_ok(not draws.call(), "redraw/then not while it is behind the player")
+	s.layer.position.z = -1.2
+	_ok(draws.call() and draws.call(), "redraw/a screen that says nothing of its picture is drawn every frame")
+	var glass := [1]
+	s.offer.stamp = func() -> Variant: return glass[0]
+	_ok(draws.call(), "redraw/one that does is drawn once")
+	_ok(not draws.call() and not draws.call(), "redraw/and not again while its glass is the same")
+	glass[0] = 2
+	_ok(draws.call() and not draws.call(), "redraw/a new picture draws it once more")
+	eye.position.x = 0.005
+	_ok(not draws.call(), "redraw/a head that only sways does not")
+	eye.position.x = 0.02
+	_ok(draws.call() and not draws.call(), "redraw/one that moves does")
+	s.layer.rotation.y = 0.1
+	_ok(draws.call() and not draws.call(), "redraw/so does a set that is turned")
+	OS.delay_msec(ScreenLayer.REFRESH_MSEC + 5)
+	_ok(draws.call() and not draws.call(), "redraw/and the room's light, ten times a second")
+	s.layer.position.z = 1.2
+	_ok(not draws.call(), "redraw/turned away from, it rests")
+	s.layer.position.z = -1.2
+	_ok(draws.call(), "redraw/and is drawn the moment it is seen again")
+	glass[0] = null
+	_ok(draws.call() and draws.call(), "redraw/a glass that never keeps still is drawn every frame")
+	glass[0] = 3
+	draws.call()
+	ScreenLayer.redraw_all = true
+	_ok(draws.call(), "redraw/the measuring switch draws every frame")
+	ScreenLayer.redraw_all = false
+	eye.queue_free()
+	node.queue_free()
+	await get_tree().process_frame
 
 
 func _eyes() -> void:
@@ -261,10 +330,10 @@ func _made_again(node: ScreenLayer, was: ScreenLayer.Slot, model: RetroSystemMod
 	var screen: MeshInstance3D = model.get("_screen")
 	var worn := screen.layers
 	for i in ScreenLayer.SETTLE_FRAMES - 1:
-		node._follow(now, eye)
+		node._follow(now, eye, [])
 	_ok(node._slots.has(was) and was.hole.visible and not now.hole.visible, "again/the old one is on show until the new one is drawn")
 	_ok(ScreenLayer.report(screen).begins_with("464"), "again/which the menu still names")
-	node._follow(now, eye)
+	node._follow(now, eye, [])
 	_ok(ScreenLayer.report(screen).begins_with("656"), "again/then it names the new one")
 	_ok(node._slots == [now] and now.hole.visible and now.before == null and was.hole.is_queued_for_deletion(), "again/and then gives way")
 	_ok(now.offer.layers == (512 | ScreenLayer.EYE_ONLY) and screen.layers == worn, "again/the screen's own layers are still remembered")

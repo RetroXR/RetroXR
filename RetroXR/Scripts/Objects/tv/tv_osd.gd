@@ -249,6 +249,11 @@ func _refresh_osd_texture(text: String) -> void:
 	route()
 
 
+## Whether there is anything of the OSD's on the glass.
+func showing() -> bool:
+	return _label.text != "" or _vol_label.text != "" or guide.visible
+
+
 ## Route the OSD to the screen shader when one is active (our CRT wrapper or
 ## the VCR's VHS material), else to the fallback Label3Ds. Both the corner OSD
 ## and the volume bars share the same OSD viewport texture.

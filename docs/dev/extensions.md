@@ -73,6 +73,56 @@ deploying to `RetroXR/<name>/`). Build each **from its own directory** (each has
   runtime needs `vlc-libs`). HEVC works out of the box via VLC's system plugin dir — no plugin
   bundling on Linux. Output: `RetroXR/vlc-godot/libvlc_godot.linux.template_{debug,release}.x86_64.so`.
 
+  **How a picture reaches the texture.** Whatever decodes it, the YUV planes are turned into RGBA by the GPU
+  (`YuvToRgba`, a compute shader; its SPIR-V is written by `tools/compile_shaders.py`), not by libVLC on the CPU, which
+  is left for a rarer pixel format and where there is no RenderingDevice (headless). The matrix is ours
+  (`YuvMatrix.hpp`): BT.709 for HD, BT.601 below, unless the stream says otherwise.
+
+  **On a Quest the headset's decoder draws into the texture itself** (`SurfaceVideo`): MediaCodec writes to an
+  `AImageReader`'s buffers, a thread with a GL context of its own converts them and lays the subtitles on top, into
+  images on Godot's Vulkan device. What has no hardware decoder (AV1, MPEG-2) comes through memory, decoded in software.
+  - **`GetTexture()` is then a different object for each picture**: read it every frame, never keep it, and never
+    `get_image()` it. `TVDisplay` counts them as one moving picture by their source (`av_tests`
+    `display/a new texture for every frame is still one picture`), or the phosphor starts over on each.
+  - The Quest's GL driver converts every video as BT.601, so the shader samples the raw YUV
+    (`GL_EXT_YUV_target`) and applies our matrix.
+  - Vulkan handles come from `RenderingDevice.get_driver_resource` on the RENDER thread only.
+  - `set_hardware_decoding`, `set_gpu_conversion` and `set_direct_rendering` switch each step off, for comparing.
+
+  **On Windows the graphics card decodes what is HD** (1280 wide or more, or over 576 lines; 2026-12-31): Direct3D 11, else
+  DXVA2, else software, one after the other as libVLC proposes them to `CbFormat`. The pictures come back through memory
+  (NV12, or 10-bit `I0AL`) and `YuvToRgba` converts them; why not straight into the texture, and why small videos stay in
+  software, is performance.md, "Videos on a PC's graphics card".
+  - `libvlc_video_set_callbacks` switches the card's decoder off; the media option `:avcodec-hw=any` puts it back.
+  - **libVLC 3 blends subtitles onto the picture before it leaves the card, and cannot blend there: they vanish without a
+    word.** Our own libVLC module (`vlc-module/retroxr_subtitles.c`, `Tools/build_vlc_module_windows.sh`, shipped as
+    `plugins/video_filter/libretroxr_subtitles_plugin.dll`) takes them instead, and `CardSubtitles` draws them with libVLC's
+    own blender once the planes are in memory. It fits any 3.0.x and nothing else: build it again when libVLC moves past that. Missing, the
+    video is decoded in software and the log says why.
+  - A picture is asked for at the size it is stored (1920 x 1088) and cropped by our shader, or libVLC copies it once more.
+  - A video filmed turned (a phone's) stays in software, where libVLC turns it.
+  - `XENU_VLC_LOG=1` puts all libVLC says on stderr (not on Android, where logcat has it); `XENU_VLC_HW=dxva2` (or `d3d11va`,
+    `none`) tries one decoder.
+  - Linux and macOS decode in software, as before.
+
+  **A player whose stop takes over two seconds is abandoned** (`Shutdown`), and let go of once it is through. A video with
+  subtitles stopped in the first moments is one: libVLC's subtitle decoder waits up to six seconds for a video output that
+  is gone. Every exit after such a one crashed until 2026-12-31, the list of them being destroyed after the engine
+  (`vlc_decode_probe --only=subs_text --cycles=6`, which must exit 0).
+
+  **`RetroXR/vlc-godot/libvlc.so` (the Quest's) is OUR build, not the AAR's**: the AAR's never uses the hardware decoder
+  for an app that takes the pictures itself, and draws no text subtitle. `docs/patches/libvlc-android/` has the changes and
+  why, `Tools/build_libvlc_android.sh` builds it (Linux or WSL). A newer libVLC means moving both.
+
+  **Text subtitles** (OPTIONS > General > Subtitles, `SubtitleStyle`, `AppPrefs.subtitle_font` / `subtitle_size`): libVLC
+  draws them with a font of the system's, one family per style and platform. Its text renderer reads the options of the
+  libVLC INSTANCE and never a media's, so `Open()` builds a new instance after a change: it applies from the next video.
+  A DVD's subtitles are pictures and an .ass file has styles of its own; neither changes. Windows needs the `text_renderer`
+  plugin and the text decoders beside it (added 2026-12-30: until then it drew no text subtitle).
+
+  `DevTools/av/vlc_decode_probe` (windowed; Quest recipe in its header) checks all of it against known pictures;
+  `subtitle_tests` the option.
+
 - **godot-pdfium** — `PDFRenderer` (opens a PDF, renders a page to a Godot `Image`), backed by
   the bblanchon/pdfium-binaries `libpdfium`. Every platform's prebuilt is committed, so a fresh
   clone needs no fetch; `Tools/download/download_pdfium.sh` refreshes them when you do (it replaced the

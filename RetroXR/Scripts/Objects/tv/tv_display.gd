@@ -85,6 +85,26 @@ var _crt_overrides: Dictionary = {}
 ## The texture currently being sampled onto the glass.
 var _crt_source_tex: Texture2D = null
 
+## Whose picture that is and its size. A core or a video decoder that draws on the GPU hands over every
+## frame in a texture of its own: only another source, or another size, is another picture.
+var _sampled_from: int = 0
+var _sampled_size := Vector2.ZERO
+
+## The count of the picture on the glass (a source's `get_picture_count`), or UNCOUNTED for a source that keeps none.
+var _picture := UNCOUNTED
+const UNCOUNTED := -1
+
+## The display shaders that draw the same thing until something is written to them: no TIME (ScreenLayer).
+const STILL_SHADERS := ["res://Shaders/crt_effect_mobile.gdshader", "res://Shaders/screen_window_mobile.gdshader"]
+
+## An afterglow this many frames old is gone (0.3 a frame: under 1%).
+const TRAIL_FRAMES := 4
+## The picture the phosphor was last run for, and the frame that was on. NO_PICTURE once the source is another: two of
+## them can be at the same count.
+var _phosphor_picture := NO_PICTURE
+const NO_PICTURE := -2
+var _phosphor_frame := -TRAIL_FRAMES
+
 ## Phosphor ping-pong: which of the two viewports is being written this frame.
 var _phosphor_write_a: bool = true
 
@@ -177,7 +197,7 @@ func update_screen_source() -> void:
 	if _tv.is_on() and _tv.showing_broadcast() and _tv.tuner() != null:
 		var tex := _tv.tuner().picture_texture()
 		if tex != null:
-			_show_sampled(_crt_screen_material(), tex)
+			_show_sampled(_crt_screen_material(), tex, _tv.tuner())
 			return
 		var snow := _tv.tuner().static_material()
 		if _tv.screen_mesh().get_surface_override_material(0) != snow:
@@ -327,14 +347,16 @@ func _pull_from_selected() -> bool:
 		mat = _stereo_screen_material()
 	else:
 		mat = _crt_screen_material()
-	_show_sampled(mat, tex)
+	_show_sampled(mat, tex, host)
 	return true
 
 
 ## Install one of the set's own materials and point it at a texture. The one place
 ## a picture reaches the glass, whether it came from a machine, a deck, or the
 ## set's own no-signal screen.
-func _show_sampled(mat: ShaderMaterial, tex: Texture2D) -> void:
+func _show_sampled(mat: ShaderMaterial, tex: Texture2D, source: Object = null) -> void:
+	# The set's own flat blue is one picture for good.
+	_picture = 0 if source == null else (int(source.call("get_picture_count")) if source.has_method("get_picture_count") else UNCOUNTED)
 	if _tv.screen_mesh().get_surface_override_material(0) != mat:
 		drop_sampled()
 		_paint(mat)
@@ -347,8 +369,16 @@ func _show_sampled(mat: ShaderMaterial, tex: Texture2D) -> void:
 	if current == tex:
 		return
 	mat.set_shader_parameter("source_tex", tex)
+	var from := source.get_instance_id() if source != null else 0
+	if from != 0 and from == _sampled_from and tex.get_size() == _sampled_size and current != null:
+		if on_crt:
+			_crt_source_tex = tex
+		return
+	_sampled_from = from
+	_sampled_size = tex.get_size()
 	# A different picture: the afterglow of the last one is not this one's history.
 	_phosphor_fresh = 2
+	_phosphor_picture = NO_PICTURE
 	# The fit does not survive a new source, and the scanline count is derived
 	# from the source's own resolution.
 	apply_aspect()
@@ -394,8 +424,10 @@ func _is_sampling_material(mat: Material) -> bool:
 ## which renders as a white panel, not a blue one.
 func drop_sampled() -> void:
 	_crt_source_tex = null
+	_sampled_from = 0
 	_crt_derived_key = []
 	_phosphor_fresh = 2
+	_phosphor_picture = NO_PICTURE
 
 
 ## One material per stage shader a source has asked for, kept because the uniforms
@@ -436,6 +468,10 @@ func _stereo_screen_material() -> ShaderMaterial:
 ## shaders keep sampling their source directly — three more ping-pong pairs isn't
 ## worth it for a tape deck that has its own artefacts and for a handheld panel
 ## that isn't a tube in the first place.
+##
+## A source that counts its pictures has this run once a picture, not once a frame: a 1080p film's passes cost a Quest 3
+## 0.45 ms a frame. The trail it leaves is then the mean of what it would have been over the frames the picture is up
+## (trail_over), and a picture that stays up longer than a trail lasts is handed over as it is.
 func update_phosphor() -> void:
 	if _crt_material == null or _crt_source_tex == null:
 		return
@@ -443,8 +479,18 @@ func update_phosphor() -> void:
 		return
 
 	var amount: float = float(_crt_params.get("crt_persistence", 0.0))
-	if not _tv.crt_enabled or amount <= 0.001:
-		# Hand the raw picture back so turning persistence off is a true bypass.
+	var frame := Engine.get_process_frames()
+	var since := frame - _phosphor_frame
+	var counted := _picture != UNCOUNTED
+	var again := counted and _picture == _phosphor_picture
+	if again and since < TRAIL_FRAMES:
+		_crt_material.set_shader_parameter("source_tex", _phosphor_shown().get_texture())
+		return
+	if not _tv.crt_enabled or amount <= 0.001 or again or not ScreenLayer.sees(_tv.screen_mesh()):
+		# Hand the raw picture back so turning persistence off is a true bypass. For a set nobody looks at too: whatever
+		# else reads its glass (another camera) still has the picture.
+		if not again:
+			_phosphor_fresh = 2    # the pair have missed one: what they hold is no longer the picture before
 		if _crt_material.get_shader_parameter("source_tex") != _crt_source_tex:
 			_crt_material.set_shader_parameter("source_tex", _crt_source_tex)
 		return
@@ -470,13 +516,39 @@ func update_phosphor() -> void:
 	else:
 		pm.set_shader_parameter("prev", read.get_texture())
 	# Red decays slowest, blue fastest, so the afterglow goes warm as it fades.
-	pm.set_shader_parameter("decay", Vector3(amount, amount * 0.85, amount * 0.7))
+	var up := clampi(since, 1, TRAIL_FRAMES) if counted else 1
+	pm.set_shader_parameter("decay", Vector3(trail_over(amount, up), trail_over(amount * 0.85, up), trail_over(amount * 0.7, up)))
 	# UPDATE_ONCE re-armed every frame, never UPDATE_ALWAYS — an ALWAYS render
 	# target hangs headless runs.
 	write.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 	_crt_material.set_shader_parameter("source_tex", write.get_texture())
 	_phosphor_write_a = not _phosphor_write_a
+	_phosphor_picture = _picture
+	_phosphor_frame = frame
+
+
+## The one of the pair last written.
+func _phosphor_shown() -> SubViewport:
+	return _tv.phosphor_b() if _phosphor_write_a else _tv.phosphor_a()
+
+
+## What is left of the picture before, on average over the `frames` the next one is up, when `amount` of it is after one.
+static func trail_over(amount: float, frames: int) -> float:
+	var sum := 0.0
+	for i in frames:
+		sum += pow(amount, i + 1)
+	return sum / maxi(frames, 1)
+
+
+## For ScreenLayer: differs once the glass does, null while it moves by itself (snow, a tape's noise, a source that keeps
+## no count) or carries the OSD.
+func glass_stamp() -> Variant:
+	var mat := _tv.screen_mesh().get_surface_override_material(0) as ShaderMaterial
+	if mat == null or mat.shader == null or _picture == UNCOUNTED or _tv.osd().showing() \
+			or not STILL_SHADERS.has(mat.shader.resource_path):
+		return null
+	return [mat, mat.get_shader_parameter("source_tex"), _picture]
 
 
 ## True when the source ON SCREEN outputs a side-by-side stereo frame (Virtual Boy).

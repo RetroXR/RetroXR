@@ -741,6 +741,8 @@ func _build_audio_and_movement_options(vbox: VBoxContainer) -> void:
 	)
 	vbox.add_child(mic_drop)
 
+	_build_subtitle_options(vbox)
+
 	vbox.add_child(HSeparator.new())
 	MenuStyle.section(vbox, "Movement")
 
@@ -774,6 +776,27 @@ func _build_audio_and_movement_options(vbox: VBoxContainer) -> void:
 		locomotion_mode_changed.emit(AppPrefs.locomotion_teleport)
 	)
 	vbox.add_child(move_drop)
+
+
+## The font and size of text subtitles, on every player.
+func _build_subtitle_options(vbox: VBoxContainer) -> void:
+	vbox.add_child(HSeparator.new())
+	MenuStyle.section(vbox, "Subtitles")
+	var font_id := AppPrefs.subtitle_font if SubtitleStyle.has_font(AppPrefs.subtitle_font) else SubtitleStyle.DEFAULT_FONT
+	var font_drop := VRDropdown.create("Subtitle Font", SubtitleStyle.font_items(), font_id,
+		1, Vector2(260, 52), MenuStyle.MENU_NAME_SIZE)
+	font_drop.item_selected.connect(func(id: Variant) -> void:
+		AppPrefs.set_subtitle_style(str(id), AppPrefs.subtitle_size)
+	)
+	vbox.add_child(font_drop)
+	var size_drop := VRDropdown.create("Subtitle Size", SubtitleStyle.size_items(AppPrefs.subtitle_size),
+		AppPrefs.subtitle_size, 2, Vector2(260, 52), MenuStyle.MENU_NAME_SIZE)
+	size_drop.item_selected.connect(func(id: Variant) -> void:
+		AppPrefs.set_subtitle_style(AppPrefs.subtitle_font, int(id))
+	)
+	vbox.add_child(size_drop)
+	for drop: Control in [font_drop, size_drop]:
+		_explain(drop, "From the next video you start. A DVD's own subtitles are pictures and keep their look.")
 
 
 ## What is drawn over the world: the light-gun crosshair, held-device

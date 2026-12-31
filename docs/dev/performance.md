@@ -552,12 +552,57 @@ Reported from a Quest 3: about 30 cabinets, and with half of them on the room br
 - Giving a player to a cabinet, or taking it away, is under 0.6 ms of the main thread now; the 10-20 ms are on a worker.
 - libVLC wrote its full trace (`-vv`) to logcat in RELEASE Android builds as well, once for each player. Debug builds only now.
 - **Measured on a Quest 3 (2026-12-30, the videos alone, debug build, on the charger):** 30 cabinets on, 0.23 cores busy with none playing and 0.81 with three (0.2 of a core a video); 66 threads against 97; no frame over 20 ms.
-- **libVLC decodes on the CPU on a Quest too**: its log says `using video decoder module "avcodec"`, yuv420p, then a CPU scale to RGBA. The `mediacodec` modules are in `libvlc.so` and are not chosen. Asking for one (a `codec=` media option) has not been tried.
+- libVLC decoded on the CPU on a Quest too when this was measured. The headset's own decoder does it now, and draws straight into the texture: "Videos on a Quest's own decoder".
 - **Switching a cabinet on WAS 105-170 ms of a Quest's main thread (2-3 ms on a PC)**, 4.1 s for 30, with or without a video playing. On a Quest a question to the file system is about a millisecond (a file 0.8-1.0, a folder 1.7, listing a folder 2.8), and `RomLibrary.rom_dirs_for_system("arcade")` asked for seventeen folder names each time it was called, 18 ms, five times and more to find one still. Two changes:
   - **The ROM root is listed, not asked name by name**, and the listing kept while the root's modified time stands (5 s at most: exFAT does not move it; never while it is under 3 s old: the times are whole seconds). Every caller of `rom_dirs_for_system` gains, the game list and the cases too.
   - **The search and the decoding of the still are on a worker** (`ArcadeAttract.load_media` -> `_search` -> `_show_media`; `ask_missing` for the scraper), and a picture's files are looked up once, not twice (`MediaDimensions.find_media`). `start()` returns with the glass still dark; an answer for a cabinet that was switched off, left or asked again is dropped.
   - **Measured on a Quest 3 (2026-12-31, debug build, on the charger, no video playing):** thirty cabinets switched on in 2 ms of the main thread; every game's media known 0.2 s after the first with videos alone and 0.12 s with a 640x480 title each, worst frame meanwhile 16 and 20 ms. `rom_dirs_for_system("arcade")` 18 -> 0.6 ms, finding there is no still 98 -> 10 ms, what is missing 26 -> 3 ms. The headset answered every question about twice as fast in this run as in the one before (a file 0.5 ms, not 0.9), so half of the last three is that. `attract_scale_probe` prints all of it.
 - OWED on a Quest: the frame time in a real room with 0, 1, 3 and 8 videos (Options > "Attract Videos at Once") in one still view.
+
+## Videos on a Quest's own decoder (2026-12-30)
+
+How it works is extensions.md, "vlc-godot". Three ways a picture can go, on a Quest 3, a debug build, on its cable at
+72 fps, 1080p30 with a text subtitle on:
+
+| | app CPU, 1 video | app CPU, 3 videos | app GPU a frame, 1 / 3 videos |
+|---|---|---|---|
+| decoded in software, converted by the GPU | - | 1.24 cores | - |
+| the headset's decoder, through memory (`hw_gpu`) | 0.30 | 0.58 | 1.52 / 2.13 ms |
+| the headset's decoder, straight into the texture (`hw_direct`, what the game does) | 0.26 | 0.40 | 1.32 / 1.53 ms |
+
+- The CPU figures include the app with no video (0.16-0.2). The system's codec service adds the same to both hardware ways.
+- One 1080p30 video is about 0.13 ms of the GPU a headset frame on the direct way, the TV's own drawing not counted.
+- 1080p60: 0.90 / 0.37 / 0.29 cores. A 480p clip costs about the same on all three, so every size takes the direct way.
+- **A silent video's sound costs too little to switch off**: it is decoded and thrown away, and eight at once were 0.57-0.58
+  cores with a sound track and 0.53-0.54 without, half a percent of a core each (three runs, 2026-12-31).
+- `DevTools/av/vlc_decode_probe` measures them (`--legs=`). OWED: off the cable, and in a room.
+
+**A TV showing one was the dearer half** (2026-12-31): its layer and its phosphor were drawn 72 times a second for a film's
+30 pictures, and for a set behind the player too. Now once a picture (below, "Screens on layers of their own"): the TV's own
+share of a 1080p film went from ~0.75 to ~0.12 ms of the GPU a frame, and a playing set out of sight from 0.86 to nothing.
+`DevTools/perf/tv_video_probe`.
+
+## Videos on a PC's graphics card (2026-12-31)
+
+How it works is extensions.md, "vlc-godot". The laptop (Ryzen AI 9 465, RTX 5070, which does the decoding), a debug build at
+72 fps; CPU in cores of the whole process, which is 0.13-0.21 with no video. One run differs from the next by 0.1 or so.
+
+| | software | the card |
+|---|---:|---:|
+| 4 x 1080p30 H.264 | 0.72-0.89 | 0.41-0.46 |
+| 4 x 1080p30 HEVC | 0.71-0.76 | 0.35-0.43 |
+| 4 x 1080p30 AV1 | 0.75-0.94 | 0.40-0.54 |
+| 4 x 720p30 H.264 / HEVC | 0.54 / 0.81 | 0.44 / 0.39 |
+| 4K60 HEVC, 8 / 10 bits | 1.32 / 1.71 | 0.45 / 0.63 |
+| 8 x 480p30 H.264 | 0.44 | 0.51 |
+
+- **Below HD the card is the dearer way** (the last row, and 14 W of the card against 7), so `CbFormat` refuses it there.
+- The card draws more power for it: 12 -> 14 W with four 1080p videos, 8 -> 13 with four 720p ones (6 with none).
+- The first picture is as quick: 70-150 ms on the card, 30-160 in software.
+- **Straight into the texture, as on a Quest, was not built.** libVLC 3 has no way to it, so it would be a second module of
+  ours holding libVLC's private picture layout, plus a copy between two cards on a laptop like this one. What is left to
+  save is about 0.03 cores for a 1080p30 video and 0.25 for 4K60.
+- `vlc_decode_probe -- --legs=sw_gpu,hw_gpu` compares the two. Only this machine has run it: an AMD or Intel card is OWED.
 
 ## The insides of a shut cabinet (2026-12-30)
 
@@ -2776,6 +2821,15 @@ headset layer (`OpenXRCompositionLayerQuad`), sampled once, at **Graphics > Scre
   Chicago snow drawn in front of a TV was black streaks (2026-12-25; the sun's dust, the city's lights, a clear cartridge's
   gloss and the arcade panel's glow had it too). The same picture otherwise, within 2 of 255 in both renderers
   (`screen_layer_tests` `added/`). A clear cartridge's TINT multiplies, and cannot tint a screen on a layer behind it.
+- **A layer is drawn again only when it has to be** (`_must_draw`, 2026-12-31); between, the headset shows the last one. Never
+  for a glass no eye has in view (`in_view`), and for an owner that passes `offer` a `stamp` only when that answers something
+  new, the eye has moved by 1% of its distance, or 100 ms are up (the room's light on it). `stamp` answers null for a glass
+  that moves by itself (snow, a tape's noise, the OSD): every frame. TVs pass one (`TVDisplay.glass_stamp`, from the source's
+  `get_picture_count`), the rest do not yet. A 30-picture film is then drawn 33.6 times a second and not 72.
+  - Use `UPDATE_ALWAYS` for the frame and `UPDATE_DISABLED` after, never `UPDATE_ONCE`: the engine makes the headset a new
+    set of images for that each time.
+  - The phosphor runs once a picture too, its trail the mean over the frames the picture is up (`TVDisplay.trail_over`).
+  - `ScreenLayer.redraw_all` is the old way, for comparing (`tv_video_probe --legs=now,every,behind`).
 - Smaller sizes of the picture (`COPIES`, four; three until 2026-12-25) keep it from shimmering at a distance: 5.9 -> 3.5-4.2
   shades a pixel for a GBA at 1.5 m as the head moves, 7.7-9.2 in the room at 1.75x.
 - **How large the picture is** (2026-12-25): 2 to 2.8 of its pixels to each of the panel's that the screen covers, with Screen

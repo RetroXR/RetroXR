@@ -1,4 +1,6 @@
+#include "SurfaceVideo.hpp"
 #include "VlcPlayer.hpp"
+#include "YuvToRgba.hpp"
 
 #include <gdextension_interface.h>
 #include <godot_cpp/core/defs.hpp>
@@ -13,6 +15,10 @@ void initialize_vlc(ModuleInitializationLevel p_level)
         return;
     }
 
+    ClassDB::register_internal_class<Xenu::VlcFrameTexture>();
+#ifdef __ANDROID__
+    ClassDB::register_internal_class<Xenu::SurfaceFrame>();
+#endif
     ClassDB::register_class<Xenu::VlcPlayer>();
 }
 
@@ -22,6 +28,11 @@ void uninitialize_vlc(ModuleInitializationLevel p_level)
     {
         return;
     }
+    Xenu::VlcPlayer::ShutdownAll();
+#ifdef __ANDROID__
+    Xenu::SurfaceVideo::Shutdown();
+#endif
+    Xenu::YuvToRgba::Shutdown();
 }
 
 extern "C"

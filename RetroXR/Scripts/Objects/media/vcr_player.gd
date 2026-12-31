@@ -1171,6 +1171,11 @@ func get_video_texture() -> Texture2D:
 	return _vlc.get_texture()
 
 
+## Counts up with each new picture (TvDisplay._picture).
+func get_picture_count() -> int:
+	return _vlc.get_frame_count() if _vlc != null else TvDisplay.UNCOUNTED
+
+
 ## The shader the set should put this deck's picture through, and the parameters
 ## for it. Empty means "no stage of my own" — the set uses its plain path, which is
 ## what the VHS effect being switched off asks for.

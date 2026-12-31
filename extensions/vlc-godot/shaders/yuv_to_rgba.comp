@@ -1,0 +1,106 @@
+#version 450
+// A decoded picture (4:2:0, two or three planes) to the RGBA texture the room samples.
+// Compiled into src/YuvToRgbaSpirv.hpp by tools/compile_shaders.py: run it after a change here.
+//
+// The planes are read from a buffer and not from textures: Godot copies a texture up in 64 x 64
+// pieces, 645 of them for a 1080p picture, and a Quest's GPU pays for each. Each invocation does a
+// block of 4 x 2 pixels, whose brightness is two words of the buffer.
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+// A sample is two bytes (a video of 9 bits and more), not one. A pipeline each, so that the usual kind pays nothing.
+layout(constant_id = 0) const bool WIDE = false;
+
+layout(set = 0, binding = 0, std430) readonly restrict buffer Planes
+{
+    uint words[];
+}
+planes;
+layout(set = 0, binding = 1, rgba8) uniform restrict writeonly image2D picture;
+
+layout(push_constant) uniform Params
+{
+    vec4 red; // each: how much of Y, U, V and 1
+    vec4 green;
+    vec4 blue;
+    ivec2 chroma_size;
+    int luma_pitch; // bytes a line, a multiple of 4
+    int chroma_pitch;
+    int u_at; // where the plane starts; in NV12 each U is followed by its V
+    int v_at; // 0: NV12
+    float scale; // WIDE: what makes a sample 0-1
+}
+params;
+
+vec2 chroma(int x, int y)
+{
+    x = min(x, params.chroma_size.x - 1);
+    y = clamp(y, 0, params.chroma_size.y - 1) * params.chroma_pitch;
+    if (params.v_at == 0)
+    {
+        if (WIDE)
+        {
+            uint both = planes.words[(params.u_at + y + x * 4) >> 2];
+            return vec2(both & 0xffffu, both >> 16);
+        }
+        int at = params.u_at + y + x * 2;
+        uint pair = planes.words[at >> 2] >> ((at & 2) * 8);
+        return vec2(pair & 255u, (pair >> 8) & 255u);
+    }
+    if (WIDE)
+    {
+        int u = params.u_at + y + x * 2;
+        int v = params.v_at + y + x * 2;
+        return vec2((planes.words[u >> 2] >> ((u & 2) * 8)) & 0xffffu, (planes.words[v >> 2] >> ((v & 2) * 8)) & 0xffffu);
+    }
+    int u = params.u_at + y + x;
+    int v = params.v_at + y + x;
+    return vec2((planes.words[u >> 2] >> ((u & 3) * 8)) & 255u, (planes.words[v >> 2] >> ((v & 3) * 8)) & 255u);
+}
+
+void pixel(ivec2 at, uint luma, vec2 uv)
+{
+    vec4 yuv = WIDE ? vec4(vec3(luma & 0xffffu, uv) * params.scale, 1.0) : vec4(vec3(luma & 255u, uv) / 255.0, 1.0);
+    // Of a block over the edge, what lies outside is dropped by the GPU.
+    imageStore(picture, at, vec4(dot(params.red, yuv), dot(params.green, yuv), dot(params.blue, yuv), 1.0));
+}
+
+// Four pixels of a line, from the three chroma columns they lie between: a column is on every
+// second pixel. (Written out, not looped over an array: NVIDIA's compiler crashed on that.)
+void four(ivec2 at, vec2 a, vec2 b, vec2 c)
+{
+    if (WIDE)
+    {
+        int word = (at.y * params.luma_pitch + at.x * 2) >> 2;
+        uint left = planes.words[word];
+        uint right = planes.words[word + 1];
+        pixel(at, left, a);
+        pixel(at + ivec2(1, 0), left >> 16, (a + b) * 0.5);
+        pixel(at + ivec2(2, 0), right, b);
+        pixel(at + ivec2(3, 0), right >> 16, (b + c) * 0.5);
+        return;
+    }
+    uint luma = planes.words[(at.y * params.luma_pitch + at.x) >> 2];
+    pixel(at, luma, a);
+    pixel(at + ivec2(1, 0), luma >> 8, (a + b) * 0.5);
+    pixel(at + ivec2(2, 0), luma >> 16, b);
+    pixel(at + ivec2(3, 0), luma >> 24, (b + c) * 0.5);
+}
+
+void main()
+{
+    ivec2 at = ivec2(gl_GlobalInvocationID.xy) * ivec2(4, 2);
+    if (any(greaterThanEqual(at, imageSize(picture))))
+    {
+        return; // the last workgroup of a line or of the picture is rarely full
+    }
+    ivec2 c = at / 2;
+    vec2 a = chroma(c.x, c.y);
+    vec2 b = chroma(c.x + 1, c.y);
+    vec2 d = chroma(c.x + 2, c.y);
+    // A chroma line lies between two lines of the picture: each takes a quarter of its next one.
+    four(at, mix(a, chroma(c.x, c.y - 1), 0.25), mix(b, chroma(c.x + 1, c.y - 1), 0.25),
+         mix(d, chroma(c.x + 2, c.y - 1), 0.25));
+    four(at + ivec2(0, 1), mix(a, chroma(c.x, c.y + 1), 0.25), mix(b, chroma(c.x + 1, c.y + 1), 0.25),
+         mix(d, chroma(c.x + 2, c.y + 1), 0.25));
+}
