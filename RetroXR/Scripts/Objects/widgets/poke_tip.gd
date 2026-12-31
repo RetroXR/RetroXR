@@ -178,7 +178,8 @@ static func held_tool(ctrl: Node3D) -> Node3D:
 	if pk == null:
 		return null
 	var held: Variant = pk.get("picked_up_object")
-	if held is Node3D and is_instance_valid(held) and held.has_method("poke_tool_tip"):
+	# Valid first: `is` on an object freed while the hand held it is a script error.
+	if is_instance_valid(held) and held is Node3D and held.has_method("poke_tool_tip"):
 		return held
 	return null
 

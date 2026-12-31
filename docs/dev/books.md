@@ -775,7 +775,9 @@ on the cushion (`SeatTrigger`'s `LaserBody`). `PageGrab` now ENGAGES every hand 
 in the zone or that has the page latched (`PokeTip.engage`, the rule every fingertip control
 follows: control-poke.md), and the laser of an engaged hand is off; the tip leaving, the
 trigger letting go, the zone switched off or freed gives it back (`book_tests laser/`). A
-headset run OWED. The desktop resolver walks areas and bodies nearest first, so it never had this.
+headset run OWED. **The laser goes off over the WHOLE half, not only the band a page is taken by**
+(`PageGrab.laser_off`, 2026-12-30: gutter to 3 cm past the edges, 8 cm over the paper; reported as
+pointers in the way of a turn), while `reach` alone still decides what takes a page. The desktop resolver walks areas and bodies nearest first, so it never had this.
 
 ### A page dragged with a pointer
 

@@ -2012,7 +2012,31 @@ func _group_laser() -> void:
 	_ok(not _laser_on(laser), "laser: a hand reaching for the stick has none (the trigger it pulls is for the stick)")
 	_tip_at(h, _cap_top(panel, "Btn1"))
 	_step(panel, [h])
-	_ok(_laser_on(laser), "laser: a finger on a cap keeps it (a press is not a pull)")
+	_ok(not _laser_on(laser), "laser: a finger on a cap has none")
+	for cap: String in ["Btn1", "Btn2", "Btn3", "Btn4", "Btn5", "Btn6"]:
+		_tip_at(h, _cap_top(panel, cap, 0.08))
+		_step(panel, [h])
+		_ok(not _laser_on(laser), "laser: nor 8 cm over %s" % cap)
+	_tip_at(h, (_ball_at(panel) + _cap_top(panel, "Btn1")) * 0.5)
+	_step(panel, [h])
+	_ok(not _laser_on(laser), "laser: nor between the stick and the caps")
+	# The edge has a gap: off at LASER_OFF, back only past LASER_ON.
+	var out := (_cap_top(panel, "Btn1", 1.0) - _cap_top(panel, "Btn1", 0.0)).normalized()
+	var face := _cap_top(panel, "Btn1", 0.0)
+	# Straight up from the cap to where no control is within LASER_OFF (the stick stands nearer than the cap there).
+	var between := 0.0
+	while between < 0.4 and hands.near_controls(face + out * between, ArcadePanelHands.LASER_OFF + 0.01):
+		between += 0.002
+	_ok(hands.near_controls(face + out * between, ArcadePanelHands.LASER_ON), "laser: (the gap is found)", "%.3f m up" % between)
+	_tip_at(h, face + out * between)
+	_step(panel, [h])
+	_ok(not _laser_on(laser), "laser: going away, it stays off through the gap")
+	_tip_at(h, face + out * 0.4)
+	_step(panel, [h])
+	_ok(_laser_on(laser), "laser: well off the caps, it is back")
+	_tip_at(h, face + out * between)
+	_step(panel, [h])
+	_ok(_laser_on(laser), "laser: coming in, it stays on through the gap")
 	_tip_at(h, _ball_at(panel))
 	_trigger(h, 1.0)
 	_step(panel, [h])

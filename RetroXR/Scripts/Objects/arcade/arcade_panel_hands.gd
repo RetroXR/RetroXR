@@ -19,7 +19,7 @@
 ## taking the hand far away. There is deliberately no grip for most of them (the project's rule for VRKnob): a squeeze is how
 ## the hand picks a thing up, and a cabinet IS a pickable, so a squeeze on a stick would also begin the carry, and on this
 ## panel it is already the ATTACH. The BARS are the exception (`takes_grip`): a hand reaching for them has no laser and the panel
-## takes no press from it, and handlebars are taken by squeezing. While a hand reaches for or holds a control its laser is off (VrPointerBlock), so the
+## takes no press from it, and handlebars are taken by squeezing. While a hand is near any control of the panel, or holds one, its laser is off (VrPointerBlock, LASER_OFF), so the
 ## trigger clicks nothing behind it; ArcadePanelGrip also ignores a press from a hand that reaches.
 ##
 ## What each control does with the hand:
@@ -80,6 +80,10 @@ const BALL_REACH := 0.06
 const LEVER_REACH := 0.055
 const BARS_REACH := 0.07
 const REACH_SCALE := 1.5
+## An empty hand's laser goes off once its tip is this close to any control of the panel, and comes back only this much
+## further out (a hand at the edge must not flicker it). Wide enough to span the gaps between the controls.
+const LASER_OFF := 0.12
+const LASER_ON := 0.15
 ## A hand this far from what it holds lets go (a tracking loss, a trigger that stuck).
 const LET_GO_DISTANCE := 0.35
 ## A stick leans fully over this far from where it was taken (the ball itself travels about 23 mm), and sends nothing
@@ -312,8 +316,10 @@ func _step_hand(ctrl: XRController3D, delta: float) -> void:
 			else:
 				print("[Arcade] hand %s: %s on player %d's panel with no control in reach" % [str(ctrl.tracker),
 						"trigger" if pulled else "squeeze", int(_panel.player) + 1])
-	# A hand reaching for a control has no laser: the trigger it pulls is for the control.
-	_set_laser(ctrl, poking and (grab != null or _nearest_grab(tip, REACH_SCALE) != null))
+	# A hand at the panel has no laser: it is in the way there, and the trigger it pulls is for a control. (A control
+	# with a long reach, a wheel's rim or a yoke's grip, may be taken from further out than LASER_OFF.)
+	_set_laser(ctrl, poking and (grab != null or _nearest_grab(tip, REACH_SCALE) != null
+			or near_controls(tip, LASER_ON if _blocked.has(id) else LASER_OFF)))
 	if grab == null and poking:
 		_fingers(ctrl, id, tip, delta)
 	else:
@@ -353,6 +359,18 @@ func _side(ctrl: XRController3D, id: int, delta: float) -> void:
 	_side_hold[int(zone["bit"])] = SIDE_HOLD
 	Haptics.pulse(ctrl, 0.6, 25, HAPTIC_KEY)
 	print("[Arcade] hand %s: the side of player %d's drum, %s (pad id %d)" % [str(ctrl.tracker), int(_panel.player), str(zone["name"]), int(zone["bit"])])
+
+
+## Is a tip within `within` metres of a control a hand works here: a cap, a pedal, the handle of a stick or a wheel?
+## Not an arrow that is stood on (a dance stage's floor).
+func near_controls(tip: Vector3, within: float) -> bool:
+	for g in _grabs:
+		if g.usable() and g.handle().distance_to(tip) <= within:
+			return true
+	for p in _pokes:
+		if not p.foot and p.usable() and p.distance(tip) <= within:
+			return true
+	return false
 
 
 func _nearest_grab(tip: Vector3, scale: float, by_squeeze: bool = false) -> ControlGrab:
@@ -519,7 +537,7 @@ func release_all() -> void:
 	_idle = true
 
 
-## The laser of `ctrl` off while it reaches for a control, back when it does not.
+## The laser of `ctrl` off while it is at the panel, back when it is not.
 func _set_laser(ctrl: XRController3D, off: bool) -> void:
 	if ctrl == null or not is_instance_valid(ctrl):
 		return
@@ -765,6 +783,13 @@ class Poke extends RefCounted:
 	## Which way the face is, in the world: the mesh's +Y (a cylinder's top, a box's top).
 	func out() -> Vector3:
 		return frame().basis.y.normalized()
+
+	## Metres from `tip` to the part's box, 0 inside it.
+	func distance(tip: Vector3) -> float:
+		var f := frame()
+		var p := f.affine_inverse() * tip
+		var box := mesh.mesh.get_aabb()
+		return (f * p.clamp(box.position, box.end)).distance_to(tip)
 
 	func reading(tip: Vector3, scale: float) -> float:
 		var p := frame().affine_inverse() * tip

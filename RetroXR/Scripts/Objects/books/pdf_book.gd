@@ -264,6 +264,10 @@ const COVER_GAP := 0.001            # gap between page stack face and cover quad
 const STACK_BASE_DEPTH := 0.005     # BoxMesh baseline depth used as scale divisor
 const ZFIGHT_MARGIN := 0.0005       # tiny margin to prevent Z-fighting on coplanar faces
 const HINT_LABEL_OFFSET := 0.02     # distance outside the book edge for hint labels
+## A hand's laser is off this far over the pages and this far past their edges, over the whole half and not
+## only the band a page is taken by (PageGrab.laser_off).
+const LASER_OFF_OVER := 0.08
+const LASER_OFF_EDGE := 0.03
 const PAGE_GRAB_LIFT := 0.001       # how far a page-turn zone's pointer box stands over the top of the book
 
 # ── Paper rendering ───────────────────────────────────────────────────────────
@@ -2640,6 +2644,13 @@ func _layout_page_grabs() -> void:
 		var dir: float = pair[1]
 		_seat_page_grab(zone, int(dir))
 		zone.reach = reach
+		# From the gutter to past the fore edge; the zone's own middle is out in the band.
+		var to_gutter := _spine_width() * 0.5 + _book_width * (1.0 - GRAB_BAND * 0.5)
+		var to_edge := half_x + LASER_OFF_EDGE
+		var left := -to_gutter if dir > 0.0 else -to_edge
+		zone.laser_off = AABB(
+			Vector3(left, -reach.y - LASER_OFF_EDGE, -reach.z),
+			Vector3(to_gutter + to_edge, (reach.y + LASER_OFF_EDGE) * 2.0, reach.z + LASER_OFF_OVER))
 	_size_page_grab_shapes()
 	_grab_right.set_enabled(not _pages_locked and _page_count > 0 and _state != BookState.LAST_PAGE)
 	_grab_left.set_enabled(not _pages_locked and _page_count > 0 and _state != BookState.CLOSED)

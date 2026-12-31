@@ -34,6 +34,7 @@ func _ready() -> void:
 	await _test_right_to_left_half_pages()
 	await _test_hardback_cover_turns_on_its_hinge()
 	await _test_a_finger_on_a_page_has_no_laser()
+	await _test_a_hand_over_an_open_book_has_no_laser()
 
 	_finish()
 
@@ -701,6 +702,49 @@ func _test_a_finger_on_a_page_has_no_laser() -> void:
 
 	XRServer.remove_tracker(tracker)
 	origin.free()
+
+
+## The laser goes off over the WHOLE open book and a little above it, not only in the band a page is taken by
+## (reported: it came back over the inner strip and hung in the way of a hand coming in). Taking a page keeps its band.
+func _test_a_hand_over_an_open_book_has_no_laser() -> void:
+	_write_cbz(CBZ_PATH)
+	var cbz := ProjectSettings.globalize_path(CBZ_PATH)
+	var book := _spawn_book(cbz)
+	await _settle()
+	await _drain_renders(book)
+	book.set_page(PDFBook.BookState.OPEN, 0)
+	await _settle()
+	var origin := XROrigin3D.new()
+	add_child(origin)
+	var ctrl := XRController3D.new()
+	ctrl.tracker = &"right_hand"
+	ctrl.pose = &"default"
+	origin.add_child(ctrl)
+	var tracker := XRControllerTracker.new()
+	tracker.name = &"right_hand"
+	XRServer.add_tracker(tracker)
+	tracker.set_pose(&"default", Transform3D.IDENTITY, Vector3.ZERO, Vector3.ZERO,
+		XRPose.XR_TRACKING_CONFIDENCE_HIGH)
+	book._grab_right._controllers.assign([ctrl])
+	book._grab_left._controllers.assign([ctrl])
+	var w := book._book_width
+	for leg: Array in [["the fore edge", w * 0.9, 0.0, true], ["the inner strip", w * 0.15, 0.0, true],
+			["the gutter", 0.0, 0.0, true], ["the left inner strip", -w * 0.15, 0.0, true],
+			["7 cm over the page", w * 0.6, 0.07, true], ["7 cm over the left page", -w * 0.6, 0.07, true],
+			["20 cm over the page", w * 0.6, 0.2, false], ["10 cm past the edge", w + 0.1, 0.0, false]]:
+		var tip := book.to_global(Vector3(leg[1], 0, book._page_plane_z(1) + float(leg[2])))
+		origin.global_position = tip + Vector3(0, 0, PokeTip.TIP_FORWARD)
+		await _settle()
+		_eq(PokeTip.is_engaged(ctrl), leg[3], "laser/open book, a tip at %s" % leg[0])
+	origin.global_position = book.to_global(Vector3(w * 0.15, 0, book._page_plane_z(1))) + Vector3(0, 0, PokeTip.TIP_FORWARD)
+	await _settle()
+	_ok(not book._grab_right.is_hovering(), "laser/the inner strip still takes no page")
+	XRServer.remove_tracker(tracker)
+	origin.free()
+	book.queue_free()
+	await _settle()
+	_remove_tree("user://pdf_cache/" + cbz.md5_text())
+	DirAccess.remove_absolute(cbz)
 
 
 func _spawn_book(path: String) -> PDFBook:

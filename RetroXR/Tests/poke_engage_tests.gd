@@ -30,6 +30,7 @@ func _ready() -> void:
 	_scan()
 	_hand()
 	await _laser()
+	_freed_in_hand()
 	await _widgets()
 	XRServer.remove_tracker(_tracker)
 	_finish()
@@ -153,6 +154,25 @@ func _laser() -> void:
 	get_tree().process_frame.disconnect(keep)
 	pointer.free()
 	cushion.free()
+
+
+# ── a freed object ────────────────────────────────────────────────────────────
+
+class FakePickup extends Node:
+	var picked_up_object: Variant = null
+
+
+## An object freed in the hand leaves the pickup a dead reference: the hand is empty, and asking is no script error.
+func _freed_in_hand() -> void:
+	var pickup := FakePickup.new()
+	pickup.name = "FunctionPickup"
+	_ctrl.add_child(pickup)
+	var thing := Node3D.new()
+	pickup.picked_up_object = thing
+	_ok(not PokeTip._is_poking_now(_ctrl), "freed/a hand that holds a thing does not poke")
+	thing.free()
+	_ok(PokeTip.held_tool(_ctrl) == null and PokeTip._is_poking_now(_ctrl), "freed/the thing freed in it, it pokes again")
+	pickup.free()
 
 
 # ── widgets ───────────────────────────────────────────────────────────────────

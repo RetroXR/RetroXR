@@ -1599,7 +1599,7 @@ a wheel, bars, dial and trackball the left stick's X or XY, so "left+dpad" sends
   while the machine stays off a hand leaves it where it likes); a flight STICK's throw grows with its shaft (`StickGrab._throw`: 3 cm for the deck's 8.5 cm, 9.5 cm for the cockpit's 36 cm: the grip stays with the hand).
 - **Clockwise seen by the player is RIGHT**, for the wheel, the dial and the bars. The dial used to turn the other way (a turn about +Z, which is toward the
   player, is counter-clockwise); `_dial_angle` is now clockwise-positive and drawn `Basis(BACK, -angle)`. Holding RIGHT and a hand agree.
-- **The laser** (`VrPointerBlock`): a hand within `REACH_SCALE` (1.5x) of a control it could take, or holding one, has no laser (back the moment it is
+- **The laser** (`VrPointerBlock`): an empty hand within `LASER_OFF` (12 cm) of ANY control of the panel, caps included, has none until it is `LASER_ON` (15 cm) away (2026-12-30: it flicked on between the controls and got in the way; close up a squeeze is the attach, and a dance stage's arrows do not count). So has a hand within `REACH_SCALE` (1.5x) of a control it could take, or holding one (back the moment it is
   not), or the trigger it pulls for the stick would also click whatever the laser was on. And `ArcadePanelGrip` takes no press from a hand that is
   reaching (`ArcadeControlModule.hand_reaching`, asked afresh from the hand's place, not from last frame's state: the pointer's press can come before the panel's step). A finger on a cap keeps
   its laser. The reticle (no hand) attaches as before. Everything a hand held or blocked is given back by `release_all`: the panel hidden

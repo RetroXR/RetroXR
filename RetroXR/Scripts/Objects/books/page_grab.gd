@@ -64,6 +64,9 @@ var _pointer: Node3D = null
 ## nothing was reported, and the page stood still across the whole middle of the
 ## book until the ray reached the other page's zone.
 var drag_point: Callable = Callable()
+## Where a fingertip turns its hand's laser off, in this zone's frame: more than `reach`, since a laser is in the way
+## of a hand still on its way to the page (PDFBook._layout_page_grabs). No volume = `reach`.
+var laser_off := AABB()
 ## Off until the book has pages and a spread on this side to turn.
 var _enabled := false
 
@@ -214,12 +217,20 @@ func _tip_in_zone(ctrl: XRController3D) -> bool:
 	return absf(local.x) <= reach.x and absf(local.y) <= reach.y and absf(local.z) <= reach.z
 
 
-## A hand with its fingertip on this page, or the page latched, is engaged: its laser
+## Is a fingertip in `laser_off`?
+func _tip_near(ctrl: XRController3D) -> bool:
+	if not laser_off.has_volume():
+		return _tip_in_zone(ctrl)
+	return is_instance_valid(ctrl) and ctrl.get_is_active() and PokeTip.is_poking(ctrl) \
+		and laser_off.has_point(to_local(PokeTip.tip_of(ctrl)))
+
+
+## A hand with its fingertip on or just over this half of the book, or the page latched, is engaged: its laser
 ## is off (PokeTip.engage). The trigger that pinches the page is the laser's press too,
 ## and through the book it pressed what stood behind (a sofa's cushion sat the player down).
 func _engage_hands() -> void:
 	for ctrl in _controllers:
-		if is_instance_valid(ctrl) and (ctrl == _ctrl or _tip_in_zone(ctrl)):
+		if is_instance_valid(ctrl) and (ctrl == _ctrl or _tip_near(ctrl)):
 			PokeTip.engage(ctrl)
 
 
