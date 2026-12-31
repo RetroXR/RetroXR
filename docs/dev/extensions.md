@@ -80,7 +80,8 @@ deploying to `RetroXR/<name>/`). Build each **from its own directory** (each has
 
   **On a Quest the headset's decoder draws into the texture itself** (`SurfaceVideo`): MediaCodec writes to an
   `AImageReader`'s buffers, a thread with a GL context of its own converts them and lays the subtitles on top, into
-  images on Godot's Vulkan device. What has no hardware decoder (AV1, MPEG-2) comes through memory, decoded in software.
+  images on Godot's Vulkan device. What has no hardware decoder (MPEG-2; AV1 before the Quest 3) comes through memory,
+  decoded in software.
   - **`GetTexture()` is then a different object for each picture**: read it every frame, never keep it, and never
     `get_image()` it. `TVDisplay` counts them as one moving picture by their source (`av_tests`
     `display/a new texture for every frame is still one picture`), or the phosphor starts over on each.

@@ -33,8 +33,8 @@ extends Node
 const CFG := "user://vlcdecode.cfg"
 const OUT := "user://vlcdecode"
 const TILES := 16
-## What every Quest has a hardware decoder for and libVLC's MediaCodec module can ask it for (it knows no AV1).
-const HARDWARE: Array[String] = ["h264", "hevc", "vp9"]
+## What a Quest 3 has a hardware decoder for and libVLC's MediaCodec module asks it for (AV1 with a patch of ours).
+const HARDWARE: Array[String] = ["h264", "hevc", "vp9", "av1"]
 
 var _seconds := 2.0
 var _idle := 2.0

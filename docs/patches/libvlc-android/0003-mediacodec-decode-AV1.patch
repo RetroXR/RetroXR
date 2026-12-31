@@ -1,0 +1,25 @@
+From 6edbf7a1c6108b747af75d141fc28875caf2b64f Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Thu, 31 Dec 2026 11:49:34 -0500
+Subject: [PATCH] mediacodec: decode AV1
+
+MediaCodec has had video/av01 since Android 10; the module never asked for it.
+---
+ modules/codec/omxil/mediacodec.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/modules/codec/omxil/mediacodec.c b/modules/codec/omxil/mediacodec.c
+index 2579c7e..27c5acd 100644
+--- a/modules/codec/omxil/mediacodec.c
++++ b/modules/codec/omxil/mediacodec.c
+@@ -630,6 +630,7 @@ static int OpenDecoder(vlc_object_t *p_this, pf_MediaCodecApi_init pf_init)
+         case VLC_CODEC_VC1:  mime = "video/wvc1"; break;
+         case VLC_CODEC_VP8:  mime = "video/x-vnd.on2.vp8"; break;
+         case VLC_CODEC_VP9:  mime = "video/x-vnd.on2.vp9"; break;
++        case VLC_CODEC_AV1:  mime = "video/av01"; break;
+         }
+     }
+     else
+-- 
+2.53.0
+

@@ -421,6 +421,7 @@ class StubPlayer extends RefCounted:
 		closed += 1
 		counting.unlock()
 	func get_frame_count() -> int: return 0
+	func get_shown_count() -> int: return 0
 	func get_texture() -> Texture2D: return null
 	func update_frame() -> void: pass
 	func read_audio(_n: int) -> PackedVector2Array: return PackedVector2Array()

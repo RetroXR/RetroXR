@@ -138,6 +138,7 @@ class VlcPlayer : public godot::RefCounted
     // has died mid-stream leaves it stuck while the last picture stays on the
     // texture, which is otherwise indistinguishable from a working still frame.
     int64_t GetFrameCount() const;
+    int64_t GetShownCount() const;
 
     // DVD menu navigation (modes: activate=0,up=1,down=2,left=3,right=4,popup=5).
     void Navigate(int mode);

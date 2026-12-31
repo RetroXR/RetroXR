@@ -604,6 +604,8 @@ How it works is extensions.md, "vlc-godot". Three ways a picture can go, on a Qu
 - The CPU figures include the app with no video (0.16-0.2). The system's codec service adds the same to both hardware ways.
 - One 1080p30 video is about 0.13 ms of the GPU a headset frame on the direct way, the TV's own drawing not counted.
 - 1080p60: 0.90 / 0.37 / 0.29 cores. A 480p clip costs about the same on all three, so every size takes the direct way.
+- **AV1 has the headset's decoder too since 2026-12-31** (a Quest 3; patch 0003): four 1080p30 at once 1.31 -> 0.37-0.40 cores,
+  one 0.50 -> 0.22, 8 and 10 bits, MKV and MP4, the picture right and back after a seek.
 - **A silent video's sound costs too little to switch off**: it is decoded and thrown away, and eight at once were 0.57-0.58
   cores with a sound track and 0.53-0.54 without, half a percent of a core each (three runs, 2026-12-31).
 - `DevTools/av/vlc_decode_probe` measures them (`--legs=`). OWED: off the cable, and in a room.
@@ -633,7 +635,19 @@ How it works is extensions.md, "vlc-godot". The laptop (Ryzen AI 9 465, RTX 5070
 - **Straight into the texture, as on a Quest, was not built.** libVLC 3 has no way to it, so it would be a second module of
   ours holding libVLC's private picture layout, plus a copy between two cards on a laptop like this one. What is left to
   save is about 0.03 cores for a 1080p30 video and 0.25 for 4K60.
-- `vlc_decode_probe -- --legs=sw_gpu,hw_gpu` compares the two. Only this machine has run it: an AMD or Intel card is OWED.
+- **On integrated graphics it pays as well** (the same laptop's Radeon 880M decoding, 2026-12-31): right pictures for H.264,
+  HEVC of 8 and 10 bits, VP9 and AV1, on D3D11; on DXVA2 for H.264 and HEVC, which is all libVLC asks that for there.
+
+  | the Radeon 880M | software | the card |
+  |---|---:|---:|
+  | 4 x 1080p30 H.264 / HEVC / AV1 | 0.70 / 0.67 / 0.72 | 0.30 / 0.39 / 0.31 |
+  | 4K60 HEVC, 8 / 10 bits | 1.39 / 1.91 | 0.33 / 0.51 |
+
+- **AV1 of 10 bits is decoded in software on every card** (`is_broken_on_card`): libVLC 3 gives the card 8-bit surfaces for it.
+- `vlc_decode_probe -- --legs=sw_gpu,hw_gpu` compares the two. **Which card decodes is Windows' choice for the program, and
+  Godot's exe asks for the fast one** (`NvOptimusEnablement`), whatever `--gpu-index` draws with. To try the other: a COPY of
+  the editor with that export and `AmdPowerXpressRequestHighPerformance` set to 0; libVLC's log (`XENU_VLC_LOG=1`) names the
+  card. An Intel card is OWED, and so is drawing the game on the integrated one as well.
 
 ## The insides of a shut cabinet (2026-12-30)
 
@@ -2858,7 +2872,10 @@ headset layer (`OpenXRCompositionLayerQuad`), sampled once, at **Graphics > Scre
   for a glass no eye has in view (`in_view`), and for an owner that passes `offer` a `stamp` only when that answers something
   new, the eye has moved by 1% of its distance, or 100 ms are up (the room's light on it). `stamp` answers null for a glass
   that moves by itself (snow, a tape's noise, the OSD): every frame. TVs pass one (`TVDisplay.glass_stamp`, from the source's
-  `get_picture_count`), the rest do not yet. A 30-picture film is then drawn 33.6 times a second and not 72.
+  `get_picture_count`) and a cabinet's screen (`_glass_stamp`), the rest do not yet. A 30-picture film is then drawn 33.6
+  times a second and not 72.
+  - **The count must be of the picture SHOWN** (`VlcPlayer.get_shown_count`, never `get_frame_count`, which is up when the
+    decoder delivers one): on a Quest the texture follows a frame or two later, and a cabinet drew each picture twice.
   - Use `UPDATE_ALWAYS` for the frame and `UPDATE_DISABLED` after, never `UPDATE_ONCE`: the engine makes the headset a new
     set of images for that each time.
   - The phosphor runs once a picture too, its trail the mean over the frames the picture is up (`TVDisplay.trail_over`).

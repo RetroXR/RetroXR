@@ -1173,7 +1173,7 @@ func get_video_texture() -> Texture2D:
 
 ## Counts up with each new picture (TvDisplay._picture).
 func get_picture_count() -> int:
-	return _vlc.get_frame_count() if _vlc != null else TvDisplay.UNCOUNTED
+	return _vlc.get_shown_count() if _vlc != null else TvDisplay.UNCOUNTED
 
 
 ## The shader the set should put this deck's picture through, and the parameters

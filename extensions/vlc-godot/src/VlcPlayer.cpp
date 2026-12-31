@@ -867,6 +867,22 @@ Vector2i VlcPlayer::GetVideoSize() const
     return Vector2i((int)m_width, (int)m_height);
 }
 
+/// Moves with what get_texture() shows, for an owner that draws only then: get_frame_count() is ahead of it on a
+/// Quest, by the frame or two a picture waits for the GPU.
+int64_t VlcPlayer::GetShownCount() const
+{
+#ifdef __ANDROID__
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (m_surface)
+        {
+            return m_frame_count + m_surface->ShownSerial();
+        }
+    }
+#endif
+    return GetFrameCount();
+}
+
 int64_t VlcPlayer::GetFrameCount() const
 {
     std::lock_guard<std::mutex> lock(m_mutex);
@@ -957,8 +973,8 @@ static bool planes_for_gpu(char *chroma, YuvToRgba::Format &format)
     return false;
 }
 
-// A phone's video, which libVLC turns upright on its way to us.
-static bool is_turned(libvlc_media_player_t *mp)
+// Whether a video track of what is open is one that `is` says yes to.
+template <typename Predicate> static bool any_video_track(libvlc_media_player_t *mp, Predicate is)
 {
     libvlc_media_t *media = libvlc_media_player_get_media(mp);
     if (!media)
@@ -967,15 +983,31 @@ static bool is_turned(libvlc_media_player_t *mp)
     }
     libvlc_media_track_t **tracks = nullptr;
     const unsigned count = libvlc_media_tracks_get(media, &tracks);
-    bool turned = false;
+    bool found = false;
     for (unsigned i = 0; i < count; ++i)
     {
-        turned |=
-            tracks[i]->i_type == libvlc_track_video && tracks[i]->video->i_orientation != libvlc_video_orient_top_left;
+        found |= tracks[i]->i_type == libvlc_track_video && is(*tracks[i]);
     }
     libvlc_media_tracks_release(tracks, count);
     libvlc_media_release(media);
-    return turned;
+    return found;
+}
+
+// A phone's video, which libVLC turns upright on its way to us.
+static bool is_turned(libvlc_media_player_t *mp)
+{
+    return any_video_track(mp, [](const libvlc_media_track_t &track)
+                           { return track.video->i_orientation != libvlc_video_orient_top_left; });
+}
+
+// AV1 of 10 bits: libVLC 3 has the card decode it into surfaces of 8. One decoder id stands for both depths, and its
+// D3D11 module asks for P010 by the id (HEVC and VP9 have one of their own), its DXVA2 module by nothing at all.
+// Colored blocks came of it on an AMD card and an NVIDIA one, and on the latter no picture at all.
+static bool is_broken_on_card(libvlc_media_player_t *mp, uint32_t decoded)
+{
+    return (std::memcmp(&decoded, "DX10", 4) == 0 || std::memcmp(&decoded, "DXA0", 4) == 0) &&
+           any_video_track(mp, [](const libvlc_media_track_t &track)
+                           { return std::memcmp(&track.i_codec, "av01", 4) == 0; });
 }
 
 unsigned VlcPlayer::CbFormat(void **opaque, char *chroma, unsigned *width, unsigned *height, unsigned *pitches,
@@ -998,6 +1030,10 @@ unsigned VlcPlayer::CbFormat(void **opaque, char *chroma, unsigned *width, unsig
         // No: libVLC asks again with what it has next, its software decoder last. A small video costs the CPU
         // no less with the card's decoder (the copy out of video memory) and has the card draw twice the power
         // (docs/dev/performance.md, "Videos on a PC's graphics card"); this is the first we hear of the size.
+        return 0;
+    }
+    if (from_card && is_broken_on_card(mp, decoded))
+    {
         return 0;
     }
 
@@ -1849,6 +1885,7 @@ void VlcPlayer::_bind_methods()
     ClassDB::bind_method(D_METHOD("get_rate"), &VlcPlayer::GetRate);
     ClassDB::bind_method(D_METHOD("is_playing"), &VlcPlayer::IsPlaying);
     ClassDB::bind_method(D_METHOD("get_frame_count"), &VlcPlayer::GetFrameCount);
+    ClassDB::bind_method(D_METHOD("get_shown_count"), &VlcPlayer::GetShownCount);
 
     ClassDB::bind_method(D_METHOD("update_frame"), &VlcPlayer::UpdateFrame);
     ClassDB::bind_method(D_METHOD("get_texture"), &VlcPlayer::GetTexture);

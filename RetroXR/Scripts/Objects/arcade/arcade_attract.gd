@@ -793,7 +793,7 @@ func _decode_picture(on: bool) -> void:
 
 ## Which picture `picture()` is: another number for another one (ScreenLayer.offer's stamp).
 func picture_count() -> int:
-	return int(_vlc.get_frame_count()) if _vlc != null and _has_video and _playing else -1
+	return int(_vlc.get_shown_count()) if _vlc != null and _has_video and _playing else -1
 
 
 ## The cosine of the angle between the gaze and this cabinet's glass (1 with nothing to look through).

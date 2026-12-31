@@ -70,6 +70,8 @@ class SurfaceVideo : public std::enable_shared_from_this<SurfaceVideo>
     int Width() const { return m_shown_width; }
     int Height() const { return m_shown_height; }
     /// Any thread. The pictures drawn so far.
+    // Which drawing Texture() is; a subtitle drawn over the same picture is a new one. Main thread.
+    int64_t ShownSerial() const { return m_shown ? static_cast<int64_t>(m_shown->serial) : 0; }
     int64_t Pictures() const { return m_pictures.load(std::memory_order_relaxed); }
 
     /// Any thread, when libVLC is done with the windows. The picture shown stays with its holder.

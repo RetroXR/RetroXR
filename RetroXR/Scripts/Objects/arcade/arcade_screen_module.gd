@@ -130,16 +130,23 @@ func _glass_stamp(material: ShaderMaterial) -> Variant:
 		return null
 	if cabinet.has_method("external_picture_active") and bool(cabinet.call("external_picture_active")):
 		return null
-	var host := cabinet.get_parent()
-	var count := -1
+	if _presented == NO_COUNT:
+		return null
+	return [material.get_shader_parameter("source_tex"), _presented, _applied_part, _applied_aspect]
+
+
+## Which picture `present` last put on the glass. Counted there, with the texture: a count that moves a frame before it has the
+## layer drawn twice a picture.
+const NO_COUNT := -2
+var _presented := NO_COUNT
+
+
+func _picture_count() -> int:
 	if _attract_on:
-		count = int(host.call("attract_picture_count")) if host != null and host.has_method("attract_picture_count") else -1
-	else:
-		var lib: Object = _libretro()
-		if lib == null or not lib.has_method("GetFrameCount"):
-			return null
-		count = int(lib.call("GetFrameCount"))
-	return [material.get_shader_parameter("source_tex"), count, _applied_part, _applied_aspect]
+		var host := cabinet.get_parent() if cabinet != null else null
+		return int(host.call("attract_picture_count")) if host != null and host.has_method("attract_picture_count") else -1
+	var lib: Object = _libretro()
+	return int(lib.call("GetFrameCount")) if lib != null and lib.has_method("GetFrameCount") else NO_COUNT
 
 
 ## A cabinet that only shows its game has a layer while somebody stands at it, and gives it up a little farther off. Each costs a
@@ -423,6 +430,7 @@ func tick(delta: float) -> void:
 ## What `tick` does once it has a picture; the tests call it with one.
 func present(tex: Texture2D, external: bool, attract: bool, delta: float) -> void:
 	_attract_on = attract
+	_presented = _picture_count()
 	# The tier follows the quality setting, as the TV's does (RetroTV.crt_shader), without a rebuild.
 	var tier := crt_shader()
 	if _material.shader != tier:
