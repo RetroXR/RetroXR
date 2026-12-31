@@ -12,6 +12,7 @@
 ##   title       loading-screen copy; upper-case, because that screen shouts
 ##   menu_title  the SCENE tab's card and its slot header
 ##   has_slots   rooms you furnish yourself, where a slot IS the room
+##   furnishings false for a room with slots whose card has no Furnishings button; optional, true
 ##   thumbnail   the room card's stock picture (SceneThumbnail), optional; a
 ##               slot's own picture is shown over it once the room has one
 ##
@@ -45,6 +46,8 @@ const _ROOMS: Dictionary = {
 	"passthrough": {
 		"path": "res://Scenes/PassthroughScene.tscn",
 		"title": "PASSTHROUGH", "menu_title": "Passthrough AR", "has_slots": true,
+		# The player's real room is furnished already.
+		"furnishings": false,
 	},
 }
 
@@ -92,6 +95,11 @@ static func thumbnail_of(room_id: String) -> String:
 
 static func has_slots(room_id: String) -> bool:
 	return bool(row(room_id).get("has_slots", false))
+
+
+## Whether the room's card offers its furnishing layouts (RoomFurnishings).
+static func has_furnishings(room_id: String) -> bool:
+	return has_slots(room_id) and bool(row(room_id).get("furnishings", true))
 
 
 ## Every room that keeps save slots, in table order. Was SceneManager.SLOT_ROOMS.

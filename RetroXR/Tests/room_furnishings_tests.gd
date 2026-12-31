@@ -329,6 +329,12 @@ func _page() -> void:
 			"page/%s: a room without saves has no button" % theme_id)
 		var button := view._furnishings_buttons.get(ROOM) as Button
 		_ok(button != null and button.get_parent() == view._mod_room_cards[ROOM], "page/%s: a room with saves has one on its card" % theme_id)
+		# Its card only joins the grid on a headset that has passthrough, so it is made here.
+		var ar_card := view._make_room_card("AR", Color.WHITE, "passthrough", Callable(view, "show_rooms"))
+		_ok(RoomCatalog.has_slots("passthrough") and not view._furnishings_buttons.has("passthrough"),
+			"page/%s: passthrough keeps saves and has no button" % theme_id)
+		view._room_pictures.erase("passthrough")
+		ar_card.free()
 		button.pressed.emit()
 		_ok(view._furnishings_panel.visible and not view._rooms_panel.visible and not view._states_panel.visible,
 			"page/%s: it opens the room's furnishings" % theme_id)

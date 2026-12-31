@@ -407,7 +407,7 @@ func _make_room_card(label_text: String, thumb_color: Color, room_id: String,
 	card_vbox.add_child(lbl)
 
 	btn.pressed.connect(on_press)
-	if RoomCatalog.has_slots(room_id):
+	if RoomCatalog.has_furnishings(room_id):
 		_add_furnishings_button(btn, room_id)
 	return btn
 

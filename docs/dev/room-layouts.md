@@ -128,7 +128,8 @@ headset's). OWED: a headset, a Quest's time to read a big picture, a real sessio
 ## Furnishings kept apart from the saves (`RoomFurnishings`)
 
 The **Furnishings** button on a room's card (`FurnishingsPage`, for a room that keeps saves; another room's layouts can only
-be looked at, renamed and deleted) saves a room's furnishings as a layout
+be looked at, renamed and deleted; none on Passthrough AR, whose `RoomCatalog` row says `furnishings: false`: the real
+room is furnished already) saves a room's furnishings as a layout
 of their own and puts one on whatever save the room stands in. Files: `user://furnishings/<room>/`, a slot's format,
 manifest and picture (the class extends `ScenePersistence`). The ready-made layouts and a mod's are listed first, read-only.
 
