@@ -11,6 +11,7 @@
 ##   --legs=0,3,8,16,24,3   videos at once, in this order: name one twice to see how far a run drifts
 ##                   a number with "p" after it is drawn part by part (ArcadeJoin off), the control leg of the joined ones
 ##                   and with "s" after it nobody asks what stands before a screen (ArcadeAttract.ask_covered off)
+##                   and with "r" the room is not ranked at all while it measures
 ##   --scripts       after the legs, what every script's frame costs (QualityManager's `profile_scripts`)
 ##   --heard         and the player turned away until a video plays for its sound alone, then back: when its picture returns
 ##   --close         and the player at the nearest glass: how often its headset layer is drawn, on each picture and on every frame
@@ -38,6 +39,7 @@ var _heard := false
 var _close := false
 var _wall := false
 var _turn := false
+var _no_rank := false
 var _cabinets: Array[RetroSystem] = []
 
 
@@ -115,8 +117,10 @@ func _run() -> void:
 	for leg in _legs:
 		ArcadeJoin.enabled = not leg.ends_with("p")
 		ArcadeAttract.ask_covered = not leg.ends_with("s")
+		_no_rank = leg.ends_with("r")
 		await _measure(int(leg))
 	ArcadeAttract.ask_covered = true
+	_no_rank = false
 	if _scripts:
 		_time_insides()
 		await get_tree().root.get_node(^"QualityManager").call("_probe_profile_scripts", 60)
@@ -189,11 +193,22 @@ func _measure(cap: int) -> void:
 	var t0 := Time.get_ticks_usec()
 	var last := t0
 	var frames := PackedFloat32Array()
+	var ranked := 0
+	var ranked_late := 0
+	var rank := ArcadeAttract._rank_msec
 	while Time.get_ticks_usec() - t0 < _seconds * 1.0e6:
+		if _no_rank:
+			ArcadeAttract._rank_msec = Time.get_ticks_msec() + 1000
 		await get_tree().process_frame
 		var now := Time.get_ticks_usec()
 		frames.append((now - last) / 1000.0)
+		if not _no_rank and ArcadeAttract._rank_msec != rank:
+			rank = ArcadeAttract._rank_msec
+			ranked += 1
+			ranked_late += int(frames[-1] > 20.0)
 		last = now
+	print("[attractroom] %d rankings, %d of them in a late frame" % [ranked, ranked_late])
+	_time_ranking()
 	var took := (Time.get_ticks_usec() - t0) / 1.0e6
 	var cores := (_cpu() - cpu) / took
 	var rates := PackedFloat32Array()
@@ -219,6 +234,25 @@ func _measure(cap: int) -> void:
 		cap, "joined" if ArcadeJoin.enabled else "part by part", frames.size() / took, frames[int(frames.size() * 0.95)], late, frames.size(), frames[-1], cores, rates.size(), chromas,
 		sum / maxi(rates.size(), 1), rates[0] if not rates.is_empty() else 0.0,
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
+
+
+## What a ranking asks of every cabinet, by part, and what a playing one's frame costs.
+func _time_ranking() -> void:
+	var all := _attracts()
+	var out := {}
+	for what: String in ["_speaker_position", "_screen_in_view", "_facing", "_screen_transform", "_is_covered"]:
+		var t0 := Time.get_ticks_usec()
+		for a in all:
+			a.call(what)
+		out[what] = Time.get_ticks_usec() - t0
+	var t1 := Time.get_ticks_usec()
+	var n := 0
+	ArcadeAttract._rank_msec = Time.get_ticks_msec()
+	for a in all:
+		if a.is_video_playing():
+			a._process(0.01)
+			n += 1
+	print("[attractroom] us for all %d: %s; a frame of the %d that play %d" % [all.size(), out, n, Time.get_ticks_usec() - t1])
 
 
 ## The process's CPU seconds, where /proc says them.

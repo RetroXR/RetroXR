@@ -592,8 +592,19 @@ Reported from a Quest 3: about 30 cabinets, and with half of them on the room br
     before the player and 16 behind, 2026-12-31): turned round, 12 of the 16 came up in software (`I420`) with 16 paused; now none does but
     the 4:4:4 ones. The price is the way back: every screen has its picture again after 1.6 s, not 0.07 (0.4-0.5 s for eight on a PC).
   - **Asking what stands before a screen** (`--wall`; `--legs=16,16s`, `s`: not asked) is ~1.5 ms more a ranking with 32 in view and 16 places,
-    on top of 3.4-4.0 ms (debug build). Late frames do not tell the two apart: 27, 45, 35 of ~565 with it, 27, 43, 23 without. The ranking itself,
-    every 0.15 s, is the dearer part and has not been looked at.
+    on top of 3.4-4.0 ms (debug build). Late frames do not tell the two apart: 27, 45, 35 of ~565 with it, 27, 43, 23 without.
+  - **Where a cabinet's speakers are was a walk over all its nodes, twice, each time it was asked** (`audio_speaker_positions`: by every
+    ranking for every cabinet, and every frame for each that plays). Found once a form now. 32 cabinets, 16 videos, Quest 3, debug, 2026-12-31:
+
+    | | before | after |
+    |---|---:|---:|
+    | the 32 asked once | 2.1-2.8 ms | 0.24-0.33 ms |
+    | one ranking | 4.4-5.0 ms | 2.0-2.8 ms |
+    | the 16 playing ones' own frame | 1.7-3.4 ms | 0.8-1.0 ms |
+    | late frames of ~570 | 34, 41 | 15, 20 |
+    | the same with no ranking (`--legs=16r`) | 28, 28 | 2, 15 |
+
+    A ranking still lands in a late frame one time in ten (three in ten before): the rays and the views are what is left of it.
   - So a Quest's default is 16 (`AppPrefs.ATTRACT_VIDEOS_QUEST`), a PC's 32; the player can type more, or No Limit. Only cabinets in view, and one more that is heard, ever play.
 
 ## Videos on a Quest's own decoder (2026-12-30)

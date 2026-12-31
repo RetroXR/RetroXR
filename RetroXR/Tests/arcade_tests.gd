@@ -546,6 +546,21 @@ func _group_cabinet() -> void:
 		_ok(spk[0].z > 0.0 and spk[1].z > 0.0 and spk[0].z >= 0.4,
 			"cabinet: both speakers face the player, in the front (z %.2f)" % spk[0].z)
 		_ok(spk[0].y > 0.1 and spk[0].y < 0.6, "cabinet: they sit low, under the control panel (y %.2f)" % spk[0].y)
+	# A model's own anchors: found with its form, followed as they move, and gone with the part that held them.
+	var part := Node3D.new()
+	for side: String in ["SpeakerL", "SpeakerR"]:
+		var at := Node3D.new()
+		at.name = side
+		at.position = Vector3(-0.2 if side == "SpeakerL" else 0.2, 1.5, 0.3)
+		part.add_child(at)
+	model.add_child(part)
+	model._collect_modules()
+	var own := model.audio_speaker_positions()
+	part.position.y = 0.1
+	_ok(own[0].is_equal_approx(Vector3(-0.2, 1.5, 0.3)) and is_equal_approx(model.audio_speaker_positions()[1].y, 1.6),
+		"cabinet: a model that says where its speakers are is heard from there (%s)" % str(own))
+	part.free()
+	_ok(model.audio_speaker_positions() == spk, "cabinet: and with that part gone from the cabinet's own place again")
 	var players := []
 	for m in model.modules_of_kind(ArcadeProfiles.KIND_STICK_BUTTONS):
 		players.append(m.player)

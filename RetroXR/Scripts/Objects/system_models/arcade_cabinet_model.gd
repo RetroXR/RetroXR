@@ -33,6 +33,10 @@ const SIZE_CENTER := Vector3(0.0, 0.90, 0.035)
 @export var screen_front_z := 0.40
 
 var _modules: Array[ArcadeModule] = []
+## The model's own SpeakerL and SpeakerR, looked for once a form (audio_speaker_positions is asked every frame a cabinet
+## is heard, and finding there are none is a walk over every node it has). Empty: it has none.
+var _speakers: Array[Node3D] = []
+var _speakers_known := false
 ## The monitor's look as the player set it (the machine menu's Monitor tab). Kept here,
 ## not on the screen module: a morph builds a new monitor, which is handed it again.
 var _screen_settings := ScreenSettings.new(screen_defaults(), "arcade cabinet")
@@ -135,6 +139,7 @@ func _collect_modules() -> void:
 	_services.clear()
 	_screen = null
 	_sockets = null
+	_speakers_known = false
 	for n in find_children("*", "ArcadeModule", true, false):
 		var m := n as ArcadeModule
 		_modules.append(m)
@@ -317,14 +322,23 @@ const SPEAKER_R := Vector3(0.22, 0.34, 0.44)
 func audio_speaker_positions() -> PackedVector3Array:
 	# A model that says where its speakers are (SpeakerL / SpeakerR anchors: the NAOMI Universal's under its tube) is heard from
 	# there, in the machine's frame as the rest are.
-	var l := find_child("SpeakerL", true, false) as Node3D
-	var r := find_child("SpeakerR", true, false) as Node3D
+	if not _speakers_known or _speakers.any(func(n: Variant) -> bool: return not is_instance_valid(n)):
+		_find_speakers()
 	var host := get_parent() as Node3D
-	if l != null and r != null and host != null and l.is_inside_tree():
+	if not _speakers.is_empty() and host != null and _speakers[0].is_inside_tree():
 		var to_host := host.global_transform.affine_inverse()
-		return PackedVector3Array([to_host * l.global_position, to_host * r.global_position])
+		return PackedVector3Array([to_host * _speakers[0].global_position, to_host * _speakers[1].global_position])
 	var x := cabinet_width / 3.0
 	return PackedVector3Array([Vector3(-x, SPEAKER_L.y, SPEAKER_L.z), Vector3(x, SPEAKER_R.y, SPEAKER_R.z)])
+
+
+func _find_speakers() -> void:
+	_speakers.clear()
+	_speakers_known = true
+	var l := find_child("SpeakerL", true, false) as Node3D
+	var r := find_child("SpeakerR", true, false) as Node3D
+	if l != null and r != null:
+		_speakers.assign([l, r])
 
 
 func grab_hold_seconds() -> float:
