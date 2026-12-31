@@ -207,6 +207,9 @@ class VlcPlayer : public godot::RefCounted
     godot::Dictionary GetMediaInfo() const;
     int GetAudioTrack() const;
     void SetAudioTrack(int id);
+    /// Off: the sound plays on and no picture is decoded, so the player holds no decoder; the last picture stays. On
+    /// again, it comes back at the sound's place, from the key frame before it.
+    void SetVideoEnabled(bool enabled);
     godot::Array GetSubtitleTracks() const;
     int GetSubtitle() const;
     void SetSubtitle(int id);

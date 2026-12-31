@@ -1150,9 +1150,9 @@ func _probe_read_gpu(rid: RID) -> void:
 func _probe_profile_scripts(frames: int) -> void:
 	var totals: Dictionary = {}
 	var counts: Dictionary = {}
-	var delta := 1.0 / maxf(effective_display_rate(), 1.0)
 	for f in frames:
 		await get_tree().process_frame
+		var delta := get_process_delta_time()    # a longer one makes all that keeps time look dear
 		for node: Node in get_tree().root.find_children("*", "", true, false):
 			var script: Script = node.get_script()
 			if script == null:

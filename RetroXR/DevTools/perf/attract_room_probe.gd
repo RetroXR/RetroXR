@@ -9,6 +9,11 @@
 ##
 ##   --n=24          cabinets, in rows of eight, every one before the player's eyes
 ##   --legs=0,3,8,16,24,3   videos at once, in this order: name one twice to see how far a run drifts
+##                   a number with "p" after it is drawn part by part (ArcadeJoin off), the control leg of the joined ones
+##   --scripts       after the legs, what every script's frame costs (QualityManager's `profile_scripts`)
+##   --heard         and the player turned away until a video plays for its sound alone, then back: when its picture returns
+##   --close         and the player at the nearest glass: how often its headset layer is drawn, on each picture and on every frame
+##   --look=<dir>    and pictures of the cabinets joined and part by part, with how far they differ (windowed)
 ##   --seconds=8     measured per leg, after `--settle=5`
 ## Lines: `[attractroom] leg <k> begins`, `[attractroom] leg <k>: ...`: frames, the late ones, the app's CPU, and each video's
 ## own pictures a second (its slowest too: a decoder that cannot keep up shows there first). Exit 0, 2 on the safety timer.
@@ -23,6 +28,10 @@ var _n := 24
 var _legs := PackedStringArray(["0", "3", "8", "16", "24", "3"])
 var _seconds := 8.0
 var _settle := 5.0
+var _scripts := false
+var _look := ""
+var _heard := false
+var _close := false
 var _cabinets: Array[RetroSystem] = []
 
 
@@ -49,6 +58,10 @@ func _ready() -> void:
 			"legs": _legs = kv[1].split(",", false)
 			"seconds": _seconds = float(kv[1])
 			"settle": _settle = float(kv[1])
+			"scripts": _scripts = true
+			"look": _look = kv[1]
+			"heard": _heard = true
+			"close": _close = true
 	get_tree().create_timer(180.0 + _legs.size() * (_seconds + _settle)).timeout.connect(func() -> void:
 		print("[attractroom] gave up")
 		get_tree().quit(2))
@@ -92,7 +105,39 @@ func _run() -> void:
 	print("[attractroom] %d cabinets stand, %d in attract" % [_cabinets.size(),
 		_cabinets.filter(func(s: RetroSystem) -> bool: return s.attracting).size()])
 	for leg in _legs:
+		ArcadeJoin.enabled = not leg.ends_with("p")
 		await _measure(int(leg))
+	if _scripts:
+		_time_insides()
+		await get_tree().root.get_node(^"QualityManager").call("_probe_profile_scripts", 60)
+	if _heard:
+		await _turn_away()
+	if _close:
+		await _close_up()
+	if not _look.is_empty():
+		await _compare()
+
+
+## The same view with the cabinets joined and part by part, under the light this room has here.
+func _compare() -> void:
+	ArcadeAttract.videos_override = 0
+	var shots: Array[Image] = []
+	for on in [true, false]:
+		ArcadeJoin.enabled = on
+		await get_tree().create_timer(8.0).timeout
+		get_tree().paused = true
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		shots.append(get_viewport().get_texture().get_image())
+		get_tree().paused = false
+		shots[-1].save_png("%s/room_%s.png" % [_look, "joined" if on else "parts"])
+	var over := 0
+	for y in shots[0].get_height():
+		for x in shots[0].get_width():
+			var a := shots[0].get_pixel(x, y)
+			var b := shots[1].get_pixel(x, y)
+			over += int(maxf(absf(a.r - b.r), maxf(absf(a.g - b.g), absf(a.b - b.b))) > 8.0 / 255.0)
+	print("[attractroom] look: %d of %d pixels differ by more than 8 of 255" % [over, shots[0].get_width() * shots[0].get_height()])
 
 
 ## The headset may lie on a desk: the origin is turned until its eye is level, 1.6 m up, and stays there.
@@ -152,8 +197,8 @@ func _measure(cap: int) -> void:
 	var late := 0
 	for ms in frames:
 		late += int(ms > 20.0)
-	print("[attractroom] leg %d: %.1f frames/s, 95%% within %.1f ms, %d late of %d, worst %.0f ms, %.2f cores, %d play (%s), pictures/s %.1f, slowest %.1f, %d draws" % [
-		cap, frames.size() / took, frames[int(frames.size() * 0.95)], late, frames.size(), frames[-1], cores, rates.size(), chromas,
+	print("[attractroom] leg %d (%s): %.1f frames/s, 95%% within %.1f ms, %d late of %d, worst %.0f ms, %.2f cores, %d play (%s), pictures/s %.1f, slowest %.1f, %d draws" % [
+		cap, "joined" if ArcadeJoin.enabled else "part by part", frames.size() / took, frames[int(frames.size() * 0.95)], late, frames.size(), frames[-1], cores, rates.size(), chromas,
 		sum / maxi(rates.size(), 1), rates[0] if not rates.is_empty() else 0.0,
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
 
@@ -166,3 +211,130 @@ func _cpu() -> float:
 	var stat := f.get_line()
 	var w := stat.substr(stat.rfind(")") + 2).split(" ")
 	return (int(w[11]) + int(w[12])) / 100.0
+
+
+## What a look at each cabinet's insides costs, by part.
+func _time_insides() -> void:
+	var all := get_tree().root.find_children("*", "ArcadeInsides", true, false)
+	var us := {}
+	var done := 0
+	var hidden := 0
+	var box := 0.0
+	for it: ArcadeInsides in all:
+		done += int(it._done)
+		hidden += it._hidden.size()
+		box = maxf(box, it._box.get_longest_axis_size())
+		var t9 := Time.get_ticks_usec()
+		it._look = 0.0
+		it._process(0.01)
+		us["one look"] = int(us.get("one look", 0)) + Time.get_ticks_usec() - t9
+		for what: String in ["_has_moved", "_eye_inside", "_watch", "_within"]:
+			var t0 := Time.get_ticks_usec()
+			it.call(what)
+			us[what] = int(us.get(what, 0)) + Time.get_ticks_usec() - t0
+		var t1 := Time.get_ticks_usec()
+		it._join._at_rest(false)
+		us["join at rest"] = int(us.get("join at rest", 0)) + Time.get_ticks_usec() - t1
+	var by := {}
+	for sys in _cabinets:
+		var model := sys.get_model() as RetroSystemModelArcadeCabinet
+		for m: Node in model.get("_modules"):
+			var t0 := Time.get_ticks_usec()
+			m.call("tick", 0.01)
+			var file := (m.get_script() as Script).resource_path.get_file()
+			by[file] = int(by.get(file, 0)) + Time.get_ticks_usec() - t0
+		for what: String in ["_poll_hookup"]:
+			var t0 := Time.get_ticks_usec()
+			model.call(what)
+			by[what] = int(by.get(what, 0)) + Time.get_ticks_usec() - t0
+		var input := model.arcade_input()
+		var t2 := Time.get_ticks_usec()
+		input.call("_step_hands", 0.01)
+		by["input hands"] = int(by.get("input hands", 0)) + Time.get_ticks_usec() - t2
+		t2 = Time.get_ticks_usec()
+		input.call("_watch_for_use")
+		by["input use"] = int(by.get("input use", 0)) + Time.get_ticks_usec() - t2
+	print("[attractroom] modules, us for one tick of all: %s" % by)
+	print("[attractroom] insides of %d cabinets (%d done, %d parts hidden, longest %.2f m), us for all: %s" % [all.size(), done, hidden, box, us])
+
+
+func _turn_away() -> void:
+	ArcadeAttract.videos_override = 8
+	ArcadeJoin.enabled = true
+	_level_the_player()
+	await get_tree().create_timer(5.0).timeout
+	var cam := get_viewport().get_camera_3d()
+	var origin := cam.get_parent() as Node3D
+	var turn := func() -> void:
+		var about := cam.global_position
+		origin.global_transform = Transform3D(Basis(Vector3.UP, PI), about - Basis(Vector3.UP, PI) * about) * origin.global_transform
+	turn.call()
+	await get_tree().create_timer(12.0).timeout
+	var only := _attracts().filter(func(a: ArcadeAttract) -> bool: return a._vlc != null and a._sound_only)
+	var held := _attracts().filter(func(a: ArcadeAttract) -> bool: return a._vlc != null)
+	print("[attractroom] turned away: %d players, %d for their sound alone" % [held.size(), only.size()])
+	var were := {}
+	for a: ArcadeAttract in only:
+		were[a] = [int(a._vlc.get_frame_count()), a._vlc.get_time() if a._vlc.has_method("get_time") else 0]
+	await get_tree().create_timer(1.0).timeout
+	for a: ArcadeAttract in only:
+		print("[attractroom]   %s: %d pictures in a second out of sight" % [a._video_path.get_file(), int(a._vlc.get_frame_count()) - int(were[a][0])])
+	turn.call()
+	var t0 := Time.get_ticks_msec()
+	var back := {}
+	while Time.get_ticks_msec() - t0 < 6000 and back.size() < only.size():
+		await get_tree().process_frame
+		for a: ArcadeAttract in only:
+			if not back.has(a) and a._vlc != null and int(a._vlc.get_frame_count()) > int(were[a][0]) + 1:
+				back[a] = Time.get_ticks_msec() - t0
+	for a: ArcadeAttract in only:
+		print("[attractroom]   %s: its picture runs again %s ms after the turn, %s" % [a._video_path.get_file(), back.get(a, "NOT within 6000"), a._vlc.get_decoded_chroma() if a._vlc != null else "no player"])
+
+
+func _close_up() -> void:
+	ArcadeAttract.videos_override = 8
+	ArcadeJoin.enabled = true
+	_level_the_player()
+	await get_tree().create_timer(4.0).timeout
+	var cam := get_viewport().get_camera_3d()
+	var origin := cam.get_parent() as Node3D
+	var near: ArcadeAttract = null
+	var near_d := INF
+	for a in _attracts():
+		var d := a._screen_transform().origin.distance_to(cam.global_position)
+		if a.is_video_playing() and d < near_d:
+			near = a
+			near_d = d
+	if near == null:
+		print("[attractroom] close: no cabinet plays")
+		return
+	var glass := near._screen_transform().origin
+	var front := near._host.global_basis.z.normalized()
+	var look := (glass - (glass + front * 0.9)).slide(Vector3.UP).normalized()
+	var turn := Basis(Vector3.UP, (-cam.global_basis.z).slide(Vector3.UP).normalized().signed_angle_to(look, Vector3.UP))
+	var about := cam.global_position
+	origin.global_transform = Transform3D(turn, about - turn * about) * origin.global_transform
+	origin.global_position += glass + front * 0.9 - cam.global_position
+	await get_tree().create_timer(3.0).timeout
+	for every: bool in [false, true]:
+		ScreenLayer.redraw_all = every
+		var slots: Array = ScreenLayer._node._slots if is_instance_valid(ScreenLayer._node) else []
+		if slots.is_empty():
+			print("[attractroom] close: %.2f m from %s and no screen is on a layer" % [glass.distance_to(cam.global_position), near._video_path.get_file()])
+			break
+		var name_of := "closeall" if every else "close"
+		print("[attractroom] leg %s begins" % name_of)
+		var draws := 0
+		var frames := 0
+		var pictures := int(near._vlc.get_frame_count())
+		var until := Time.get_ticks_msec() + 5000
+		while Time.get_ticks_msec() < until:
+			await get_tree().process_frame
+			frames += 1
+			for s: ScreenLayer.Slot in slots:
+				if s.view.render_target_update_mode != SubViewport.UPDATE_DISABLED:
+					draws += 1
+		print("[attractroom] leg %s: %d layers, drawn %.1f times a second at %.1f frames/s, %.1f pictures/s, %.2f m from %s" % [
+			name_of, slots.size(), draws / 5.0, frames / 5.0, (int(near._vlc.get_frame_count()) - pictures) / 5.0,
+			glass.distance_to(cam.global_position), near._video_path.get_file()])
+	ScreenLayer.redraw_all = false

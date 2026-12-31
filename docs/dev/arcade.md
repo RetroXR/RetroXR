@@ -953,7 +953,7 @@ A player's saved choice still wins: `prefs.json` keeps the value it was saved wi
     of it, counts as seen; it must also face the head). Asked every frame of a cabinet that plays, by the ranking of the others. **Never rank by distance alone**: the first Quest build gave its ONE video to the nearest cabinet, which was not the one in front.
   - On a Quest a cabinet that only shows its game has a headset layer only within 1.5 m (`ArcadeScreenModule.ATTRACT_LAYER_M`): four of them at 0.6 ms each went to screens nobody was at.
   - Sound is ONE mono voice per playing cabinet (`SpatialAudioEmitter`, `speaker_separation` 0) at `VIDEO_VOLUME` 70% (at 100 it covered the cabinets that were running), pulled EVERY frame: the voice keeps a short queue, and a pull every 0.1 s left it dry (heard on the Quest as stutter).
-  - libVLC still DECODES the video of a cabinet that is only heard (no "video off" call). Measured: performance.md, "Arcade cabinets in attract". A Quest 3 takes about 16 in hardware; past that they fall to the CPU and run late.
+  - A cabinet nobody has seen for `LINGER_MSEC` and that plays for its sound alone lets go of its picture (`VlcPlayer.set_video_enabled(false)`: the video track off, no decoder held); it is back 0.2 s after the glass is seen, at the sound's place, the last picture standing meanwhile (2026-12-31). Measured: performance.md, "Arcade cabinets in attract". A Quest 3 takes about 16 in hardware; past that they fall to the CPU and run late.
 - **Scraping, on demand** (`ScreenscraperClient.extra_media` / `media_filter`, `AutoScraper.request_media`): the scraper normally fetches only wheel/box/label/manual. With the attract on, inserting
   a board that has no video asks for THAT game's `video` and `title` (ScreenScraper `video`, `sstitle`) -- arcade games only (`ScreenscraperClient._extract_media_urls` checks the system is arcade, `request_attract_media`
   checks `ArcadeProfiles.is_cabinet_system`), one request, only those two files, and only when Auto-scrape is on (no request leaves the app unasked). The cabinet reaches the scraper through the
@@ -1049,6 +1049,27 @@ floor under the cabinet does.
 each part a color of its own and fails on a hidden part that
 shows more than 100 pixels of 490,000. What does show is seams a pixel wide round panels (27-82 pixels at most), and on the Aero City
 one small opening under the deck where a bit of the board bay is seen in 1 picture of 96: the dark wall behind it is seen instead. Figures: performance.md. Headset and Quest OWED.
+
+Three things set cabinets asking over and over (2026-12-31; in a room of sixteen only 9 to 11 ever settled): a neighbor's side within the
+bounds (a part is counted only if its middle is inside the cabinet's own box), bounds stretched to the spawn place by a hidden
+`top_level` outline (`_mesh_bounds_in` leaves those out), and every hidden part looked at each time (an eighth a look now; a loose
+thing, a board, coin or cord, still every time).
+
+### A shut cabinet is drawn joined (2026-12-31)
+
+On a headset (the mobile renderer) what is left of a shut, still cabinet is drawn as a few meshes (`ArcadeJoin`, asked by
+`ArcadeInsides`): **80 draws to 20 for one, 1,021 to 268 for sixteen**. Opaque parts with no texture and no glow become ONE mesh whatever
+their colors (color in the vertices, metal and roughness in a small shared map, `PropLighting.META_FINISH`); the rest one mesh for each material that several
+surfaces wear. Nodes keep their place and `visible`; the server is told, as for the insides.
+
+- **What moves in play is a piece apart**, by `ShadowMerge.MOVER_WORDS`: at the first movement (`ArcadeControlModule` calls `stir`) the real
+  parts are drawn, and they are joined again a second after they rest where they were. A part that moves and was not known to is found within
+  two seconds and drawn by itself from then on.
+- **A part that swaps its material, or that another script draws on, sets `ArcadeJoin.META_OUT`** (the screens, the lens, the A/V LED).
+- `PropLighting.authored(mi, i)` is the material the owner gave; only one marked `META_MADE` is a translation of ours. Taking any
+  ShaderMaterial for one left the screens dark.
+- `ArcadeJoin.enabled = false` is the switch for comparing, `forced` joins on a desktop for a suite. `arcade_insides_tests` `join/`;
+  `arcade_mesh_census --join=<dir>` photographs both. What differs is hairlines where two panels' edges meet.
 
 ## Buttons (2026-10-24)
 

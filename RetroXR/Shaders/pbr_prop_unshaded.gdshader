@@ -37,6 +37,13 @@ uniform float metallic_share = 1.0;
 uniform float roughness_share = 1.0;
 #endif
 
+// FINISH_MAP (PropLighting._finish_mapped): many parts of many finishes are one mesh, and each vertex's UV points at its
+// part's own metal (red) and roughness (green). Read once a vertex: a part's vertices all point at one texel.
+#ifdef FINISH_MAP
+uniform sampler2D texture_metallic : hint_default_white, filter_nearest;
+varying flat vec2 v_finish;
+#endif
+
 // SEE_THROUGH (PropLighting._see_through): the material is see-through and its alpha is written. An opaque prop must
 // never write one (the note at the end). ALPHA_CUT: a cutout, dropped under the material's own threshold.
 #ifdef ALPHA_CUT
@@ -170,6 +177,9 @@ void vertex() {
 		lessThan(COLOR.rgb, vec3(0.04045)));
 #endif
 	UV = UV * uv1_scale.xy + uv1_offset.xy;
+#ifdef FINISH_MAP
+	v_finish = textureLod(texture_metallic, UV, 0.0).rg;
+#endif
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	v_world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 #ifdef VERTEX_GI
@@ -206,6 +216,10 @@ void fragment() {
 #else
 	float metal = metallic;
 	float rough = roughness;
+#endif
+#ifdef FINISH_MAP
+	metal *= v_finish.r;
+	rough *= v_finish.g;
 #endif
 	vec2 uv = UV;
 #ifdef SURFACE_UV

@@ -88,4 +88,5 @@ func tick(_delta: float) -> void:
 func _paint_led(on: bool) -> void:
 	_shown_on = on
 	if _led != null:
+		_led.set_meta(ArcadeJoin.META_OUT, true)
 		_led.material_override = _led_on if on else _led_off

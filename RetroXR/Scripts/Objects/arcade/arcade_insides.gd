@@ -20,6 +20,10 @@ const COUNT_SEC := 4.0
 ## Moved: the cabinet or a door by this much (metres), a thing inside by this much (a cord settles a little).
 const MOVED := 0.001
 const PART_MOVED := 0.02
+## A thing whose middle is this far out of the cabinet's bounds is not in it (a panel lies on them).
+const OUTSIDE := 0.03
+## The hidden parts that only a script of the cabinet's own could move are gone round in this many looks.
+const ROUNDS := 8
 ## Points on a part, and the ways out of each, that must all be shut off.
 const POINTS := 14
 
@@ -42,6 +46,8 @@ static var _ways := PackedVector3Array()
 var _cabinet: Node3D = null    # the cabinet's model root, whose meshes are the shell
 var _enabled := true
 var _hidden := {}              # instance id -> where it stood, in the cabinet's frame
+var _loose := {}               # of those, what stands in it and is no part of it (a body, a cord) -> [where, the hidden parts of it]
+var _round := 0
 var _doors: Array[Node] = []    # its hinges and drawers
 var _covers: Array[XRToolsSnapZone] = []
 var _movers: Array[Node3D] = []
@@ -52,11 +58,13 @@ var _still := 0.0
 var _look := 0.0
 var _count_in := 0.0
 var _count := -1
+var _near := PackedInt64Array()    # all that was about the cabinet at the last count, its neighbors' parts too
 var _job := 0                  # the one asked last; an answer to an older one is dropped
 var _asking := false
 var _reading := false
 var _done := false
 var _said_open := ""
+var _join: ArcadeJoin           # what is left in the picture, drawn in a few pieces
 
 
 ## For `cabinet`, the root of a cabinet's model (in its machine, all its doors built).
@@ -64,6 +72,7 @@ static func on(cabinet: Node3D) -> ArcadeInsides:
 	var it := ArcadeInsides.new()
 	it.name = "ArcadeInsides"
 	it._cabinet = cabinet
+	it._join = ArcadeJoin.new(cabinet)
 	cabinet.add_child(it)
 	return it
 
@@ -157,6 +166,16 @@ func hidden_now() -> Array[GeometryInstance3D]:
 	return out
 
 
+## How it is drawn while it is shut (a probe, a suite).
+func join() -> ArcadeJoin:
+	return _join
+
+
+## A cap, a stick or a wheel of the cabinet's moves (ArcadeControlModule).
+func stir() -> void:
+	_join.stir()
+
+
 func _on_moved(_v: float) -> void:
 	if (_done or _asking) and _has_moved():
 		_open("a door moved")
@@ -205,6 +224,7 @@ func _open(why: String) -> void:
 	if not _hidden.is_empty():
 		print("[Arcade] %s: its insides are drawn again (%s)" % [_cabinet.name, why])
 	_show_all()
+	_join.part()
 	_job += 1
 	_asking = false
 	_done = false
@@ -216,6 +236,7 @@ func _show_all() -> void:
 	for id: int in _hidden:
 		_show(id)
 	_hidden.clear()
+	_loose.clear()
 
 
 static func _show(id: int) -> void:
@@ -261,7 +282,20 @@ func _eye_inside() -> bool:
 ## new inside is asked about.
 func _watch() -> void:
 	var to_me := _cabinet.global_transform.affine_inverse()
-	for id: int in _hidden.keys():
+	# A board, a coin, a cord: each is one thing to look at, however many parts it is drawn in.
+	for id: int in _loose.keys():
+		var n := instance_from_id(id) as Node3D
+		if n == null or not n.is_inside_tree() or (to_me * _middle_of(n)).distance_to(_loose[id][0]) > PART_MOVED:
+			for part: int in _loose[id][1]:
+				_show(part)
+				_hidden.erase(part)
+			_loose.erase(id)
+			_done = false
+			_still = 0.0
+	var ids := _hidden.keys()
+	_round = (_round + 1) % ROUNDS
+	for i in range(_round, ids.size(), ROUNDS):
+		var id: int = ids[i]
 		var g := instance_from_id(id) as GeometryInstance3D
 		if g == null or not g.is_inside_tree():
 			_hidden.erase(id)
@@ -273,18 +307,59 @@ func _watch() -> void:
 	_count_in -= LOOK_SEC
 	if _count_in <= 0.0:
 		_count_in = COUNT_SEC
-		if _within().size() != _count:
-			_done = false
-			_still = 0.0
+		# Mostly nothing about it has changed at all.
+		var near := _about()
+		if near != _near:
+			_near = near
+			if _within().size() != _count:
+				_done = false
+				_still = 0.0
+	if _done:
+		_join.step(_within)
 
 
 static func _middle(g: GeometryInstance3D) -> Vector3:
 	return g.global_transform * g.get_aabb().get_center()
 
 
-## The instance ids of what is drawn within the cabinet's bounds, itself included; what is hidden is not.
-func _within() -> PackedInt64Array:
+static func _middle_of(n: Node3D) -> Vector3:
+	return _middle(n as GeometryInstance3D) if n is GeometryInstance3D else n.global_position
+
+
+## What `g` moves with: the nearest body over it, itself with none (a cord always), or null for a part of the cabinet's own.
+func _moves_with(g: GeometryInstance3D) -> Node3D:
+	if g is VerletRope:
+		return g
+	var n := g.get_parent()
+	while n != null and n != _cabinet:
+		if n is RigidBody3D:
+			return n as Node3D if not n.is_ancestor_of(_cabinet) else g
+		n = n.get_parent()
+	return null if n != null else g
+
+
+## What is drawn about the cabinet: the server's boxes stand square to the room, so of one that does not, and of the machine
+## beside it, there is more in this than stands within it.
+func _about() -> PackedInt64Array:
 	return RenderingServer.instances_cull_aabb(_cabinet.global_transform * _box, _cabinet.get_world_3d().scenario)
+
+
+## The instance ids of what is drawn within the cabinet's bounds, itself included; what is hidden is not. A part drawn joined
+## is, and the piece it is drawn in is not. A neighbor's parts are none of it: each was asked about in vain, and one that hid
+## its own insides set all those beside it asking again.
+func _within() -> PackedInt64Array:
+	var out := PackedInt64Array()
+	var joined := {}
+	for id in _join.joined():
+		joined[id] = true
+		out.append(id)
+	var to_me := _cabinet.global_transform.affine_inverse()
+	var bounds := _box.grow(OUTSIDE)
+	for id in _about():
+		var g := instance_from_id(id) as GeometryInstance3D
+		if g != null and not joined.has(id) and not g.has_meta(ArcadeJoin.META_PIECE) and bounds.has_point(to_me * _middle(g)):
+			out.append(id)
+	return out
 
 
 # ── what is sealed ──────────────────────────────────────────────────────────
@@ -365,15 +440,27 @@ static func _answered(me: int, job: int, shut: Array[int], walls: Array, asked: 
 	var to_me := it._cabinet.global_transform.affine_inverse()
 	var before := it._hidden.size()
 	it._show_all()
+	for id in it._join.joined():
+		if shut.has(id):
+			it._join.part()
+			break
 	for id in shut:
 		var g := instance_from_id(id) as GeometryInstance3D
 		if g != null and g.is_inside_tree():
 			it._hidden[id] = to_me * _middle(g)
+			var with := it._moves_with(g)
+			if with != null:
+				var root := with.get_instance_id()
+				if not it._loose.has(root):
+					it._loose[root] = [to_me * _middle_of(with), [] as Array[int]]
+				(it._loose[root][1] as Array).append(id)
 			RenderingServer.instance_set_visible(g.get_instance(), false)
+	it._near = it._about()
 	it._count = it._within().size()
 	if it._hidden.size() != before:
 		print("[Arcade] %s is shut: %d of %d parts in it are out of sight and not drawn (%.1f ms, %.0f on a worker)" % [
 			it._cabinet.name, it._hidden.size(), asked, took / 1000.0, worked / 1000.0])
+	it._join.ask(it._within())
 
 
 ## Which mesh, and which of its surfaces nobody sees through.
@@ -459,22 +546,33 @@ static func _work_out(shape: Dictionary) -> void:
 static func sealed(points: PackedVector3Array, walls: Array, id: int, ground: AABB) -> bool:
 	if _ways.is_empty():
 		_make_ways()
+	# What stopped the last point's look this way mostly stops this one's: asked first.
+	var last := PackedInt32Array()
+	last.resize(_ways.size())
+	last.fill(-1)
 	for at in points:
-		for way in _ways:
-			var stopped := false
-			for w: Dictionary in walls:
-				if int(w["id"]) == id or w["tree"] == null or (w["box"] as AABB).grow(0.001).intersects_ray(at, way) == null:
-					continue
-				var to: Transform3D = w["to"]
-				if not (w["tree"] as TriangleMesh).intersect_ray(to * at, (to.basis * way).normalized()).is_empty():
-					stopped = true
-					break
+		for k in _ways.size():
+			var way := _ways[k]
+			var stopped := last[k] >= 0 and _stops(walls[last[k]], at, way)
+			if not stopped:
+				for i in walls.size():
+					if i != last[k] and int(walls[i]["id"]) != id and _stops(walls[i], at, way):
+						stopped = true
+						last[k] = i
+						break
 			if not stopped and way.y < -0.01:
 				var down := at + way * (at.y - ground.position.y) / -way.y
 				stopped = down.x > ground.position.x and down.x < ground.end.x and down.z > ground.position.z and down.z < ground.end.z
 			if not stopped:
 				return false
 	return true
+
+
+static func _stops(w: Dictionary, at: Vector3, way: Vector3) -> bool:
+	if w["tree"] == null or (w["box"] as AABB).grow(0.001).intersects_ray(at, way) == null:
+		return false
+	var to: Transform3D = w["to"]
+	return not (w["tree"] as TriangleMesh).intersect_ray(to * at, (to.basis * way).normalized()).is_empty()
 
 
 ## The ways looked: spread evenly over the sphere (a golden spiral), none along an axis, where a seam would let it by.

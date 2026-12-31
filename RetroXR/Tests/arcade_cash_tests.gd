@@ -472,6 +472,14 @@ func _run_seated() -> void:
 	cabinet._cash_solid(box)
 	await _frames(240)
 	_eq(_contained(), 60, "the seated box holds sixty coins")
+	var physics := box.get_node("CashPhysics")
+	for i in 600:
+		if physics._is_idle():
+			break
+		await get_tree().physics_frame
+	_ok(physics._is_idle(), "seated with its coins asleep, it has nothing to do each tick")
+	physics.tokens[0].sleeping = false
+	_ok(not physics._is_idle(), "and has again as one of them wakes")
 	var mount := zone.get_parent() as Node3D
 	var from := mount.position
 	var trail := 0.0

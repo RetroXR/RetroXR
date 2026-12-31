@@ -1765,6 +1765,34 @@ void VlcPlayer::SetAudioTrack(int id)
     }
 }
 
+void VlcPlayer::SetVideoEnabled(bool enabled)
+{
+    auto *mp = static_cast<libvlc_media_player_t *>(m_mp);
+    if (!mp || enabled == (libvlc_video_get_track(mp) >= 0))
+    {
+        return;
+    }
+    if (!enabled)
+    {
+        libvlc_video_set_track(mp, -1);
+        return;
+    }
+    // The first there is: the list begins with "Disable", -1.
+    libvlc_track_description_t *tracks = libvlc_video_get_track_description(mp);
+    for (libvlc_track_description_t *t = tracks; t; t = t->p_next)
+    {
+        if (t->i_id >= 0)
+        {
+            libvlc_video_set_track(mp, t->i_id);
+            break;
+        }
+    }
+    if (tracks)
+    {
+        libvlc_track_description_list_release(tracks);
+    }
+}
+
 Array VlcPlayer::GetSubtitleTracks() const
 {
     if (!m_mp)
@@ -1864,6 +1892,7 @@ void VlcPlayer::_bind_methods()
     ClassDB::bind_method(D_METHOD("get_media_info"), &VlcPlayer::GetMediaInfo);
     ClassDB::bind_method(D_METHOD("get_audio_track"), &VlcPlayer::GetAudioTrack);
     ClassDB::bind_method(D_METHOD("set_audio_track", "id"), &VlcPlayer::SetAudioTrack);
+    ClassDB::bind_method(D_METHOD("set_video_enabled", "enabled"), &VlcPlayer::SetVideoEnabled);
     ClassDB::bind_method(D_METHOD("get_subtitle_tracks"), &VlcPlayer::GetSubtitleTracks);
     ClassDB::bind_method(D_METHOD("get_subtitle"), &VlcPlayer::GetSubtitle);
     ClassDB::bind_method(D_METHOD("set_subtitle", "id"), &VlcPlayer::SetSubtitle);

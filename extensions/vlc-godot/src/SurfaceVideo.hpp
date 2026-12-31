@@ -49,7 +49,7 @@ class SurfaceFrame : public godot::Texture2DRD
 class SurfaceVideo : public std::enable_shared_from_this<SurfaceVideo>
 {
   public:
-    /// Main thread. Null where the pictures have to come through memory; the log says why, once.
+    /// Any thread but the render thread. Null where the pictures have to come through memory; the log says why, once.
     static std::shared_ptr<SurfaceVideo> Open();
     /// The extension is going away.
     static void Shutdown();

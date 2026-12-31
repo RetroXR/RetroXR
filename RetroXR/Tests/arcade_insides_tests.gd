@@ -8,6 +8,7 @@
 ## Groups (a pass here that cannot go red is not a pass):
 ##   sealed/  the rule itself, on hand-built walls: shut in, a hole, the floor, a part's own mesh, a wall seen through
 ##   box/     a cabinet of six walls and a door: what is hidden, and each thing that puts it back
+##   join/    a shut box drawn in a few pieces (ArcadeJoin), and each thing that brings its own parts back
 ##   real/    the Morphing Arcade Cabinet: its board bay goes when shut, comes back with the door and with a new shape
 extends "res://Tests/test_suite.gd"
 
@@ -29,6 +30,8 @@ func _ready() -> void:
 		_group_sealed()
 	if _only.is_empty() or _only == "box":
 		await _group_box()
+	if _only.is_empty() or _only == "join":
+		await _group_join()
 	if _only.is_empty() or _only == "real":
 		await _group_real()
 	_finish()
@@ -195,6 +198,110 @@ func _group_box() -> void:
 
 
 # --- real ----------------------------------------------------------------------
+
+# --- join ----------------------------------------------------------------------
+
+func _painted(m: MeshInstance3D, color: Color) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	m.set_surface_override_material(0, mat)
+	return mat
+
+
+func _joined(it: ArcadeInsides, seconds := 8.0) -> bool:
+	var until := Time.get_ticks_msec() + int(seconds * 1000)
+	while Time.get_ticks_msec() < until:
+		if not it.join().pieces().is_empty() and not it.join().is_stirred():
+			return true
+		await get_tree().process_frame
+	return false
+
+
+func _group_join() -> void:
+	ArcadeJoin.forced = true
+	var host := Node3D.new()
+	add_child(host)
+	var cab := Node3D.new()
+	cab.name = "JoinBox"
+	host.add_child(cab)
+	var walls: Array[MeshInstance3D] = [
+		_slab(cab, "Back", Vector3(1, 1, 0.02), Vector3(0, 0.5, -0.5)), _slab(cab, "Left", Vector3(0.02, 1, 1), Vector3(-0.5, 0.5, 0)),
+		_slab(cab, "Right", Vector3(0.02, 1, 1), Vector3(0.5, 0.5, 0)), _slab(cab, "Top", Vector3(1.02, 0.02, 1.02), Vector3(0, 1, 0)),
+		_slab(cab, "Front", Vector3(1.02, 1, 0.02), Vector3(0, 0.5, 0.5))]
+	for i in walls.size():
+		_painted(walls[i], Color.from_hsv(i / 5.0, 0.8, 0.8))
+	var knobs: Array[MeshInstance3D] = [_slab(cab, "Stick1", Vector3(0.05, 0.05, 0.05), Vector3(-0.2, 0.5, 0.53)),
+		_slab(cab, "Stick2", Vector3(0.05, 0.05, 0.05), Vector3(0.2, 0.5, 0.53))]
+	for k in knobs:
+		_painted(k, Color.BLACK)
+	var glass := _slab(cab, "Glass", Vector3(0.2, 0.2, 0.005), Vector3(0, 0.8, 0.52))
+	_painted(glass, Color(1, 1, 1, 0.3)).transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var alone := _slab(cab, "Alone", Vector3(0.1, 0.1, 0.01), Vector3(0, 0.2, 0.52))
+	_painted(alone, Color.WHITE)
+	alone.set_meta(ArcadeJoin.META_OUT, true)
+	var beside := _slab(host, "Neighbor", Vector3(0.02, 1, 1), Vector3(0.52, 0.5, 0))
+	_painted(beside, Color.GREEN)
+	var left_behind := _slab(cab, "Outline", Vector3(0.1, 0.1, 0.1), Vector3.ZERO)
+	left_behind.top_level = true
+	left_behind.visible = false
+	left_behind.global_position = Vector3(9, 0, 9)
+	var it := ArcadeInsides.on(cab)
+	var join := it.join()
+	_ok(await _joined(it), "join: a shut box is drawn joined")
+	_ok(it._box.size.x < 1.2 and it._box.size.z < 1.3, "join: a part left where it was spawned does not stretch the box (%s)" % it._box.size)
+	_ok(join.pieces().size() == 2, "join: five walls of five colors are one piece, two sticks another (%d)" % join.pieces().size())
+	_ok(walls.all(func(w: MeshInstance3D) -> bool: return not _drawn(w) and w.visible) and not _drawn(knobs[0]),
+		"join: its parts are not drawn as well, and their nodes still say visible")
+	_ok(_drawn(glass) and _drawn(alone) and _drawn(beside), "join: glass, what asks to be drawn alone and a neighbor's side are left out")
+	var colors: PackedColorArray = join.pieces()[0].mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+	var seen := {}
+	for c in colors:
+		seen[c.to_html()] = true
+	_ok(colors.size() == 5 * 24 and seen.size() == 5, "join: the piece carries each wall's own color (%d corners, %d colors)" % [colors.size(), seen.size()])
+	var bounds := join.pieces()[0].mesh.get_aabb()
+	_ok(bounds.is_equal_approx(AABB(Vector3(-0.51, 0, -0.51), Vector3(1.02, 1.01, 1.02))), "join: and stands where they stood (%s)" % bounds)
+
+	it.stir()
+	_ok(_drawn(knobs[0]) and _drawn(knobs[1]) and not _drawn(walls[0]), "join: a stick that moves is the real one at once, the walls stay joined")
+	_ok(not join.pieces()[1].visible, "join: and is not drawn twice")
+	knobs[0].rotation.x = 0.3
+	await _seconds(1.8)
+	_ok(_drawn(knobs[0]) and join.is_stirred(), "join: for as long as it stands turned")
+	knobs[0].rotation.x = 0.0
+	_ok(await _joined(it, 3.0) and not _drawn(knobs[0]), "join: at rest where it was, it is joined again")
+
+	knobs[0].rotation.x = 0.3
+	await _seconds(2.4)
+	_ok(_drawn(knobs[0]), "join: a stick nobody said moves is found within two seconds")
+	knobs[0].rotation.x = 0.0
+	await _joined(it, 3.0)
+	walls[3].position.y += 0.05
+	await _seconds(4.0)
+	_ok(await _joined(it) and _drawn(walls[3]) and not join.joined().has(walls[3].get_instance_id()) and not _drawn(walls[0]),
+		"join: a wall that moves by itself is drawn by itself from then on")
+	walls[1].visible = false
+	await _seconds(0.6)
+	_ok(await _joined(it) and not join.joined().has(walls[1].get_instance_id()), "join: a part switched off leaves the piece")
+	walls[1].visible = true
+	_painted(walls[0], Color.WHITE)
+	await _seconds(2.4)
+	await _joined(it)
+	colors = join.pieces()[0].mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+	_ok(colors.has(Color.WHITE), "join: a wall painted anew is joined in its new color")
+
+	host.position.x = 0.5
+	await _seconds(0.4)
+	_ok(_drawn(walls[0]) and join.pieces().is_empty(), "join: a cabinet that is carried is drawn part by part")
+	_ok(await _joined(it), "join: and joined where it is set down")
+	ArcadeJoin.enabled = false
+	await _seconds(0.4)
+	_ok(_drawn(walls[0]) and join.pieces().is_empty(), "join: switched off, every part is itself")
+	ArcadeJoin.enabled = true
+	_ok(await _joined(it), "join: and on again they are joined")
+	ArcadeJoin.forced = false
+	host.queue_free()
+	await _seconds(0.2)
+
 
 func _group_real() -> void:
 	var sys := SYSTEM_SCENE.instantiate() as RetroSystem

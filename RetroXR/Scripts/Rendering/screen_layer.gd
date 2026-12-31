@@ -174,11 +174,11 @@ static func offer(mesh: MeshInstance3D, near_m: float, showing: Callable, stamp 
 
 
 ## `offer` for a screen that shows its picture exactly while it wears one of `mats`.
-static func offer_wearing(mesh: MeshInstance3D, near_m: float, mats: Callable) -> void:
+static func offer_wearing(mesh: MeshInstance3D, near_m: float, mats: Callable, stamp := Callable()) -> void:
 	if mesh == null:
 		return
 	ScreenCastLight.mark_screen(mesh)
-	offer(mesh, near_m, func() -> bool: return mats.is_valid() and (mats.call() as Array).has(mesh.get_active_material(0)))
+	offer(mesh, near_m, func() -> bool: return mats.is_valid() and (mats.call() as Array).has(mesh.get_active_material(0)), stamp)
 
 
 ## Whether this screen is on a layer now, for an owner that draws it differently there.
@@ -438,7 +438,7 @@ func _process(delta: float) -> void:
 
 
 static func _wants(o: Offer) -> bool:
-	if not is_instance_valid(o.mesh) or not o.mesh.is_visible_in_tree() or o.mesh.mesh == null:
+	if not is_instance_valid(o.mesh) or not o.mesh.is_inside_tree() or not o.mesh.is_visible_in_tree() or o.mesh.mesh == null:
 		return false
 	if o.mesh.get_viewport() != o.mesh.get_tree().root:
 		return false

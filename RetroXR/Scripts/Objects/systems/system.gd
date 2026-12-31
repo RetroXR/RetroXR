@@ -2065,6 +2065,10 @@ func attract_picture() -> Texture2D:
 	return _attract.picture() if attracting and _attract != null else null
 
 
+func attract_picture_count() -> int:
+	return _attract.picture_count() if attracting and _attract != null else -1
+
+
 func attract_picture_aspect() -> float:
 	return _attract.picture_aspect() if attracting and _attract != null else 0.0
 

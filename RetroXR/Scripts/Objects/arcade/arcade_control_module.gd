@@ -422,6 +422,7 @@ func grip() -> ArcadePanelGrip:
 func show_state(mask: int, axes: Vector4i = Vector4i.ZERO, running := true) -> void:
 	if mask == _shown_mask and axes == _shown_axes and running == _shown_running:
 		return
+	_stirred()
 	var before := _shown_mask
 	_shown_mask = mask
 	_shown_axes = axes
@@ -519,14 +520,23 @@ func rest() -> void:
 		_hands.reset_latched()
 
 
+## A part of the panel moves: a shut cabinet draws it itself and not joined (ArcadeJoin) until it rests.
+func _stirred() -> void:
+	var insides := cabinet.get_node_or_null(^"ArcadeInsides") as ArcadeInsides if is_instance_valid(cabinet) else null
+	if insides != null:
+		insides.stir()
+
+
 func tick(delta: float) -> void:
 	_tick_analog(delta)
 	_tick_motion(delta)
 	if _dial != null:
 		if _in_hand(&"dial"):
+			_stirred()
 			_dial_angle = _hands.dial_angle()
 			_dial.basis = Basis(Vector3.BACK, -_dial_angle)
 		elif _dial_dir != 0.0:
+			_stirred()
 			# Right is clockwise seen by the player, and a turn about +Z (toward the player) is counter-clockwise.
 			_dial_angle = wrapf(_dial_angle + _dial_dir * DIAL_SPEED * delta, -PI, PI)
 			_dial.basis = Basis(Vector3.BACK, -_dial_angle)
@@ -553,6 +563,7 @@ func tick(delta: float) -> void:
 ## leans it toward -Y (the player) for a positive angle, which is "down" on the
 ## pad; a turn about Y leans it toward +X, which is "right".
 func _pose_stick() -> void:
+	_stirred()
 	_stick.basis = Basis.from_euler(Vector3(
 		deg_to_rad(_stick_current.y * STICK_TILT_DEG),
 		deg_to_rad(_stick_current.x * STICK_TILT_DEG), 0.0))
@@ -581,6 +592,7 @@ func _tick_motion(delta: float) -> void:
 	elif _motion_written:
 		return
 	_motion_written = true
+	_stirred()
 	# Banked into the turn (the right side down for a push to the right), nosed up for a pull (the front rises).
 	var b := Basis.from_euler(Vector3(deg_to_rad(MOTION_PITCH_DEG) * _motion_now.y, 0.0, -deg_to_rad(MOTION_ROLL_DEG) * _motion_now.x))
 	_motion.transform = Transform3D(b, _motion_centre - b * _motion_centre)
@@ -632,11 +644,13 @@ func _tick_analog(delta: float) -> void:
 		elif _crank_rate != 0.0:
 			_crank_angle = wrapf(_crank_angle + _crank_rate * CRANK_SPEED * delta, -PI, PI)
 		if _crank_angle != before or not _analog_written:
+			_stirred()
 			# Forward is the top of the crank going away from the rider: a turn about -X.
 			_crank.basis = _rest_basis[_crank] * Basis(Vector3.RIGHT, -_crank_angle)
 	if _ball != null:
 		var roll := _hands.ball_roll() if _in_hand(&"ball") else _ball_roll
 		if roll != Vector2.ZERO:
+			_stirred()
 			# Rolled toward where it is pushed: about X for up and down, about Y for left and right (deck frame).
 			_ball.basis = (Basis(Vector3.RIGHT, roll.y * BALL_SPEED * delta)
 				* Basis(Vector3.UP, roll.x * BALL_SPEED * delta) * _ball.basis).orthonormalized()
@@ -649,6 +663,7 @@ func _tick_analog(delta: float) -> void:
 				_stick2_current = _stick2_target
 		else:
 			return
+		_stirred()
 		_stick2.basis = Basis.from_euler(Vector3(
 			deg_to_rad(_stick2_current.y * STICK_TILT_DEG), deg_to_rad(_stick2_current.x * STICK_TILT_DEG), 0.0))
 
@@ -673,6 +688,7 @@ func _held_analog() -> Dictionary:
 
 
 func _pose_analog() -> void:
+	_stirred()
 	var steer := float(_analog_now.get("steer", 0.0))
 	if _wheel != null:
 		# About the wheel's own axis (its local Y): a turn to the right is clockwise seen by the driver.

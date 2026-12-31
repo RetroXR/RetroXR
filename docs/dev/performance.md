@@ -572,6 +572,22 @@ Reported from a Quest 3: about 30 cabinets, and with half of them on the room br
 
   - **The cabinets cost the frame, not their videos**: 32 in view are 2200-3000 draws and past the budget with nothing playing. (That run's first legs were still settling: 3 videos read 25.9 ms early and 22.4 ms last.)
   - **Sixteen is what the headset's H.264 decoder takes** (`concurrent-instances max="16"` in its `/vendor/etc/media_codecs.xml`; past it `AMediaCodec.start` fails). Of 32, 14 were decoded into the texture and 2 more by hardware; the rest fell to libVLC on the CPU, which then ran late for all of them.
+  - **The same runs after the cabinets were joined and their idle scripts looked at (2026-12-31, same headset, debug, on the charger):**
+
+    | cabinets, videos | draws | app GPU | app CPU, cores | frames/s |
+    |---|---:|---:|---:|---:|
+    | 8, none | 448 -> 127 | 8.2 -> 5.2 ms | 0.77 -> 0.63 | 72 |
+    | 8, 8 | | 8.4 -> 5.4 ms | 1.2 -> 1.1 | 72 |
+    | 16, none | 1,021 -> 268 | 11.0 -> 7.6 ms | 1.1 -> 0.91 | 72 |
+    | 16, 16 | | 11.9 -> 7.3-8.3 ms | 2.2 -> 1.8 | 71 -> 72 |
+    | 32, none | 2,155-2,990 -> 551 | 29 -> 8.9 ms | 1.9 -> 1.3 | 27 -> 72 |
+    | 32, 32 | | 24 -> 10-11.5 ms | 2.7 -> 2.6 | 28 -> 51, the videos still 14 pictures/s |
+
+    The 16 with none is one run, `--legs=0,0p` (`p`: part by part). `ArcadeJoin` is arcade.md, "A shut cabinet is drawn joined".
+  - **Every 4:2:0 video now takes the direct way** (`ANOP`): videos opened at once on several workers were told "not there" while the first
+    still set it up, and went through memory (`NV12`) for good. 4:4:4 snaps (3 of 24) have no hardware decoder and stay in software.
+  - **Idle scripts (`--scripts`, a PC, sixteen cabinets):** a seated cash box with its coins asleep does nothing a tick (`_is_idle`),
+    `PropLighting` asks a quarter of its kept materials a frame whether they glow, `ArcadeInsides` an eighth of its parts a look.
   - So a Quest's default is 16 (`AppPrefs.ATTRACT_VIDEOS_QUEST`), a PC's 32; the player can type more, or No Limit. Only cabinets in view, and one more that is heard, ever play.
 
 ## Videos on a Quest's own decoder (2026-12-30)
@@ -2818,6 +2834,8 @@ headset layer (`OpenXRCompositionLayerQuad`), sampled once, at **Graphics > Scre
   the materials `mats` returns (its picture, never its dark or attract-off glass). `near_m` is how close it is held,
   where the picture's sizes are counted from (below). So far: every TV, every handheld's screens, an arcade cabinet's monitor, its two side monitors
   and the rifle's eyepiece, the Wii U GamePad, the VMU, the PocketStation.
+  A fourth argument says what is on the glass (a stamp; null = never still) and the layer is drawn again only when that changes, the head
+  moves or 0.1 s has passed: the TVs, and a cabinet's monitors (2026-12-31).
 - **A glass may face any way in its own mesh** (`ScreenLayer.front`, its box's thinnest side): the PocketStation's is a
   `PlaneMesh`, facing +Y, and was measured 21 x 0 mm until this was asked. All 18 others face +Z.
 - **And it may LEAN in its own mesh, so ask `ScreenLayer.glass_of`, never `front(get_aabb())`** (2026-12-30). A cabinet

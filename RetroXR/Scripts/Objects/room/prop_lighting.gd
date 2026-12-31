@@ -90,6 +90,11 @@ const META_SKIP := &"_prop_lighting_skip"
 ## shell colours (CartridgeColor) were half the lit surfaces left in a measured bedroom (2026-12-09).
 const META_ADOPT := &"_prop_lighting_adopt"
 
+## On a material whose metallic and roughness maps hold each part's own values exactly, one texel a part (ArcadeJoin).
+const META_FINISH := &"finish_map"
+## On a material made here in the place of an owner's.
+const META_MADE := &"_prop_lighting_made"
+
 ## The PropLighting converting the room now, for `offer`. Null off a headset (no ShellLighting).
 static var _active: PropLighting = null
 
@@ -116,6 +121,20 @@ static func offer(mi: MeshInstance3D, surface: int) -> void:
 		# bake in the middle of CartridgeColor's paint loop, which then read the prop shader as their source and
 		# failed (`resource_name` on Nil, a cartridge left half painted: 2026-12-09, on the headset).
 		active._adopt(mi, surface)
+
+
+## The material surface `i` of `mi` was given by its owner, whatever is drawn in its place here.
+static func authored(mi: MeshInstance3D, i: int) -> Material:
+	if mi.material_override != null:
+		return mi.material_override
+	var worn := mi.get_active_material(i)
+	# An owner puts its own over the translation (a cabinet's glass goes from its dark material to its picture).
+	if not converting() or worn == null or not worn.has_meta(META_MADE):
+		return worn
+	var record: Dictionary = _active._converted_meshes.get(mi.get_instance_id(), {})
+	if record.is_empty() or not (record["surfaces"] as Array).has(i):
+		return worn
+	return (record["originals"] as Dictionary).get(i, mi.mesh.surface_get_material(i))
 
 
 ## Tell the bake that `mi` was given ANOTHER MESH while it stands in the room. Its overrides were translated from the
@@ -513,9 +532,9 @@ func _draw_native(base: BaseMaterial3D, entry: Dictionary) -> void:
 	var orm := base is ORMMaterial3D and (base as ORMMaterial3D).orm_texture != null
 	var metal_mapped := orm or base.metallic_texture != null
 	var rough_mapped := orm or base.roughness_texture != null
-	RenderingServer.material_set_param(rid, "metallic_share", 0.0 if metal_mapped else 1.0)
+	RenderingServer.material_set_param(rid, "metallic_share", 0.0 if metal_mapped and not _finish_mapped(base) else 1.0)
 	RenderingServer.material_set_param(rid, "roughness_share",
-		MAPPED_ROUGHNESS if rough_mapped and (metal_mapped or base.metallic <= 0.0) else 1.0)
+		1.0 if _finish_mapped(base) else MAPPED_ROUGHNESS if rough_mapped and (metal_mapped or base.metallic <= 0.0) else 1.0)
 	_set_live_volume(rid, _volume)
 
 
@@ -536,9 +555,16 @@ func _process(delta: float) -> void:
 	_recheck_native(full)
 
 
+## A lamp that lights shows within this many frames; a room of cabinets has some hundreds of kept materials to ask.
+const GLOW_ROUNDS := 4
+var _glow_round := 0
+
+
 func _recheck_native(full := true) -> void:
-	for key: int in _unlit:
-		var entry: Dictionary = _unlit[key]
+	var keys := _unlit.keys()
+	_glow_round = (_glow_round + 1) % GLOW_ROUNDS
+	for at in range(0 if full else _glow_round, keys.size(), 1 if full else GLOW_ROUNDS):
+		var entry: Dictionary = _unlit[keys[at]]
 		var base := entry.source.get_ref() as BaseMaterial3D
 		if base != null and (base.emission_enabled != entry.glow or (full and _look(base) != entry.look)):
 			_draw_native(base, entry)
@@ -564,14 +590,19 @@ func _live_shader(base: BaseMaterial3D) -> Shader:
 	if base.normal_texture == null or not base.normal_enabled:
 		from = _without_normal_map(from)
 	var key := [from.get_instance_id(), base.texture_filter, base.texture_repeat, base.transparency,
-		base.depth_draw_mode if base.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED else 0]
+		base.depth_draw_mode if base.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED else 0, _finish_mapped(base)]
 	if not _live_shaders.has(key):
 		var head := "shader_type spatial;"
 		var shader := Shader.new()
-		shader.code = head + NL + "#define NATIVE_PARAMS" + _see_through(_sampled(from.code, base), base).substr(head.length())
+		shader.code = head + NL + "#define NATIVE_PARAMS" + (NL + "#define FINISH_MAP" if _finish_mapped(base) else "") + _see_through(_sampled(from.code, base), base).substr(head.length())
 		_live_shaders[key] = shader
 		print("[PropLighting] prop shader for kept materials built (%d so far)" % _live_shaders.size())
 	return _live_shaders[key]
+
+
+## Maps that hold each part's own metal and roughness, one texel a part (ArcadeJoin): read, where a model's are not.
+static func _finish_mapped(base: BaseMaterial3D) -> bool:
+	return base.has_meta(META_FINISH)
 
 
 ## How the prop shader's maps are sampled, and what a kept material's own filter and repeat are in the same words.
@@ -843,7 +874,7 @@ func _adopt(mi: MeshInstance3D, i: int) -> bool:
 ## material's own variant does (_live_shader). In particular, changing a pixel-art texture's filter would
 ## sacrifice sharpness, and a script may fade a see-through one.
 func _supported(src: BaseMaterial3D, constant_emission := false) -> bool:
-	return _drawable(src, constant_emission) and src.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED \
+	return _drawable(src, constant_emission) and not _finish_mapped(src) and src.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED \
 		and src.texture_filter == BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS and src.texture_repeat
 
 
@@ -880,6 +911,7 @@ func _flatten(src: ShaderMaterial) -> ShaderMaterial:
 	var colour_param: String = FLAT_SHADERS[src.shader.resource_path]
 	var colour: Color = src.get_shader_parameter(colour_param)
 	var out := ShaderMaterial.new()
+	out.set_meta(META_MADE, true)
 	out.render_priority = src.render_priority
 	out.set_shader_parameter("uv1_scale", Vector3.ONE)
 	out.set_shader_parameter("uv1_offset", Vector3.ZERO)
@@ -1068,6 +1100,7 @@ func _without_normal_map(shader: Shader) -> Shader:
 
 func _translate(src: BaseMaterial3D, shader: Shader, volume: Dictionary) -> ShaderMaterial:
 	var out := ShaderMaterial.new()
+	out.set_meta(META_MADE, true)
 	var normal_mapped := src.normal_texture != null and src.normal_enabled
 	out.shader = shader if normal_mapped else _without_normal_map(shader)
 	out.render_priority = src.render_priority

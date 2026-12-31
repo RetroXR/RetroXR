@@ -87,6 +87,9 @@ deploying to `RetroXR/<name>/`). Build each **from its own directory** (each has
   - The Quest's GL driver converts every video as BT.601, so the shader samples the raw YUV
     (`GL_EXT_YUV_target`) and applies our matrix.
   - Vulkan handles come from `RenderingDevice.get_driver_resource` on the RENDER thread only.
+  - **`prepare()` is waited for** (`s_preparing`): the first video sets the way up, and one opened meanwhile on another worker was told it
+    was not there and decoded through memory for as long as it played.
+  - `set_video_enabled(false)` switches the video track off: sound goes on, no decoder is held, the last picture stays.
   - `set_hardware_decoding`, `set_gpu_conversion` and `set_direct_rendering` switch each step off, for comparing.
 
   **On Windows the graphics card decodes what is HD** (1280 wide or more, or over 576 lines; 2026-12-31): Direct3D 11, else

@@ -486,7 +486,8 @@ void colors_of(const AImage *image, int width, int height, YuvStandard &standard
 }
 
 std::unique_ptr<Painter> s_painter;
-bool s_tried = false;               // main thread
+std::mutex s_preparing;             // held while the first video sets this up: videos open on workers, several at once
+bool s_tried = false;               // s_preparing
 std::atomic<bool> s_refused{false}; // it is there and failed: later videos go through memory
 
 void refuse(const char *what)
@@ -498,9 +499,12 @@ void refuse(const char *what)
     }
 }
 
-// Main thread. The first video waits for it: a few milliseconds, most of them the GL context's.
+// Any thread but the render thread. The first video waits for it: a few milliseconds, most of them the GL context's.
+// Those opened meanwhile wait as well; told "tried, and not there", they went through memory for as long as they
+// played.
 bool prepare()
 {
+    std::lock_guard<std::mutex> preparing(s_preparing);
     if (s_tried)
     {
         return s_painter && !s_refused.load();

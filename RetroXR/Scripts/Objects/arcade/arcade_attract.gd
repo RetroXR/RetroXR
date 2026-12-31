@@ -110,6 +110,8 @@ var active: bool = false
 var _host: Node3D = null
 ## The player, while this cabinet has one and the main thread owns it: null while a worker opens or closes it.
 var _vlc: RefCounted = null
+var _unseen_msec := 0            # since when it plays for its sound alone, 0 while it is seen
+var _sound_only := false         # its picture is not decoded
 ## The hand-over in flight that brings a player back here (_hand_over), or empty.
 var _coming: Dictionary = {}
 var _wanted_msec: int = 0
@@ -541,6 +543,8 @@ func _arrived(player: RefCounted, ok: bool) -> void:
 		_drop_emitter()
 		return
 	_vlc = player
+	_unseen_msec = 0
+	_sound_only = false
 	_playing = true
 	_opened_msec = Time.get_ticks_msec()
 	if _emitter != null:
@@ -677,6 +681,8 @@ func _process(delta: float) -> void:
 	# asked by the ranking.
 	_in_view = _screen_in_view()
 	if _in_view:
+		if _sound_only:
+			_decode_picture(true)
 		_vlc.update_frame()
 	if _emitter != null and _tier != Tier.SILENT:
 		_follow_speaker()
@@ -757,6 +763,7 @@ func apply_rank(allowed: bool, distance: float) -> void:
 			_playing = true
 			print("[Attract] %s: video plays again (distance %.1f m)" % [_video_path.get_file(), distance])
 			_vlc.set_paused(false)
+		_drop_unseen_picture(now)
 		return
 	if _wanted_msec == 0:
 		_wanted_msec = now
@@ -764,6 +771,29 @@ func apply_rank(allowed: bool, distance: float) -> void:
 		_wanted_msec = 0
 		print("[Attract] %s: opening the video (distance %.1f m, %s)" % [_video_path.get_file(), distance, "seen" if _in_view else "heard"])
 		_open_player()
+
+
+## A cabinet that is only heard has no use for its picture, whose decoder is one of the headset's sixteen: it goes once nobody
+## has seen the glass for as long as a paused player is kept, and is back the frame the glass is seen (_process).
+func _drop_unseen_picture(now: int) -> void:
+	if _in_view:
+		_unseen_msec = 0
+	elif _unseen_msec == 0:
+		_unseen_msec = now
+	elif not _sound_only and now - _unseen_msec >= LINGER_MSEC and _vlc.has_method("set_video_enabled"):
+		_decode_picture(false)
+
+
+func _decode_picture(on: bool) -> void:
+	_sound_only = not on
+	_unseen_msec = 0
+	_vlc.set_video_enabled(on)
+	print("[Attract] %s: %s" % [_video_path.get_file(), "its picture is decoded again" if on else "only heard, its picture is not decoded"])
+
+
+## Which picture `picture()` is: another number for another one (ScreenLayer.offer's stamp).
+func picture_count() -> int:
+	return int(_vlc.get_frame_count()) if _vlc != null and _has_video and _playing else -1
 
 
 ## The cosine of the angle between the gaze and this cabinet's glass (1 with nothing to look through).

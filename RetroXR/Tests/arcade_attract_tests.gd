@@ -401,7 +401,9 @@ class StubPlayer extends RefCounted:
 	static var counting := Mutex.new()
 	var paused := false
 	var options := PackedStringArray()
+	var decodes := true
 
+	func set_video_enabled(on: bool) -> void: decodes = on
 	func warm_up() -> void: pass
 	func set_media_options(o: PackedStringArray) -> void: options = o
 	func open(_p: String, _dvd: bool) -> bool:
@@ -497,6 +499,23 @@ func _group_players() -> void:
 	_ok((cabs[0]._vlc as StubPlayer).options.has("input-repeat=65535"), "players: a video is asked to go round by itself, not to be opened again")
 	await _rank_now()
 	_ok(StubPlayer.made == 2, "players: nothing more is made while the places stay as they are")
+	# Only heard: its picture is let go of once nobody has seen it for a while, and is back as it is seen.
+	var heard := cabs[0]
+	var player := heard._vlc as StubPlayer
+	heard._in_view = false
+	heard._drop_unseen_picture(1000)
+	heard._drop_unseen_picture(999 + ArcadeAttract.LINGER_MSEC)
+	_ok(player.decodes, "players: a look away does not cost a video its picture")
+	heard._in_view = true
+	heard._drop_unseen_picture(1000 + ArcadeAttract.LINGER_MSEC)
+	heard._in_view = false
+	heard._drop_unseen_picture(1001 + ArcadeAttract.LINGER_MSEC)
+	_ok(player.decodes, "players: and a look back begins the wait anew")
+	heard._drop_unseen_picture(1001 + 2 * ArcadeAttract.LINGER_MSEC)
+	_ok(not player.decodes and not player.paused and heard.is_video_playing(), "players: one only heard plays on with no picture decoded")
+	heard._in_view = true
+	heard._process(0.01)
+	_ok(player.decodes, "players: seen again, its picture is decoded in that frame")
 	# The far end of the row comes near.
 	cabs[5]._host.position.z = -0.5
 	cabs[4]._host.position.z = -0.6
@@ -811,6 +830,18 @@ func _group_screen() -> void:
 	_ok(screen._picture_materials().has(screen.get_screen().get_surface_override_material(0)), "screen: from a metre its picture may have a headset layer")
 	cam.global_position = glass + Vector3(0, 0, 4.0)
 	_ok(screen._picture_materials().is_empty(), "screen: from across the room it takes none")
+	var glass_mat := screen.get_screen().get_surface_override_material(0) as ShaderMaterial
+	var was_shader := glass_mat.shader
+	glass_mat.shader = ArcadeScreenModule.CRT_MOBILE_SHADER
+	_ok(screen._glass_stamp(glass_mat) != null and screen._glass_stamp(glass_mat) == screen._glass_stamp(glass_mat),
+		"screen: the same picture has the same stamp, and its layer need not be drawn again")
+	var first: Variant = screen._glass_stamp(glass_mat)
+	glass_mat.set_shader_parameter("source_tex", ImageTexture.create_from_image(Image.create(8, 8, false, Image.FORMAT_RGBA8)))
+	_ok(screen._glass_stamp(glass_mat) != first, "screen: another picture has another")
+	glass_mat.set_shader_parameter("source_tex", tex)
+	glass_mat.shader = ArcadeScreenModule.CRT_SHADER
+	_ok(screen._glass_stamp(glass_mat) == null, "screen: a tube with noise of its own is drawn every frame")
+	glass_mat.shader = was_shader
 	screen.present(tex, false, false, 0.0)
 	_ok(not screen._picture_materials().is_empty(), "screen: a game that really runs may have one from anywhere")
 	cam.free()

@@ -1795,7 +1795,8 @@ static func _mesh_bounds_in(node: Node3D, frame: Node3D) -> AABB:
 	var first := true
 	for n in [node] + node.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D
-		if mi == null or mi.mesh == null:
+		# One that does not go with its parent (a control's outline, a coin in the fingers) lies where it was last wanted.
+		if mi == null or mi.mesh == null or (mi.top_level and mi != node):
 			continue
 		var ab: AABB = (to_frame * mi.global_transform) * mi.get_aabb()
 		acc = ab if first else acc.merge(ab)

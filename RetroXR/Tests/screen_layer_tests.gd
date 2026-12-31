@@ -204,6 +204,12 @@ func _setting() -> void:
 	tv.showing = func() -> bool: return true
 	QualityManager.screen_buffer_scale = 1.5
 	_ok(ScreenLayer._wants(tv), "setting/a screen that is on wants a layer")
+	var out := ScreenLayer.Offer.new()
+	out.mesh = MeshInstance3D.new()
+	out.mesh.mesh = QuadMesh.new()
+	out.showing = func() -> bool: return true
+	_ok(not ScreenLayer._wants(out), "setting/one that has left the room does not")
+	out.mesh.free()
 	QualityManager.screen_buffer_scale = 0.0
 	_ok(not ScreenLayer._wants(tv), "setting/off leaves the screens in the room")
 	QualityManager.screen_buffer_scale = was

@@ -94,7 +94,8 @@ func attach(p_cabinet: RetroSystemModel) -> void:
 	_material = _tube_material()
 	if _screen != null:
 		_screen.set_surface_override_material(0, _off_material)
-		ScreenLayer.offer_wearing(_screen, ScreenLayer.NEAR_CABINET, _picture_materials)
+		_screen.set_meta(ArcadeJoin.META_OUT, true)    # dark, it looks like any other part
+		ScreenLayer.offer_wearing(_screen, ScreenLayer.NEAR_CABINET, _picture_materials, _glass_stamp.bind(_material))
 	_lens_off = _off_material.duplicate() as StandardMaterial3D
 	_lens_material = ShaderMaterial.new()
 	_lens_material.shader = SHADER
@@ -111,7 +112,8 @@ func attach(p_cabinet: RetroSystemModel) -> void:
 		wing.set_surface_override_material(0, _off_material)
 		_wings.append(wing)
 		_wing_materials.append(material)
-		ScreenLayer.offer_wearing(wing, ScreenLayer.NEAR_CABINET, _picture_materials)
+		wing.set_meta(ArcadeJoin.META_OUT, true)    # dark, it looks like any other part
+		ScreenLayer.offer_wearing(wing, ScreenLayer.NEAR_CABINET, _picture_materials, _glass_stamp.bind(material))
 
 
 ## What the monitor, a bank's wings and the scope's lens wear while they show a picture (a headset layer of their own, ScreenLayer).
@@ -119,6 +121,25 @@ func _picture_materials() -> Array:
 	if _attract_on and not _attract_is_near():
 		return []
 	return [_material, _lens_material] + _wing_materials
+
+
+## What is on the glass that wears `material`, as ScreenLayer.offer's stamp: a snap has 30 pictures a second and a headset 72 or
+## more frames. Null while the picture is another machine's (it keeps no count here), or the tube draws noise of its own.
+func _glass_stamp(material: ShaderMaterial) -> Variant:
+	if material == null or material.shader != CRT_MOBILE_SHADER or cabinet == null:
+		return null
+	if cabinet.has_method("external_picture_active") and bool(cabinet.call("external_picture_active")):
+		return null
+	var host := cabinet.get_parent()
+	var count := -1
+	if _attract_on:
+		count = int(host.call("attract_picture_count")) if host != null and host.has_method("attract_picture_count") else -1
+	else:
+		var lib: Object = _libretro()
+		if lib == null or not lib.has_method("GetFrameCount"):
+			return null
+		count = int(lib.call("GetFrameCount"))
+	return [material.get_shader_parameter("source_tex"), count, _applied_part, _applied_aspect]
 
 
 ## A cabinet that only shows its game has a layer while somebody stands at it, and gives it up a little farther off. Each costs a
@@ -543,6 +564,7 @@ func _update_lens(tex: Texture2D, delta: float) -> void:
 		_lens = _find_lens()
 		if _lens == null:
 			return
+		_lens.set_meta(ArcadeJoin.META_OUT, true)    # dark, it looks like any other part
 		ScreenLayer.offer_wearing(_lens, ScreenLayer.NEAR_LENS, _picture_materials)
 	if tex == null:
 		if _lens.get_surface_override_material(0) != _lens_off:

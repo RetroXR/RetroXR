@@ -147,7 +147,31 @@ func _refresh() -> void:
 	_sync()
 
 
+## Seated in a cabinet that stands, its shell on it and every coin asleep: nothing below has anything to do (sixteen cabinets'
+## boxes went through all of it every tick). What ends it is asked here each tick; `watch` runs on as it did.
+func _is_idle() -> bool:
+	if _mode != Mode.SEATED or _one_way or _all_coins or _drawn_off or _peak_travel > 0.000001 \
+			or not is_instance_valid(_tray) or not _box.freeze or (_box.collision_layer & 4) != 0 \
+			or _box.global_transform != _follow or _tray.global_transform != _idle_tray \
+			or _box.get_picked_up_by() != _slot or not _slot is XRToolsSnapZone or _seat_carried():
+		return false
+	for token in tokens:
+		if not is_instance_valid(token) or token.freeze or not token.sleeping:
+			return false
+	for id: int in _nearby:
+		if not _inside.has(id):
+			return false
+	return true
+
+
+## The tray where the last whole tick found it.
+var _idle_tray := Transform3D.IDENTITY
+
+
 func _physics_process(delta: float) -> void:
+	if _is_idle():
+		_watch_at(delta)
+		return
 	# Ray grabs do not emit the body's picked_up, so how it is held is read here, after the drivers.
 	_follow_box(delta)
 	_sync()
@@ -156,6 +180,12 @@ func _physics_process(delta: float) -> void:
 	for token in tokens:
 		if is_instance_valid(token):
 			token.continuous_cd = not _box.freeze
+	if is_instance_valid(_tray):
+		_idle_tray = _tray.global_transform
+	_watch_at(delta)
+
+
+func _watch_at(delta: float) -> void:
 	_watch_time += delta
 	if _watch_time >= 0.25:
 		_watch_time = 0.0
