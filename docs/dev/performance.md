@@ -588,6 +588,12 @@ Reported from a Quest 3: about 30 cabinets, and with half of them on the room br
     still set it up, and went through memory (`NV12`) for good. 4:4:4 snaps (3 of 24) have no hardware decoder and stay in software.
   - **Idle scripts (`--scripts`, a PC, sixteen cabinets):** a seated cash box with its coins asleep does nothing a tick (`_is_idle`),
     `PropLighting` asks a quarter of its kept materials a frame whether they glow, `ArcadeInsides` an eighth of its parts a look.
+  - **A paused player keeps its decoder, so a look round used to leave the videos to the CPU** (`--n=32 --turn`, 16 places, 16 cabinets
+    before the player and 16 behind, 2026-12-31): turned round, 12 of the 16 came up in software (`I420`) with 16 paused; now none does but
+    the 4:4:4 ones. The price is the way back: every screen has its picture again after 1.6 s, not 0.07 (0.4-0.5 s for eight on a PC).
+  - **Asking what stands before a screen** (`--wall`; `--legs=16,16s`, `s`: not asked) is ~1.5 ms more a ranking with 32 in view and 16 places,
+    on top of 3.4-4.0 ms (debug build). Late frames do not tell the two apart: 27, 45, 35 of ~565 with it, 27, 43, 23 without. The ranking itself,
+    every 0.15 s, is the dearer part and has not been looked at.
   - So a Quest's default is 16 (`AppPrefs.ATTRACT_VIDEOS_QUEST`), a PC's 32; the player can type more, or No Limit. Only cabinets in view, and one more that is heard, ever play.
 
 ## Videos on a Quest's own decoder (2026-12-30)

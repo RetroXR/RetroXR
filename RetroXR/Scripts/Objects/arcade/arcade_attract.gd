@@ -59,6 +59,13 @@ const KEEP_PLAYING := 0.8
 const SETTLE_MSEC := 300
 ## A paused player is kept this long for a head that turns back, and never more of them than play.
 const LINGER_MSEC := 8000
+## Videos a Quest 3 decodes in hardware at once (H.264, measured); the next one is the CPU's for as long as it plays. A paused
+## player holds its decoder too.
+const DECODERS_ANDROID := 16
+## What stands in the way of a screen: the room and loose things, other cabinets among them. Nothing held (layer 17).
+const SIGHT_MASK := (1 << 0) | (1 << 2)
+## Where on the glass it is looked for, in halves of its size: a screen with any of these in sight is seen.
+const SIGHT_POINTS: Array[Vector2] = [Vector2.ZERO, Vector2(-0.8, 0.8), Vector2(0.8, 0.8), Vector2(-0.8, -0.8), Vector2(0.8, -0.8)]
 ## How long the app waits for a player that is being opened or closed when its cabinet leaves the room.
 const HANDOVER_WAIT_MSEC := 2000
 ## How far past the picture's edge, as a fraction of the picture, the glass may be and still count as in view.
@@ -92,6 +99,9 @@ static var video_support_override: int = -1
 static var test_player: Callable = Callable()
 ## A probe says how many videos play at once: -1 the player's choice, else this many.
 static var videos_override: int = -1
+static var decoders_override: int = -1
+## Off is a probe's control leg: a covered screen ranks as any other.
+static var ask_covered := true
 
 static var _rank_msec: int = -100000
 ## What the player looks through, read once a frame for every cabinet.
@@ -218,15 +228,21 @@ static func pick_budget(dists: PackedFloat32Array, max_videos: int) -> PackedInt
 	return out
 
 
-## Which cabinets play, as indices, `cap` at most: those in view first (least `weights` first), then with what is
-## left those out of view but within hearing, to `heard`. `silent[i]` is true past hearing range.
-static func plan(weights: PackedFloat32Array, in_view: Array, silent: Array, cap: int, heard: int) -> PackedInt32Array:
+## Which cabinets play, as indices, `cap` at most: those in view first (least `weights` first), then those in view with
+## something in front of them (`covered`), then with what is left those out of view but within hearing, to `heard`.
+## `silent[i]` is true past hearing range.
+static func plan(weights: PackedFloat32Array, in_view: Array, silent: Array, cap: int, heard: int, covered: Array = []) -> PackedInt32Array:
 	var seen_w := PackedFloat32Array()
 	var seen_idx := PackedInt32Array()
+	var covered_w := PackedFloat32Array()
+	var covered_idx := PackedInt32Array()
 	var heard_w := PackedFloat32Array()
 	var heard_idx := PackedInt32Array()
 	for i in weights.size():
-		if in_view[i]:
+		if in_view[i] and not covered.is_empty() and covered[i]:
+			covered_w.append(weights[i])
+			covered_idx.append(i)
+		elif in_view[i]:
 			seen_w.append(weights[i])
 			seen_idx.append(i)
 		elif not silent[i]:
@@ -235,6 +251,8 @@ static func plan(weights: PackedFloat32Array, in_view: Array, silent: Array, cap
 	var out := PackedInt32Array()
 	for k in pick_budget(seen_w, cap):
 		out.append(seen_idx[k])
+	for k in pick_budget(covered_w, cap - out.size()):
+		out.append(covered_idx[k])
 	for k in pick_budget(heard_w, mini(heard, cap - out.size())):
 		out.append(heard_idx[k])
 	return out
@@ -263,6 +281,13 @@ static func in_range(distance: float, limit: float, playing: bool) -> bool:
 static func video_cap() -> int:
 	var choice := videos_override if videos_override >= 0 else AppPrefs.arcade_attract_videos
 	return choice if choice >= 0 else NO_CAP
+
+
+## How many players can hold a hardware decoder at once.
+static func decoders() -> int:
+	if decoders_override >= 0:
+		return decoders_override
+	return DECODERS_ANDROID if OS.has_feature("android") else NO_CAP
 
 
 static func heard_cap() -> int:
@@ -715,17 +740,23 @@ static func _rank_room(tree: SceneTree) -> void:
 		seen.append(a._in_view)
 		silent.append(not a._has_video or not near or audio_tier(d, a._tier == Tier.SILENT) == Tier.SILENT)
 	var cap := video_cap()
-	var allowed := plan(weights, seen, silent, cap, heard_cap())
+	# Asked only when there are not places for all of them: with places left over a covered one plays as well.
+	var covered: Array = []
+	if ask_covered and seen.count(true) > cap:
+		for i in members.size():
+			covered.append(seen[i] and (members[i] as ArcadeAttract)._is_covered())
+	var allowed := plan(weights, seen, silent, cap, heard_cap(), covered)
 	var paused: Array[ArcadeAttract] = []
 	for i in members.size():
 		var a := members[i] as ArcadeAttract
 		a.apply_rank(allowed.has(i), dists[i])
 		if a._vlc != null and not a._playing:
 			paused.append(a)
-	# The longest paused go first, and all of them in the end.
+	# The longest paused go first, and all of them in the end. None keeps a decoder that one that plays has need of.
+	var spare := mini(cap, maxi(decoders() - allowed.size(), 0))
 	paused.sort_custom(func(a: ArcadeAttract, b: ArcadeAttract) -> bool: return a._paused_msec > b._paused_msec)
 	for i in paused.size():
-		if i >= cap or now - paused[i]._paused_msec >= LINGER_MSEC:
+		if i >= spare or now - paused[i]._paused_msec >= LINGER_MSEC:
 			paused[i]._give_up_player()
 
 
@@ -767,10 +798,22 @@ func apply_rank(allowed: bool, distance: float) -> void:
 		return
 	if _wanted_msec == 0:
 		_wanted_msec = now
-	elif now - _wanted_msec >= SETTLE_MSEC:
+	elif now - _wanted_msec >= SETTLE_MSEC and not _awaits_decoder():
 		_wanted_msec = 0
 		print("[Attract] %s: opening the video (distance %.1f m, %s)" % [_video_path.get_file(), distance, "seen" if _in_view else "heard"])
 		_open_player()
+
+
+## Is the decoder this one would take still being let go of, by a player on its way out?
+func _awaits_decoder() -> bool:
+	if _closing.is_empty():
+		return false
+	var held := _closing.size()
+	for m in get_tree().get_nodes_in_group(GROUP):
+		var a := m as ArcadeAttract
+		if a._vlc != null or not a._coming.is_empty():
+			held += 1
+	return held >= decoders()
 
 
 ## A cabinet that is only heard has no use for its picture, whose decoder is one of the headset's sixteen: it goes once nobody
@@ -815,6 +858,29 @@ func _screen_in_view() -> bool:
 	if views.is_empty():
 		return true
 	return screen_in_view(views, _screen_transform(), GLASS_SIZE)
+
+
+## Does something stand between the player's eyes and all of the glass (a wall, another cabinet)?
+func _is_covered() -> bool:
+	var views := _views()
+	if _host == null or views.is_empty() or not is_inside_tree():
+		return false
+	var space := _host.get_world_3d().direct_space_state
+	if space == null:
+		return false
+	var eye := Vector3.ZERO
+	for view: Dictionary in views:
+		eye += (view["xf"] as Transform3D).origin / views.size()
+	var glass := _screen_transform()
+	var right := glass.basis.x.normalized() * GLASS_SIZE.x * 0.5
+	var up := glass.basis.y.normalized() * GLASS_SIZE.y * 0.5
+	for p in SIGHT_POINTS:
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, glass.origin + right * p.x + up * p.y, SIGHT_MASK))
+		# The glass is set into the cabinet's own body: that one hit first is the glass reached.
+		var by := hit.get("collider") as Node
+		if by == null or by == _host or _host.is_ancestor_of(by):
+			return false
+	return true
 
 
 ## What the player looks through: { "xf", "proj" } per eye in a headset, or the current camera's. One read a frame.

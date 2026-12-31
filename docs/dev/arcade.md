@@ -944,6 +944,11 @@ A player's saved choice still wins: `prefs.json` keeps the value it was saved wi
   Reworked 2026-12-30: a Quest 3 player with ~30 cabinets reported that the room breaks down once half are on. **The room has `video_cap()` videos and no more**: Options > "Attract Videos at Once"
   (`AppPrefs.arcade_attract_videos`: a number the player types, as shipped 32 on a PC and 16 on a Quest, 0 = pictures only, `ATTRACT_NO_LIMIT` = its No Limit button), none of them farther off than "Attract Video Distance" (`arcade_attract_range`, 30 m as shipped, or no limit; seen or heard; one that plays keeps on for `RANGE_SLACK` 0.5 m more). The screens in view get them first, ranked by `weight` (distance, more the farther a
   screen is from the middle of the gaze, less while it plays, so two alike do not take turns); what is left goes to cabinets out of view within hearing (`MAX_AUDIO` 15 m, `heard_cap()`: 4 PC, 1 Quest) for their sound; the rest show the title.
+  - **With more screens in view than places, one with a wall or another cabinet before all of its glass comes after those in plain
+    sight** (`_is_covered`: five rays, cast only then; 2026-12-31). It is ranked lower, never ruled out: with a place left it plays, so a
+    window pane with a collider cannot switch a cabinet off.
+  - **A paused player holds its decoder** (a Quest has `DECODERS_ANDROID` 16), so on a Quest only as many stay paused as those that play
+    leave over, and a video waits for a decoder still being let go of (`_awaits_decoder`). A video that finds none is the CPU's for as long as it plays.
   - **A cabinet has a `VlcPlayer` only while it has a place** (wanted 0.3 s before one is opened; paused when it loses the place, closed after 8 s or when more are paused than play). Before, every cabinet opened one
     as it was switched on and started decoding, and was only paused by the next ranking.
   - **A player is opened, looped and closed on a worker** (`_hand_over`): while it is there the main thread does not touch it (`_vlc` is null, `_coming` holds the hand-over), and its last reference is let go on the main thread.

@@ -356,6 +356,10 @@ func _group_rules() -> void:
 	_ok(turned_away == PackedInt32Array([0]), "rules: with the back to them only the nearest is kept for its sound (%s)" % str(turned_away))
 	var one_seen := ArcadeAttract.plan(d7, [false, false, false, true, false, false, false], s7, 3, 1)
 	_ok(one_seen == PackedInt32Array([3, 0]), "rules: a place left over goes to one that is heard (%s)" % str(one_seen))
+	var behind := ArcadeAttract.plan(d7, v7, s7, 3, 1, [true, false, false, false, false, false, false])
+	_ok(behind == PackedInt32Array([1, 2, 3]), "rules: a nearer one with something in front of it comes after those in plain sight (%s)" % str(behind))
+	var behind_room := ArcadeAttract.plan(d7, v7, s7, 5, 1, [true, false, false, false, false, false, false])
+	_ok(behind_room == PackedInt32Array([1, 2, 3, 0, 4]), "rules: but plays where there is a place left, before one only heard (%s)" % str(behind_room))
 	_ok(ArcadeAttract.plan(d7, v7, s7, 0, 1).is_empty(), "rules: with no places at all, none plays, heard or seen")
 	# In view and past hearing: seen, so it plays (silently).
 	var far_seen := ArcadeAttract.plan(PackedFloat32Array([30.0]), [true], [true], 16, 4)
@@ -468,6 +472,53 @@ func _playing_now(cabs: Array[ArcadeAttract]) -> Array[int]:
 	return out
 
 
+## A wall in front of a cabinet, through real rays.
+func _check_sight(room: Node3D) -> void:
+	var cam := Camera3D.new()
+	room.add_child(cam)
+	cam.make_current()
+	var host := StubHost.new()
+	host.position = Vector3(20, 0, -3)
+	cam.position = Vector3(20, 0, 0)
+	room.add_child(host)
+	var a := ArcadeAttract.new()
+	a.set_process(false)
+	host.add_child(a)
+	a.set_process(false)
+	a._host = host
+	var body := _box(Vector3(0.8, 1.8, 0.8))
+	host.add_child(body)
+	ArcadeAttract._views_frame = -1
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_ok(a._screen_in_view() and not a._is_covered(), "sight: a cabinet's own body does not cover its glass")
+	var wall := _box(Vector3(2, 3, 0.1))
+	wall.position = Vector3(20, 0, -1.5)
+	room.add_child(wall)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_ok(a._screen_in_view() and a._is_covered(), "sight: a wall in front of it does, though it is where the player looks")
+	wall.position.x = 21.05
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_ok(not a._is_covered(), "sight: with an edge of the glass past the wall it is seen")
+	wall.free()
+	host.free()
+	cam.free()
+	ArcadeAttract._views_frame = -1
+
+
+func _box(size: Vector3) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.collision_layer = 1 << 2
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	body.add_child(shape)
+	return body
+
+
 func _group_players() -> void:
 	ArcadeAttract.test_player = func() -> RefCounted:
 		StubPlayer.made += 1
@@ -536,6 +587,37 @@ func _group_players() -> void:
 	_ok(cabs[4]._vlc == null and cabs[5]._vlc == null and StubPlayer.closed == 2,
 		"players: one that does not get its place back is closed (%d)" % StubPlayer.closed)
 	_ok(cabs[4]._has_video, "players: its video is still known, for the next time")
+	# Decoders: a paused player holds one, and may not where those that play need it.
+	ArcadeAttract.decoders_override = 3
+	cabs[5]._host.position.z = -0.5
+	cabs[4]._host.position.z = -0.6
+	var had_closed := StubPlayer.closed
+	await _rank_now()
+	_ok(_playing_now(cabs).size() == 1, "players: with three decoders the second one opened waits for the one let go of (%s)" % str(_playing_now(cabs)))
+	await _rank_now()
+	_ok(_playing_now(cabs) == [4, 5] and int(cabs[0]._vlc != null) + int(cabs[1]._vlc != null) == 1 and StubPlayer.closed == had_closed + 1,
+		"players: with three decoders and two that play, one paused player is kept and not two")
+	cabs[3]._wanted_msec = 1
+	ArcadeAttract._closing.append({})
+	cabs[3].apply_rank(true, 1.0)
+	_ok(cabs[3]._coming.is_empty() and cabs[3]._wanted_msec == 1, "players: the next one waits while the decoder it would take is still being let go of")
+	ArcadeAttract.decoders_override = 5
+	cabs[3].apply_rank(true, 1.0)
+	_ok(not cabs[3]._coming.is_empty(), "players: and not where there is one free besides")
+	ArcadeAttract._closing.erase({})
+	await _workers_done()
+	cabs[3]._give_up_player()
+	ArcadeAttract.decoders_override = -1
+	cabs[5]._host.position.z = -7.0
+	cabs[4]._host.position.z = -6.0
+	await _rank_now()
+	for i in [4, 5]:
+		cabs[i]._paused_msec -= ArcadeAttract.LINGER_MSEC
+	await _rank_now()
+	StubPlayer.made -= StubPlayer.closed - had_closed    # the checks below count from where this began
+	StubPlayer.closed = had_closed
+	_ok(_playing_now(cabs) == [0, 1], "players: (the nearest two again)")
+	await _check_sight(room)
 	# The player's own distance: with every cabinet past it none plays, though there are places and they are in reach of hearing.
 	var reach := AppPrefs.arcade_attract_range
 	AppPrefs.arcade_attract_range = 1

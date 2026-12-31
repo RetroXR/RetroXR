@@ -10,9 +10,13 @@
 ##   --n=24          cabinets, in rows of eight, every one before the player's eyes
 ##   --legs=0,3,8,16,24,3   videos at once, in this order: name one twice to see how far a run drifts
 ##                   a number with "p" after it is drawn part by part (ArcadeJoin off), the control leg of the joined ones
+##                   and with "s" after it nobody asks what stands before a screen (ArcadeAttract.ask_covered off)
 ##   --scripts       after the legs, what every script's frame costs (QualityManager's `profile_scripts`)
 ##   --heard         and the player turned away until a video plays for its sound alone, then back: when its picture returns
 ##   --close         and the player at the nearest glass: how often its headset layer is drawn, on each picture and on every frame
+##   --wall          and something solid before the nearest four that play: they give their places to others, and what asking costs
+##   --turn          and half the cabinets put behind the player, who turns round and back: which decoders the videos get, and how
+##                   soon; once as it is, once with paused players keeping theirs (the control)
 ##   --look=<dir>    and pictures of the cabinets joined and part by part, with how far they differ (windowed)
 ##   --seconds=8     measured per leg, after `--settle=5`
 ## Lines: `[attractroom] leg <k> begins`, `[attractroom] leg <k>: ...`: frames, the late ones, the app's CPU, and each video's
@@ -32,6 +36,8 @@ var _scripts := false
 var _look := ""
 var _heard := false
 var _close := false
+var _wall := false
+var _turn := false
 var _cabinets: Array[RetroSystem] = []
 
 
@@ -62,6 +68,8 @@ func _ready() -> void:
 			"look": _look = kv[1]
 			"heard": _heard = true
 			"close": _close = true
+			"wall": _wall = true
+			"turn": _turn = true
 	get_tree().create_timer(180.0 + _legs.size() * (_seconds + _settle)).timeout.connect(func() -> void:
 		print("[attractroom] gave up")
 		get_tree().quit(2))
@@ -106,7 +114,9 @@ func _run() -> void:
 		_cabinets.filter(func(s: RetroSystem) -> bool: return s.attracting).size()])
 	for leg in _legs:
 		ArcadeJoin.enabled = not leg.ends_with("p")
+		ArcadeAttract.ask_covered = not leg.ends_with("s")
 		await _measure(int(leg))
+	ArcadeAttract.ask_covered = true
 	if _scripts:
 		_time_insides()
 		await get_tree().root.get_node(^"QualityManager").call("_probe_profile_scripts", 60)
@@ -114,6 +124,10 @@ func _run() -> void:
 		await _turn_away()
 	if _close:
 		await _close_up()
+	if _wall:
+		await _stand_before()
+	if _turn:
+		await _turn_round()
 	if not _look.is_empty():
 		await _compare()
 
@@ -197,6 +211,10 @@ func _measure(cap: int) -> void:
 	var late := 0
 	for ms in frames:
 		late += int(ms > 20.0)
+	ArcadeAttract._rank_msec = -100000
+	var t1 := Time.get_ticks_usec()
+	ArcadeAttract._rank_room(get_tree())
+	print("[attractroom] one ranking, %s: %d us" % ["sight asked" if ArcadeAttract.ask_covered else "no sight", Time.get_ticks_usec() - t1])
 	print("[attractroom] leg %d (%s): %.1f frames/s, 95%% within %.1f ms, %d late of %d, worst %.0f ms, %.2f cores, %d play (%s), pictures/s %.1f, slowest %.1f, %d draws" % [
 		cap, "joined" if ArcadeJoin.enabled else "part by part", frames.size() / took, frames[int(frames.size() * 0.95)], late, frames.size(), frames[-1], cores, rates.size(), chromas,
 		sum / maxi(rates.size(), 1), rates[0] if not rates.is_empty() else 0.0,
@@ -289,6 +307,94 @@ func _turn_away() -> void:
 				back[a] = Time.get_ticks_msec() - t0
 	for a: ArcadeAttract in only:
 		print("[attractroom]   %s: its picture runs again %s ms after the turn, %s" % [a._video_path.get_file(), back.get(a, "NOT within 6000"), a._vlc.get_decoded_chroma() if a._vlc != null else "no player"])
+
+
+func _stand_before() -> void:
+	ArcadeAttract.videos_override = mini(8, _n / 2)
+	var eye := _level_the_player().origin
+	await get_tree().create_timer(5.0).timeout
+	var playing := _attracts().filter(func(a: ArcadeAttract) -> bool: return a.is_video_playing())
+	playing.sort_custom(func(a: ArcadeAttract, b: ArcadeAttract) -> bool: return a.distance_to(eye) < b.distance_to(eye))
+	var hidden: Array = playing.slice(0, 4)
+	var bodies: Array[Node] = []
+	for a: ArcadeAttract in hidden:
+		var body := StaticBody3D.new()
+		body.collision_layer = 1
+		var shape := CollisionShape3D.new()
+		var ball := SphereShape3D.new()
+		ball.radius = 0.3
+		shape.shape = ball
+		body.add_child(shape)
+		add_child(body)
+		var glass := a._screen_transform().origin
+		body.global_position = glass + (eye - glass).normalized() * 0.9
+		bodies.append(body)
+	await get_tree().create_timer(4.0).timeout
+	var still := hidden.filter(func(a: ArcadeAttract) -> bool: return a.is_video_playing()).size()
+	var now := _attracts().filter(func(a: ArcadeAttract) -> bool: return a.is_video_playing()).size()
+	var every := _attracts()
+	var t0 := Time.get_ticks_usec()
+	var covered := every.filter(func(a: ArcadeAttract) -> bool: return a._is_covered()).size()
+	var took := Time.get_ticks_usec() - t0
+	print("[attractroom] wall: %d of the %d behind something still play, %d play in all (%d before); %d are covered, asking all %d took %d us" % [
+		still, hidden.size(), now, playing.size(), covered, every.size(), took])
+	for b in bodies:
+		b.queue_free()
+
+
+func _turn_round() -> void:
+	var cap := mini(ArcadeAttract.DECODERS_ANDROID, _n / 2)
+	var eye := _level_the_player().origin
+	var half := Basis(Vector3.UP, PI)
+	var about := Transform3D(half, eye - half * eye)
+	for i in range(_n / 2, _n):
+		var ahead := _cabinets[i - _n / 2].global_transform
+		_cabinets[i].global_transform = about * ahead
+	var origin := get_viewport().get_camera_3d().get_parent() as Node3D
+	for control: bool in [false, true]:
+		var what := "control" if control else "turn"
+		ArcadeAttract.videos_override = 0
+		await get_tree().create_timer(2.0).timeout
+		ArcadeAttract.decoders_override = ArcadeAttract.NO_CAP if control else cap
+		ArcadeAttract.videos_override = cap
+		await get_tree().create_timer(5.0).timeout
+		print("[attractroom] %s: before, %s" % [what, _who_plays()])
+		for round: String in ["turned", "back"]:
+			origin.global_transform = about * origin.global_transform
+			var t0 := Time.get_ticks_msec()
+			var all := -1
+			var worst := 0
+			var last := Time.get_ticks_usec()
+			# The views are read once a frame: this frame's are from before the turn.
+			await get_tree().process_frame
+			await get_tree().process_frame
+			var due := mini(cap, _attracts().filter(func(a: ArcadeAttract) -> bool: return a._screen_in_view()).size())
+			while Time.get_ticks_msec() - t0 < 4000:
+				await get_tree().process_frame
+				var us := Time.get_ticks_usec()
+				worst = maxi(worst, us - last)
+				last = us
+				if all < 0 and _seen_and_shown() >= due:
+					all = Time.get_ticks_msec() - t0
+			print("[attractroom] %s: %s, every one of %d shows a picture after %d ms, worst frame %d ms, %s" % [what, round, due, all, worst / 1000, _who_plays()])
+	ArcadeAttract.decoders_override = -1
+
+
+func _seen_and_shown() -> int:
+	return _attracts().filter(func(a: ArcadeAttract) -> bool:
+		return a.is_video_playing() and a._screen_in_view() and a._vlc.get_shown_count() > 0).size()
+
+
+func _who_plays() -> String:
+	var by := {}
+	var paused := 0
+	for a in _attracts():
+		if a.is_video_playing():
+			var how := str(a._vlc.get_decoded_chroma())
+			by[how] = int(by.get(how, 0)) + 1
+		elif a._vlc != null:
+			paused += 1
+	return "playing %s, %d paused" % [by, paused]
 
 
 func _close_up() -> void:
