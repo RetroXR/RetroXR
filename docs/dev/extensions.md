@@ -70,8 +70,9 @@ deploying to `RetroXR/<name>/`). Build each **from its own directory** (each has
   PATH="$HOME/.local/bin:$PATH" scons platform=linux arch=x86_64 target=template_release
   ```
   Linux links the system `libvlc` (Fedora `vlc-devel` provides `/lib64/libvlc.so` + headers;
-  runtime needs `vlc-libs`). HEVC works out of the box via VLC's system plugin dir — no plugin
-  bundling on Linux. Output: `RetroXR/vlc-godot/libvlc_godot.linux.template_{debug,release}.x86_64.so`.
+  runtime needs `vlc-libs`). HEVC works out of the box via VLC's system plugin dir — the only plugin
+  we add is our own, below, built with the extension when libVLC's plugin headers are there (`vlc-devel`; Debian and
+  Ubuntu: `libvlccore-dev`). Output: `RetroXR/vlc-godot/libvlc_godot.linux.template_{debug,release}.x86_64.so`.
 
   **How a picture reaches the texture.** Whatever decodes it, the YUV planes are turned into RGBA by the GPU
   (`YuvToRgba`, a compute shader; its SPIR-V is written by `tools/compile_shaders.py`), not by libVLC on the CPU, which
@@ -107,7 +108,25 @@ deploying to `RetroXR/<name>/`). Build each **from its own directory** (each has
   - A video filmed turned (a phone's) stays in software, where libVLC turns it.
   - `XENU_VLC_LOG=1` puts all libVLC says on stderr (not on Android, where logcat has it); `XENU_VLC_HW=dxva2` (or `d3d11va`,
     `none`) tries one decoder.
-  - Linux and macOS decode in software, as before.
+  - macOS decodes in software, as before.
+
+  **On Linux the graphics card decodes what is HD too** (2026-12-31), through VA-API: the same way back through memory
+  (`I420`), the same sizes left to software, the same subtitle module (`linux/plugins/video_filter/`, not committed).
+  - The decoder has to be asked for by name, `:avcodec-hw=vaapi_drm`: it has priority 0, so `any` never tries it, and the
+    `vaapi` one that `any` does try takes its pictures from a window of libVLC's own. It needs no display server.
+  - **Never an NVIDIA card** (`VaapiCard`). Its VA-API driver (`nvidia-vaapi-driver` 0.0.18, the direct backend) now and
+    then never marks a picture as done, and `vaSyncSurface` waits for it for good: 9 of 96 plays on a GTX 1080 stood still
+    from the first picture and could not be stopped, 0 of 96 on the Intel HD 530 beside it (3 of 96 with
+    `avcodec-threads=1`; `NVD_BACKEND=egl` showed nothing at all). Upstream: elFarto/nvidia-vaapi-driver#468, open.
+  - libVLC takes the first of `renderD128`, `card0`, `renderD129`, `card1` whose driver starts, and cannot be told
+    another. So where an NVIDIA card comes first and another is there, `VaapiCard` sets `LIBVA_DRIVER_NAME` to the other's
+    driver, which the NVIDIA one's node then refuses. One the player has set is left as it is. An NVIDIA card alone: software.
+  - `XENU_VLC_HW=vaapi_drm` skips that choice (libVLC's first card, NVIDIA or not), `none` is software.
+  - libVLC 3's VA-API module knows no AV1, so that is software whatever the card can do.
+  - **10 bits stay in software** (`is_broken_on_card`), another fault and libVLC's own: a driver that
+    cannot map a decoded picture (`vaDeriveImage`; NVIDIA's) has it copied through an image, and libVLC 3 takes the first
+    format the driver lists that is NV12 or P010 without asking which the video is (`CreateFallbackImage`,
+    modules/hw/vaapi/chroma.c). NVIDIA lists NV12 first, so 10 bits went through a buffer of 8: garbage. With P010 put first the same card is right to a level of 1.
 
   **A player whose stop takes over two seconds is abandoned** (`Shutdown`), and let go of once it is through. A video with
   subtitles stopped in the first moments is one: libVLC's subtitle decoder waits up to six seconds for a video output that

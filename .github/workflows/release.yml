@@ -811,7 +811,8 @@ jobs:
 
       - run: pip install scons
 
-      # libvlc-dev for the vlc-godot GDExtension, plus the GL and Vulkan
+      # libvlc-dev for the vlc-godot GDExtension, libvlccore-dev for its libVLC
+      # module (without it videos are decoded in software), plus the GL and Vulkan
       # runtime libs libretro-godot records as DT_NEEDED - a bare runner has
       # none of them, and without them its dlopen fails and every script
       # naming Libretro dies with "could not find type". Retry: apt on a
@@ -824,7 +825,7 @@ jobs:
             echo "Installing apt deps (attempt ${attempt}/3)"
             if timeout 600 sudo apt-get update -qq && \
                timeout 600 sudo apt-get install -y -qq --no-install-recommends \
-                 libvlc-dev libgl1 libvulkan1 patchelf; then
+                 libvlc-dev libvlccore-dev libgl1 libvulkan1 patchelf; then
               echo "apt deps installed successfully"; break
             fi
             [ "$attempt" -lt 3 ] || { echo "Failed to install apt deps after 3 attempts" >&2; exit 1; }

@@ -1,8 +1,13 @@
 #pragma once
-// Subtitles on a video a Windows graphics card decodes: our side of the libVLC module in
+// Subtitles on a video a PC's graphics card decodes (Windows and Linux): our side of the libVLC module in
 // vlc-module/retroxr_subtitles.c, which keeps them until the picture is out of video memory.
 
-#ifdef _WIN32
+// Whether this platform has a graphics card's decoder that hands its pictures back through memory.
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+#define XENU_CARD_DECODER
+#endif
+
+#ifdef XENU_CARD_DECODER
 
 #include <string>
 

@@ -159,6 +159,7 @@ RetroXR/verlet-rope/*verlet_rope.*.so
 RetroXR/verlet-rope/*verlet_rope.*.dylib
 RetroXR/vlc-godot/*vlc_godot.*.dll
 RetroXR/vlc-godot/*vlc_godot.*.so
+RetroXR/vlc-godot/linux/plugins/video_filter/
 RetroXR/godot-pdfium/*godot-pdfium.*.dll
 RetroXR/godot-pdfium/*godot-pdfium.*.so
 RetroXR/godot-pdfium/*godot-pdfium.*.dylib

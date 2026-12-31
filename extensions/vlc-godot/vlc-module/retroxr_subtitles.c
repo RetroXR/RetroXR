@@ -1,4 +1,4 @@
-// A libVLC module (Windows): subtitles on a video the graphics card decodes.
+// A libVLC module (Windows and Linux): subtitles on a video the graphics card decodes.
 //
 // libVLC 3 draws a subtitle onto a picture before it copies that out of video memory, and has no
 // module that can draw on one still in there: the subtitle was lost, with nothing but a line in
@@ -8,10 +8,18 @@
 //
 // Everything here happens on the video output's thread, one per player: blend, copy out, draw.
 //
-// Built by Tools/build_vlc_module_windows.sh into RetroXR/vlc-godot/plugins/video_filter/ and
-// committed, as the rest of that folder is.
+// Windows: built by Tools/build_vlc_module_windows.sh into RetroXR/vlc-godot/plugins/video_filter/ and
+// committed, as the rest of that folder is. Linux: built with the extension (SConscript) against the
+// system's libVLC, into RetroXR/vlc-godot/linux/plugins/video_filter/, and not committed.
 
+#ifdef _WIN32
 #include <windows.h>
+#define EXPORT __declspec(dllexport)
+#else
+#include <pthread.h>
+#include <stdlib.h>
+#define EXPORT __attribute__((visibility("default")))
+#endif
 
 #include <vlc_common.h>
 #include <vlc_filter.h>
@@ -39,12 +47,32 @@ typedef struct player_t
     filter_t *blend; // libVLC's
 } player_t;
 
+#ifdef _WIN32
 static SRWLOCK s_lock = SRWLOCK_INIT;
+static void lock_players(void)
+{
+    AcquireSRWLockExclusive(&s_lock);
+}
+static void unlock_players(void)
+{
+    ReleaseSRWLockExclusive(&s_lock);
+}
+#else
+static pthread_mutex_t s_lock = PTHREAD_MUTEX_INITIALIZER;
+static void lock_players(void)
+{
+    pthread_mutex_lock(&s_lock);
+}
+static void unlock_players(void)
+{
+    pthread_mutex_unlock(&s_lock);
+}
+#endif
 static player_t *s_players;
 
 static player_t *find(void *key, bool make)
 {
-    AcquireSRWLockExclusive(&s_lock);
+    lock_players();
     player_t *p = s_players;
     while (p != NULL && p->key != key)
     {
@@ -56,7 +84,7 @@ static player_t *find(void *key, bool make)
         p->next = s_players;
         s_players = p;
     }
-    ReleaseSRWLockExclusive(&s_lock);
+    unlock_players();
     return p;
 }
 
@@ -101,8 +129,8 @@ static void Keep(filter_t *filter, picture_t *onto, const picture_t *region, int
 }
 
 /// The subtitles of the picture that is now in `planes`, drawn on it. How many there were.
-__declspec(dllexport) int retroxr_subtitles_draw(void *key, const char *chroma, unsigned width, unsigned height,
-                                                 void *const *planes, const unsigned *pitches, const unsigned *lines)
+EXPORT int retroxr_subtitles_draw(void *key, const char *chroma, unsigned width, unsigned height, void *const *planes,
+                                  const unsigned *pitches, const unsigned *lines)
 {
     player_t *p = find(key, false);
     if (p == NULL || p->count == 0)
@@ -149,9 +177,9 @@ __declspec(dllexport) int retroxr_subtitles_draw(void *key, const char *chroma, 
 }
 
 /// The player's video output is closing.
-__declspec(dllexport) void retroxr_subtitles_forget(void *key)
+EXPORT void retroxr_subtitles_forget(void *key)
 {
-    AcquireSRWLockExclusive(&s_lock);
+    lock_players();
     player_t **at = &s_players;
     while (*at != NULL && (*at)->key != key)
     {
@@ -162,7 +190,7 @@ __declspec(dllexport) void retroxr_subtitles_forget(void *key)
     {
         *at = p->next;
     }
-    ReleaseSRWLockExclusive(&s_lock);
+    unlock_players();
     if (p == NULL)
     {
         return;
@@ -180,10 +208,15 @@ static int Open(vlc_object_t *object)
     filter_t *filter = (filter_t *)object;
     switch (filter->fmt_out.video.i_chroma)
     {
+#ifdef _WIN32
     case VLC_CODEC_D3D11_OPAQUE:
     case VLC_CODEC_D3D11_OPAQUE_10B:
     case VLC_CODEC_D3D9_OPAQUE:
     case VLC_CODEC_D3D9_OPAQUE_10B:
+#else
+    case VLC_CODEC_VAAPI_420:
+    case VLC_CODEC_VAAPI_420_10BPP:
+#endif
         break;
     default:
         return VLC_EGENERIC; // libVLC's own can

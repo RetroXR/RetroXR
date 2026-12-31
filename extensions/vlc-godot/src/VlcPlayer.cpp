@@ -1,6 +1,7 @@
 #include "VlcPlayer.hpp"
 #include "CardSubtitles.hpp"
 #include "SurfaceVideo.hpp"
+#include "VaapiCard.hpp"
 #include "YuvMatrix.hpp"
 #include "YuvToRgba.hpp"
 
@@ -205,6 +206,14 @@ VlcPlayer::VlcPlayer()
                       .get_base_dir()
                       .path_join("../Frameworks/plugins")
                       .simplify_path();
+    }
+#elif !defined(__ANDROID__)
+    // Linux has the system's plugins, which libVLC finds by itself; this folder adds our own module
+    // to them. An export has it beside the executable.
+    plugins = ProjectSettings::get_singleton()->globalize_path("res://vlc-godot/linux/plugins");
+    if (plugins.is_relative_path() || !DirAccess::dir_exists_absolute(plugins))
+    {
+        plugins = OS::get_singleton()->get_executable_path().get_base_dir().path_join("plugins");
     }
 #endif
     m_plugin_path = plugins.utf8().get_data();
@@ -656,14 +665,22 @@ bool VlcPlayer::Open(const String &path, bool is_dvd)
         }
     }
 #endif
+#ifdef XENU_CARD_DECODER
+    // XENU_VLC_HW: d3d11va, dxva2 (Windows), vaapi_drm (Linux, on an NVIDIA card too) or none, to try one.
+    const char *only = std::getenv("XENU_VLC_HW");
 #ifdef _WIN32
-    if (m_hardware_decoding && m_use_gpu && CardSubtitles::Load(m_plugin_path))
+    const char *decoder = "any";
+    const bool card = true;
+#else
+    // By name: "any" passes over it, and the other VA-API module needs a window of libVLC's own.
+    const char *decoder = "vaapi_drm";
+    const bool card = only || (m_hardware_decoding && m_use_gpu && VaapiCard::Available());
+#endif
+    if (m_hardware_decoding && m_use_gpu && card && CardSubtitles::Load(m_plugin_path))
     {
         // libvlc_video_set_callbacks below turns the graphics card's decoder off for its player; the media's
         // own option wins. Software for what the card has no decoder for.
-        // XENU_VLC_HW: d3d11va, dxva2 or none, to try one.
-        const char *only = std::getenv("XENU_VLC_HW");
-        libvlc_media_add_option(media, (std::string(":avcodec-hw=") + (only ? only : "any")).c_str());
+        libvlc_media_add_option(media, (std::string(":avcodec-hw=") + (only ? only : decoder)).c_str());
     }
 #endif
     // After the default, so a playlist's own network-caching wins.
@@ -819,8 +836,8 @@ void VlcPlayer::UpdateFrame()
     const bool resized = m_size_dirty && m_width > 0 && m_height > 0;
     if (resized)
     {
-        // NV12 on a Quest and DX11 or DXA9 on Windows (DX10, DXA0: 10 bits) are the hardware's decoder, I420 the
-        // software one.
+        // NV12 on a Quest and DX11 or DXA9 on Windows (DX10, DXA0: 10 bits), VAOP on Linux are the hardware's decoder,
+        // I420 the software one.
         UtilityFunctions::print("[VlcPlayer] picture ", m_width, "x", m_height, ", decoded as ",
                                 fourcc_text(m_decoded_chroma), m_hardware_decoding ? "" : " (hardware decoding off)",
                                 ", converted on the ", m_yuv ? "GPU" : "CPU");
@@ -918,11 +935,13 @@ static void drop_padding(libvlc_media_player_t *mp, unsigned &width, unsigned &h
     }
 }
 
-// A Windows graphics card's decoder: its picture is in video memory, and libVLC copies it out for us.
+// A PC graphics card's decoder (Windows: DX.., DXA.; Linux: VA-API's VAO.): its picture is in video memory, and libVLC
+// copies it out for us.
 static bool from_graphics_card(uint32_t decoded)
 {
     const std::string chroma(reinterpret_cast<const char *>(&decoded), 4);
-    return chroma == "DX11" || chroma == "DX10" || chroma == "DXA9" || chroma == "DXA0";
+    return chroma == "DX11" || chroma == "DX10" || chroma == "DXA9" || chroma == "DXA0" || chroma == "VAOP" ||
+           chroma == "VAO0";
 }
 
 // What to ask libVLC for so the GPU can do the rest, given what the decoder has. False for a
@@ -955,7 +974,8 @@ static bool planes_for_gpu(char *chroma, YuvToRgba::Format &format)
         format.full_range = true;
         return true;
     }
-    if (offered({"I420", "IYUV", "YV12"}))
+    // VAOP: a Linux card's, which libVLC copies out as this and nothing else.
+    if (offered({"I420", "IYUV", "YV12", "VAOP"}))
     {
         std::memcpy(chroma, "I420", 4);
         return true;
@@ -1003,8 +1023,16 @@ static bool is_turned(libvlc_media_player_t *mp)
 // AV1 of 10 bits: libVLC 3 has the card decode it into surfaces of 8. One decoder id stands for both depths, and its
 // D3D11 module asks for P010 by the id (HEVC and VP9 have one of their own), its DXVA2 module by nothing at all.
 // Colored blocks came of it on an AMD card and an NVIDIA one, and on the latter no picture at all.
+//
+// Linux, any video of 10 bits (VAO0): where the driver cannot map a decoded picture (NVIDIA's), libVLC 3 copies it
+// through an image of the first format the driver lists, NV12 or P010, without asking which it is. NVIDIA lists NV12:
+// 10 bits through a buffer of 8, garbage.
 static bool is_broken_on_card(libvlc_media_player_t *mp, uint32_t decoded)
 {
+    if (std::memcmp(&decoded, "VAO0", 4) == 0)
+    {
+        return true;
+    }
     return (std::memcmp(&decoded, "DX10", 4) == 0 || std::memcmp(&decoded, "DXA0", 4) == 0) &&
            any_video_track(mp, [](const libvlc_media_track_t &track)
                            { return std::memcmp(&track.i_codec, "av01", 4) == 0; });
@@ -1065,7 +1093,7 @@ unsigned VlcPlayer::CbFormat(void **opaque, char *chroma, unsigned *width, unsig
         *pitches = w * 4;
         *lines = h;
     }
-#ifdef _WIN32
+#ifdef XENU_CARD_DECODER
     self->m_card_picture = {};
     if (from_card && yuv)
     {
@@ -1094,7 +1122,7 @@ unsigned VlcPlayer::CbFormat(void **opaque, char *chroma, unsigned *width, unsig
 void VlcPlayer::CbCleanup(void *opaque)
 {
     VlcPlayer *self = static_cast<VlcPlayer *>(opaque);
-#ifdef _WIN32
+#ifdef XENU_CARD_DECODER
     CardSubtitles::Forget(self);
 #endif
     std::lock_guard<std::mutex> lock(self->m_mutex);
@@ -1116,7 +1144,7 @@ void *VlcPlayer::CbLock(void *opaque, void **planes)
 void VlcPlayer::CbUnlock(void *opaque, void *picture, void *const *planes)
 {
     (void)picture;
-#ifdef _WIN32
+#ifdef XENU_CARD_DECODER
     VlcPlayer *self = static_cast<VlcPlayer *>(opaque);
     const CardPicture &card = self->m_card_picture;
     if (card.width > 0)

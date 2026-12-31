@@ -86,3 +86,20 @@ library = env.SharedLibrary(
     source=sources)
 
 Default(library)
+
+if is_linux:
+    # Our libVLC module (vlc-module/): subtitles on a video the graphics card decodes. It is made of
+    # libVLC's plugin headers (Fedora: vlc-devel; Debian, Ubuntu: libvlccore-dev), of the 3.0.x that is
+    # installed. Without them the game still builds, and decodes every video in software.
+    import subprocess
+    module_env = Environment(ENV=env['ENV'], CC=env['CC'])
+    if subprocess.run(['pkg-config', '--exists', 'vlc-plugin'], env=module_env['ENV']).returncode == 0:
+        module_env.ParseConfig('pkg-config --cflags --libs vlc-plugin')
+        module_env.Append(CCFLAGS=['-std=gnu11', '-O2', '-Wall', '-Wextra', '-Wno-unused-parameter',
+                                   '-fvisibility=hidden'],
+                          CPPDEFINES=[('MODULE_STRING', '\\"retroxr_subtitles\\"')])
+        Default(module_env.SharedLibrary(
+            output_dir + '/linux/plugins/video_filter/libretroxr_subtitles_plugin.so',
+            source=['vlc-module/retroxr_subtitles.c'], SHLIBPREFIX=''))
+    else:
+        print('vlc-godot: no libVLC plugin headers (vlc-devel, or libvlccore-dev): videos will be decoded in software')

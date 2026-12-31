@@ -14,6 +14,8 @@
 // declared with the raw C signatures) so RegisterTypes and other TUs need not
 // see <vlc/vlc.h>.
 
+#include "CardSubtitles.hpp"
+
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/classes/image.hpp>
 #include <godot_cpp/classes/image_texture.hpp>
@@ -273,7 +275,7 @@ class VlcPlayer : public godot::RefCounted
     unsigned m_width = 0;
     unsigned m_height = 0;
     uint32_t m_decoded_chroma = 0; // FourCC, what CbFormat was offered
-#ifdef _WIN32
+#ifdef XENU_CARD_DECODER
     // The video output's thread: the card's picture as it comes to CbLock. Else width 0.
     struct CardPicture
     {

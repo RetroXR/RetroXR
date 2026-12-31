@@ -653,7 +653,18 @@ How it works is extensions.md, "vlc-godot". The laptop (Ryzen AI 9 465, RTX 5070
 - `vlc_decode_probe -- --legs=sw_gpu,hw_gpu` compares the two. **Which card decodes is Windows' choice for the program, and
   Godot's exe asks for the fast one** (`NvOptimusEnablement`), whatever `--gpu-index` draws with. To try the other: a COPY of
   the editor with that export and `AmdPowerXpressRequestHighPerformance` set to 0; libVLC's log (`XENU_VLC_LOG=1`) names the
-  card. An Intel card is OWED, and so is drawing the game on the integrated one as well.
+  card. An Intel card on Windows is OWED, and so is drawing the game on the integrated one as well.
+- **On Linux** (VA-API, 2026-12-31): an i7-6700K's Intel HD 530 decoding, a GTX 1080 drawing, a debug build; 0.32-0.34 cores
+  with no video, and other work on the machine, so take the differences and not the levels.
+
+  | the Intel HD 530, Linux | software | the card |
+  |---|---:|---:|
+  | 4 x 1080p30 H.264 / HEVC | 1.49 / 1.65 | 0.97 / 1.00 |
+  | 4 x 720p30 H.264 | 1.19 | 0.81 |
+  | 4K60 HEVC, 8 bits | 2.35 | 1.20 |
+
+  Right pictures for H.264 and HEVC of 8 bits, subtitles too; VP9, AV1 and 10 bits come in software there. An NVIDIA card
+  is passed over, for its driver freezes a video now and then (extensions.md, "vlc-godot"). An AMD card on Linux is OWED.
 
 ## The insides of a shut cabinet (2026-12-30)
 

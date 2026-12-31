@@ -78,6 +78,11 @@ An export carries this tree as `plugins\` beside `RetroXR.exe`, next to
 without it and played nothing. `DevTools/av/vlc_export_probe.tscn` checks that an
 export plays.
 
+## Linux
+
+Not this folder either: Linux uses the system's plugins, and our own module from
+`../linux/plugins/` (its README).
+
 ## macOS
 
 Not this folder. `Tools/download/download_vlc_macos.sh` takes `libvlc.dylib`,

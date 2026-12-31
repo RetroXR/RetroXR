@@ -12,7 +12,8 @@
 ##   --legs=sw_gpu,hw_direct   the ways to try, of: sw_ (libVLC's decoder) and hw_ (the device's), each with who
 ##                   turns the YUV into RGBA: `cpu` (libVLC) or `gpu` (YuvToRgba). `hw_direct` is the decoder drawing
 ##                   into the texture itself (SurfaceVideo, a Quest's only). What the game does is the default two;
-##                   sw_gpu,hw_gpu on Windows, where XENU_VLC_HW=dxva2 tries the older decoder
+##                   sw_gpu,hw_gpu on Windows, where XENU_VLC_HW=dxva2 tries the older decoder, and on Linux, where
+##                   XENU_VLC_HW=vaapi_drm tries an NVIDIA card too (extensions.md, "vlc-godot")
 ##   --styles=sans:100,serif:150   every leg once for each of these subtitle styles (SubtitleStyle id : percent)
 ##   --cycles=N      open and shut each clip N times instead, some before a picture has come, and say what the process
 ##                   holds afterward (files open, memory): the second half must hold no more than the first (a Quest
