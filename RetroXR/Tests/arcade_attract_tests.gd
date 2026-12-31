@@ -302,15 +302,31 @@ func _group_rules() -> void:
 		"rules: a budget larger than the room hands out what there is")
 	_ok(ArcadeAttract.pick_budget(PackedFloat32Array([1.0, 2.0]), 0).is_empty(), "rules: a budget of none hands out none")
 	var choice := AppPrefs.arcade_attract_videos
-	AppPrefs.arcade_attract_videos = AppPrefs.ATTRACT_VIDEOS_AUTO
-	_ok(ArcadeAttract.video_cap() == (ArcadeAttract.VIDEOS_ANDROID if OS.has_feature("android") else ArcadeAttract.VIDEOS_DESKTOP),
-		"rules: left on automatic, the machine decides how many videos play (%d)" % ArcadeAttract.video_cap())
+	AppPrefs.arcade_attract_videos = AppPrefs.ATTRACT_NO_LIMIT
+	var crowd := PackedFloat32Array()
+	crowd.resize(200)
+	crowd.fill(2.0)
+	var every: Array = []
+	every.resize(200)
+	every.fill(true)
+	_ok(ArcadeAttract.plan(crowd, every, every, ArcadeAttract.video_cap(), 4).size() == 200, "rules: with no limit, every cabinet in view plays")
 	AppPrefs.arcade_attract_videos = 2
 	_ok(ArcadeAttract.video_cap() == 2, "rules: the player's number is the number")
 	AppPrefs.arcade_attract_videos = 0
-	_ok(ArcadeAttract.video_cap() == 0, "rules: and none is none, not automatic")
+	_ok(ArcadeAttract.video_cap() == 0, "rules: and none is none, not no limit")
 	AppPrefs.arcade_attract_videos = choice
-	_ok(ArcadeAttract.VIDEOS_ANDROID < ArcadeAttract.VIDEOS_DESKTOP, "rules: a Quest plays fewer than a PC")
+
+	# What is typed in the menu's number fields.
+	var view: GDScript = load("res://Scripts/UI/spawn_menu/views/options_view.gd")
+	_ok(view.parse_limit("", 0) == AppPrefs.ATTRACT_NO_LIMIT and view.limit_text(AppPrefs.ATTRACT_NO_LIMIT) == "", "rules: an empty field is no limit, and no limit an empty field")
+	_ok(view.parse_limit("12", 0) == 12 and view.parse_limit("0", 0) == 0, "rules: a typed number is that number, and 0 videos is none, not no limit")
+	_ok(view.parse_limit("0", 1) == 1 and view.parse_limit("99999", 0) == AppPrefs.ATTRACT_MOST, "rules: a number out of reach is the nearest one that is not")
+
+	# How near one must be to play at all, by the player's own limit.
+	_ok(ArcadeAttract.in_range(500.0, AppPrefs.ATTRACT_NO_LIMIT, false), "rules: with no limit set, a cabinet plays from any distance")
+	_ok(ArcadeAttract.in_range(3.0, 3.0, false) and not ArcadeAttract.in_range(3.1, 3.0, false), "rules: with a limit, only within it")
+	_ok(ArcadeAttract.in_range(3.1, 3.0, true) and not ArcadeAttract.in_range(3.0 + ArcadeAttract.RANGE_SLACK + 0.1, 3.0, true),
+		"rules: one that plays keeps on a little past the limit, so a step at the edge does not stop it")
 
 	# How far a cabinet counts as being: the one looked at beats a nearer one at the edge of the view.
 	_ok(ArcadeAttract.weight(3.0, 1.0, false) == 3.0, "rules: a cabinet straight ahead is as far as it is")
@@ -500,6 +516,15 @@ func _group_players() -> void:
 	_ok(cabs[4]._vlc == null and cabs[5]._vlc == null and StubPlayer.closed == 2,
 		"players: one that does not get its place back is closed (%d)" % StubPlayer.closed)
 	_ok(cabs[4]._has_video, "players: its video is still known, for the next time")
+	# The player's own distance: with every cabinet past it none plays, though there are places and they are in reach of hearing.
+	var reach := AppPrefs.arcade_attract_range
+	AppPrefs.arcade_attract_range = 1
+	await _rank_now()
+	_ok(_playing_now(cabs).is_empty() and (cabs[0]._vlc as StubPlayer).paused, "players: none plays past the player's distance (%s)" % str(_playing_now(cabs)))
+	AppPrefs.arcade_attract_range = AppPrefs.ATTRACT_NO_LIMIT
+	await _rank_now()
+	_ok(_playing_now(cabs) == [0, 1], "players: and with no limit the nearest two do again")
+	AppPrefs.arcade_attract_range = reach
 	ArcadeAttract.videos_override = 0
 	await _rank_now()
 	_ok(_playing_now(cabs).is_empty() and cabs[0]._vlc == null and cabs[1]._vlc == null and StubPlayer.closed == 4,

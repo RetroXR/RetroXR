@@ -201,7 +201,7 @@ func _tube_material() -> ShaderMaterial:
 static func set_raster(material: ShaderMaterial, tex: Texture2D, part: Rect2, fit: Vector2, glass: Vector2, aspect: float) -> void:
 	var size := Vector2(320.0, 240.0) if tex == null else Vector2(tex.get_size())
 	var key := [size, part, fit, glass, aspect < 1.0 and aspect > 0.0]
-	if material.get_meta(&"raster_key", null) == key:
+	if material.has_meta(&"raster_key") and material.get_meta(&"raster_key") == key:
 		return
 	material.set_meta(&"raster_key", key)
 	var vertical: bool = key[4]

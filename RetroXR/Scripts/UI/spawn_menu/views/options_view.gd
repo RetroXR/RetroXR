@@ -2070,23 +2070,46 @@ func _build_arcade_attract(vbox: VBoxContainer) -> void:
 		"Cabinets, when turned on, show their game's video instead of starting the core until a coin or controller is used.")
 
 	vbox.add_child(MenuStyle.spacer(10))
-	var drop := VRDropdown.create("Attract Videos at Once", [
-			["Automatic", AppPrefs.ATTRACT_VIDEOS_AUTO],
-			["None, pictures only", 0],
-			["1", 1],
-			["2", 2],
-			["4", 4],
-			["8", 8],
-			["16", 16],
-		], AppPrefs.arcade_attract_videos, 1, Vector2(340, 52), MenuStyle.MENU_NAME_SIZE)
-	drop.item_selected.connect(func(id: Variant) -> void:
-		AppPrefs.arcade_attract_videos = int(id)
-		print("[Attract] videos at once: %d (-1 = automatic)" % AppPrefs.arcade_attract_videos)
-		AppPrefs.save_prefs()
-	)
-	vbox.add_child(drop)
+	_limit_field(vbox, "Attract Videos at Once", AppPrefs.arcade_attract_videos, 0, func(count: int) -> void:
+		AppPrefs.arcade_attract_videos = count
+		print("[Attract] videos at once: %d (-1 = no limit)" % count)
+		AppPrefs.save_prefs())
+	_limit_field(vbox, "Attract Video Distance (meters)", AppPrefs.arcade_attract_range, 1, func(meters: int) -> void:
+		AppPrefs.arcade_attract_range = meters
+		print("[Attract] videos play within %d m (-1 = no limit)" % meters)
+		AppPrefs.save_prefs())
 	vbox.add_child(MenuStyle.hint(
-		"The cabinets nearest to where you look play their video, the others show a picture of the game. Choose fewer if a room full of cabinets runs slowly."))
+		"The cabinets nearest to where you look play their video, the others show a picture of the game. 0 videos is pictures only. Choose fewer videos, or a shorter distance, if a room full of cabinets runs slowly."))
+
+
+## A whole number the player types, `least` or more, with a No Limit button beside it (AppPrefs.ATTRACT_NO_LIMIT, an empty
+## field that says so). The field is rewritten with what took effect.
+func _limit_field(vbox: VBoxContainer, label: String, value: int, least: int, applied: Callable) -> LineEdit:
+	var edit := _add_options_text_field(vbox, label, limit_text(value), func(_text: String) -> void: pass, false, true)
+	edit.placeholder_text = "No limit"
+	var held: Array[int] = [value]
+	var take := func(text: String) -> void:
+		var typed := parse_limit(text, least)
+		edit.text = limit_text(typed)
+		if typed != held[0]:
+			held[0] = typed
+			applied.call(typed)
+	edit.text_submitted.connect(take)
+	edit.focus_exited.connect(func() -> void: take.call(edit.text))
+	var none := MenuStyle.row_button("No Limit", MenuStyle.MENU_VALUE_SIZE, 150, 48, false)
+	none.pressed.connect(func() -> void: take.call(""))
+	edit.get_parent().add_child(none)
+	return edit
+
+
+static func limit_text(value: int) -> String:
+	return "" if value == AppPrefs.ATTRACT_NO_LIMIT else str(value)
+
+
+## What was typed: an empty field, or no number at all, is no limit.
+static func parse_limit(text: String, least: int) -> int:
+	var t := text.strip_edges()
+	return clampi(t.to_int(), least, AppPrefs.ATTRACT_MOST) if t.is_valid_int() else AppPrefs.ATTRACT_NO_LIMIT
 
 
 ## How a gun game's foot pedal is worked in a headset, which reads no feet (AppPrefs.arcade_pedal_mode). You are

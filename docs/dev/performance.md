@@ -557,7 +557,22 @@ Reported from a Quest 3: about 30 cabinets, and with half of them on the room br
   - **The ROM root is listed, not asked name by name**, and the listing kept while the root's modified time stands (5 s at most: exFAT does not move it; never while it is under 3 s old: the times are whole seconds). Every caller of `rom_dirs_for_system` gains, the game list and the cases too.
   - **The search and the decoding of the still are on a worker** (`ArcadeAttract.load_media` -> `_search` -> `_show_media`; `ask_missing` for the scraper), and a picture's files are looked up once, not twice (`MediaDimensions.find_media`). `start()` returns with the glass still dark; an answer for a cabinet that was switched off, left or asked again is dropped.
   - **Measured on a Quest 3 (2026-12-31, debug build, on the charger, no video playing):** thirty cabinets switched on in 2 ms of the main thread; every game's media known 0.2 s after the first with videos alone and 0.12 s with a 640x480 title each, worst frame meanwhile 16 and 20 ms. `rom_dirs_for_system("arcade")` 18 -> 0.6 ms, finding there is no still 98 -> 10 ms, what is missing 26 -> 3 ms. The headset answered every question about twice as fast in this run as in the one before (a file 0.5 ms, not 0.9), so half of the last three is that. `attract_scale_probe` prints all of it.
-- OWED on a Quest: the frame time in a real room with 0, 1, 3 and 8 videos (Options > "Attract Videos at Once") in one still view.
+- **In the real room (Quest 3, 2026-12-31, debug build, on the charger; `DevTools/perf/attract_room_probe`: the Starlight Arcade, real cabinets, all of them in view):**
+
+  | cabinets, videos | app GPU | app CPU, cores | frames/s | pictures/s each |
+  |---|---:|---:|---:|---:|
+  | 8, none | 8.2 ms | 0.77 | 72 | |
+  | 8, 8 | 8.4-8.5 ms | 1.2 | 72 | 30 |
+  | 16, none | 11.1 ms | 1.8 | 72 | |
+  | 16, 16 | 11.9 ms | 2.2 | 71 | 30 |
+  | 32, none | 29 ms | 1.9 | 27 | |
+  | 32, 8 | 24 ms | 2.6 | 35 | 30 |
+  | 32, 16 | 24 ms | 2.5 | 30 | 27 |
+  | 32, 32 | 24 ms | 2.7 | 28 | **15, and one stood still** |
+
+  - **The cabinets cost the frame, not their videos**: 32 in view are 2200-3000 draws and past the budget with nothing playing. (That run's first legs were still settling: 3 videos read 25.9 ms early and 22.4 ms last.)
+  - **Sixteen is what the headset's H.264 decoder takes** (`concurrent-instances max="16"` in its `/vendor/etc/media_codecs.xml`; past it `AMediaCodec.start` fails). Of 32, 14 were decoded into the texture and 2 more by hardware; the rest fell to libVLC on the CPU, which then ran late for all of them.
+  - So a Quest's default is 16 (`AppPrefs.ATTRACT_VIDEOS_QUEST`), a PC's 32; the player can type more, or No Limit. Only cabinets in view, and one more that is heard, ever play.
 
 ## Videos on a Quest's own decoder (2026-12-30)
 

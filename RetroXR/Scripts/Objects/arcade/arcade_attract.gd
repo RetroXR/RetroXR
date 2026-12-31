@@ -43,15 +43,16 @@ const AUDIO_HYSTERESIS := 1.0
 ## video as recorded (about -3 dB), because an attract video is mastered loud and covered the cabinets that
 ## are actually running when both were heard at once.
 const VIDEO_VOLUME := 70
-## Videos at once in the whole room, seen and heard together, where the player has not said (AppPrefs.arcade_attract_videos).
-## The Quest's is an estimate from a PC's cost: it was 8 seen and 2 more heard, and a room of thirty broke down.
-const VIDEOS_DESKTOP := 16
-const VIDEOS_ANDROID := 3
-## How many of them may be cabinets that are only heard.
+## video_cap() where the player wants no limit (AppPrefs.ATTRACT_NO_LIMIT): more than any room holds.
+const NO_CAP := 1 << 20
+## How many of the videos may be cabinets that are only heard.
 const HEARD_DESKTOP := 4
 const HEARD_ANDROID := 1
 ## A screen off to the side counts as farther than it is, by this much of its distance at 90 degrees from the gaze.
 const GAZE_PULL := 1.5
+## A cabinet that plays keeps its place this far past the player's own limit (AppPrefs.arcade_attract_range), metres: one at
+## the edge must not open and close its video with every step.
+const RANGE_SLACK := 0.5
 ## A cabinet that plays counts as this much of its distance, so two alike do not take turns.
 const KEEP_PLAYING := 0.8
 ## A cabinet must be wanted this long before a player is opened for it (a turning head sweeps over many).
@@ -251,12 +252,15 @@ static func audio_tier(distance: float, was_silent: bool = false) -> int:
 	return Tier.SILENT if distance >= edge else Tier.NEAR
 
 
-## How many videos the room plays at once: the player's choice, else what the machine is given.
+## Is a cabinet near enough to play at all, by the player's own limit in metres (ATTRACT_NO_LIMIT: there is none)?
+static func in_range(distance: float, limit: float, playing: bool) -> bool:
+	return limit < 0.0 or distance <= limit + (RANGE_SLACK if playing else 0.0)
+
+
+## How many videos the room plays at once, by the player's own limit.
 static func video_cap() -> int:
 	var choice := videos_override if videos_override >= 0 else AppPrefs.arcade_attract_videos
-	if choice >= 0:
-		return choice
-	return VIDEOS_ANDROID if OS.has_feature("android") else VIDEOS_DESKTOP
+	return choice if choice >= 0 else NO_CAP
 
 
 static func heard_cap() -> int:
@@ -699,10 +703,11 @@ static func _rank_room(tree: SceneTree) -> void:
 		var d := a.distance_to(listener)
 		dists.append(d)
 		# A cabinet showing a still has no video to play: it takes no place in the plan.
-		a._in_view = a._has_video and a._screen_in_view()
+		var near := in_range(d, AppPrefs.arcade_attract_range, a._playing)
+		a._in_view = a._has_video and near and a._screen_in_view()
 		weights.append(weight(d, a._facing() if a._in_view else 1.0, a._playing))
 		seen.append(a._in_view)
-		silent.append(not a._has_video or audio_tier(d, a._tier == Tier.SILENT) == Tier.SILENT)
+		silent.append(not a._has_video or not near or audio_tier(d, a._tier == Tier.SILENT) == Tier.SILENT)
 	var cap := video_cap()
 	var allowed := plan(weights, seen, silent, cap, heard_cap())
 	var paused: Array[ArcadeAttract] = []

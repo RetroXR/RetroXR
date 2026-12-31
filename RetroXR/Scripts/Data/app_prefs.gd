@@ -177,11 +177,15 @@ var bios_boot_override: bool = false
 ## (ArcadeAttract). On by default (2026-11-01: it was off while it was thought heavy and unstable, and it proved
 ## neither). Each cabinet can override it (RetroSystem.attract_override).
 var arcade_attract_mode: bool = true
-## How many of the room's cabinets play their video at once, the rest showing a still: -1 leaves it to the machine
-## (ArcadeAttract.video_cap: fewer on a Quest), 0 is stills only.
-const ATTRACT_VIDEOS_AUTO := -1
-const ATTRACT_VIDEOS_MOST := 16
-var arcade_attract_videos: int = ATTRACT_VIDEOS_AUTO
+## How many of the room's cabinets play their video at once, the rest showing a still (0 is stills only), and how near one
+## must be to play, in metres, seen or heard. ATTRACT_NO_LIMIT in either is no limit.
+const ATTRACT_NO_LIMIT := -1
+const ATTRACT_MOST := 999
+## A Quest 3 decodes 16 videos in hardware and no more: past that they fall to the CPU, which cannot keep up (performance.md).
+const ATTRACT_VIDEOS_QUEST := 16
+const ATTRACT_VIDEOS_PC := 32
+var arcade_attract_videos: int = ATTRACT_VIDEOS_QUEST if OS.has_feature("android") else ATTRACT_VIDEOS_PC
+var arcade_attract_range: int = 30
 ## How a gun game's foot pedal is worked, in a headset that reads no feet (ArcadeInput._takes_cover). You are out
 ## of cover, the pedal down, while you hold the gun, and something takes cover: the gun hand's A or X and the pedal
 ## key in every mode, the free hand's trigger as well in PEDAL_FREE_HAND, ducking as well in PEDAL_DUCK.
@@ -842,7 +846,9 @@ func load_prefs() -> void:
 	system_filter    = JsonStore.get_bool(data, "system_filter",    system_filter)
 	bios_boot_override = JsonStore.get_bool(data, "bios_boot_override", bios_boot_override)
 	arcade_attract_mode = JsonStore.get_bool(data, "arcade_attract_mode", arcade_attract_mode)
-	arcade_attract_videos = clampi(JsonStore.get_int(data, "arcade_attract_videos", arcade_attract_videos), ATTRACT_VIDEOS_AUTO, ATTRACT_VIDEOS_MOST)
+	# Not "arcade_attract_videos": there -1 was "automatic".
+	arcade_attract_videos = clampi(JsonStore.get_int(data, "arcade_attract_video_limit", arcade_attract_videos), ATTRACT_NO_LIMIT, ATTRACT_MOST)
+	arcade_attract_range = clampi(JsonStore.get_int(data, "arcade_attract_range", arcade_attract_range), ATTRACT_NO_LIMIT, ATTRACT_MOST)
 	var pedal := JsonStore.get_string(data, "arcade_pedal_mode", arcade_pedal_mode)
 	arcade_pedal_mode = pedal if pedal in [PEDAL_BUTTON, PEDAL_FREE_HAND, PEDAL_DUCK] else PEDAL_BUTTON
 	var motion := JsonStore.get_string(data, "arcade_motion", arcade_motion)
@@ -945,7 +951,8 @@ func _prefs_dict() -> Dictionary:
 		"system_filter":    system_filter,
 		"bios_boot_override": bios_boot_override,
 		"arcade_attract_mode": arcade_attract_mode,
-		"arcade_attract_videos": arcade_attract_videos,
+		"arcade_attract_video_limit": arcade_attract_videos,
+		"arcade_attract_range": arcade_attract_range,
 		"arcade_pedal_mode": arcade_pedal_mode,
 		"arcade_motion": arcade_motion,
 		"menu_curved":      menu_curved,
