@@ -116,7 +116,26 @@ func attach(p_cabinet: RetroSystemModel) -> void:
 
 ## What the monitor, a bank's wings and the scope's lens wear while they show a picture (a headset layer of their own, ScreenLayer).
 func _picture_materials() -> Array:
+	if _attract_on and not _attract_is_near():
+		return []
 	return [_material, _lens_material] + _wing_materials
+
+
+## A cabinet that only shows its game has a layer while somebody stands at it, and gives it up a little farther off. Each costs a
+## Quest 3 about 0.6 ms, and a room of cabinets in attract had all of them, for screens nobody was at (performance.md).
+const ATTRACT_LAYER_M := 1.5
+const ATTRACT_LAYER_KEEP_M := 1.9
+var _attract_on := false
+
+
+func _attract_is_near() -> bool:
+	if _screen == null or _screen.mesh == null or not _screen.is_inside_tree():
+		return false
+	var eye := _screen.get_viewport().get_camera_3d()
+	if eye == null:
+		return false
+	var away := eye.global_position.distance_to(_screen.global_transform * _screen.get_aabb().get_center())
+	return away < (ATTRACT_LAYER_KEEP_M if ScreenLayer.carries(_screen) else ATTRACT_LAYER_M)
 
 
 ## The player's look for this monitor (the cabinet menu's Monitor tab), on the
@@ -382,6 +401,7 @@ func tick(delta: float) -> void:
 ## Show a picture: bind it to the tube, fit it to the glass (cut out of the frame for a scope game) and feed the scope's lens with the other half.
 ## What `tick` does once it has a picture; the tests call it with one.
 func present(tex: Texture2D, external: bool, attract: bool, delta: float) -> void:
+	_attract_on = attract
 	# The tier follows the quality setting, as the TV's does (RetroTV.crt_shader), without a rebuild.
 	var tier := crt_shader()
 	if _material.shader != tier:

@@ -11,6 +11,7 @@
 ##
 ## Groups:
 ##   rules/    the pure half: when a cabinet attracts, what is in view, who gets a video, how far is heard
+##   players/  only a cabinet with a place has a video player; it is paused, then closed, when the place goes
 ##   media/    the video -> title -> wheel -> cover chain, read from a scratch ROM folder
 ##   state/    a built cabinet: switched on it shows the game and runs no core; off it behaves as always
 ##   screen/   the glass takes the attract picture at the picture's own shape
@@ -78,6 +79,8 @@ func _wait(n: int) -> void:
 func _run() -> void:
 	if _want("rules"):
 		_group_rules()
+	if _want("players"):
+		await _group_players()
 	if _want("media"):
 		_group_media()
 	if _want("state"):
@@ -292,8 +295,26 @@ func _group_rules() -> void:
 	_ok(ArcadeAttract.pick_budget(PackedFloat32Array([1.0]), 4).size() == 1 and ArcadeAttract.pick_budget(PackedFloat32Array(), 4).is_empty(),
 		"rules: a budget larger than the room hands out what there is")
 	_ok(ArcadeAttract.pick_budget(PackedFloat32Array([1.0, 2.0]), 0).is_empty(), "rules: a budget of none hands out none")
-	_ok(ArcadeAttract.visible_cap() >= 4 and ArcadeAttract.audio_only_cap() >= 1,
-		"rules: every screen in view plays, the cap is only a safety (%d in view, %d heard)" % [ArcadeAttract.visible_cap(), ArcadeAttract.audio_only_cap()])
+	var choice := AppPrefs.arcade_attract_videos
+	AppPrefs.arcade_attract_videos = AppPrefs.ATTRACT_VIDEOS_AUTO
+	_ok(ArcadeAttract.video_cap() == (ArcadeAttract.VIDEOS_ANDROID if OS.has_feature("android") else ArcadeAttract.VIDEOS_DESKTOP),
+		"rules: left on automatic, the machine decides how many videos play (%d)" % ArcadeAttract.video_cap())
+	AppPrefs.arcade_attract_videos = 2
+	_ok(ArcadeAttract.video_cap() == 2, "rules: the player's number is the number")
+	AppPrefs.arcade_attract_videos = 0
+	_ok(ArcadeAttract.video_cap() == 0, "rules: and none is none, not automatic")
+	AppPrefs.arcade_attract_videos = choice
+	_ok(ArcadeAttract.VIDEOS_ANDROID < ArcadeAttract.VIDEOS_DESKTOP, "rules: a Quest plays fewer than a PC")
+
+	# How far a cabinet counts as being: the one looked at beats a nearer one at the edge of the view.
+	_ok(ArcadeAttract.weight(3.0, 1.0, false) == 3.0, "rules: a cabinet straight ahead is as far as it is")
+	_ok(ArcadeAttract.weight(3.0, 1.0, false) < ArcadeAttract.weight(2.4, cos(deg_to_rad(50.0)), false),
+		"rules: one looked at from 3 m goes before one 2.4 m off at the edge of the view")
+	_ok(ArcadeAttract.weight(1.0, cos(deg_to_rad(50.0)), false) < ArcadeAttract.weight(3.0, 1.0, false),
+		"rules: but not before one right beside the player")
+	_ok(ArcadeAttract.weight(3.2, 1.0, true) < ArcadeAttract.weight(3.0, 1.0, false) \
+		and ArcadeAttract.weight(5.0, 1.0, true) > ArcadeAttract.weight(3.0, 1.0, false),
+		"rules: the one that plays keeps its place against one about as near, not against one much nearer")
 
 	# The plan: every cabinet in view plays, whatever its distance; those out of view play only while heard.
 	# Seven cabinets in a row, as in the room: the player looks at four of them, three are behind or aside.
@@ -305,11 +326,15 @@ func _group_rules() -> void:
 		"rules: every screen that is in view plays (%s)" % str(all))
 	_ok(all.has(4) and all.has(5), "rules: and those out of view but heard keep playing for their sound")
 	_ok(not all.has(6), "rules: one out of view and out of hearing does not")
-	# The Quest's old budget was ONE video, handed to the nearest: the four in view must not be cut to it.
-	_ok(ArcadeAttract.plan(d7, v7, s7, 16, 4).size() == 6, "rules: six play, none of the four in view left on its still")
-	var capped := ArcadeAttract.plan(d7, v7, s7, 2, 1)
-	_ok(capped.size() == 3 and capped.has(0) and capped.has(1) and capped.has(4),
-		"rules: the caps bite nearest first (%s)" % str(capped))
+	_ok(all.size() == 6, "rules: six play, none of the four in view left on its still")
+	# Fewer places than cabinets: those in view first, the nearest of them, and nothing for the ones only heard.
+	var capped := ArcadeAttract.plan(d7, v7, s7, 3, 1)
+	_ok(capped == PackedInt32Array([0, 1, 2]), "rules: three places go to the three nearest in view, and no more than three play (%s)" % str(capped))
+	var turned_away := ArcadeAttract.plan(d7, [false, false, false, false, false, false, false], s7, 3, 1)
+	_ok(turned_away == PackedInt32Array([0]), "rules: with the back to them only the nearest is kept for its sound (%s)" % str(turned_away))
+	var one_seen := ArcadeAttract.plan(d7, [false, false, false, true, false, false, false], s7, 3, 1)
+	_ok(one_seen == PackedInt32Array([3, 0]), "rules: a place left over goes to one that is heard (%s)" % str(one_seen))
+	_ok(ArcadeAttract.plan(d7, v7, s7, 0, 1).is_empty(), "rules: with no places at all, none plays, heard or seen")
 	# In view and past hearing: seen, so it plays (silently).
 	var far_seen := ArcadeAttract.plan(PackedFloat32Array([30.0]), [true], [true], 16, 4)
 	_ok(far_seen == PackedInt32Array([0]), "rules: a far screen that is in view still plays")
@@ -337,6 +362,186 @@ func _group_rules() -> void:
 	well.picked_up_object = null
 	_ok(ArcadeInput.held_by_hand(pad), "rules: and out of it, in a hand, it is")
 	pad.free()
+
+
+# ── players ─────────────────────────────────────────────────────────────────
+
+## A stand-in for VlcPlayer that counts what is asked of it.
+class StubPlayer extends RefCounted:
+	signal finished
+	static var made := 0
+	static var opened := 0
+	static var closed := 0
+	static var refuse := false
+	## How long an open takes, on its worker.
+	static var slow_msec := 0
+	## Two workers count at once: a bare += loses one now and then.
+	static var counting := Mutex.new()
+	var paused := false
+	var options := PackedStringArray()
+
+	func warm_up() -> void: pass
+	func set_media_options(o: PackedStringArray) -> void: options = o
+	func open(_p: String, _dvd: bool) -> bool:
+		if slow_msec > 0:
+			OS.delay_msec(slow_msec)
+		counting.lock()
+		opened += 1
+		counting.unlock()
+		return not refuse
+	func set_volume(_v: int) -> void: pass
+	func play() -> void: pass
+	func set_paused(p: bool) -> void: paused = p
+	func shutdown() -> void:
+		counting.lock()
+		closed += 1
+		counting.unlock()
+	func get_frame_count() -> int: return 0
+	func get_texture() -> Texture2D: return null
+	func update_frame() -> void: pass
+	func read_audio(_n: int) -> PackedVector2Array: return PackedVector2Array()
+
+
+class StubHost extends Node3D:
+	var rom_path := ROM
+	var systemid := "arcade"
+	var attract_session := false
+	var is_powered_on := false
+
+
+## Until every player given to a worker is back. By the clock: headless, sixty frames can pass before a busy machine's worker runs.
+func _workers_done() -> void:
+	var until := Time.get_ticks_msec() + 10000
+	var quiet := 0
+	while Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+		# A cabinet switched off no longer knows of its player on the way, which is then closed by a second job.
+		var busy := BackgroundTask.pending() > 0 or not ArcadeAttract._closing.is_empty() or get_tree().get_nodes_in_group(
+				ArcadeAttract.GROUP).any(func(a: Node) -> bool: return not (a as ArcadeAttract)._coming.is_empty())
+		quiet = 0 if busy else quiet + 1
+		if quiet >= 3:
+			return
+	push_warning("[attract] a worker was still busy after 10 s")
+
+
+## Rank the room now, twice: a cabinet must be wanted for a moment before a player is opened for it.
+func _rank_now() -> void:
+	for i in 2:
+		ArcadeAttract._rank_msec = -100000
+		ArcadeAttract._rank_room(get_tree())
+		for a in get_tree().get_nodes_in_group(ArcadeAttract.GROUP):
+			if (a as ArcadeAttract)._wanted_msec > 0:
+				(a as ArcadeAttract)._wanted_msec -= ArcadeAttract.SETTLE_MSEC
+	await _workers_done()
+
+
+func _playing_now(cabs: Array[ArcadeAttract]) -> Array[int]:
+	var out: Array[int] = []
+	for i in cabs.size():
+		if cabs[i].is_video_playing():
+			out.append(i)
+	return out
+
+
+func _group_players() -> void:
+	ArcadeAttract.test_player = func() -> RefCounted:
+		StubPlayer.made += 1
+		return StubPlayer.new()
+	ArcadeAttract.videos_override = 2
+	var room := Node3D.new()
+	add_child(room)
+	var cabs: Array[ArcadeAttract] = []
+	for i in 6:
+		var host := StubHost.new()
+		host.position = Vector3(0, 0, -2.0 - i)
+		room.add_child(host)
+		var a := ArcadeAttract.new()
+		a.set_process(false)
+		host.add_child(a)
+		a.set_process(false)
+		a.start(host)
+		a._has_video = true
+		a._video_path = "game%d.mp4" % i
+		cabs.append(a)
+	_ok(StubPlayer.made == 0, "players: switching six cabinets on makes no player by itself")
+	for i in 2:
+		ArcadeAttract._rank_msec = -100000
+		ArcadeAttract._rank_room(get_tree())
+	_ok(StubPlayer.made == 0 and cabs[0]._wanted_msec > 0, "players: nor does a place only just won, by a head going past")
+	await _rank_now()
+	_ok(StubPlayer.made == 2 and StubPlayer.opened == 2, "players: two places, two players, however many cabinets are on (%d made)" % StubPlayer.made)
+	_ok(_playing_now(cabs) == [0, 1], "players: and they are the nearest two (%s)" % str(_playing_now(cabs)))
+	_ok((cabs[0]._vlc as StubPlayer).options.has("input-repeat=65535"), "players: a video is asked to go round by itself, not to be opened again")
+	await _rank_now()
+	_ok(StubPlayer.made == 2, "players: nothing more is made while the places stay as they are")
+	# The far end of the row comes near.
+	cabs[5]._host.position.z = -0.5
+	cabs[4]._host.position.z = -0.6
+	await _rank_now()
+	_ok(_playing_now(cabs) == [4, 5], "players: the places follow the player (%s)" % str(_playing_now(cabs)))
+	_ok(cabs[0]._vlc != null and (cabs[0]._vlc as StubPlayer).paused and StubPlayer.closed == 0,
+		"players: a cabinet that lost its place is paused first, for a head that turns back")
+	var before := StubPlayer.made
+	cabs[5]._host.position.z = -7.0
+	cabs[4]._host.position.z = -6.0
+	await _rank_now()
+	_ok(_playing_now(cabs) == [0, 1] and StubPlayer.made == before and not (cabs[0]._vlc as StubPlayer).paused,
+		"players: and it goes on with the player it had")
+	cabs[4]._paused_msec -= ArcadeAttract.LINGER_MSEC
+	cabs[5]._paused_msec -= ArcadeAttract.LINGER_MSEC
+	await _rank_now()
+	_ok(cabs[4]._vlc == null and cabs[5]._vlc == null and StubPlayer.closed == 2,
+		"players: one that does not get its place back is closed (%d)" % StubPlayer.closed)
+	_ok(cabs[4]._has_video, "players: its video is still known, for the next time")
+	ArcadeAttract.videos_override = 0
+	await _rank_now()
+	_ok(_playing_now(cabs).is_empty() and cabs[0]._vlc == null and cabs[1]._vlc == null and StubPlayer.closed == 4,
+		"players: with no videos wanted every player goes at once")
+	ArcadeAttract.videos_override = 1
+	await _rank_now()
+	_ok(_playing_now(cabs) == [0], "players: (one plays again)")
+	cabs[0]._vlc.emit_signal("finished")
+	cabs[0]._opened_msec -= 1000
+	cabs[0]._vlc.emit_signal("finished")
+	var opened := StubPlayer.opened
+	await _rank_now()
+	_ok(StubPlayer.opened == opened + 1 and cabs[0].is_video_playing(), "players: a snap that ends is opened again, once, in the same player")
+	var closed := StubPlayer.closed
+	cabs[0].stop()
+	await _workers_done()
+	_ok(StubPlayer.closed == closed + 1, "players: a cabinet switched off closes its player")
+	# Switched off while its player is still being opened: the player is closed as it arrives.
+	ArcadeAttract._rank_msec = -100000
+	ArcadeAttract._rank_room(get_tree())
+	cabs[1]._wanted_msec -= ArcadeAttract.SETTLE_MSEC
+	ArcadeAttract._rank_msec = -100000
+	ArcadeAttract._rank_room(get_tree())
+	_ok(not cabs[1]._coming.is_empty(), "players: (the next cabinet's is on its way)")
+	cabs[1].stop()
+	await _workers_done()
+	_ok(cabs[1]._vlc == null and StubPlayer.closed == closed + 2, "players: one that arrives at a cabinet switched off meanwhile is closed")
+	StubPlayer.refuse = true
+	await _rank_now()
+	_ok(not cabs[2]._has_video and cabs[2]._vlc == null, "players: a video that will not open leaves the still, and is not asked for again")
+	StubPlayer.refuse = false
+	await _rank_now()
+	# One plays, and another's is still being opened as the room goes.
+	StubPlayer.slow_msec = 150
+	ArcadeAttract.videos_override = 2
+	for i in 2:
+		ArcadeAttract._rank_msec = -100000
+		ArcadeAttract._rank_room(get_tree())
+		for a in cabs:
+			if a._wanted_msec > 0:
+				a._wanted_msec -= ArcadeAttract.SETTLE_MSEC
+	var on_way := cabs.filter(func(a: ArcadeAttract) -> bool: return not a._coming.is_empty()).size()
+	_ok(on_way == 1, "players: (one is on its way as the room goes: %d)" % on_way)
+	var made := StubPlayer.made
+	room.free()
+	_ok(StubPlayer.closed == made, "players: a room that goes takes every player with it before it is gone (%d of %d)" % [StubPlayer.closed, made])
+	StubPlayer.slow_msec = 0
+	ArcadeAttract.test_player = Callable()
+	ArcadeAttract.videos_override = -1
 
 
 # ── media ───────────────────────────────────────────────────────────────────
@@ -373,6 +578,11 @@ func _group_media() -> void:
 	_ok(r["kind"] == "image" and r["folder"] == "title", "media: a build that cannot play a video shows the title screen")
 	_ok(ArcadeAttract.missing_media(TEST_SYSTEM, dir.path_join("other.zip")) == [ArcadeAttract.TITLE],
 		"media: and asks only for a title, never a video it could not play")
+	ArcadeAttract.video_support_override = 1
+	ArcadeAttract.videos_override = 0
+	_ok(ArcadeAttract.missing_media(TEST_SYSTEM, dir.path_join("other.zip")) == [ArcadeAttract.TITLE],
+		"media: nor one the player has switched off")
+	ArcadeAttract.videos_override = -1
 	ArcadeAttract.video_support_override = 1
 	DirAccess.remove_absolute(media.path_join("video/sf2.mp4"))
 	_touch(media.path_join("video/sf2.mkv"))
@@ -455,6 +665,18 @@ func _group_screen() -> void:
 	var screen := model.modules_of_kind(ArcadeProfiles.KIND_SCREEN)[0] as ArcadeScreenModule
 	_ok(absf(screen.current_aspect() - 16.0 / 9.0) < 0.01, "screen: at the picture's own shape (%f)" % screen.current_aspect())
 	_ok(screen.get_screen().get_surface_override_material(0) != null, "screen: the tube is lit with it")
+	# A headset layer (ScreenLayer) is for the cabinet somebody stands at: it is offered what the tube wears, or nothing.
+	var glass := screen.get_screen().global_transform * screen.get_screen().get_aabb().get_center()
+	var cam := Camera3D.new()
+	add_child(cam)
+	cam.current = true
+	cam.global_position = glass + Vector3(0, 0, 1.0)
+	_ok(screen._picture_materials().has(screen.get_screen().get_surface_override_material(0)), "screen: from a metre its picture may have a headset layer")
+	cam.global_position = glass + Vector3(0, 0, 4.0)
+	_ok(screen._picture_materials().is_empty(), "screen: from across the room it takes none")
+	screen.present(tex, false, false, 0.0)
+	_ok(not screen._picture_materials().is_empty(), "screen: a game that really runs may have one from anywhere")
+	cam.free()
 	sys.power_off()
 	await _wait(3)
 	_ok(not model.attract_picture_active() and model.host_picture() == null, "screen: switched off, the glass is dark again")
@@ -986,12 +1208,12 @@ func _group_media_ask() -> void:
 	_touch(real_video)
 	ArcadeAttract.video_support_override = 1
 	sys = await _cabinet_with_board(real_rom)
-	_ok(listener.asked.size() == 1, "media_ask: a game with its video and no title still asks (for the title)")
+	_ok(listener.asked.size() == 1, "media_ask: a game with its video and no title still asks (for the title) (%s)" % str(listener.asked))
 	await _clear()
 	listener.asked.clear()
 	_png(real_title)
 	sys = await _cabinet_with_board(real_rom)
-	_ok(listener.asked.is_empty(), "media_ask: a game with its video and its title asks for nothing")
+	_ok(listener.asked.is_empty(), "media_ask: a game with its video and its title asks for nothing (%s)" % str(listener.asked))
 	await _clear()
 	ArcadeAttract.video_support_override = -1
 	DirAccess.remove_absolute(real_video)

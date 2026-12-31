@@ -146,7 +146,8 @@ namespace
 {
 // Players whose Stop outran its budget. Holding a Ref keeps the object -- and so
 // the opaque pointer libVLC's callbacks still carry -- alive for the process
-// lifetime. Only ever touched on the thread that calls Shutdown().
+// lifetime. Under the mutex: a cabinet's attract video is shut down on a worker.
+std::mutex s_abandoned_mutex;
 std::vector<godot::Ref<Xenu::VlcPlayer>> s_abandoned;
 } // namespace
 
@@ -191,6 +192,7 @@ void VlcPlayer::Shutdown(int budget_ms)
             UtilityFunctions::push_warning(
                 "VlcPlayer: stop exceeded ", budget_ms,
                 " ms; abandoning the player (its thread and libVLC instance leak for this process)");
+            std::lock_guard<std::mutex> lock(s_abandoned_mutex);
             s_abandoned.push_back(godot::Ref<VlcPlayer>(this));
             return;
         }
@@ -239,9 +241,10 @@ void VlcPlayer::EnsureInstance()
         // it comes out high. Turning the stretcher off is what makes SetRate
         // sound like a turntable rather than a fast-forward button.
         "--no-audio-time-stretch",
-#ifdef __ANDROID__
+#if defined(__ANDROID__) && defined(DEBUG_ENABLED)
         // Debug builds: full module/demux tracing to logcat (tag "VLC") — the
-        // Android pipeline is young; keep failures diagnosable over adb.
+        // Android pipeline is young; keep failures diagnosable over adb. A
+        // release build ran it too, for every player of a room, until 2026-12-30.
         "-vv",
 #else
         "--quiet",
@@ -349,10 +352,11 @@ static bool has_uri_scheme(const String &p)
     return true;
 }
 
-// The per-media options an IPTV playlist may set. Mirrors M3uPlaylist's
-// ALLOWED_VLC_OPTIONS; checked here again because this is where they reach libVLC.
+// The per-media options an IPTV playlist may set (M3uPlaylist's ALLOWED_VLC_OPTIONS;
+// checked here again because this is where they reach libVLC), and input-repeat, which
+// an arcade cabinet's attract video loops with (ArcadeAttract).
 static const char *const kAllowedMediaOptions[] = {
-    "http-user-agent", "http-referrer", "http-referer", "network-caching", "adaptive-logic",
+    "http-user-agent", "http-referrer", "http-referer", "network-caching", "adaptive-logic", "input-repeat",
 };
 
 void VlcPlayer::SetMediaOptions(const PackedStringArray &options)
@@ -544,7 +548,10 @@ void VlcPlayer::UpdateFrame()
     std::lock_guard<std::mutex> lock(m_mutex);
     if (m_size_dirty && m_width > 0 && m_height > 0)
     {
-        m_image = Image::create_empty(m_width, m_height, false, Image::FORMAT_RGBA8);
+        // With the first picture when it is here already: an empty one is a dark frame.
+        const bool filled = m_frame_dirty && m_shared.size() == (int64_t)m_width * m_height * 4;
+        m_image = filled ? Image::create_from_data(m_width, m_height, false, Image::FORMAT_RGBA8, m_shared)
+                         : Image::create_empty(m_width, m_height, false, Image::FORMAT_RGBA8);
         m_texture = ImageTexture::create_from_image(m_image);
         m_size_dirty = false;
         m_frame_dirty = false;

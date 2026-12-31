@@ -940,15 +940,19 @@ A player's saved choice still wins: `prefs.json` keeps the value it was saved wi
   (`ArcadeAttract.IDLE_SECONDS` = 120): nobody at the cabinet (no panel attached, no gun or pad in a hand, no coin) -> `RetroSystem.attract_return` stops the core and the attract
   resumes. Only for a core the attract started (`attract_session`); a game started with the option off is never put away. A player attached but standing still never times out (intended).
   An arcade game has no save to lose.
-- **What it costs** (`ArcadeAttract.plan`, every 0.15 s for all attracting cabinets; nothing runs for a cabinet that is off or that the option does not apply to -- the node only exists once a cabinet has attracted):
-  **EVERY screen the player can see plays its video** (nearest first, up to a safety cap `visible_cap()`: 16 desktop, 8 Android), and a screen out of view is not shown but keeps playing for its SOUND while within
-  hearing range (`MAX_AUDIO` 15 m, a metre of hysteresis, up to `audio_only_cap()`: 4 desktop, 2 Android), then holds its still. It plays at `VIDEO_VOLUME` 70% (about -3 dB: at 100 it covered the cabinets that were running). A screen in view uploads a frame, one out of view does not
-  (`ArcadeAttract.screen_in_view`, asked EVERY frame for every cabinet with a video: the glass's four corners go through the real projection of each EYE -- a headset's two, asymmetric and far wider than a flat screen's, read from `XRServer.primary_interface`;
-  the camera's own on a desktop -- and their box is tested against the picture, so a glass wider than the view, or half out of it, counts as seen; it must also face the head).
-  **The first Quest build gave ONE video to the NEAREST cabinet** (`VIDEO_BUDGET_ANDROID` 1), so of seven cabinets in view only the closest ran (Metal Slug, not the one in front). Seen is what decides now, not nearest.
-  Sound is ONE mono voice per cabinet (`SpatialAudioEmitter`, `speaker_separation` 0), pulled EVERY frame whatever the distance: the voice keeps a short queue, and the old far-cabinet cadence (a pull every 0.1 s past 6 m) left it dry --
-  measured by ear on the Quest as stutter. A cheaper volume/direction law for cabinets out of view was left out: the emitter's own per-frame law is the same few operations, so it would not have changed the cost of a frame.
-  libVLC still DECODES a video the screen is not showing (`VlcPlayer` has no "video off" call; adding one is C++ and a rebuild of both targets). Decoding several 640x480 snaps at once on a Quest is UNMEASURED: the caps are guesses.
+- **What it costs** (`ArcadeAttract.plan`, every 0.15 s for all attracting cabinets; nothing runs for a cabinet that is off or that the option does not apply to -- the node only exists once a cabinet has attracted).
+  Reworked 2026-12-30: a Quest 3 player with ~30 cabinets reported that the room breaks down once half are on. **The room has `video_cap()` videos and no more**: Options > "Attract Videos at Once"
+  (`AppPrefs.arcade_attract_videos`: -1 automatic = 16 on a PC and 3 on a Quest, 0 = pictures only, or a number). The screens in view get them first, ranked by `weight` (distance, more the farther a
+  screen is from the middle of the gaze, less while it plays, so two alike do not take turns); what is left goes to cabinets out of view within hearing (`MAX_AUDIO` 15 m, `heard_cap()`: 4 PC, 1 Quest) for their sound; the rest show the title.
+  - **A cabinet has a `VlcPlayer` only while it has a place** (wanted 0.3 s before one is opened; paused when it loses the place, closed after 8 s or when more are paused than play). Before, every cabinet opened one
+    as it was switched on and started decoding, and was only paused by the next ranking.
+  - **A player is opened, looped and closed on a worker** (`_hand_over`): while it is there the main thread does not touch it (`_vlc` is null, `_coming` holds the hand-over), and its last reference is let go on the main thread.
+    `_exit_tree` waits for what is still in a worker's hands. The snap loops inside libVLC (`input-repeat`, allowed in `VlcPlayer.cpp`; a library built before that says `refused media option` and is opened again at each end, as it was).
+  - What is in view is read through the real projection of each EYE (`screen_in_view`: a headset's two, asymmetric and far wider than a flat screen's, from `XRServer.primary_interface`; the camera's own on a desktop; a glass wider than the view, or half out
+    of it, counts as seen; it must also face the head). Asked every frame of a cabinet that plays, by the ranking of the others. **Never rank by distance alone**: the first Quest build gave its ONE video to the nearest cabinet, which was not the one in front.
+  - On a Quest a cabinet that only shows its game has a headset layer only within 1.5 m (`ArcadeScreenModule.ATTRACT_LAYER_M`): four of them at 0.6 ms each went to screens nobody was at.
+  - Sound is ONE mono voice per playing cabinet (`SpatialAudioEmitter`, `speaker_separation` 0) at `VIDEO_VOLUME` 70% (at 100 it covered the cabinets that were running), pulled EVERY frame: the voice keeps a short queue, and a pull every 0.1 s left it dry (heard on the Quest as stutter).
+  - libVLC still DECODES the video of a cabinet that is only heard (no "video off" call). Measured: performance.md, "Arcade cabinets in attract". The Quest's 3 is an ESTIMATE from a PC's figures: OWED.
 - **Scraping, on demand** (`ScreenscraperClient.extra_media` / `media_filter`, `AutoScraper.request_media`): the scraper normally fetches only wheel/box/label/manual. With the attract on, inserting
   a board that has no video asks for THAT game's `video` and `title` (ScreenScraper `video`, `sstitle`) -- arcade games only (`ScreenscraperClient._extract_media_urls` checks the system is arcade, `request_attract_media`
   checks `ArcadeProfiles.is_cabinet_system`), one request, only those two files, and only when Auto-scrape is on (no request leaves the app unasked). The cabinet reaches the scraper through the
@@ -965,9 +969,9 @@ A player's saved choice still wins: `prefs.json` keeps the value it was saved wi
   `finish_attract_restore` at the end of the restore (`_report_restored`, sync and async) gives up on a cabinet that never got a board. So switching every cabinet on and saving the room finds them all showing their games when it loads.
   A cabinet a player had started for real (a coin) is saved as on too and comes back attracting, not mid-game. `arcade_attract_tests switch/`; picture `arcade_cabinet_probe --shots=switch` (windowed).
 - **A game that will not start puts the cabinet back to showing it** (2026-10-24; `_return_to_attract_if_idle`): after `attract_first_use` starts the real game (a refusal at once -- a disc game with no disc, a missing BIOS -- ends `power_on` with nothing running) and from `_on_content_load_failed` (the core's refusal a moment later). The notice still says why. With the option off nothing changes. `arcade_attract_tests fail/`.
-- Tests: `arcade_attract_tests` (groups `rules media state screen use idle leave keep switch panel fail`; each case was broken and watched go red -- note a made-up ROM makes the core refuse and power the machine off a moment later,
+- Tests: `arcade_attract_tests` (groups `rules players media state screen use idle leave keep switch panel fail`; each case was broken and watched go red -- note a made-up ROM makes the core refuse and power the machine off a moment later,
   so the suite disconnects `content_load_failed` and reads `attract_session` in the `first_use` handler), `scrape_tests cabinet_media/`. How it LOOKS and SOUNDS is not in the suite.
-- OWED: a real video (VLC) in the room, the Quest (H.264 decode and the budget of 1), a headset, listening to a far cabinet, a real ScreenScraper video download, two peers (attract is off in a session).
+- OWED: the Quest (what 3 videos cost, whether it could have more), a headset, listening to a far cabinet, a real ScreenScraper video download, two peers (attract is off in a session).
 
 ## Games with a disc: CHD, the CD-ROM bay (2026-10-24)
 

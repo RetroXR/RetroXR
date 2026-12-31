@@ -2046,6 +2046,25 @@ func _build_arcade_attract(vbox: VBoxContainer) -> void:
 	, Callable(), 68,
 		"Cabinets, when turned on, show their game's video instead of starting the core until a coin or controller is used.")
 
+	vbox.add_child(MenuStyle.spacer(10))
+	var drop := VRDropdown.create("Attract Videos at Once", [
+			["Automatic", AppPrefs.ATTRACT_VIDEOS_AUTO],
+			["None, pictures only", 0],
+			["1", 1],
+			["2", 2],
+			["4", 4],
+			["8", 8],
+			["16", 16],
+		], AppPrefs.arcade_attract_videos, 1, Vector2(340, 52), MenuStyle.MENU_NAME_SIZE)
+	drop.item_selected.connect(func(id: Variant) -> void:
+		AppPrefs.arcade_attract_videos = int(id)
+		print("[Attract] videos at once: %d (-1 = automatic)" % AppPrefs.arcade_attract_videos)
+		AppPrefs.save_prefs()
+	)
+	vbox.add_child(drop)
+	vbox.add_child(MenuStyle.hint(
+		"The cabinets nearest to where you look play their video, the others show a picture of the game. Choose fewer if a room full of cabinets runs slowly."))
+
 
 ## How a gun game's foot pedal is worked in a headset, which reads no feet (AppPrefs.arcade_pedal_mode). You are
 ## out of cover while you hold the gun; the gun hand's A or X and the pedal key take cover in every mode.

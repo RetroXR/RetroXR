@@ -7,15 +7,19 @@
 ## gun or pad taken in hand) and go away again after IDLE_SECONDS of nobody (libretro has no
 ## game-over signal, MAME and FinalBurn expose none, so idleness is what we can know).
 ##
-## The option is a global pref with a per-cabinet override (`wanted`). It is off by default: a video
-## decode per cabinet is real work, most of all on a Quest. Nothing here runs for a cabinet that is off, or
-## that the option does not apply to: this node only exists once a cabinet has attracted, and only a cabinet
-## that is attracting is ranked. What decodes (`plan`):
-##   - EVERY screen the player can see plays its video, nearest first up to a safety cap (`visible_cap()`);
-##     what is seen is read through the real projection of each eye;
-##   - a screen out of view is not shown, but is heard: it keeps playing for its sound while within
-##     hearing range (`MAX_AUDIO`), up to `audio_only_cap()`, and holds its still beyond it;
+## The option is a global pref with a per-cabinet override (`wanted`). Nothing here runs for a cabinet that is
+## off, or that the option does not apply to: this node only exists once a cabinet has attracted, and only a
+## cabinet that is attracting is ranked. A video costs a decoder's threads and its memory, about a tenth of a
+## fast PC's core and more of a Quest's, so a room has `video_cap()` of them and no more (`plan`):
+##   - the screens the player can see first, the nearest and the most looked at of them (`weight`), read through
+##     the real projection of each eye;
+##   - what is left over goes to cabinets out of view but within hearing (`MAX_AUDIO`), up to `heard_cap()`,
+##     for their sound; every other cabinet holds its still;
 ##   - a screen in view uploads a frame, one out of view does not.
+## A cabinet has a player only while it holds one of those places (and LINGER_MSEC after, paused, for a head
+## that turns back). It was one each from the moment it was switched on: thirty cabinets were thirty libVLC
+## instances with ten threads and 60 MB apiece, and opening them all at once held the game for good.
+## A player is opened, looped and closed on a worker: each is 10-20 ms of a PC's main thread.
 ## The sound is one mono voice per cabinet (a real arcade cabinet's speaker is), pulled EVERY frame: a
 ## voice keeps only a short queue, and serving it in gulps (it was every 0.1 s past 6 m) made it stutter.
 ## Volume and direction are the emitter's own, per frame; a cheaper law for far cabinets was left out, as
@@ -39,12 +43,23 @@ const AUDIO_HYSTERESIS := 1.0
 ## video as recorded (about -3 dB), because an attract video is mastered loud and covered the cabinets that
 ## are actually running when both were heard at once.
 const VIDEO_VOLUME := 70
-## Safety caps on simultaneous decodes. Every screen in view plays, so these only bite in a room with
-## more cabinets in sight than a machine can decode; screens heard but not seen are far fewer.
-const VISIBLE_CAP_DESKTOP := 16
-const VISIBLE_CAP_ANDROID := 8
-const AUDIO_ONLY_DESKTOP := 4
-const AUDIO_ONLY_ANDROID := 2
+## Videos at once in the whole room, seen and heard together, where the player has not said (AppPrefs.arcade_attract_videos).
+## The Quest's is an estimate from a PC's cost: it was 8 seen and 2 more heard, and a room of thirty broke down.
+const VIDEOS_DESKTOP := 16
+const VIDEOS_ANDROID := 3
+## How many of them may be cabinets that are only heard.
+const HEARD_DESKTOP := 4
+const HEARD_ANDROID := 1
+## A screen off to the side counts as farther than it is, by this much of its distance at 90 degrees from the gaze.
+const GAZE_PULL := 1.5
+## A cabinet that plays counts as this much of its distance, so two alike do not take turns.
+const KEEP_PLAYING := 0.8
+## A cabinet must be wanted this long before a player is opened for it (a turning head sweeps over many).
+const SETTLE_MSEC := 300
+## A paused player is kept this long for a head that turns back, and never more of them than play.
+const LINGER_MSEC := 8000
+## How long the app waits for a player that is being opened or closed when its cabinet leaves the room.
+const HANDOVER_WAIT_MSEC := 2000
 ## How far past the picture's edge, as a fraction of the picture, the glass may be and still count as in view.
 const VIEW_MARGIN := 0.15
 ## The glass is tilted and framed; its box is taken a little larger than its size.
@@ -72,7 +87,17 @@ static var test_still: Dictionary = {}
 ## A suite says whether this build can play a video: -1 asks the build (VlcPlayer), 0 no, 1 yes.
 static var video_support_override: int = -1
 
+## A suite's stand-in for VlcPlayer: a Callable that makes one. Not set in the app.
+static var test_player: Callable = Callable()
+## A probe says how many videos play at once: -1 the player's choice, else this many.
+static var videos_override: int = -1
+
 static var _rank_msec: int = -100000
+## What the player looks through, read once a frame for every cabinet.
+static var _views_frame: int = -1
+static var _views_now: Array = []
+## Players being closed on a worker (see _hand_over).
+static var _closing: Array = []
 
 ## Games whose video the cabinets want and nobody has asked the scraper for yet (rom path -> the board's
 ## system). The scraper lives in the spawn menu, which a room restore can be well ahead of: a cabinet that
@@ -82,14 +107,20 @@ static var pending_media: Dictionary = {}
 
 var active: bool = false
 var _host: Node3D = null
+## The player, while this cabinet has one and the main thread owns it: null while a worker opens or closes it.
 var _vlc: RefCounted = null
+## The hand-over in flight that brings a player back here (_hand_over), or empty.
+var _coming: Dictionary = {}
+var _wanted_msec: int = 0
+var _paused_msec: int = 0
+## The last picture of the video: what shows while it is opened again to loop, or paused with no still.
+var _last_frame: Texture2D = null
 var _emitter: SpatialAudioEmitter = null
 var _still: Texture2D = null
 var _has_video: bool = false
 var _video_path: String = ""
 var _media_key: String = ""
 var _opened_msec: int = 0
-var _play_ok: bool = true
 var _tier: int = Tier.NEAR
 var _in_view: bool = true
 var _playing: bool = false
@@ -182,26 +213,33 @@ static func pick_budget(dists: PackedFloat32Array, max_videos: int) -> PackedInt
 	return out
 
 
-## Which cabinets play, as indices: every one in view (nearest first, to `visible_cap`), then those out of
-## view but within hearing (nearest first, to `audio_cap`). `silent[i]` is true past hearing range.
-static func plan(dists: PackedFloat32Array, in_view: Array, silent: Array, visible_cap: int, audio_cap: int) -> PackedInt32Array:
-	var seen := PackedFloat32Array()
+## Which cabinets play, as indices, `cap` at most: those in view first (least `weights` first), then with what is
+## left those out of view but within hearing, to `heard`. `silent[i]` is true past hearing range.
+static func plan(weights: PackedFloat32Array, in_view: Array, silent: Array, cap: int, heard: int) -> PackedInt32Array:
+	var seen_w := PackedFloat32Array()
 	var seen_idx := PackedInt32Array()
-	var heard := PackedFloat32Array()
+	var heard_w := PackedFloat32Array()
 	var heard_idx := PackedInt32Array()
-	for i in dists.size():
+	for i in weights.size():
 		if in_view[i]:
-			seen.append(dists[i])
+			seen_w.append(weights[i])
 			seen_idx.append(i)
 		elif not silent[i]:
-			heard.append(dists[i])
+			heard_w.append(weights[i])
 			heard_idx.append(i)
 	var out := PackedInt32Array()
-	for k in pick_budget(seen, visible_cap):
+	for k in pick_budget(seen_w, cap):
 		out.append(seen_idx[k])
-	for k in pick_budget(heard, audio_cap):
+	for k in pick_budget(heard_w, mini(heard, cap - out.size())):
 		out.append(heard_idx[k])
 	return out
+
+
+## How far a cabinet counts as being when the places are given out: its distance, more the farther it is from the
+## middle of the gaze (`facing`: the cosine of that angle), and less while it plays.
+static func weight(distance: float, facing: float, playing: bool) -> float:
+	var w := distance * (1.0 + GAZE_PULL * (1.0 - clampf(facing, 0.0, 1.0)))
+	return w * KEEP_PLAYING if playing else w
 
 
 ## How the sound is served at `distance`: not at all past hearing, else in full. `was_silent` keeps a
@@ -211,12 +249,16 @@ static func audio_tier(distance: float, was_silent: bool = false) -> int:
 	return Tier.SILENT if distance >= edge else Tier.NEAR
 
 
-static func visible_cap() -> int:
-	return VISIBLE_CAP_ANDROID if OS.has_feature("android") else VISIBLE_CAP_DESKTOP
+## How many videos the room plays at once: the player's choice, else what the machine is given.
+static func video_cap() -> int:
+	var choice := videos_override if videos_override >= 0 else AppPrefs.arcade_attract_videos
+	if choice >= 0:
+		return choice
+	return VIDEOS_ANDROID if OS.has_feature("android") else VIDEOS_DESKTOP
 
 
-static func audio_only_cap() -> int:
-	return AUDIO_ONLY_ANDROID if OS.has_feature("android") else AUDIO_ONLY_DESKTOP
+static func heard_cap() -> int:
+	return HEARD_ANDROID if OS.has_feature("android") else HEARD_DESKTOP
 
 
 ## Can this build play a video at all? libVLC is the one backend (vlc-godot), and it is not built
@@ -260,7 +302,8 @@ static func has_title(systemid: String, rom_path: String) -> bool:
 ## one that stands in when it cannot (a still was the WHEEL for every game that had only a video).
 static func missing_media(systemid: String, rom_path: String) -> Array:
 	var out: Array = []
-	if can_play_video() and not has_video(systemid, rom_path):
+	# None is asked for where the player shows titles only.
+	if can_play_video() and video_cap() > 0 and not has_video(systemid, rom_path):
 		out.append(VIDEO)
 	if not has_title(systemid, rom_path):
 		out.append(TITLE)
@@ -287,8 +330,11 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	_stop_playback()
-	_release_player()
+	_stop_playback(true)
+	# The room (or the app) is going: nothing may still be in a worker's hands when the scripts are.
+	for job: Dictionary in _closing.duplicate():
+		_wait_for(job)
+	_closing.clear()
 
 
 ## Begin showing `host`'s game. `host` is the RetroSystem.
@@ -317,6 +363,7 @@ func stop() -> void:
 		remove_from_group(GROUP)
 	_stop_playback()
 	_still = null
+	_last_frame = null
 	_media_key = ""
 
 
@@ -339,7 +386,9 @@ func load_media() -> void:
 	else:
 		print("[Attract] %s/%s: %s %s (title still=%s)" % [systemid, rom.get_file(), str(found["kind"]), str(found["path"]), str(_still != null)])
 	if found["kind"] == "video":
-		_open_video(str(found["path"]))
+		# Only noted: the ranking gives it a player when this cabinet has a place.
+		_has_video = true
+		_video_path = str(found["path"])
 	elif found["kind"] == "image" and _still == null:
 		var img := Image.load_from_file(str(found["path"]))
 		if img != null and not img.is_empty():
@@ -362,28 +411,100 @@ func _game_systemid() -> String:
 static var _no_vlc_said := false
 
 
-func _open_video(path: String) -> void:
-	if not ClassDB.class_exists("VlcPlayer"):
+## A place is this cabinet's: make it a player and open the video on a worker.
+func _open_player() -> void:
+	if not test_player.is_valid() and not ClassDB.class_exists("VlcPlayer"):
 		if not _no_vlc_said:
 			_no_vlc_said = true
 			push_warning("[Attract] no VlcPlayer in this build: attract videos show their still only")
+		_has_video = false
 		return
-	# One player for the life of the cabinet: libvlc_new per attract would be paid on every switch-on.
-	if _vlc == null:
-		_vlc = ClassDB.instantiate("VlcPlayer")
-		_vlc.finished.connect(_on_finished)
+	var player: RefCounted = test_player.call() if test_player.is_valid() else ClassDB.instantiate("VlcPlayer")
+	player.connect("finished", _on_finished)
+	# From here, not from the worker: on Android the Java hand-off must come from the main thread.
+	player.call("warm_up")
 	_make_emitter()
-	_opened_msec = Time.get_ticks_msec()
-	# A path under user:// is no URL scheme libVLC knows.
-	if not _vlc.open(ProjectSettings.globalize_path(path), false):
-		push_warning("[Attract] VlcPlayer.open failed for %s" % path)
-		_stop_playback()
+	_coming = _hand_over(player, _video_path, get_instance_id())
+
+
+## Give `player` to a worker, which opens `path` in it and plays it, or with no path stops it for good. Nothing on the main
+## thread may touch it until it is back. The hand-over's own dictionary holds it meanwhile and is emptied on the main
+## thread, so that the last reference is never let go of on the worker (VlcPlayer.cpp, Shutdown).
+static func _hand_over(player: RefCounted, path: String, owner_id: int) -> Dictionary:
+	var job := {"player": player, "path": path, "owner": owner_id, "ok": false, "done": false}
+	BackgroundTask.start(func() -> void:
+		ArcadeAttract._work(job)
+		job["done"] = true
+		ArcadeAttract._handed_back.call_deferred(job), true, "attract video")
+	return job
+
+
+static func _work(job: Dictionary) -> void:
+	var player: RefCounted = job["player"]
+	var path := str(job["path"])
+	if path.is_empty():
+		player.call("shutdown")
 		return
-	_vlc.set_volume(VIDEO_VOLUME)
-	_vlc.play()
-	_has_video = true
-	_video_path = path
+	# Round and round inside libVLC: opening the file again for each loop is a stop, a start and a dark frame.
+	player.call("set_media_options", PackedStringArray(["input-repeat=65535"]))
+	# A path under user:// is no URL scheme libVLC knows.
+	if player.call("open", ProjectSettings.globalize_path(path), false):
+		player.call("set_volume", VIDEO_VOLUME)
+		player.call("play")
+		job["ok"] = true
+
+
+## The worker is done with a player: it goes to its cabinet, or if that no longer waits for it, is closed.
+static func _handed_back(job: Dictionary) -> void:
+	_closing.erase(job)
+	var player: RefCounted = job.get("player")
+	if player == null:
+		return    # its cabinet left the room and did not wait for this (_wait_for)
+	job.erase("player")
+	if str(job["path"]).is_empty():
+		return
+	var owner := instance_from_id(int(job["owner"])) as ArcadeAttract
+	if owner != null and is_same(owner._coming, job):
+		owner._arrived(player, bool(job["ok"]))
+	else:
+		_close(player)
+
+
+func _arrived(player: RefCounted, ok: bool) -> void:
+	_coming = {}
+	if not ok:
+		push_warning("[Attract] VlcPlayer could not open %s: its still stays up" % _video_path)
+		_close(player)
+		_has_video = false
+		_playing = false
+		_drop_emitter()
+		return
+	_vlc = player
 	_playing = true
+	_opened_msec = Time.get_ticks_msec()
+	if _emitter != null:
+		_emitter.flush()
+
+
+## Let go of a player for good, on a worker.
+static func _close(player: RefCounted) -> void:
+	for c: Dictionary in player.get_signal_connection_list("finished"):
+		player.disconnect("finished", c["callable"])
+	_closing.append(_hand_over(player, "", 0))
+
+
+## Take a player out of a worker's hands and shut it down here: the cabinet, or the app, is going.
+static func _wait_for(job: Dictionary) -> void:
+	var until := Time.get_ticks_msec() + HANDOVER_WAIT_MSEC
+	while not bool(job["done"]):
+		if Time.get_ticks_msec() > until:
+			push_warning("[Attract] a video player is still busy after %d ms: left to its worker" % HANDOVER_WAIT_MSEC)
+			return
+		OS.delay_msec(1)
+	var player: RefCounted = job.get("player")
+	job.erase("player")
+	if player != null:
+		player.call("shutdown")
 
 
 func _make_emitter() -> void:
@@ -399,30 +520,46 @@ func _make_emitter() -> void:
 	add_child(_emitter)
 
 
-## Stop what is playing and give back the sound voice; the player itself is kept for the next switch-on.
-func _stop_playback() -> void:
-	_has_video = false
-	_playing = false
-	_video_path = ""
-	if _vlc != null:
-		_vlc.stop()
+func _drop_emitter() -> void:
 	if _emitter != null:
 		_emitter.flush()
 		_emitter.queue_free()
 		_emitter = null
 
 
-## The cabinet leaves the room: let libVLC go (bounded, vcr_player.gd does the same).
-func _release_player() -> void:
+## This cabinet's place went to another and it has not had it back: the player goes, the video stays known.
+func _give_up_player() -> void:
+	print("[Attract] %s: player closed" % _video_path.get_file())
+	_playing = false
+	if _still != null:
+		_last_frame = null
 	if _vlc != null:
-		if _vlc.finished.is_connected(_on_finished):
-			_vlc.finished.disconnect(_on_finished)
-		_vlc.shutdown()
+		_close(_vlc)
 		_vlc = null
+	_drop_emitter()
 
 
-## The snap ended: round again. libVLC posts `finished` for the stop we just asked for too, hence
-## the guard (vcr_player.gd STALE_FINISH_MSEC).
+## Stop what is playing and let the player and the sound voice go. `leaving`: before this returns.
+func _stop_playback(leaving: bool = false) -> void:
+	_has_video = false
+	_playing = false
+	_video_path = ""
+	_wanted_msec = 0
+	if not _coming.is_empty():
+		if leaving:
+			_wait_for(_coming)
+		_coming = {}    # one still on its way is closed as it arrives
+	if _vlc != null:
+		if leaving:
+			_vlc.call("shutdown")
+		else:
+			_close(_vlc)
+		_vlc = null
+	_drop_emitter()
+
+
+## The snap ended: round again. libVLC loops it by itself (`input-repeat`), so this is a library built before that option
+## was let through. It posts `finished` for a stop we asked for too, hence the guard (vcr_player.gd STALE_FINISH_MSEC).
 func _on_finished() -> void:
 	if not _has_video or Time.get_ticks_msec() - _opened_msec < 300:
 		return
@@ -432,30 +569,28 @@ func _on_finished() -> void:
 func _restart() -> void:
 	if _vlc == null or _video_path.is_empty():
 		return
-	_opened_msec = Time.get_ticks_msec()
-	if _vlc.open(ProjectSettings.globalize_path(_video_path), false):
-		_vlc.play()
-		_vlc.set_volume(VIDEO_VOLUME)
-		if _emitter != null:
-			_emitter.flush()
-	else:
-		push_warning("[Attract] VlcPlayer could not reopen %s to loop it" % _video_path)
+	_coming = _hand_over(_vlc, _video_path, get_instance_id())
+	_vlc = null
 
 
 # ── what the glass shows ────────────────────────────────────────────────────
 
 ## The picture for the screen, or null when the game has nothing to show (the tube stays dark).
 func picture() -> Texture2D:
-	if _has_video and _vlc != null and _playing and _vlc.get_frame_count() > 0:
-		var tex: Texture2D = _vlc.get_texture()
-		if tex != null:
-			return tex
-	return _still
+	if _has_video and _playing:
+		if _vlc != null and _vlc.get_frame_count() > 0:
+			var tex: Texture2D = _vlc.get_texture()
+			if tex != null:
+				_last_frame = tex
+				return tex
+		if _last_frame != null:
+			return _last_frame    # being opened again to loop
+	return _still if _still != null else _last_frame
 
 
 ## True while the picture is a decoding video rather than a still.
 func is_video_playing() -> bool:
-	return _has_video and _playing
+	return _has_video and _playing and _vlc != null
 
 
 ## Width over height of the picture, or 0 when there is none.
@@ -475,13 +610,11 @@ func _process(delta: float) -> void:
 		_watch_idle(delta)
 		return
 	_rank_room(get_tree())
-	if _vlc == null or not _has_video:
+	if _vlc == null or not _playing:
 		return
-	# Asked every frame, playing or not: the ranking that starts a screen's video reads it, and a head
-	# turns faster than the ranking runs.
+	# Asked every frame of a cabinet that plays, as a head turns faster than the ranking runs; the others are
+	# asked by the ranking.
 	_in_view = _screen_in_view()
-	if not _playing:
-		return
 	if _in_view:
 		_vlc.update_frame()
 	if _emitter != null and _tier != Tier.SILENT:
@@ -501,6 +634,7 @@ static func _rank_room(tree: SceneTree) -> void:
 		return
 	var listener := _listener_position(tree)
 	var dists := PackedFloat32Array()
+	var weights := PackedFloat32Array()
 	var seen: Array = []
 	var silent: Array = []
 	for m in members:
@@ -508,12 +642,23 @@ static func _rank_room(tree: SceneTree) -> void:
 		var d := a.distance_to(listener)
 		dists.append(d)
 		# A cabinet showing a still has no video to play: it takes no place in the plan.
-		var has_video := a._vlc != null and a._has_video
-		seen.append(has_video and a._in_view)
-		silent.append(not has_video or audio_tier(d, a._tier == Tier.SILENT) == Tier.SILENT)
-	var allowed := plan(dists, seen, silent, visible_cap(), audio_only_cap())
+		a._in_view = a._has_video and a._screen_in_view()
+		weights.append(weight(d, a._facing() if a._in_view else 1.0, a._playing))
+		seen.append(a._in_view)
+		silent.append(not a._has_video or audio_tier(d, a._tier == Tier.SILENT) == Tier.SILENT)
+	var cap := video_cap()
+	var allowed := plan(weights, seen, silent, cap, heard_cap())
+	var paused: Array[ArcadeAttract] = []
 	for i in members.size():
-		(members[i] as ArcadeAttract).apply_rank(allowed.has(i), dists[i])
+		var a := members[i] as ArcadeAttract
+		a.apply_rank(allowed.has(i), dists[i])
+		if a._vlc != null and not a._playing:
+			paused.append(a)
+	# The longest paused go first, and all of them in the end.
+	paused.sort_custom(func(a: ArcadeAttract, b: ArcadeAttract) -> bool: return a._paused_msec > b._paused_msec)
+	for i in paused.size():
+		if i >= cap or now - paused[i]._paused_msec >= LINGER_MSEC:
+			paused[i]._give_up_player()
 
 
 static func _listener_position(tree: SceneTree) -> Vector3:
@@ -530,18 +675,42 @@ func distance_to(listener: Vector3) -> float:
 
 
 ## Take the verdict of a ranking: whether this cabinet plays (it is seen, or heard), and how far it is.
-func apply_rank(play_ok: bool, distance: float) -> void:
-	_play_ok = play_ok
+func apply_rank(allowed: bool, distance: float) -> void:
 	_tier = audio_tier(distance, _tier == Tier.SILENT)
-	if _vlc == null or not _has_video:
+	if not _has_video or not _coming.is_empty():
 		return
-	var play := _play_ok
-	if play != _playing:
-		_playing = play
-		print("[Attract] %s: video %s (distance %.1f m)" % [_video_path.get_file(), "plays" if play else "paused", distance])
-		_vlc.set_paused(not play)
-		if not play and _emitter != null:
-			_emitter.flush()
+	var now := Time.get_ticks_msec()
+	if not allowed:
+		_wanted_msec = 0
+		if _vlc != null and _playing:
+			_playing = false
+			_paused_msec = now
+			print("[Attract] %s: video paused (distance %.1f m)" % [_video_path.get_file(), distance])
+			_vlc.set_paused(true)
+			if _emitter != null:
+				_emitter.flush()
+		return
+	if _vlc != null:
+		if not _playing:
+			_playing = true
+			print("[Attract] %s: video plays again (distance %.1f m)" % [_video_path.get_file(), distance])
+			_vlc.set_paused(false)
+		return
+	if _wanted_msec == 0:
+		_wanted_msec = now
+	elif now - _wanted_msec >= SETTLE_MSEC:
+		_wanted_msec = 0
+		print("[Attract] %s: opening the video (distance %.1f m, %s)" % [_video_path.get_file(), distance, "seen" if _in_view else "heard"])
+		_open_player()
+
+
+## The cosine of the angle between the gaze and this cabinet's glass (1 with nothing to look through).
+func _facing() -> float:
+	var views := _views()
+	if views.is_empty():
+		return 1.0
+	var eye: Transform3D = (views[0] as Dictionary)["xf"]
+	return (-eye.basis.z.normalized()).dot((_screen_transform().origin - eye.origin).normalized())
 
 
 ## Is the glass inside what the player sees right now? Through the real projection(s): both eyes of a
@@ -556,8 +725,16 @@ func _screen_in_view() -> bool:
 	return screen_in_view(views, _screen_transform(), GLASS_SIZE)
 
 
-## What the player looks through: { "xf", "proj" } per eye in a headset, or the current camera's.
+## What the player looks through: { "xf", "proj" } per eye in a headset, or the current camera's. One read a frame.
 func _views() -> Array:
+	var frame := Engine.get_process_frames()
+	if frame != _views_frame:
+		_views_frame = frame
+		_views_now = _read_views()
+	return _views_now
+
+
+func _read_views() -> Array:
 	var out: Array = []
 	var iface := XRServer.primary_interface
 	if iface != null and iface.is_initialized() and iface.get_view_count() > 0:

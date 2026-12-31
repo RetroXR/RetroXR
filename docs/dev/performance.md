@@ -534,6 +534,25 @@ save folders, the soak probe and ad-hoc runs do NOT, so take a copy of the folde
 so core cost per cabinet and the muted-video idea matter more), a headset, a boss screen, and a second, unthrottled-by-heat
 machine to see what the same scene costs when the GPU gets its clock.
 
+## Arcade cabinets in attract (2026-12-30)
+
+Reported from a Quest 3: about 30 cabinets, and with half of them on the room breaks down, worst with their screens in view. `DevTools/perf/attract_scale_probe`
+(windowed; `--n=30 --cap=3`) runs the videos alone, on stand-in hosts, with real 640 x 480 H.264 snaps. **On a PC**; no Quest was at hand.
+
+| | cores busy | threads | memory | main thread |
+|---|---:|---:|---:|---|
+| nothing on | 0.2 | 84 | 1.8 GB | |
+| before, 8 on | 0.9 | 164 | 2.2 GB | 10-14 ms a cabinet switched on |
+| before, 14 on | 3.0-3.7 | 205-223 | 2.6 GB | the same |
+| before, 30 on | - | - | - | **never came back** (stuck opening the 29th; the safety timer ended it) |
+| after, 30 on, 3 play | 0.6 | 114 | 2.0 GB | 2-3 ms each, no frame over 20 ms |
+
+- **A video is about 0.1 of a fast core and ten threads, and past a dozen more than that each.** The Quest ran up to 10 at once, and one more player for every cabinet that was only paused.
+- No decoder setting is worth having: `--avcodec-threads=1` and `--avcodec-hw=none` were inside the noise at eight videos (one thread each saves 48 threads and no CPU).
+- Giving a player to a cabinet, or taking it away, is under 0.6 ms of the main thread now; the 10-20 ms are on a worker.
+- libVLC wrote its full trace (`-vv`) to logcat in RELEASE Android builds as well, once for each player. Debug builds only now.
+- OWED on a Quest: all of it, first the frame time with 0, 1, 3 and 8 videos (Options > "Attract Videos at Once") in one still view.
+
 ## Whole-room profile with Tracy (Starlight Arcade autosave, 2026-11-04)
 
 Reported: 50-60 fps on the RTX 5070 laptop. At 165 Hz with vsync a frame over 12.1 ms waits for

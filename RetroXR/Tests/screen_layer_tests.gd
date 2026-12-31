@@ -324,7 +324,16 @@ func _others() -> void:
 		_ok(_shows(glass, module._picture_materials), "arcade/one while the board plays")
 		_ok(ScreenLayer.same_for_both_eyes(glass.get_active_material(0)), "arcade/its tube is the same for both eyes")
 		module.present(tex, false, true, 0.0)
-		_ok(_shows(glass, module._picture_materials), "arcade/and while a video shows the game")
+		# A video that only shows the game has one for somebody standing at the cabinet, not from across the room.
+		var cam := Camera3D.new()
+		add_child(cam)
+		cam.current = true
+		var middle := glass.global_transform * glass.get_aabb().get_center()
+		cam.global_position = middle + Vector3(0, 0, 1.0)
+		_ok(_shows(glass, module._picture_materials), "arcade/and while a video shows the game to somebody at it")
+		cam.global_position = middle + Vector3(0, 0, 4.0)
+		_ok(not _shows(glass, module._picture_materials), "arcade/none for that video from across the room")
+		cam.free()
 	cabinet.queue_free()
 
 	for row: Array in [["wiiu", "res://Scripts/Objects/controllers/wiiu_gamepad.gd"], ["vmu", "res://Scripts/Objects/peripherals/vmu_card.gd"],

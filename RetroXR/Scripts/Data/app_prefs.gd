@@ -174,6 +174,11 @@ var bios_boot_override: bool = false
 ## (ArcadeAttract). On by default (2026-11-01: it was off while it was thought heavy and unstable, and it proved
 ## neither). Each cabinet can override it (RetroSystem.attract_override).
 var arcade_attract_mode: bool = true
+## How many of the room's cabinets play their video at once, the rest showing a still: -1 leaves it to the machine
+## (ArcadeAttract.video_cap: fewer on a Quest), 0 is stills only.
+const ATTRACT_VIDEOS_AUTO := -1
+const ATTRACT_VIDEOS_MOST := 16
+var arcade_attract_videos: int = ATTRACT_VIDEOS_AUTO
 ## How a gun game's foot pedal is worked, in a headset that reads no feet (ArcadeInput._takes_cover). You are out
 ## of cover, the pedal down, while you hold the gun, and something takes cover: the gun hand's A or X and the pedal
 ## key in every mode, the free hand's trigger as well in PEDAL_FREE_HAND, ducking as well in PEDAL_DUCK.
@@ -820,6 +825,7 @@ func load_prefs() -> void:
 	system_filter    = JsonStore.get_bool(data, "system_filter",    system_filter)
 	bios_boot_override = JsonStore.get_bool(data, "bios_boot_override", bios_boot_override)
 	arcade_attract_mode = JsonStore.get_bool(data, "arcade_attract_mode", arcade_attract_mode)
+	arcade_attract_videos = clampi(JsonStore.get_int(data, "arcade_attract_videos", arcade_attract_videos), ATTRACT_VIDEOS_AUTO, ATTRACT_VIDEOS_MOST)
 	var pedal := JsonStore.get_string(data, "arcade_pedal_mode", arcade_pedal_mode)
 	arcade_pedal_mode = pedal if pedal in [PEDAL_BUTTON, PEDAL_FREE_HAND, PEDAL_DUCK] else PEDAL_BUTTON
 	var motion := JsonStore.get_string(data, "arcade_motion", arcade_motion)
@@ -920,6 +926,7 @@ func _prefs_dict() -> Dictionary:
 		"system_filter":    system_filter,
 		"bios_boot_override": bios_boot_override,
 		"arcade_attract_mode": arcade_attract_mode,
+		"arcade_attract_videos": arcade_attract_videos,
 		"arcade_pedal_mode": arcade_pedal_mode,
 		"arcade_motion": arcade_motion,
 		"menu_curved":      menu_curved,
