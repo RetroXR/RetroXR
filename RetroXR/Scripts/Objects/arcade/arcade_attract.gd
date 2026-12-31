@@ -120,6 +120,8 @@ var _still: Texture2D = null
 var _has_video: bool = false
 var _video_path: String = ""
 var _media_key: String = ""
+## The search for media in flight (load_media): only the last one asked for is listened to.
+var _look: int = 0
 var _opened_msec: int = 0
 var _tier: int = Tier.NEAR
 var _in_view: bool = true
@@ -314,13 +316,45 @@ static func missing_media(systemid: String, rom_path: String) -> Array:
 static func load_still(systemid: String, rom_path: String) -> Texture2D:
 	if test_still.has(rom_path):
 		return test_still[rom_path] as Texture2D
-	var tex := MediaDimensions.load_media_texture(systemid, rom_path, TITLE)
-	if tex != null:
-		return tex
-	var art := ArcadeCabinetArt.for_rom(systemid, rom_path)
-	if art["wheel"] != null:
-		return art["wheel"] as Texture2D
-	return art["cover"] as Texture2D
+	return _still_texture(find_still(systemid, rom_path))
+
+
+## The files behind load_still, found and decoded: { "key", "tex", "img" } as MediaDimensions.find_media. Any thread.
+static func find_still(systemid: String, rom_path: String) -> Dictionary:
+	if test_still.has(rom_path):
+		return {"key": "", "tex": test_still[rom_path], "img": null}
+	for folder: String in [TITLE, WHEEL]:
+		var found := MediaDimensions.find_media(systemid, rom_path, folder)
+		if found["tex"] != null or found["img"] != null:
+			if found["img"] != null:
+				(found["img"] as Image).generate_mipmaps()
+			return found
+	var cover := ArcadeCabinetArt.cover_image(systemid, rom_path)
+	if cover != null:
+		cover.generate_mipmaps()
+	return {"key": "", "tex": null, "img": cover}
+
+
+## Main thread: the texture of what find_still found, or null.
+static func _still_texture(found: Dictionary) -> Texture2D:
+	if found["tex"] != null:
+		return found["tex"] as Texture2D
+	var img := found["img"] as Image
+	return MediaArtCache.adopt(str(found["key"]), img, img.get_size(), false) if img != null else null
+
+
+## Work out missing_media on a worker, then tell `host` (RetroSystem.on_media_missing), if it is still there.
+static func ask_missing(host: Node, systemid: String, rom_path: String) -> void:
+	var host_id := host.get_instance_id()
+	BackgroundTask.start(func() -> void:
+		var kinds := ArcadeAttract.missing_media(systemid, rom_path)
+		ArcadeAttract._tell_missing.call_deferred(host_id, systemid, rom_path, kinds), true, "attract missing media")
+
+
+static func _tell_missing(host_id: int, systemid: String, rom_path: String, kinds: Array) -> void:
+	var host := instance_from_id(host_id) as Node
+	if host != null and host.is_inside_tree():
+		host.call("on_media_missing", rom_path, systemid, kinds)
 
 
 # ── lifecycle ───────────────────────────────────────────────────────────────
@@ -350,15 +384,13 @@ func start(host: Node3D) -> void:
 ## again so the still gives way to the video.
 func on_media_arrived(rom_path: String) -> void:
 	if active and _host != null and str(_host.get("rom_path")) == rom_path:
-		# The still first: a title that lands while the video plays is what shows before its first frame
-		# and if it cannot decode, and load_media below leaves a playing video (and so the still) alone.
-		_still = load_still(_game_systemid(), rom_path)
 		load_media()
 
 
 ## Stop showing anything and give the player back.
 func stop() -> void:
 	active = false
+	_look += 1    # a search still on its way is for nobody
 	if is_in_group(GROUP):
 		remove_from_group(GROUP)
 	_stop_playback()
@@ -369,18 +401,47 @@ func stop() -> void:
 
 ## Read the game's media again: a download that landed while the attract was up turns a still into
 ## the video.
+##
+## On a worker: a Quest takes about a millisecond for each file asked about, and tens to decode a title, which on
+## the main thread was a freeze per cabinet (105-170 ms each before, thirty of them as a room came back). What
+## was showing stays up until the answer is in.
 func load_media() -> void:
 	if _host == null:
 		return
-	var systemid := _game_systemid()
-	var rom: String = str(_host.get("rom_path"))
-	var found := resolve_media(systemid, rom)
+	_look += 1
+	var job := {"owner": get_instance_id(), "look": _look, "systemid": _game_systemid(),
+		"rom": str(_host.get("rom_path")), "found": {}, "still": {}}
+	if test_still.has(job["rom"]):
+		_search(job)
+		_searched(job)
+		return
+	BackgroundTask.start(func() -> void:
+		ArcadeAttract._search(job)
+		ArcadeAttract._searched.call_deferred(job), true, "attract media")
+
+
+static func _search(job: Dictionary) -> void:
+	job["found"] = resolve_media(str(job["systemid"]), str(job["rom"]))
+	job["still"] = find_still(str(job["systemid"]), str(job["rom"]))
+
+
+## The worker is done: hand it to its cabinet, unless that has left, been switched off or asked again since.
+static func _searched(job: Dictionary) -> void:
+	var owner := instance_from_id(int(job["owner"])) as ArcadeAttract
+	if owner == null or not owner.active or owner._look != int(job["look"]):
+		print("[Attract] %s: its media was found for nobody (switched off, or asked again)" % str(job["rom"]).get_file())
+		return
+	owner._show_media(str(job["systemid"]), str(job["rom"]), job["found"], _still_texture(job["still"]))
+
+
+func _show_media(systemid: String, rom: String, found: Dictionary, still: Texture2D) -> void:
+	# The still whatever else is so: a title that lands while the video plays is what shows if it cannot decode.
+	_still = still
 	var key := "%s|%s" % [found["kind"], found["path"]]
-	if key == _media_key and active:
+	if key == _media_key:
 		return
 	_media_key = key
 	_stop_playback()
-	_still = load_still(systemid, rom)
 	if str(found["kind"]).is_empty():
 		print("[Attract] %s/%s: no video or image (title still=%s)" % [systemid, rom.get_file(), str(_still != null)])
 	else:
@@ -390,11 +451,7 @@ func load_media() -> void:
 		_has_video = true
 		_video_path = str(found["path"])
 	elif found["kind"] == "image" and _still == null:
-		var img := Image.load_from_file(str(found["path"]))
-		if img != null and not img.is_empty():
-			_still = ImageTexture.create_from_image(img)
-		else:
-			push_warning("[Attract] could not load the image %s" % str(found["path"]))
+		push_warning("[Attract] could not load the image %s" % str(found["path"]))
 
 
 ## The system the BOARD belongs to (the folder its media lives under), which is not always the

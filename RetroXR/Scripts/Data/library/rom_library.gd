@@ -14,6 +14,16 @@ static func default_roms_root() -> String:
 
 static var _resolved_dirs: Dictionary = {}
 
+## The folders in the ROM root as last listed, kept while the root's modified time says nothing came or went:
+## { "root", "mtime", "msec", "names": { name: true }, "lower": { lower-case name: true } }, or empty.
+static var _root_listing: Dictionary = {}
+## Both of the above are asked for on workers too (an attract's media, ArcadeAttract).
+static var _dirs_lock := Mutex.new()
+## A listing is never trusted longer than this: exFAT does not move a folder's time when something is put in it.
+const LISTING_MSEC := 5000
+## Modified times are whole seconds (FAT's are two): a root touched this lately may change again under the same time.
+const LISTING_SETTLED_SEC := 3.0
+
 
 ## Absolute path for a single system's ROM folder: where its gamelist, its
 ## scraped media and its RomM index live, and where a download lands.
@@ -29,10 +39,16 @@ static var _resolved_dirs: Dictionary = {}
 static func rom_dir_for_system(systemid: String) -> String:
 	var root := default_roms_root()
 	var key := root + "|" + systemid
-	if _resolved_dirs.has(key):
-		return _resolved_dirs[key]
-	_resolved_dirs[key] = resolve_rom_dir(root, systemid)
-	return _resolved_dirs[key]
+	_dirs_lock.lock()
+	var known: String = _resolved_dirs.get(key, "")
+	_dirs_lock.unlock()
+	if not known.is_empty():
+		return known
+	var dir := resolve_rom_dir(root, systemid)
+	_dirs_lock.lock()
+	_resolved_dirs[key] = dir
+	_dirs_lock.unlock()
+	return dir
 
 
 ## The resolution itself, with nothing remembered and the root an argument.
@@ -47,20 +63,65 @@ static func resolve_rom_dir(root: String, systemid: String) -> String:
 ## Every folder holding this system's ROMs: rom_dir_for_system() first, then any
 ## other name for the same machine that exists beside it (a `snes` and an `sfc`
 ## are one tile). Only the first is ever written to.
+##
+## The root is LISTED, not asked name by name: `arcade` goes by seventeen names, and on a Quest each
+## question is about a millisecond (18 ms a call, five and more calls to switch one cabinet on).
 static func rom_dirs_for_system(systemid: String) -> PackedStringArray:
 	var primary := rom_dir_for_system(systemid)
 	var dirs := PackedStringArray([primary])
 	var root := default_roms_root()
-	for folder: String in SystemIds.folder_names(systemid):
+	var names := SystemIds.folder_names(systemid)
+	if names.size() == 1 and primary == root.path_join(names[0]):
+		return dirs
+	var listing := _root_folders(root)
+	for folder: String in names:
 		var candidate := root.path_join(folder)
-		if candidate != primary and DirAccess.dir_exists_absolute(candidate):
+		if candidate != primary and _in_listing(listing, folder, candidate):
 			dirs.append(candidate)
 	return dirs
 
 
+## Is `folder` in the root? A name in another case is the disk's to answer: Windows and /sdcard say yes, Linux no.
+static func _in_listing(listing: Dictionary, folder: String, path: String) -> bool:
+	if listing.is_empty():
+		return DirAccess.dir_exists_absolute(path)    # the root cannot be listed: ask, as before
+	if (listing["names"] as Dictionary).has(folder):
+		return true
+	return (listing["lower"] as Dictionary).has(folder.to_lower()) and DirAccess.dir_exists_absolute(path)
+
+
+## The folders in `root`, listed again only when they may have changed; empty when it cannot be listed. Any thread.
+static func _root_folders(root: String) -> Dictionary:
+	var mtime := FileAccess.get_modified_time(root)
+	var now := Time.get_ticks_msec()
+	_dirs_lock.lock()
+	var kept := _root_listing
+	_dirs_lock.unlock()
+	if not kept.is_empty() and kept["root"] == root and kept["mtime"] == mtime and now - int(kept["msec"]) < LISTING_MSEC:
+		return kept
+	var d := DirAccess.open(root)
+	if d == null:
+		return {}
+	d.include_hidden = true
+	var names := {}
+	var lower := {}
+	for folder: String in d.get_directories():
+		names[folder] = true
+		lower[folder.to_lower()] = true
+	var listing := {"root": root, "mtime": mtime, "msec": now, "names": names, "lower": lower}
+	var settled := mtime > 0 and Time.get_unix_time_from_system() - mtime > LISTING_SETTLED_SEC
+	_dirs_lock.lock()
+	_root_listing = listing if settled else {}
+	_dirs_lock.unlock()
+	return listing
+
+
 ## Forget which folder each system resolved to. For whoever renames one.
 static func forget_rom_dirs() -> void:
+	_dirs_lock.lock()
 	_resolved_dirs.clear()
+	_root_listing = {}
+	_dirs_lock.unlock()
 
 
 ## Where a ROM recorded under another name for its folder is now. A saved room

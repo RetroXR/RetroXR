@@ -276,10 +276,11 @@ func _init_scraper() -> void:
 
 
 ## A cabinet with attract mode on wants this game's video and title (RetroSystem.request_attract_media).
-func request_attract_media(rom_path: String, systemid: String) -> void:
+## `missing`: what it has no file for, where the cabinet has just looked; empty has it looked up here.
+func request_attract_media(rom_path: String, systemid: String, missing: Array = []) -> void:
 	ArcadeAttract.pending_media.erase(rom_path)
 	# Only what the game is missing (a video it already has is not fetched again for its title).
-	var kinds := ArcadeAttract.missing_media(systemid, rom_path)
+	var kinds := missing if not missing.is_empty() else ArcadeAttract.missing_media(systemid, rom_path)
 	if auto_scraper != null and not kinds.is_empty():
 		auto_scraper.request_media(rom_path, systemid, kinds)
 

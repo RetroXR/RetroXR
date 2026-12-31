@@ -37,6 +37,10 @@ class Host extends Node3D:
 	var systemid := ""
 	var attract_session := false
 	var is_powered_on := false
+	var told := false
+
+	func on_media_missing(_rom: String, _systemid: String, _kinds: Array) -> void:
+		told = true
 
 
 func _ready() -> void:
@@ -72,6 +76,7 @@ func _ready() -> void:
 		print("[attract_perf] no video snaps under ", RomLibrary.rom_dir_for_system(_system))
 		get_tree().quit(1)
 		return
+	_lookups(roms[0])
 	ArcadeAttract.videos_override = _cap
 	await _wait(1.0)
 	if not _short:
@@ -90,9 +95,11 @@ func _ready() -> void:
 		at.set_process(false)
 		var t1 := Time.get_ticks_usec()
 		at.start(h)
+		ArcadeAttract.ask_missing(h, _system, h.rom_path)    # what the machine asks as it switches on
 		if Time.get_ticks_usec() - t1 > 40000 or i % 5 == 0 or i == _n - 1:
 			print("[attract_perf] cabinet %d switched on in %.0f ms" % [i, (Time.get_ticks_usec() - t1) / 1000.0])
 	print("[attract_perf] opened %d in %.0f ms of the main thread" % [_n, (Time.get_ticks_usec() - t) / 1000.0])
+	await _found(t)
 	await _measure(4.0)
 	_say("still", await _measure(_seconds))
 	if not _short:
@@ -107,6 +114,43 @@ func _ready() -> void:
 		h.free()
 	print("[attract_perf] closed in %.0f ms" % ((Time.get_ticks_usec() - t) / 1000.0))
 	get_tree().quit(0)
+
+
+## Until every cabinet knows its game's media (a worker looks for it): how long that took, and the worst frame of it.
+func _found(since: int) -> void:
+	var worst := 0
+	var last := Time.get_ticks_usec()
+	while _hosts.any(func(h: Node) -> bool: return (h.get_child(0) as ArcadeAttract)._media_key.is_empty() or not h.told):
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		worst = maxi(worst, now - last)
+		last = now
+	print("[attract_perf] all found %.0f ms after the first was switched on, worst frame %.1f ms" % [
+		(Time.get_ticks_usec() - since) / 1000.0, worst / 1000.0])
+
+
+## What finding a game's media costs, piece by piece: each asked 20 times, the mean said.
+func _lookups(rom: String) -> void:
+	var dir := RomLibrary.rom_dir_for_system(_system)
+	var mp4 := dir.path_join("media/video").path_join(rom.get_file().get_basename() + ".mp4")
+	var asks := {
+		"a file that is there": func() -> void: FileAccess.file_exists(mp4),
+		"a file that is not": func() -> void: FileAccess.file_exists(mp4 + ".png"),
+		"a file in no folder": func() -> void: FileAccess.file_exists(dir.path_join("media/wheel/x.png")),
+		"a folder that is there": func() -> void: DirAccess.dir_exists_absolute(dir),
+		"a folder that is not": func() -> void: DirAccess.dir_exists_absolute(dir + "_none"),
+		"could_exist": func() -> void: DataPaths.could_exist(mp4),
+		"rom_dirs_for_system": func() -> void: RomLibrary.rom_dirs_for_system(_system),
+		"listing media/video": func() -> void: DirAccess.get_files_at(dir.path_join("media/video")),
+		"the video": func() -> void: ArcadeAttract.resolve_media(_system, rom),
+		"the still": func() -> void: ArcadeAttract.load_still(_system, rom),
+		"what is missing": func() -> void: ArcadeAttract.missing_media(_system, rom),
+	}
+	for what: String in asks:
+		var t := Time.get_ticks_usec()
+		for i in 20:
+			(asks[what] as Callable).call()
+		print("[attract_perf] lookup, %s: %.2f ms" % [what, (Time.get_ticks_usec() - t) / 20000.0])
 
 
 func _roms_with_video() -> PackedStringArray:

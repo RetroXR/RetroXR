@@ -2083,15 +2083,23 @@ func request_attract_media() -> void:
 	if not ArcadeProfiles.is_cabinet_system(board_sys):
 		print("[Attract] %s: media not asked for, %s is not a cabinet system" % [rom_path.get_file(), board_sys])
 		return
-	if ArcadeAttract.missing_media(board_sys, rom_path).is_empty():
-		print("[Attract] %s: media not asked for, it has its video and title already" % rom_path.get_file())
+	ArcadeAttract.ask_missing(self, board_sys, rom_path)
+
+
+## What `rom`'s attract has no file for (ArcadeAttract.ask_missing, from a worker): ask the scraper for it.
+func on_media_missing(rom: String, board_sys: String, kinds: Array) -> void:
+	if rom != rom_path:
+		print("[Attract] %s: media not asked for, its board has left" % rom.get_file())
+		return
+	if kinds.is_empty():
+		print("[Attract] %s: media not asked for, it has its video and title already" % rom.get_file())
 		return
 	# Left where the menu will find it if it is not up yet; the menu takes it off the list when it asks.
-	ArcadeAttract.pending_media[rom_path] = board_sys
+	ArcadeAttract.pending_media[rom] = board_sys
 	if get_tree().get_nodes_in_group(&"attract_media_listener").is_empty():
-		print("[Attract] %s has no video yet; the scraper is not up, so it waits" % rom_path.get_file())
+		print("[Attract] %s has no video yet; the scraper is not up, so it waits" % rom.get_file())
 		return
-	get_tree().call_group(&"attract_media_listener", &"request_attract_media", rom_path, board_sys)
+	get_tree().call_group(&"attract_media_listener", &"request_attract_media", rom, board_sys, kinds)
 
 
 ## Power on: start this system's libretro core, HERE and nowhere else.

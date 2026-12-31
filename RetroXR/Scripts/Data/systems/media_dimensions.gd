@@ -641,11 +641,11 @@ static func load_spine_texture(systemid: String, rom_path: String, picture := fa
 static func load_media_texture(systemid: String, rom_path: String, folder: String, picture := false) -> Texture2D:
 	# One texture for every cartridge, disc and tile of the same game (MediaArtCache): the room's copy of a game and
 	# its tile's drew two.
-	var key := media_key(systemid, rom_path, folder)
-	var have := MediaArtCache.find(key, picture)
-	if have != null:
-		return have
-	var img := load_media_image(systemid, rom_path, folder)
+	var found := find_media(systemid, rom_path, folder, picture)
+	if found["tex"] != null:
+		return found["tex"] as Texture2D
+	var key: String = found["key"]
+	var img := found["img"] as Image
 	if img == null:
 		return null
 	# These are ~600x600 photographic scans wrapped onto a disc face or a cartridge label,
@@ -658,6 +658,20 @@ static func load_media_texture(systemid: String, rom_path: String, folder: Strin
 	return MediaArtCache.adopt(key, img, img.get_size(), false)
 
 
+## A ROM's picture from `folder`, looked for once: { "key", "tex": the texture already made for it, or null, "img": the
+## decoded file when there is no texture yet, or null }. Any thread.
+static func find_media(systemid: String, rom_path: String, folder: String, picture := false) -> Dictionary:
+	var out := {"key": "", "tex": null, "img": null}
+	var paths := media_image_paths(systemid, rom_path, folder)
+	if paths.is_empty():
+		return out
+	out["key"] = MediaArtCache.key_of("media:" + folder, [paths[0]])
+	out["tex"] = MediaArtCache.find(out["key"], picture)
+	if out["tex"] == null:
+		out["img"] = _first_image(paths)
+	return out
+
+
 ## The key a ROM's picture from `folder` is shared under (MediaArtCache): the file load_media_image reads first.
 static func media_key(systemid: String, rom_path: String, folder: String) -> String:
 	var paths := media_image_paths(systemid, rom_path, folder)
@@ -666,7 +680,11 @@ static func media_key(systemid: String, rom_path: String, folder: String) -> Str
 
 ## The same image as load_media_texture, before it becomes a texture, or null.
 static func load_media_image(systemid: String, rom_path: String, folder: String) -> Image:
-	for path in media_image_paths(systemid, rom_path, folder):
+	return _first_image(media_image_paths(systemid, rom_path, folder))
+
+
+static func _first_image(paths: PackedStringArray) -> Image:
+	for path in paths:
 		var img := Image.load_from_file(path)
 		if img:
 			return img

@@ -12,6 +12,8 @@ const WHEEL := "wheel"
 
 ## RomM ids by lower-case file name, per ROM folder, read once: the sidecars are a line per row.
 static var _romm_ids: Dictionary = {}
+## An attract looks for its still on a worker while a board is being dressed here.
+static var _romm_lock := Mutex.new()
 ## ROM path -> { "wheel", "cover" } for a suite: it hangs art on a board without writing the player's
 ## data root. Empty in the app.
 static var test_art: Dictionary = {}
@@ -25,14 +27,18 @@ static func for_rom(systemid: String, rom_path: String) -> Dictionary:
 	if systemid.is_empty() or rom_path.is_empty():
 		return out
 	out["wheel"] = MediaDimensions.load_media_texture(systemid, rom_path, WHEEL)
-	var cover := ArcadeProfiles.board_art(MediaDimensions.load_media_image(systemid, rom_path, "box"),
-		MediaDimensions.load_media_image(systemid, rom_path, "label"))
-	if cover == null:
-		cover = _romm_cover(systemid, rom_path)
+	var cover := cover_image(systemid, rom_path)
 	if cover != null:
 		cover.generate_mipmaps()
 		out["cover"] = ImageTexture.create_from_image(cover)
 	return out
+
+
+## The game's cover, decoded, or null: the front of its box, its label, or RomM's. Any thread.
+static func cover_image(systemid: String, rom_path: String) -> Image:
+	var cover := ArcadeProfiles.board_art(MediaDimensions.load_media_image(systemid, rom_path, "box"),
+		MediaDimensions.load_media_image(systemid, rom_path, "label"))
+	return cover if cover != null else _romm_cover(systemid, rom_path)
 
 
 ## Where `tex` goes inside a `box` (metres) at its own proportions: the largest size that fits.
@@ -62,15 +68,19 @@ static func _romm_cover(systemid: String, rom_path: String) -> Image:
 
 ## The server's id for a ROM file in this ROM folder, or 0 (no index, or not on the server).
 static func romm_id(rom_dir: String, rom_path: String) -> int:
+	_romm_lock.lock()
 	if not _romm_ids.has(rom_dir):
 		_romm_ids[rom_dir] = _read_ids(rom_dir)
 	var by_name: Dictionary = _romm_ids[rom_dir]
+	_romm_lock.unlock()
 	return int(by_name.get(rom_path.get_file().to_lower(), 0))
 
 
 ## Forget what was read (a sync rewrote the index; tests).
 static func forget_romm() -> void:
+	_romm_lock.lock()
 	_romm_ids.clear()
+	_romm_lock.unlock()
 
 
 static func _read_ids(rom_dir: String) -> Dictionary:

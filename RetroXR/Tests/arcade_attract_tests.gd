@@ -20,6 +20,8 @@
 ##   service/  TEST or SERVICE pressed while the cabinet only shows its game start it as a coin does, and the press waits for the game
 ##   idle/     nobody at the cabinet puts the core away; somebody there, or a coin, keeps it
 ##   leave/    the board pulled, the power button and the cabinet's own override end the attract
+##   dirs/      the folders a system's games live under, from one listing of the ROM root that notices a change
+##   search/    the attract's media is looked for on a worker, and an answer nobody waits for any more is dropped
 ##   media_ask/ a cabinet with a game and no video asks the scraper (through its group) for that game only
 ##   keep/     the cabinet's override is saved when set and left out when it follows the global option
 ##   switch/   with the option on the power button is a latched ON / OFF switch, left ON it is saved and found on again
@@ -83,6 +85,10 @@ func _run() -> void:
 		await _group_players()
 	if _want("media"):
 		_group_media()
+	if _want("dirs"):
+		await _group_dirs()
+	if _want("search"):
+		await _group_search()
 	if _want("state"):
 		await _group_state()
 	if _want("screen"):
@@ -460,6 +466,7 @@ func _group_players() -> void:
 		host.add_child(a)
 		a.set_process(false)
 		a.start(host)
+		await _workers_done()
 		a._has_video = true
 		a._video_path = "game%d.mp4" % i
 		cabs.append(a)
@@ -598,6 +605,111 @@ func _group_media() -> void:
 	_ok(ArcadeAttract.load_still(TEST_SYSTEM, rom) == null, "media: and with none, nothing")
 	ArcadeAttract.video_support_override = -1
 	_remove_tree(dir)
+
+
+# ── dirs ────────────────────────────────────────────────────────────────────
+
+func _group_dirs() -> void:
+	var root := RomLibrary.default_roms_root()
+	var extra := root.path_join("cps3")
+	var had := DirAccess.dir_exists_absolute(extra)
+	if had:
+		_ok(RomLibrary.rom_dirs_for_system("arcade").has(extra), "dirs: another name's folder is one of the system's")
+		return
+	RomLibrary.forget_rom_dirs()
+	DirAccess.make_dir_recursive_absolute(root)
+	var before := RomLibrary.rom_dirs_for_system("arcade")
+	_ok(before[0] == RomLibrary.rom_dir_for_system("arcade") and not before.has(extra), "dirs: a name with no folder is not one of them")
+	DirAccess.make_dir_absolute(extra)
+	_ok(RomLibrary.rom_dirs_for_system("arcade").has(extra), "dirs: a folder made a moment later is, at once")
+	DirAccess.remove_absolute(extra)
+	_ok(not RomLibrary.rom_dirs_for_system("arcade").has(extra), "dirs: and gone again as soon as it is gone")
+	# A root nothing has touched for a while: listed once and not again.
+	await get_tree().create_timer(RomLibrary.LISTING_SETTLED_SEC + 1.2).timeout
+	RomLibrary.rom_dirs_for_system("arcade")
+	var kept := RomLibrary._root_listing
+	RomLibrary.rom_dirs_for_system("arcade")
+	RomLibrary.rom_dirs_for_system("genesis")
+	_ok(not kept.is_empty() and is_same(kept, RomLibrary._root_listing), "dirs: a root at rest is listed once for every system")
+	DirAccess.make_dir_absolute(extra)
+	_ok(RomLibrary.rom_dirs_for_system("arcade").has(extra), "dirs: and a folder that comes then is seen at once")
+	DirAccess.remove_absolute(extra)
+	_ok(not RomLibrary.rom_dirs_for_system("arcade").has(extra), "dirs: and one that goes")
+	# Another case: whatever the disk itself says.
+	DirAccess.make_dir_absolute(root.path_join("CPS3"))
+	_ok(RomLibrary.rom_dirs_for_system("arcade").has(extra) == DirAccess.dir_exists_absolute(extra),
+		"dirs: a name in capitals counts where the disk says it is the same")
+	DirAccess.remove_absolute(root.path_join("CPS3"))
+	RomLibrary.forget_rom_dirs()
+
+
+# ── search ──────────────────────────────────────────────────────────────────
+
+func _group_search() -> void:
+	var dir := RomLibrary.rom_dir_for_system(TEST_SYSTEM)
+	_remove_tree(dir)
+	var red := Color(1, 0, 0)
+	var green := Color(0, 1, 0)
+	var rom := dir.path_join("sf2.zip")
+	_png(dir.path_join("media/title/sf2.png"), red)
+	_png(dir.path_join("media/wheel/dkong.png"), green)
+	ArcadeAttract.video_support_override = 1
+	var host := StubHost.new()
+	host.rom_path = rom
+	host.systemid = TEST_SYSTEM
+	add_child(host)
+	var a := ArcadeAttract.new()
+	host.add_child(a)
+	a.set_process(false)
+	a.start(host)
+	_ok(a.picture() == null and a._media_key.is_empty(), "search: switching on does not wait for the files")
+	await _workers_done()
+	_ok(_picture_color(a).is_equal_approx(red), "search: the title is up once the worker has found it")
+	var shown := a.picture()
+	a.load_media()
+	_ok(a.picture() == shown, "search: looking again leaves up what is showing")
+	await _workers_done()
+	_ok(a.picture() == shown, "search: and the same file is the same texture")
+	# The scraper lands a video: it is noted, and the title stays its still.
+	_touch(dir.path_join("media/video/sf2.mp4"))
+	a.on_media_arrived(rom)
+	await _workers_done()
+	_ok(a._has_video and a._video_path.ends_with("sf2.mp4") and a.picture() == shown, "search: a video that lands is found, its title still up")
+	# And a new title under a video that is known: the still changes, the video is left alone.
+	DirAccess.remove_absolute(dir.path_join("media/title/sf2.png"))
+	var img := Image.create(8, 6, false, Image.FORMAT_RGBA8)
+	img.fill(green)
+	img.save_webp(dir.path_join("media/title/sf2.webp"))
+	a.on_media_arrived(rom)
+	await _workers_done()
+	_ok(a._has_video and _picture_color(a).is_equal_approx(green), "search: a title that lands under a video becomes its still")
+	# Asked twice, the board changed in between: the last one counts.
+	a.load_media()
+	host.rom_path = dir.path_join("dkong.zip")
+	a.load_media()
+	await _workers_done()
+	_ok(not a._has_video and a._media_key.ends_with("wheel/dkong.png"), "search: only the last question is listened to (%s)" % a._media_key)
+	ArcadeAttract._searched({"owner": a.get_instance_id(), "look": a._look - 1, "systemid": TEST_SYSTEM, "rom": rom,
+		"found": {"kind": "video", "path": "old.mp4", "folder": "video"}, "still": {"key": "", "tex": null, "img": null}})
+	_ok(not a._has_video and a.picture() != null, "search: and an answer to an earlier one, landing late, is dropped")
+	# Switched off before the answer.
+	a.stop()
+	a.start(host)
+	a.stop()
+	await _workers_done()
+	_ok(a.picture() == null and a._media_key.is_empty(), "search: switched off before the answer, it stays dark")
+	# Gone before the answer.
+	a.start(host)
+	host.free()
+	await _workers_done()
+	_ok(BackgroundTask.pending() == 0, "search: a cabinet that left before the answer is no trouble")
+	ArcadeAttract.video_support_override = -1
+	_remove_tree(dir)
+
+
+func _picture_color(a: ArcadeAttract) -> Color:
+	var tex := a.picture()
+	return tex.get_image().get_pixel(0, 0) if tex != null else Color(0, 0, 0, 0)
 
 
 # ── state ───────────────────────────────────────────────────────────────────
@@ -1165,8 +1277,8 @@ func _group_fail() -> void:
 class StubListener extends Node:
 	var asked: Array[Array] = []
 
-	func request_attract_media(rom_path: String, systemid: String) -> void:
-		asked.append([rom_path, systemid])
+	func request_attract_media(rom_path: String, systemid: String, missing: Array = []) -> void:
+		asked.append([rom_path, systemid, missing])
 
 
 func _group_media_ask() -> void:
@@ -1184,6 +1296,7 @@ func _group_media_ask() -> void:
 	_ok(listener.asked.is_empty(), "media_ask: with the option off a board put in the bay asks for nothing")
 	AppPrefs.arcade_attract_mode = true
 	sys.power_on()
+	await _workers_done()
 	_ok(sys.attracting and listener.asked.size() == 1 and listener.asked[0][0] == rom,
 		"media_ask: switched on to attract, the cabinet asks for its game's video (%s)" % str(listener.asked))
 	_ok(listener.asked[0][1] == "arcade", "media_ask: naming the board's system (%s)" % str(listener.asked[0][1]))
@@ -1194,6 +1307,7 @@ func _group_media_ask() -> void:
 	listener.asked.clear()
 	AppPrefs.arcade_attract_mode = true
 	sys = await _cabinet_with_board(rom)
+	await _workers_done()
 	_ok(listener.asked.size() == 1 and listener.asked[0][0] == rom, "media_ask: a board put in with it on asks at once")
 	await _clear()
 
@@ -1208,11 +1322,14 @@ func _group_media_ask() -> void:
 	_touch(real_video)
 	ArcadeAttract.video_support_override = 1
 	sys = await _cabinet_with_board(real_rom)
+	await _workers_done()
+	_ok(listener.asked[0][2] == [ArcadeAttract.TITLE], "media_ask: and says what is missing, so that nobody looks again (%s)" % str(listener.asked))
 	_ok(listener.asked.size() == 1, "media_ask: a game with its video and no title still asks (for the title) (%s)" % str(listener.asked))
 	await _clear()
 	listener.asked.clear()
 	_png(real_title)
 	sys = await _cabinet_with_board(real_rom)
+	await _workers_done()
 	_ok(listener.asked.is_empty(), "media_ask: a game with its video and its title asks for nothing (%s)" % str(listener.asked))
 	await _clear()
 	ArcadeAttract.video_support_override = -1
@@ -1228,6 +1345,7 @@ func _group_media_ask() -> void:
 	ArcadeAttract.pending_media.clear()
 	listener.asked.clear()
 	sys = await _cabinet_with_board(rom)
+	await _workers_done()
 	_ok(listener.asked.is_empty() and ArcadeAttract.pending_media.get(rom, "") == "arcade",
 		"media_ask: with no scraper up yet the want is kept (%s)" % str(ArcadeAttract.pending_media))
 	await _clear()
@@ -1250,6 +1368,7 @@ func _group_media_ask() -> void:
 	(sys.get_model() as RetroSystemModelArcadeCabinet).set_lid_angle_deg(90.0)
 	_slot_of(sys).pick_up_object(cart)
 	await _wait(6)
+	await _workers_done()
 	_ok(listener.asked.is_empty(), "media_ask: a cabinet told 'always off' asks for nothing")
 	await _clear()
 	listener.queue_free()
