@@ -1559,6 +1559,27 @@ func _group_service() -> void:
 
 # --- mount ---------------------------------------------------------------------
 
+## Every fixed gun reaches the whole picture as a headset aims it (the barrel's turn, never the desktop's camera): the four ends of its
+## travel are the picture's four corners and the middle of it the middle. A ray from the barrel met the glass at its bottom edge or not at
+## all, since the glass is almost above the post ("locked to the bottom corners and everywhere off screen", 2026-12-30).
+func _mounted_reach(sys: RetroSystem, game: String) -> void:
+	for g: Variant in sys.captive_controllers():
+		var gun := g as LightGun
+		var seen: Array[Vector2i] = []
+		var middle_pitch := (LightGun.MOUNT_PITCH_LIMIT.x + LightGun.MOUNT_PITCH_LIMIT.y) * 0.5
+		for turn: Vector2 in [Vector2(LightGun.MOUNT_YAW_LIMIT, LightGun.MOUNT_PITCH_LIMIT.y), Vector2(-LightGun.MOUNT_YAW_LIMIT, LightGun.MOUNT_PITCH_LIMIT.y),
+				Vector2(LightGun.MOUNT_YAW_LIMIT, LightGun.MOUNT_PITCH_LIMIT.x), Vector2(-LightGun.MOUNT_YAW_LIMIT, LightGun.MOUNT_PITCH_LIMIT.x), Vector2(0.0, middle_pitch)]:
+			var want := gun.mount.global_basis * (Basis(Vector3.UP, turn.x) * Basis(Vector3.RIGHT, turn.y))
+			gun.global_transform = gun.constrain_grab(Transform3D(want, gun.global_position))
+			gun._update_aim(sys.get_libretro_node())
+			seen.append(gun.last_aim)
+		var ends: Array[Vector2i] = [Vector2i(-32767, -32767), Vector2i(32767, -32767), Vector2i(-32767, 32767), Vector2i(32767, 32767), Vector2i.ZERO]
+		var reaches := true
+		for i in ends.size():
+			reaches = reaches and Vector2(seen[i] - ends[i]).length() < 40.0
+		_ok(reaches, "mount: %s's gun %d reaches the picture's four corners and its middle by its travel (%s)" % [game, gun.get_port_index() + 1, str(seen)])
+
+
 func _group_mount() -> void:
 	var sys := await _machine()
 	var model := sys.get_model() as RetroSystemModelArcadeCabinet
@@ -1641,6 +1662,12 @@ func _group_mount() -> void:
 	for g: Variant in sys.captive_controllers():
 		all_fixed = all_fixed and (g as LightGun).is_mounted() and not (g as LightGun).mount_lever and (g as LightGun).captive_well == null
 	_ok(all_fixed, "mount: Beast Busters' three guns are fixed to their swivels, turned by the way a hand points them")
+	_mounted_reach(sys, "bbusters")
+	await _pull(sys)
+	await _board(sys, "term2")
+	await _wait(10)
+	_ok(sys.captive_controllers().size() == 2, "mount: Terminator 2 has two guns on posts")
+	_mounted_reach(sys, "term2")
 	await _pull(sys)
 	await _board(sys, "timecris")
 	await _wait(10)

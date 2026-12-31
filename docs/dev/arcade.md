@@ -1437,6 +1437,10 @@ spent), and a photograph of the real cabinet is still wanted before the 3D struc
   go by the way the hand points. Let go, the gun stays as it was aimed and goes with its cabinet (`LightGun._physics_process` pins it to the mount while no
   hand holds it). Carried off by the hand it cannot be: the pivot stays on the post whatever the hand wants (`arcade_form_tests mount/` drives the real
   grab driver with a hand two metres off).
+- **Every fixed gun aims by its TRAVEL in a headset** (`MountAim`, `LightGun._update_aim`): the ends of its yaw and pitch are the picture's edges, as the real mount's
+  potentiometers read. A ray from the barrel cannot do it: the glass is almost above the post (59 degrees up against 28 of travel), so it met only the bottom edge. The
+  rifle had this from 2026-10-29; the short guns kept the ray until 2026-12-30, and each of a pair (Terminator 2, Operation Thunderbolt) reached its own bottom corner and
+  was off screen elsewhere. The desktop still aims by the camera. `arcade_form_tests mount/` turns the guns of a two and a three gun cabinet to the ends of their travel.
 - **A gun freed in a hand takes its driver with it** (2026-11-11): the driver is the gun's SIBLING, and it went on calling the freed gun's `constrain_grab`,
   which a release build does not check -- the Quest crashed in `Object::_call_bind` (tombstones 2026-11-09). `XRToolsGrabDriver._physics_process` now frees
   itself first thing once its target is gone (`[Grab] driver ...` in the log); `arcade_form_tests mount/` frees a held light gun (a debug run of the old

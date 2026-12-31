@@ -919,10 +919,10 @@ func _process_desktop_lightgun(libretro: Libretro, pressed: Dictionary) -> void:
 	_update_aim_desktop(libretro)
 
 
-## VR aim: ray from barrel tip along barrel -Z. A RIFLE on a pivot (the long stock, `mount_lever`) tells the game its TRAVEL instead (MountAim): a ray from a rifle that turns 28 degrees up meets a glass that is 59 degrees up
-## only at its bottom edge, and the reticle sat low whatever the hand did.
+## VR aim: ray from barrel tip along barrel -Z. A gun on a pivot, a rifle or a short one alike, tells the game its TRAVEL instead (MountAim): a ray from a gun that turns 28 degrees up meets a glass that is 59 degrees up
+## only at its bottom edge, and one of a pair, standing at the picture's side, only in its bottom corner.
 func _update_aim(libretro: Libretro) -> void:
-	if is_mounted() and mount_lever:
+	if is_mounted():
 		var turn := mount_turn()
 		var at := MountAim.picture(turn.x, turn.y, MOUNT_YAW_LIMIT, MOUNT_PITCH_LIMIT)
 		_set_aim(libretro, at.x, at.y, false)
