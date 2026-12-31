@@ -1028,6 +1028,27 @@ across, and a cabinet has dozens of them, each a draw call, in a room that may h
 the bay and the rims added 28). Re-bake every `gen_arcade_*` after touching the helper. What is left is draw calls, not triangles:
 merging the small parts of a panel is the next lever, and nobody has measured the room of twenty on a Quest.
 
+### The insides of a shut cabinet (2026-12-30)
+
+A cabinet draws nothing of what is inside it while every door, tray and lift-off panel is shut (`ArcadeInsides`, one a machine,
+made by `RetroSystemModelArcadeCabinet`: the generated Morphing ones and the ones built from a model alike). Nothing is listed:
+**a part is hidden only if, from its outermost points, 48 ways out are ALL stopped by the shell** (`sealed`, on a worker), so the
+VGA cord that comes out through a New Net City's back stays, and a new mod needs nothing. See-through materials stop nothing; the
+floor under the cabinet does.
+
+- **It is hidden at the rendering server (`instance_set_visible`), never by `visible`**, which saves, snap zones and `ShadowMerge` read.
+- Back at once when a hinge or drawer signals or a cover drops; within 0.25 s for what has no signal (a door posed by a save, the
+  cabinet carried, a head put through the shell). Hidden again a second after all is still and shut. A hidden part that moves is drawn by itself.
+- A hinge with a throw under 30 degrees (the main switch's rocker) is not a door. The log says which part keeps a cabinet open.
+- A cabinet's own shadow proxy is never hidden: it stands within the walls and its shadow falls outside.
+- `form_changed` starts it over. Meshes the caches do not know are read back one surface a frame.
+- **A test that asks the server must give each mesh a `custom_aabb`**: the headless server has no mesh bounds.
+
+`arcade_insides_tests`; `DevTools/perf/cabinet_insides_probe` (windowed, `--model=`) photographs the shut cabinet from 96 places with
+each part a color of its own and fails on a hidden part that
+shows more than 100 pixels of 490,000. What does show is seams a pixel wide round panels (27-82 pixels at most), and on the Aero City
+one small opening under the deck where a bit of the board bay is seen in 1 picture of 96: the dark wall behind it is seen instead. Figures: performance.md. Headset and Quest OWED.
+
 ## Buttons (2026-10-24)
 
 A button on the deck is the cap AND a flange of the same colour round it (`<name>Rim`, a short cone 22% wider than the cap, fixed): the

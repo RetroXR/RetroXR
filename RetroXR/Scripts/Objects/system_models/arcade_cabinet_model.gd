@@ -1069,10 +1069,17 @@ func _on_door_changed(open: bool) -> void:
 		_pointer_door.disabled = open
 
 
+## What is inside it is not drawn while it is shut (ArcadeInsides). None in a preview.
+func _watch_insides() -> void:
+	if is_inside_tree() and get_viewport() == get_tree().root and get_node_or_null("ArcadeInsides") == null:
+		form_changed.connect(ArcadeInsides.on(self).again)
+
+
 ## Called by RetroSystem once the cabinet is parented and built: the input node lives
 ## on the system (the model cannot add a sibling of itself from its own _ready), and
 ## the cabinet stays where it was put once it comes to rest.
 func attach_to_host(host: Node3D) -> void:
+	_watch_insides.call_deferred()
 	# The console's floating name tag has nowhere sensible to hang on a 1.8 m cabinet;
 	# the marquee is where a cabinet says what it is.
 	var tag := host.get_node_or_null("SystemNameLabel") as Node3D

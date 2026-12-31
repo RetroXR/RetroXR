@@ -11,9 +11,16 @@
 ## --short     the still picture only
 ## --turns     how many times the camera walks from one end of the rows to the other (the hand-over cost)
 ##
+## On a headset: export the preset "Quest transfer probe" with `run/main_scene.transferprobe` set to this scene for the
+## export only, put .mp4 files in its roms/arcade/media/video and the arguments in user://attract.cfg. A debug build
+## logs libVLC's own trace (tag VLC), which names the decoder it took.
+##
 ## Lines: `[attract_perf] opened`, `still`, `walking`: attract ms a frame on the main thread and its worst
 ## frame, videos decoding, the process's threads, CPU (cores busy) and memory. Exit 0, 2 on the safety timer.
 extends Node3D
+
+## A headset has no command line: the same arguments, one a line, deleted once read.
+const CFG := "user://attract.cfg"
 
 var _n := 30
 var _seconds := 5.0
@@ -34,7 +41,13 @@ class Host extends Node3D:
 
 func _ready() -> void:
 	_short = "--short" in OS.get_cmdline_user_args()
-	for a in OS.get_cmdline_user_args():
+	var args := OS.get_cmdline_user_args()
+	if args.is_empty() and FileAccess.file_exists(CFG):
+		args = FileAccess.get_file_as_string(CFG).split("\n", false)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(CFG))
+		_short = "--short" in args
+		print("[attract_perf] args from %s: %s" % [CFG, " ".join(args)])
+	for a in args:
 		var kv := a.trim_prefix("--").split("=")
 		if kv.size() != 2:
 			continue
@@ -149,8 +162,18 @@ func _say(what: String, r: Dictionary) -> void:
 		what, r["ms"], r["worst"], r["late"], r["frames"], r["decoding"], r["players"], r["threads"], r["cores"], r["mb"]])
 
 
-## The process's CPU seconds, threads and memory, read from outside (Windows).
+## The process's CPU seconds, threads and memory: from /proc, or on Windows read from outside.
 func _process_state() -> Dictionary:
+	if OS.get_name() in ["Android", "Linux"]:
+		var stat := "".join(_lines("/proc/self/stat"))
+		var f := stat.substr(stat.rfind(")") + 2).split(" ")
+		var rss := 0
+		var threads := 0
+		for line in _lines("/proc/self/status"):
+			if line.begins_with("VmRSS:"): rss = int(line.trim_prefix("VmRSS:"))
+			elif line.begins_with("Threads:"): threads = int(line.trim_prefix("Threads:"))
+		# utime + stime, in hundredths of a second.
+		return {"cpu": (int(f[11]) + int(f[12])) / 100.0 if f.size() > 12 else 0.0, "threads": threads, "mb": int(rss / 1024.0)}
 	var out: Array = []
 	# The parent of the shell is this process, whichever of the console wrapper and the game get_process_id names.
 	OS.execute("powershell", ["-NoProfile", "-Command",
@@ -160,3 +183,12 @@ func _process_state() -> Dictionary:
 	if w.size() < 3:
 		return {"cpu": 0.0, "threads": 0, "mb": 0}
 	return {"cpu": float(w[0]), "threads": int(w[1]), "mb": int(w[2])}
+
+
+## A /proc file says it is empty, so it is read a line at a time.
+func _lines(path: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	var f := FileAccess.open(path, FileAccess.READ)
+	while f != null and not f.eof_reached() and out.size() < 200:
+		out.append(f.get_line())
+	return out

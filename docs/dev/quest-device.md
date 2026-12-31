@@ -165,6 +165,7 @@ adb install -r probe.apk && adb logcat -c && adb logcat -s godot:* > probe.log &
 adb uninstall com.xenu.retroxr.ptprobe     # when done
 ```
 
+- **A folder adb makes in a probe's files dir cannot be read by the probe** (`drwxrws--- shell`, and the app is not in `ext_data_rw`): it lists as empty, with no error. `adb shell chmod -R 777` on that folder of the probe's fixes it (2026-12-30).
 - **Quote the preset name.** PowerShell's `Start-Process -ArgumentList` does not quote for
   you, so `Quest page turn probe` arrives as four arguments: Godot exports the preset named
   `Quest` into a file called `page` and fails with "Invalid filename".

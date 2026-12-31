@@ -551,7 +551,28 @@ Reported from a Quest 3: about 30 cabinets, and with half of them on the room br
 - No decoder setting is worth having: `--avcodec-threads=1` and `--avcodec-hw=none` were inside the noise at eight videos (one thread each saves 48 threads and no CPU).
 - Giving a player to a cabinet, or taking it away, is under 0.6 ms of the main thread now; the 10-20 ms are on a worker.
 - libVLC wrote its full trace (`-vv`) to logcat in RELEASE Android builds as well, once for each player. Debug builds only now.
-- OWED on a Quest: all of it, first the frame time with 0, 1, 3 and 8 videos (Options > "Attract Videos at Once") in one still view.
+- **Measured on a Quest 3 (2026-12-30, the videos alone, debug build, on the charger):** 30 cabinets on, 0.23 cores busy with none playing and 0.81 with three (0.2 of a core a video); 66 threads against 97; no frame over 20 ms.
+- **libVLC decodes on the CPU on a Quest too**: its log says `using video decoder module "avcodec"`, yuv420p, then a CPU scale to RGBA. The `mediacodec` modules are in `libvlc.so` and are not chosen. Asking for one (a `codec=` media option) has not been tried.
+- **Switching a cabinet on is 105-170 ms of a Quest's main thread (2-3 ms on a PC)**, 4.1 s for 30, with or without a video playing: `ArcadeAttract.load_media`, which looks for the game's files name by name. That game had a video and no title, wheel or cover, so every name was tried: the worst case. Not fixed.
+- OWED on a Quest: the frame time in a real room with 0, 1, 3 and 8 videos (Options > "Attract Videos at Once") in one still view.
+
+## The insides of a shut cabinet (2026-12-30)
+
+`ArcadeInsides` (arcade.md) hides what a shut cabinet's shell covers. One cabinet from the front, `cabinet_insides_probe` on a PC:
+
+| cabinet | draws before | after | triangles before | after |
+|---|---:|---:|---:|---:|
+| Morphing (generic) | 182 | 84 | 10,210 | 6,546 |
+| Morphing (Neo Geo) | 132 | 76 | 7,982 | 5,898 |
+| Morphing (laserdisc) | 143 | 55 | 6,492 | 2,930 |
+| New Net City | 97 | 43 | 32,765 | 8,086 |
+| Aero City | 104 | 42 | 60,535 | 6,098 |
+| Blast City | 109 | 73 | 63,507 | 31,557 |
+| NAOMI Universal | 93 | 50 | 29,351 | 7,316 |
+| AWSD | 49 | 27 | 9,478 | 5,578 |
+| TMNT | 75 | 60 | 26,548 | 10,976 |
+
+Asking costs 1-2 ms of the main thread once and 0.1-0.45 s of a worker, one cabinet at a time; then a look four times a second. Frame time on a Quest OWED.
 
 ## Whole-room profile with Tracy (Starlight Arcade autosave, 2026-11-04)
 
