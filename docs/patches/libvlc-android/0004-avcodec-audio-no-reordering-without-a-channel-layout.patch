@@ -1,0 +1,27 @@
+From 57a842b4fe16bc5218669741c2497f837cc6045e Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Fri, 1 Jan 2027 16:30:19 -0500
+Subject: [PATCH 4/5] avcodec: audio: no reordering without a channel layout
+
+b_extract kept what an earlier frame's layout had set. A stream whose channel count then changed to one with no layout
+was reordered through pi_extraction all the same, for every channel: with more than AOUT_CHAN_MAX of them it read past the
+table's end and used what was there as positions in the block.
+---
+ modules/codec/avcodec/audio.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/modules/codec/avcodec/audio.c b/modules/codec/avcodec/audio.c
+index d3748cc..62c9bb0 100644
+--- a/modules/codec/avcodec/audio.c
++++ b/modules/codec/avcodec/audio.c
+@@ -679,6 +679,7 @@ static void SetupOutputFormat( decoder_t *p_dec, bool b_trust )
+         msg_Warn( p_dec, "no channel layout found");
+         p_dec->fmt_out.audio.i_physical_channels = 0;
+         p_dec->fmt_out.audio.i_channels = channel_count;
++        p_sys->b_extract = false;
+     }
+ 
+     aout_FormatPrepare( &p_dec->fmt_out.audio );
+-- 
+2.53.0
+

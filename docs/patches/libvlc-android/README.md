@@ -12,8 +12,14 @@ script fetches everything and builds it.
   that says which part of it has anything on it. `extensions/vlc-godot/src/SurfaceVideo.cpp` is the other end.
 - `0003-mediacodec-decode-AV1`: libVLC 3's MediaCodec module has no AV1 in its list, so it always decoded in software. One
   line: a Quest 3 has `c2.qti.av1.decoder`, and what has none still falls to software.
+- `0004-avcodec-audio-no-reordering-...`: a crash of libVLC's, still in its master branch (2027-01-01). AAC that is damaged, or
+  says so in its own stream, can turn into 29 channels with no layout in the middle of a track; libVLC went on reordering
+  them through a table of 9 (`aout_ChannelExtract`, a player's report).
+- `0005-avcodec-audio-room-for-every-channel-...`: VLC's own fix from its 3.0.x branch: sound with a layout of more than 9 channels
+  wrote past the end of a table on the stack. `ffmpeg -f lavfi -i anullsrc=cl=22.2 -t 4 -c:a wavpack wide.mka` makes such a file, and
+  the stock libVLC of the Windows build (3.0.23) crashes on it too.
 - `libvlcjni-no-fontconfig.patch`: built without fontconfig, whose configuration the prebuilt library looks for in a
   folder of VideoLAN's build machine. Without its fonts no text subtitle was ever drawn; Android's own font list is
   used instead.
 
-The first and the third are worth sending to VideoLAN. The second is RetroXR's own arrangement: libVLC 4 has an API for this.
+The first, the third and the fourth are worth sending to VideoLAN. The second is RetroXR's own arrangement: libVLC 4 has an API for this.
