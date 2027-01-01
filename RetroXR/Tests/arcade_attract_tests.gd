@@ -1484,6 +1484,25 @@ func _group_fail() -> void:
 	_ok(sys.attracting and not sys.is_powered_on, "fail: a core that refuses the game puts it back too")
 	await _clear()
 
+	# The core threw in the middle of the game: the cabinet goes off, says so, and shows the game again.
+	sys = await _attracting_cabinet()
+	_ok(sys._libretro.has_signal("core_failed") and sys._libretro.is_connected("core_failed", sys._on_core_failed),
+		"fail: the machine hears of a core that failed")
+	sys.attract_first_use(&"coin")
+	_ok(sys.is_powered_on and not sys.attracting, "fail: (the game is being played)")
+	sys._on_core_failed("SEGA 3D: Max polygon limit exceeded")
+	_ok(sys.attracting and not sys.is_powered_on, "fail: a core that fails in play puts it back too")
+	var card := sys._machine_toast()
+	_ok(card != null and card.visible, "fail: and the cabinet says why")
+	sys._on_core_failed("again")
+	_ok(sys.attracting, "fail: word of it coming twice changes nothing")
+	await _clear()
+	_ok(RetroSystem.core_failed_detail("SEGA 3D: Max polygon limit exceeded").begins_with("SEGA 3D: Max polygon limit exceeded\n"),
+		"fail: the card carries the core's own words")
+	var long_detail := RetroSystem.core_failed_detail("word ".repeat(200) + "x".repeat(200))
+	_ok(long_detail.count("\n") == 3 and Array(long_detail.split("\n")).all(func(l: String) -> bool: return l.length() <= 52),
+		"fail: a long message still fits the card")
+
 	# Control: with the option off nothing attracts, so a refusal leaves a dark cabinet as it always did.
 	AppPrefs.arcade_attract_mode = false
 	sys = await _cabinet_with_board()

@@ -591,6 +591,9 @@ func _ready() -> void:
 		_libretro.core_shutdown.connect(_on_core_shutdown)
 	else:
 		print("[RetroSystem] this libretro-godot build has no core_shutdown signal: a core that quits leaves the machine on")
+	# A library built before the signal closes the app on such an error.
+	if _libretro.has_signal("core_failed"):
+		_libretro.connect("core_failed", _on_core_failed)
 	# The core's lamps (RETRO_ENVIRONMENT_GET_LED_INTERFACE) to the model's: the Amigas'
 	# DRIVE lamp. A library older than the signal has none.
 	if _libretro.has_signal("led_state"):
@@ -4634,6 +4637,41 @@ func _on_core_shutdown() -> void:
 	print("[RetroSystem] the core asked to quit (powered=%s, machine switches off with it=%s)" % [is_powered_on, opts])
 	if opts and is_powered_on:
 		power_off()
+
+
+## The running core threw an error it cannot go on from (MAME on a game it does not fully emulate: "SEGA 3D: Max
+## polygon limit exceeded"). libretro-godot has stopped it already and the other machines run on; this one goes off as
+## at its button, a game played together stops for everybody in it, and the player is told in the core's words.
+func _on_core_failed(message: String) -> void:
+	push_error("[RetroSystem] %s: core %s failed while running '%s' (powered=%s): %s"
+		% [name, _resolve_core(), rom_path, is_powered_on, message])
+	if not is_powered_on:
+		return
+	var toast := _machine_toast()
+	if NetworkManager.netplay_running() and NetworkManager.netplay_covers(self):
+		NetworkManager.netplay_stop("the emulator failed: %s" % message)
+	power_off()
+	if toast != null:
+		toast.show_notice(_display_name(), "The emulator stopped", core_failed_detail(message),
+			AchievementToast.ACCENT_NOTICE)
+	_return_to_attract_if_idle()
+
+
+## The card's text for a core's error: its words in lines the card holds (52 characters), three at most.
+static func core_failed_detail(message: String) -> String:
+	var lines: Array[String] = [""]
+	for word: String in message.strip_edges().replace("\n", " ").split(" ", false):
+		word = word.left(52)
+		if lines[-1].is_empty():
+			lines[-1] = word
+		elif lines[-1].length() + 1 + word.length() <= 52:
+			lines[-1] += " " + word
+		elif lines.size() == 3:
+			lines[-1] = lines[-1].left(49) + "..."
+			break
+		else:
+			lines.append(word)
+	return "\n".join(lines) + "\nThe game hit something it cannot emulate."
 
 
 ## The run never started. Until this signal existed a refused load raised

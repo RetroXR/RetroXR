@@ -618,6 +618,10 @@ player's to supply; RetroXR does not download ROM sets. `DevTools/cores/arcade_l
 a romset) starts a set in the cabinet and prints the reason. Cadillacs & Dinosaurs (`dino.zip`) is the case that
 found it: **current MAME** wants `qsound.zip`; FinalBurn Neo has the QSound DSP built in and runs the same zip. `arcade`'s default core is FinalBurn Neo on desktop (2026-10-20: the most games that start at once; MAME runs more sets but wants its own romset version and device ROMs), so pin the core anyway with `--core=fbneo|mame`. The probe's `--audio` (with `--play` for a coin and START) prints the loudest bus peak: a silent attract screen reads -200 dB and is not a fault (dino on FBNeo: -200 dB until a coin and START, then -14 dB; Bubble Bobble and SF2 sound at once). Needs a windowed run and the probe's own camera: a 3D voice nobody listens to also reads silence.
 
+**A game that starts and then fails** (MAME throws on what it does not emulate: Daytona's polygon limit, Midnight Run's
+I/O register) switches its own cabinet off with MAME's message on it; the room goes on (architecture.md, "A core that
+throws").
+
 ## The title on the board
 
 A cartridge with no art prints its title with a `Label3D` (`GameLabel`) placed on the model's label face

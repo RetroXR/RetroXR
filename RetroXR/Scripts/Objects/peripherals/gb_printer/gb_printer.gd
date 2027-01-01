@@ -397,6 +397,10 @@ func _ensure_lib() -> bool:
 		return false
 	_lib.name = "PrinterLibretro"
 	add_child(_lib)
+	if _lib.has_signal("core_failed"):
+		_lib.connect("core_failed", func(message: String) -> void:
+			push_error("[GbPrinter] the core failed: %s" % message)
+			power_off())
 	return true
 
 

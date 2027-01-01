@@ -82,6 +82,35 @@ GDScript UI → Libretro Node (instance) → Wrapper (per-node) → Core + Handl
                                          Main thread (_process drains queue)
 ```
 
+### A core that throws (2027-01-01)
+
+A core says "I cannot go on" by throwing a C++ exception (MAME's `emu_fatalerror`: `SEGA 3D: Max polygon limit
+exceeded` in Daytona, an unknown SHARC register in Midnight Run). Nothing caught it, so the whole app closed, on a Quest
+and on a PC. It now costs that one machine: `Libretro.core_failed(message)`, `RetroSystem._on_core_failed` switches it
+off, shows the core's own words on it, stops a netplay session it is in, and a cabinet goes back to its attract. A throw
+during the load comes out of `content_load_failed`, as a refusal does.
+
+- **Every call into a core is guarded**: the entry points are `CoreCall`s (`CoreCall.hpp`, called as the functions they
+  are), and a callback the core handed over goes through `GuardCore("name", fn)`. Wrap a new one.
+- **A core that failed is never called again**, its teardown included: no `retro_unload_game`, no last save (the file
+  keeps the last periodic write, at most 10 s old), and its library, trampolines, handlers and render context are kept
+  until the app closes (`Wrapper::KeepFailedRun`), since its own threads may still run. So each failure costs the memory
+  of that game. The trampolines are disarmed: its threads find no machine.
+- **What is not caught**: a bad memory access, `abort()`, and a throw on a thread the core started itself. Those still
+  close the app.
+- **`CoreGuard.cpp` leaves without unwinding the core's frames, and must.** Core and extension each carry a C++ runtime.
+  An `__except` around a MinGW core ends the process after the first destructor (GCC resumes towards a handler of its
+  own, and has none). A plain `catch` on Linux aborts in `_Unwind_SetGR` wherever libgcc is linked in statically, which
+  ours is. So on Windows the filter `longjmp`s out, and on Linux and Android a frame written in assembly has a
+  personality that does, while the unwinder is still searching. The message is read through the Itanium ABI's layouts:
+  `catch (const std::exception&)` does not match another runtime's.
+- **Closing the app must not run a failed core's static destructors** (`DynLib_Abandon`): they aborted every quit after a
+  failure.
+- Checks: `tests/core_guard_test.cpp` (no Godot), and `DevTools/cores/core_failure_probe` with
+  `tests/throwing_core.cpp`, built with the compiler the real cores use (MinGW; an MSVC-only check passed while every
+  MinGW core still took the app down). Judge it by the exit code too. A hardware-rendered core failing, and the two MAME
+  games themselves, are OWED.
+
 ### Heap pointer tagging (Android)
 `RegisterTypes.cpp` turns off Android's native heap pointer tagging when the extension
 loads (`mallopt(M_BIONIC_SET_HEAP_TAGGING_LEVEL, M_HEAP_TAGGING_LEVEL_NONE)`, API 31+).

@@ -369,6 +369,10 @@ func _ensure_lib() -> bool:
 		return false
 	_lib.name = "PocketStationLibretro"
 	add_child(_lib)
+	if _lib.has_signal("core_failed"):
+		_lib.connect("core_failed", func(message: String) -> void:
+			push_error("[PocketStation] the core failed: %s" % message)
+			power_off())
 	_lib.connect("options_ready", _on_options_ready)
 	return true
 

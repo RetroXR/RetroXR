@@ -481,6 +481,8 @@ assembleDebug assembleRelease` in `extensions/qr-scanner-android/`, then copy
 - **A mesh that shows a game or a video is offered to `ScreenLayer`** (`offer_wearing`), or on a Quest it is drawn in the
   1.25x room and is soft beside every other screen (performance.md "Screens on layers of their own").
 - Android heap pointer tagging is switched off at extension load (`RegisterTypes.cpp`).
+- **A core that throws costs its own machine, not the app** (`core_failed`; architecture.md "A core that throws"). A new call
+  into a core, or to a callback it handed over, goes through `CoreCall` / `GuardCore`; a failed core is never called again.
 - GDScript side: `Scenes/BootScene.tscn` is the main scene on every platform and defers
   into `SceneManager.boot_room()`; `Scripts/Objects/systems/system.gd` is the per-machine
   controller with a child `Libretro` node (`system.tscn` `unique_id=-294967286`, signed).

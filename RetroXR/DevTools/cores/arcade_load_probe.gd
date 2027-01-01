@@ -67,6 +67,7 @@ func _ready() -> void:
 	sys.model_id = model_id
 	sys.systemid = systemid
 	sys.freeze = true
+	sys.attract_override = ArcadeAttract.OVERRIDE_OFF # or power_on only shows the game's video, and no core runs
 	if not core.is_empty():
 		sys.core_name = core
 	add_child(sys)
@@ -161,5 +162,6 @@ func _ready() -> void:
 		get_tree().quit(0)
 		return
 	await get_tree().create_timer(60.0).timeout
-	print("[probe] still running after 60 s: the game started")
+	var frames := int(lib.call("GetFrameCount"))
+	print("[probe] still running after 60 s, %d frames: %s" % [frames, "the game started" if frames > 0 else "NO CORE RAN"])
 	get_tree().quit(0)
