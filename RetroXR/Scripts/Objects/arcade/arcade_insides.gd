@@ -64,6 +64,7 @@ var _asking := false
 var _reading := false
 var _done := false
 var _said_open := ""
+var _said_strange := ""
 var _join: ArcadeJoin           # what is left in the picture, drawn in a few pieces
 
 
@@ -210,7 +211,7 @@ func _process(delta: float) -> void:
 		if open != _said_open:
 			_said_open = open
 			if not open.is_empty():
-				print("[Arcade] %s stands open (%s): its insides are drawn" % [_cabinet.name, open])
+				print("[Arcade] %s stands open (%s): its insides are drawn" % [ScreenLayer.whose(_cabinet, _cabinet.name), open])
 		if open.is_empty():
 			_asking = true
 			_working = get_instance_id()
@@ -222,7 +223,7 @@ func _process(delta: float) -> void:
 ## Everything back in the picture, and the wait begins again.
 func _open(why: String) -> void:
 	if not _hidden.is_empty():
-		print("[Arcade] %s: its insides are drawn again (%s)" % [_cabinet.name, why])
+		print("[Arcade] %s: its insides are drawn again (%s)" % [ScreenLayer.whose(_cabinet, _cabinet.name), why])
 	_show_all()
 	_join.part()
 	_job += 1
@@ -439,6 +440,7 @@ static func _answered(me: int, job: int, shut: Array[int], walls: Array, asked: 
 	it._count_in = COUNT_SEC
 	var to_me := it._cabinet.global_transform.affine_inverse()
 	var before := it._hidden.size()
+	var strange := PackedStringArray()
 	it._show_all()
 	for id in it._join.joined():
 		if shut.has(id):
@@ -449,6 +451,8 @@ static func _answered(me: int, job: int, shut: Array[int], walls: Array, asked: 
 		if g != null and g.is_inside_tree():
 			it._hidden[id] = to_me * _middle(g)
 			var with := it._moves_with(g)
+			if with == g and not g is VerletRope:
+				strange.append("%s of %s" % [g.name, g.get_parent().name])
 			if with != null:
 				var root := with.get_instance_id()
 				if not it._loose.has(root):
@@ -459,7 +463,13 @@ static func _answered(me: int, job: int, shut: Array[int], walls: Array, asked: 
 	it._count = it._within().size()
 	if it._hidden.size() != before:
 		print("[Arcade] %s is shut: %d of %d parts in it are out of sight and not drawn (%.1f ms, %.0f on a worker)" % [
-			it._cabinet.name, it._hidden.size(), asked, took / 1000.0, worked / 1000.0])
+			ScreenLayer.whose(it._cabinet, it._cabinet.name), it._hidden.size(), asked, took / 1000.0, worked / 1000.0])
+	# Not of the cabinet's model and in no body: a game's screen was lost to one of these (ScreenLayer's hole).
+	var said := ", ".join(strange)
+	if said != it._said_strange:
+		it._said_strange = said
+		if not said.is_empty():
+			print("[Arcade] %s: also out of sight, not of its own model: %s" % [ScreenLayer.whose(it._cabinet, it._cabinet.name), said])
 	it._join.ask(it._within())
 
 

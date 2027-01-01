@@ -243,6 +243,7 @@ func _setting() -> void:
 	out.mesh.mesh = QuadMesh.new()
 	out.showing = func() -> bool: return true
 	_ok(not ScreenLayer._wants(out), "setting/one that has left the room does not")
+	_ok(not ScreenLayer._why_not(out).is_empty(), "setting/and the log can say why")
 	out.mesh.free()
 	QualityManager.screen_buffer_scale = 0.0
 	_ok(not ScreenLayer._wants(tv), "setting/off leaves the screens in the room")
@@ -344,6 +345,13 @@ func _debug_rows(node: ScreenLayer, slot: ScreenLayer.Slot, model: RetroSystemMo
 	machine.free()
 
 
+func _checked(node: ScreenLayer) -> void:
+	node._check_holes()
+	var until := Time.get_ticks_msec() + 5000
+	while node._checking and Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+
+
 ## A layer made again at another size takes over only once it has been drawn, so the glass is never empty.
 func _made_again(node: ScreenLayer, was: ScreenLayer.Slot, model: RetroSystemModelHandheld) -> void:
 	add_child(node)
@@ -373,6 +381,16 @@ func _made_again(node: ScreenLayer, was: ScreenLayer.Slot, model: RetroSystemMod
 		node._follow(now, eye, [])
 	_ok(node._slots.has(was) and was.hole.visible and not now.hole.visible, "again/the old one is on show until the new one is drawn")
 	_ok(ScreenLayer.report(screen).begins_with("464"), "again/which the menu still names")
+	was.hole.mesh = BoxMesh.new()
+	was.hole.custom_aabb = AABB(Vector3.ONE * -0.5, Vector3.ONE)
+	await _checked(node)
+	_ok(was.gone_msec == 0, "gone/a hole that is drawn is not reported")
+	RenderingServer.instance_set_visible(was.hole.get_instance(), false)
+	await _checked(node)
+	_ok(was.hole.visible and was.gone_msec > 0, "gone/one hidden at the server is, though its node says visible")
+	RenderingServer.instance_set_visible(was.hole.get_instance(), true)
+	await _checked(node)
+	_ok(was.gone_msec == 0, "gone/and that it is back")
 	node._follow(now, eye, [])
 	_ok(ScreenLayer.report(screen).begins_with("656"), "again/then it names the new one")
 	_ok(node._slots == [now] and now.hole.visible and now.before == null and was.hole.is_queued_for_deletion(), "again/and then gives way")

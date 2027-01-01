@@ -54,6 +54,8 @@ const LONGEST_SIDE := 2048
 ## a script the first autoloads need, and left MenuTheme half loaded (screen_layer_tests).
 const GLASS_PRIORITY := -100
 const LOOK_S := 0.25
+## How often the server is asked whether it still draws each hole. What hides one tells the server, not the node (ArcadeInsides).
+const CHECK_S := 1.0
 ## A screen resized since its layer was made gets a new one past this much.
 const RESIZED := 1.25
 ## Each step nearer is this much, and so are the picture's pixels; a step below 0 is one farther off.
@@ -116,6 +118,8 @@ static var _rounds := {}
 
 var _slots: Array[Slot] = []
 var _since_look := LOOK_S
+var _since_check := 0.0
+var _checking := false
 var _said := ""
 
 
@@ -145,6 +149,8 @@ class Slot:
 	var before: Slot
 	## Made at the one size of a game being played.
 	var played := false
+	## When its hole was found hidden (msec), 0 while it is drawn.
+	var gone_msec := 0
 	var mesh_was: Mesh
 	var box: AABB
 	var view: SubViewport
@@ -432,7 +438,7 @@ func _init() -> void:
 
 func _exit_tree() -> void:
 	for s in _slots.duplicate():
-		_take_down(s, "")
+		_take_down(s, "the game closes")
 
 
 func _process(delta: float) -> void:
@@ -442,8 +448,9 @@ func _process(delta: float) -> void:
 			_take_down(s, "no headset view")
 		return
 	for s in _slots.duplicate():
-		if not is_instance_valid(s.layer) or not _wants(s.offer) or s.offer.mesh.mesh != s.mesh_was:
-			_take_down(s, "")
+		var why := _why_down(s)
+		if not why.is_empty():
+			_take_down(s, why)
 		elif s.density != QualityManager.screen_buffer_scale:
 			_take_down(s, "the player changed its size")
 			_since_look = LOOK_S
@@ -453,22 +460,82 @@ func _process(delta: float) -> void:
 		_choose(eye)
 	if _slots.is_empty():
 		return
+	_since_check += delta
+	if _since_check >= CHECK_S:
+		_since_check = 0.0
+		_check_holes()
 	var views := views_of(get_viewport())
 	for s in _slots.duplicate():
 		_follow(s, eye, views)
 
 
 static func _wants(o: Offer) -> bool:
-	if not is_instance_valid(o.mesh) or not o.mesh.is_inside_tree() or not o.mesh.is_visible_in_tree() or o.mesh.mesh == null:
-		return false
+	return _why_not(o).is_empty()
+
+
+## Why this screen can have no layer now, "" when it can.
+static func _why_not(o: Offer) -> String:
+	if not is_instance_valid(o.mesh) or not o.mesh.is_inside_tree() or o.mesh.mesh == null:
+		return "the screen is gone"
+	if not o.mesh.is_visible_in_tree():
+		return "the screen is hidden"
 	if o.mesh.get_viewport() != o.mesh.get_tree().root:
-		return false
+		return "the screen left the room"
 	if QualityManager.screen_buffer_scale <= 0.0:
-		return false
+		return "the player switched layers off"
 	if not (o.showing.is_valid() and o.showing.call()):
-		return false
+		return "no picture on it"
 	var mat := o.mesh.get_active_material(0)
-	return mat != null and same_for_both_eyes(mat)
+	return "" if mat != null and same_for_both_eyes(mat) else "each eye sees its own picture"
+
+
+static func _why_down(s: Slot) -> String:
+	if not is_instance_valid(s.layer):
+		return "its layer is gone"
+	var why := _why_not(s.offer)
+	return "its glass was changed" if why.is_empty() and s.offer.mesh.mesh != s.mesh_was else why
+
+
+## Asks the server whether it draws each hole. On a worker: the server has a thread of its own, and waiting for its answer cost the
+## main one 1 to 5.9 ms on a Quest.
+func _check_holes() -> void:
+	if _checking:
+		return
+	var holes := {}
+	var scenario := RID()
+	for s in _slots:
+		if is_instance_valid(s.hole) and s.hole.visible and s.hole.mesh != null:
+			holes[s.hole.get_instance_id()] = AABB(s.hole.global_transform * s.hole.get_aabb().get_center(), Vector3.ZERO).grow(0.005)
+			scenario = s.hole.get_world_3d().scenario
+	if holes.is_empty():
+		return
+	_checking = true
+	var me := get_instance_id()
+	BackgroundTask.start(func() -> void:
+		var drawn := {}
+		for id: int in holes:
+			drawn[id] = RenderingServer.instances_cull_aabb(holes[id], scenario).has(id)
+		ScreenLayer._checked.call_deferred(me, drawn), true, "screen holes")
+
+
+static func _checked(me: int, drawn: Dictionary) -> void:
+	var it := instance_from_id(me) as ScreenLayer
+	if it == null:
+		return
+	it._checking = false
+	for s in it._slots:
+		if is_instance_valid(s.hole) and drawn.has(s.hole.get_instance_id()):
+			it._note_hole(s, drawn[s.hole.get_instance_id()])
+
+
+## A hole the server does not draw is a screen with no picture, whatever its node says: said once as it goes, and once it is back.
+func _note_hole(s: Slot, drawn: bool) -> void:
+	if not drawn and s.gone_msec == 0:
+		s.gone_msec = Time.get_ticks_msec()
+		push_warning("[ScreenLayer] %s has NO PICTURE: something hid the hole its layer shows through" % _who(s.offer))
+	elif drawn and s.gone_msec != 0:
+		print("[ScreenLayer] %s has its picture again, after %.1f s" % [_who(s.offer), (Time.get_ticks_msec() - s.gone_msec) / 1000.0])
+		s.gone_msec = 0
 
 
 func _choose(eye: Camera3D) -> void:
@@ -652,7 +719,7 @@ func _put_up(o: Offer, eye: Camera3D, before: Slot = null) -> void:
 		return
 	s.hole = hole_over(s.mesh_was)
 	s.cut = s.hole.get_surface_override_material(0) as ShaderMaterial
-	add_child(s.hole)
+	add_child(s.hole, true)
 	_slots.append(s)
 	print("[ScreenLayer] %s %s: %d x %d px for %.0f x %.0f mm from %.0f cm, %d of %d, %.1f ms%s" % [_who(o),
 		"up" if before == null else "made again", s.view.size.x, s.view.size.y, size.x * 1000.0, size.y * 1000.0,
@@ -694,7 +761,8 @@ func _take_down(s: Slot, why: String) -> void:
 		s.offer.mesh.layers = s.offer.layers
 	s.offer.layers = 0
 	_free(s)
-	print("[ScreenLayer] %s down%s" % [_who(s.offer), "" if why.is_empty() else ": " + why])
+	print("[ScreenLayer] %s down: %s%s" % [_who(s.offer), why, "" if s.gone_msec == 0 else
+		" (it had had no picture for %.1f s)" % ((Time.get_ticks_msec() - s.gone_msec) / 1000.0)])
 
 
 func _free(s: Slot) -> void:
@@ -712,6 +780,9 @@ func _follow(s: Slot, eye: Camera3D, views: Array) -> void:
 	if s.drawn == SETTLE_FRAMES:
 		s.hole.visible = true
 		if s.before != null:
+			if s.before.gone_msec != 0:
+				print("[ScreenLayer] %s has its picture again with a new layer, after %.1f s" % [
+					_who(s.offer), (Time.get_ticks_msec() - s.before.gone_msec) / 1000.0])
 			_slots.erase(s.before)
 			_free(s.before)
 			s.before = null
@@ -800,9 +871,12 @@ static func _who(o: Offer) -> String:
 	if not is_instance_valid(o.mesh):
 		return "a freed screen"
 	var owner_node := o.mesh.owner if o.mesh.owner != null else o.mesh.get_parent()
-	var who := String(owner_node.name) if owner_node != null else String(o.mesh.name)
-	# Thirty cabinets have a screen of the same name: whose, and with which game.
-	var n: Node = o.mesh
+	return whose(o.mesh, String(owner_node.name) if owner_node != null else String(o.mesh.name))
+
+
+## `who`, a part of a machine, as a log names it: thirty cabinets have parts of the same name. Whose, and with which game.
+static func whose(part: Node, who: String) -> String:
+	var n: Node = part
 	while n != null and not n.has_method(&"get_libretro_node"):    # a RetroSystem; named here it loads in a circle
 		n = n.get_parent()
 	return who if n == null else "%s of %s (%s)" % [who, n.name, String(n.get("rom_path")).get_file()]

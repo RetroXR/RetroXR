@@ -1070,6 +1070,11 @@ seconds. An Aero City and a Blast City (bulging tubes) had it, the Morphing one 
 (`ScreenLayer.META_HOLE`, set in `hole_over`) and is left out. `arcade_insides_tests` box; on a Quest 3 `attract_room_probe --stand
 --model=xenu.aerocity:cabinet`: 608 of 860 frames with no picture without it, none with.
 
+**What the log says of it**: `[ScreenLayer] Screen of <machine> (<rom>) has NO PICTURE: something hid the hole…` (the server is asked once a
+second, `_check_holes`, as a node hidden there still says visible; on a worker, since waiting for the server cost the main thread up to
+5.9 ms on a Quest), how long it lasted once it is back, a reason on every `down:`, and
+`[Arcade] … also out of sight, not of its own model: <names>` for what a cabinet hides that is neither its own nor in a body.
+
 ### A shut cabinet is drawn joined (2026-12-31)
 
 On a headset (the mobile renderer) what is left of a shut, still cabinet is drawn as a few meshes (`ArcadeJoin`, asked by
