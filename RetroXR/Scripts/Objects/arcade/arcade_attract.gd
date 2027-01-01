@@ -13,7 +13,7 @@
 ## fast PC's core and more of a Quest's, so a room has `video_cap()` of them and no more (`plan`):
 ##   - the screens the player can see first, the nearest and the most looked at of them (`weight`), read through
 ##     the real projection of each eye;
-##   - what is left over goes to cabinets out of view but within hearing (`MAX_AUDIO`), up to `heard_cap()`,
+##   - what is left over goes to cabinets out of view but within hearing (`MAX_AUDIO`), up to `HEARD`,
 ##     for their sound; every other cabinet holds its still;
 ##   - a screen in view uploads a frame, one out of view does not.
 ## A cabinet has a player only while it holds one of those places (and LINGER_MSEC after, paused, for a head
@@ -46,8 +46,7 @@ const VIDEO_VOLUME := 70
 ## video_cap() where the player wants no limit (AppPrefs.ATTRACT_NO_LIMIT): more than any room holds.
 const NO_CAP := 1 << 20
 ## How many of the videos may be cabinets that are only heard.
-const HEARD_DESKTOP := 4
-const HEARD_ANDROID := 1
+const HEARD := 4
 ## A screen off to the side counts as farther than it is, by this much of its distance at 90 degrees from the gaze.
 const GAZE_PULL := 1.5
 ## A cabinet that plays keeps its place this far past the player's own limit (AppPrefs.arcade_attract_range), metres: one at
@@ -55,6 +54,9 @@ const GAZE_PULL := 1.5
 const RANGE_SLACK := 0.5
 ## A cabinet that plays counts as this much of its distance, so two alike do not take turns.
 const KEEP_PLAYING := 0.8
+## A cabinet that plays loses its place only once it has been without one this long on end: somebody at a game leans and
+## glances about, and the cabinets beside it must not stop and start with that.
+const HOLD_MSEC := 1500
 ## A cabinet must be wanted this long before a player is opened for it (a turning head sweeps over many).
 const SETTLE_MSEC := 300
 ## A paused player is kept this long for a head that turns back, and never more of them than play.
@@ -104,6 +106,8 @@ static var decoders_override: int = -1
 static var ask_covered := true
 
 static var _rank_msec: int = -100000
+## The limits last written to the log.
+static var _limits_said := ""
 ## What the player looks through, read once a frame for every cabinet.
 static var _views_frame: int = -1
 static var _views_now: Array = []
@@ -126,6 +130,7 @@ var _sound_only := false         # its picture is not decoded
 var _coming: Dictionary = {}
 var _wanted_msec: int = 0
 var _paused_msec: int = 0
+var _lost_msec: int = 0          # since when it plays without a place of its own (keep_places)
 ## The last picture of the video: what shows while it is opened again to loop, or paused with no still.
 var _last_frame: Texture2D = null
 var _emitter: SpatialAudioEmitter = null
@@ -267,6 +272,32 @@ static func plan(weights: PackedFloat32Array, in_view: Array, silent: Array, cap
 	return out
 
 
+## Which cabinets have a place once those that `hold` one keep it for HOLD_MSEC after the plan gave it away. `lost[i]` is since
+## when `i` has been without (0: it is not), written here; `may_stay[i]` is false for one that is to stop at once. `cap` still
+## stands: what the plan chose last waits for the place.
+static func keep_places(planned: PackedInt32Array, weights: PackedFloat32Array, hold: Array, may_stay: Array, lost: PackedInt64Array, now: int, cap: int) -> PackedInt32Array:
+	var kept_w := PackedFloat32Array()
+	var kept_idx := PackedInt32Array()
+	for i in weights.size():
+		if planned.has(i) or not hold[i] or not may_stay[i]:
+			lost[i] = 0
+			continue
+		if lost[i] == 0:
+			lost[i] = now
+		if now - lost[i] < HOLD_MSEC:
+			kept_w.append(weights[i])
+			kept_idx.append(i)
+	var out := planned.duplicate()
+	for k in range(out.size() - 1, -1, -1):
+		if out.size() + kept_idx.size() <= cap:
+			break
+		if not hold[out[k]]:
+			out.remove_at(k)
+	for k in pick_budget(kept_w, cap - out.size()):
+		out.append(kept_idx[k])
+	return out
+
+
 ## How far a cabinet counts as being when the places are given out: its distance, more the farther it is from the
 ## middle of the gaze (`facing`: the cosine of that angle), and less while it plays.
 static func weight(distance: float, facing: float, playing: bool) -> float:
@@ -297,10 +328,6 @@ static func decoders() -> int:
 	if decoders_override >= 0:
 		return decoders_override
 	return DECODERS_ANDROID if OS.has_feature("android") else NO_CAP
-
-
-static func heard_cap() -> int:
-	return HEARD_ANDROID if OS.has_feature("android") else HEARD_DESKTOP
 
 
 ## Can this build play a video at all? libVLC is the one backend (vlc-godot), and it is not built
@@ -738,6 +765,9 @@ static func _rank_room(tree: SceneTree) -> void:
 	var weights := PackedFloat32Array()
 	var seen: Array = []
 	var silent: Array = []
+	var hold: Array = []
+	var may_stay: Array = []
+	var lost := PackedInt64Array()
 	for m in members:
 		var a := m as ArcadeAttract
 		var d := a.distance_to(listener)
@@ -748,16 +778,24 @@ static func _rank_room(tree: SceneTree) -> void:
 		weights.append(weight(d, a._facing() if a._in_view else 1.0, a._playing))
 		seen.append(a._in_view)
 		silent.append(not a._has_video or not near or audio_tier(d, a._tier == Tier.SILENT) == Tier.SILENT)
+		hold.append(a._playing or not a._coming.is_empty())
+		may_stay.append(a._has_video and near)
+		lost.append(a._lost_msec)
 	var cap := video_cap()
+	var limits := "%d videos at once, within %d m (-1 = no limit)" % [-1 if cap == NO_CAP else cap, AppPrefs.arcade_attract_range]
+	if limits != _limits_said:
+		_limits_said = limits
+		print("[Attract] the room plays %s" % limits)
 	# Asked only when there are not places for all of them: with places left over a covered one plays as well.
 	var covered: Array = []
 	if ask_covered and seen.count(true) > cap:
 		for i in members.size():
 			covered.append(seen[i] and (members[i] as ArcadeAttract)._is_covered())
-	var allowed := plan(weights, seen, silent, cap, heard_cap(), covered)
+	var allowed := keep_places(plan(weights, seen, silent, cap, HEARD, covered), weights, hold, may_stay, lost, now, cap)
 	var paused: Array[ArcadeAttract] = []
 	for i in members.size():
 		var a := members[i] as ArcadeAttract
+		a._lost_msec = lost[i]
 		a.apply_rank(allowed.has(i), dists[i])
 		if a._vlc != null and not a._playing:
 			paused.append(a)

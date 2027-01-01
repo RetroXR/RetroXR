@@ -377,6 +377,27 @@ func _group_rules() -> void:
 	var behind_room := ArcadeAttract.plan(d7, v7, s7, 5, 1, [true, false, false, false, false, false, false])
 	_ok(behind_room == PackedInt32Array([1, 2, 3, 0, 4]), "rules: but plays where there is a place left, before one only heard (%s)" % str(behind_room))
 	_ok(ArcadeAttract.plan(d7, v7, s7, 0, 1).is_empty(), "rules: with no places at all, none plays, heard or seen")
+	# A place is not lost to a glance: 0, 1 and 2 play, the plan would have 0, 1 and 3, then 2 again.
+	var w4 := PackedFloat32Array([1.0, 2.0, 3.0, 2.5])
+	var playing4: Array = [true, true, true, false]
+	var stay4: Array = [true, true, true, true]
+	var lost4 := PackedInt64Array([0, 0, 0, 0])
+	var hold_ms := ArcadeAttract.HOLD_MSEC
+	_ok(ArcadeAttract.keep_places(PackedInt32Array([0, 1, 3]), w4, playing4, stay4, lost4, 1000, 3) == PackedInt32Array([0, 1, 2])
+		and lost4[2] == 1000, "rules: one that plays keeps its place at first, and the next one waits")
+	ArcadeAttract.keep_places(PackedInt32Array([0, 1, 2]), w4, playing4, stay4, lost4, 2000, 3)
+	_ok(lost4[2] == 0, "rules: with its place back the wait begins anew")
+	ArcadeAttract.keep_places(PackedInt32Array([0, 1, 3]), w4, playing4, stay4, lost4, 3000, 3)
+	_ok(ArcadeAttract.keep_places(PackedInt32Array([0, 1, 3]), w4, playing4, stay4, lost4, 2999 + hold_ms, 3) == PackedInt32Array([0, 1, 2])
+		and ArcadeAttract.keep_places(PackedInt32Array([0, 1, 3]), w4, playing4, stay4, lost4, 3000 + hold_ms, 3) == PackedInt32Array([0, 1, 3]),
+		"rules: and it is over once the other has been ahead for the whole of it")
+	lost4.fill(0)
+	_ok(ArcadeAttract.keep_places(PackedInt32Array([0, 1, 3]), w4, playing4, stay4, lost4, 1000, 4) == PackedInt32Array([0, 1, 3, 2]), "rules: with room for both, both play")
+	lost4.fill(0)
+	_ok(ArcadeAttract.keep_places(PackedInt32Array([0]), w4, playing4, stay4, lost4, 1000, 1) == PackedInt32Array([0]), "rules: a limit turned down counts at once")
+	lost4.fill(0)
+	_ok(ArcadeAttract.keep_places(PackedInt32Array([0, 1]), w4, playing4, [true, true, false, true], lost4, 1000, 3) == PackedInt32Array([0, 1]),
+		"rules: so does walking out of its range")
 	# In view and past hearing: seen, so it plays (silently).
 	var far_seen := ArcadeAttract.plan(PackedFloat32Array([30.0]), [true], [true], 16, 4)
 	_ok(far_seen == PackedInt32Array([0]), "rules: a far screen that is in view still plays")
@@ -469,14 +490,17 @@ func _workers_done() -> void:
 	push_warning("[attract] a worker was still busy after 10 s")
 
 
-## Rank the room now, twice: a cabinet must be wanted for a moment before a player is opened for it.
+## Rank the room now as if time went by between: one that plays is without a place for a while before it stops, and a cabinet
+## is wanted for a moment before a player is opened for it.
 func _rank_now() -> void:
-	for i in 2:
+	for i in 3:
 		ArcadeAttract._rank_msec = -100000
 		ArcadeAttract._rank_room(get_tree())
 		for a in get_tree().get_nodes_in_group(ArcadeAttract.GROUP):
 			if (a as ArcadeAttract)._wanted_msec > 0:
 				(a as ArcadeAttract)._wanted_msec -= ArcadeAttract.SETTLE_MSEC
+			if (a as ArcadeAttract)._lost_msec > 0:
+				(a as ArcadeAttract)._lost_msec -= ArcadeAttract.HOLD_MSEC
 	await _workers_done()
 
 
@@ -609,6 +633,12 @@ func _group_players() -> void:
 	# The far end of the row comes near.
 	cabs[5]._host.position.z = -0.5
 	cabs[4]._host.position.z = -0.6
+	var made_then := StubPlayer.made
+	for i in 3:
+		ArcadeAttract._rank_msec = -100000
+		ArcadeAttract._rank_room(get_tree())
+	_ok(_playing_now(cabs) == [0, 1] and StubPlayer.made == made_then and cabs[0]._lost_msec > 0,
+		"players: nobody stops for a cabinet that is nearer for a moment (%s)" % str(_playing_now(cabs)))
 	await _rank_now()
 	_ok(_playing_now(cabs) == [4, 5], "players: the places follow the player (%s)" % str(_playing_now(cabs)))
 	_ok(cabs[0]._vlc != null and (cabs[0]._vlc as StubPlayer).paused and StubPlayer.closed == 0,

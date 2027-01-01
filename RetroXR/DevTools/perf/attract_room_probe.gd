@@ -12,6 +12,8 @@
 ##                   a number with "p" after it is drawn part by part (ArcadeJoin off), the control leg of the joined ones
 ##                   and with "s" after it nobody asks what stands before a screen (ArcadeAttract.ask_covered off)
 ##                   and with "r" the room is not ranked at all while it measures
+##                   and with "t" the player's back is to them all: they play for their sound alone (ArcadeAttract.HEARD of them),
+##                   without a picture once --settle is past ArcadeAttract.LINGER_MSEC
 ##   --scripts       after the legs, what every script's frame costs (QualityManager's `profile_scripts`)
 ##   --heard         and the player turned away until a video plays for its sound alone, then back: when its picture returns
 ##   --close         and the player at the nearest glass: how often its headset layer is drawn, on each picture and on every frame
@@ -40,6 +42,7 @@ var _close := false
 var _wall := false
 var _turn := false
 var _no_rank := false
+var _away := false      # the last leg had the player's back to the cabinets
 var _cabinets: Array[RetroSystem] = []
 
 
@@ -118,7 +121,7 @@ func _run() -> void:
 		ArcadeJoin.enabled = not leg.ends_with("p")
 		ArcadeAttract.ask_covered = not leg.ends_with("s")
 		_no_rank = leg.ends_with("r")
-		await _measure(int(leg))
+		await _measure(int(leg), leg.ends_with("t"))
 	ArcadeAttract.ask_covered = true
 	_no_rank = false
 	if _scripts:
@@ -180,9 +183,15 @@ func _attracts() -> Array[ArcadeAttract]:
 	return out
 
 
-func _measure(cap: int) -> void:
+func _measure(cap: int, away := false) -> void:
 	ArcadeAttract.videos_override = cap
 	_level_the_player()
+	if away != _away:
+		_away = away
+		var cam := get_viewport().get_camera_3d()
+		var at := Transform3D(Basis.IDENTITY, cam.global_position)
+		var origin := cam.get_parent() as Node3D
+		origin.global_transform = at * Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO) * at.affine_inverse() * origin.global_transform
 	await get_tree().create_timer(_settle).timeout
 	print("[attractroom] leg %d begins" % cap)
 	var before := {}

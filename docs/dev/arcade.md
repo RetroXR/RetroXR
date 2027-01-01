@@ -943,7 +943,10 @@ A player's saved choice still wins: `prefs.json` keeps the value it was saved wi
 - **What it costs** (`ArcadeAttract.plan`, every 0.15 s for all attracting cabinets; nothing runs for a cabinet that is off or that the option does not apply to -- the node only exists once a cabinet has attracted).
   Reworked 2026-12-30: a Quest 3 player with ~30 cabinets reported that the room breaks down once half are on. **The room has `video_cap()` videos and no more**: Options > "Attract Videos at Once"
   (`AppPrefs.arcade_attract_videos`: a number the player types, as shipped 32 on a PC and 16 on a Quest, 0 = pictures only, `ATTRACT_NO_LIMIT` = its No Limit button), none of them farther off than "Attract Video Distance" (`arcade_attract_range`, 30 m as shipped, or no limit; seen or heard; one that plays keeps on for `RANGE_SLACK` 0.5 m more). The screens in view get them first, ranked by `weight` (distance, more the farther a
-  screen is from the middle of the gaze, less while it plays, so two alike do not take turns); what is left goes to cabinets out of view within hearing (`MAX_AUDIO` 15 m, `heard_cap()`: 4 PC, 1 Quest) for their sound; the rest show the title.
+  screen is from the middle of the gaze, less while it plays, so two alike do not take turns); what is left goes to cabinets out of view within hearing (`MAX_AUDIO` 15 m, `HEARD` 4) for their sound; the rest show the title.
+  - **A cabinet that plays keeps its place until it has been without one for `HOLD_MSEC` (1.5 s) on end** (`keep_places`, 2027-01-01), within the limit: the newcomer waits. A player's log
+    (Quest 3, beta.4, about 30 cabinets, never more than three videos at once) had the two cabinets beside the game being played stop and start some twenty times in one game: each lean put
+    another screen in view, and the place went at once. A limit turned down and a walk out of range still count at once. The log says the limits in force (`[Attract] the room plays ...`).
   - **With more screens in view than places, one with a wall or another cabinet before all of its glass comes after those in plain
     sight** (`_is_covered`: five rays, cast only then; 2026-12-31). It is ranked lower, never ruled out: with a place left it plays, so a
     window pane with a collider cannot switch a cabinet off.

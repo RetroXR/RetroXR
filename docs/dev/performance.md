@@ -627,7 +627,9 @@ Reported from a Quest 3: about 30 cabinets, and with half of them on the room br
       attract of those that play, `ArcadeInsides`' four looks a second, and the panels within `FarIdle.DISTANCE`, stepped every frame.
     - A release build is measured with its `user://attractroom.cfg` written through a debug build of the same key first (`run-as` refuses a
       release one) and the release installed over it.
-  - So a Quest's default is 16 (`AppPrefs.ATTRACT_VIDEOS_QUEST`), a PC's 32; the player can type more, or No Limit. Only cabinets in view, and one more that is heard, ever play.
+  - So a Quest's default is 16 (`AppPrefs.ATTRACT_VIDEOS_QUEST`), a PC's 32; the player can type more, or No Limit. Only cabinets in view, and four more that are heard, ever play.
+  - **Four heard and not one on a Quest** (2027-01-01; it was one while a video out of view was still decoded): with the player's back to 24 cabinets
+    (`--legs=1t,4t,1t,4t --settle=11`, debug build, on the charger) 0.75 and 0.78 cores with one, 0.79 and 0.79 with four, the GPU the same.
 
 ## Videos on a Quest's own decoder (2026-12-30)
 
