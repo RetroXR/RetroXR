@@ -67,7 +67,10 @@ takes `12:touch=x:y` (bottom-screen pixels) as well as buttons, `--options` dump
 
 The menu is in `firmware.bin` and runs on `bios7.bin`/`bios9.bin`, so the rows use
 `also_needs` (all-of) beside the any-of `boot_rom`. DS vs DSi is the player's core
-option and is never pinned. The DSi's first screen is the health warning; a touch
+option on a DS. A DSi or DSi XL (`RetroSystemModelDSi`) pins `melonds_console_mode=dsi` for its own run, and only when
+every file DSi mode opens is there (`DSI_FILES`: the core refuses the load rather than falling back); without them it runs
+as a DS and the power-on says which file is missing. At power-off the option goes back to what it was
+(`expansion-carts.md` §2j). Not run on a core yet. The DSi's first screen is the health warning; a touch
 reaches the DSi Menu, whose card-slot icon sits next to System Settings.
 
 Three traps found on a REAL data root that a fresh probe root hides:

@@ -31,6 +31,7 @@ static func all(core: String, systemid: String, rom_path: String,
 	out.merge(sonic_knuckles_lock_on(core, systemid, rom_path, expansions), true)
 	out.merge(jaguar_memory_track(core, systemid, expansions), true)
 	out.merge(saturn_cart(core, systemid, expansions), true)
+	out.merge(ds_slot2(core, systemid, expansions), true)
 	out.merge(saturn_mpeg_card(core, systemid, expansions), true)
 	out.merge(bios_pinned(core, systemid, rom_path), true)
 	out.merge(declared_frame_rate(core), true)
@@ -722,6 +723,27 @@ static func jaguar_memory_track(core: String, systemid: String, expansions: Arra
 	if systemid != "atarijaguar" or core != "virtualjaguar" or not expansions.has("jaguar_cd"):
 		return {}
 	return {"virtualjaguar_memory_track": "enabled" if expansions.has("jaguar_memory_track") else "disabled"}
+
+
+## The Paks for a DS's SLOT-2, by unit id, as melonDS DS's melonds_slot2_device names them (read at its source: the Rumble
+## Pak and the Memory Expansion Pak since 1.2.0). Read when the core starts, and ignored with a Game Boy Advance cartridge
+## in the slot or in DSi mode.
+const DS_SLOT2_DEVICES := {
+	"nds_rumble_pak": "rumble-pak",
+	"nds_memory_expansion_pak": "expansion-pak",
+}
+
+
+## Pinned only while a Pak is in. Not the both-ways shape of the Saturn's slot below: the core's other values are
+## hardware the room has no object for (the solar sensors, the Motion Pak), and with the slot empty they stay the
+## player's. RetroSystem puts back what the pin displaced at power-off.
+static func ds_slot2(core: String, systemid: String, expansions: Array) -> Dictionary:
+	if systemid != "nds" or core != "melondsds":
+		return {}
+	for id: Variant in expansions:
+		if DS_SLOT2_DEVICES.has(str(id)):
+			return {"melonds_slot2_device": DS_SLOT2_DEVICES[str(id)]}
+	return {}
 
 
 ## What is in the cartridge slot behind a Saturn's lid, by unit id, as each core

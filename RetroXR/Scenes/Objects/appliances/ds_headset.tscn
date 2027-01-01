@@ -1,0 +1,275 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/audio/ds_headset.gd" id="1_hs"]
+[ext_resource type="Script" path="res://Scripts/Objects/audio/headphones_body.gd" id="2_body"]
+[ext_resource type="Script" path="res://Scripts/Objects/cables/rca_plug.gd" id="3_rcaplug"]
+[ext_resource type="Script" path="res://Scripts/Objects/audio/headphones_plug.gd" id="4_hpplug"]
+[ext_resource type="PackedScene" path="res://Scenes/Objects/cables/trs_port.tscn" id="5_trsport"]
+[ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="6_pickhigh"]
+[ext_resource type="PackedScene" uid="uid://dh8grd7s3n8kg" path="res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn" id="7_snapgp"]
+[ext_resource type="ArrayMesh" path="res://Scenes/Objects/cables/trs_plug.res" id="8_trsplug"]
+
+[sub_resource type="PhysicsMaterial" id="PhysMat_plug"]
+bounce = 0.0
+friction = 0.8
+
+[sub_resource type="StandardMaterial3D" id="Mat_white"]
+albedo_color = Color(0.93, 0.93, 0.935, 1)
+roughness = 0.35
+metallic = 0
+
+[sub_resource type="StandardMaterial3D" id="Mat_black"]
+albedo_color = Color(0.09, 0.095, 0.1, 1)
+roughness = 0.45
+metallic = 0
+
+[sub_resource type="StandardMaterial3D" id="Mat_gray"]
+albedo_color = Color(0.64, 0.65, 0.66, 1)
+roughness = 0.55
+metallic = 0
+
+[sub_resource type="StandardMaterial3D" id="Mat_metal"]
+albedo_color = Color(0.84, 0.67, 0.36, 1)
+roughness = 0.25
+metallic = 0.9
+
+[sub_resource type="CylinderMesh" id="Mesh_speaker"]
+material = SubResource("Mat_white")
+top_radius = 0.0125
+bottom_radius = 0.0165
+height = 0.0115
+radial_segments = 24
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Mesh_grille"]
+material = SubResource("Mat_black")
+top_radius = 0.009
+bottom_radius = 0.009
+height = 0.0012
+radial_segments = 24
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Mesh_hub"]
+material = SubResource("Mat_white")
+top_radius = 0.0095
+bottom_radius = 0.0097
+height = 0.0034
+radial_segments = 24
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Mesh_boom"]
+material = SubResource("Mat_white")
+top_radius = 0.0016
+bottom_radius = 0.0026
+height = 0.062
+radial_segments = 24
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Mesh_tip"]
+material = SubResource("Mat_gray")
+top_radius = 0.0026
+bottom_radius = 0.0026
+height = 0.009
+radial_segments = 24
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Mesh_shaft"]
+material = SubResource("Mat_metal")
+top_radius = 0.00175
+bottom_radius = 0.00175
+height = 0.014
+radial_segments = 24
+rings = 1
+
+[sub_resource type="TorusMesh" id="Mesh_ring"]
+material = SubResource("Mat_white")
+inner_radius = 0.0268
+outer_radius = 0.0304
+rings = 32
+ring_segments = 8
+
+[sub_resource type="BoxMesh" id="Mesh_arm"]
+material = SubResource("Mat_white")
+size = Vector3(0.032, 0.009, 0.0036)
+
+[sub_resource type="BoxMesh" id="Mesh_plug"]
+material = SubResource("Mat_white")
+size = Vector3(0.007, 0.0138, 0.0232)
+
+[sub_resource type="BoxMesh" id="Mesh_tab"]
+material = SubResource("Mat_black")
+size = Vector3(0.0042, 0.005, 0.002)
+
+[sub_resource type="BoxShape3D" id="Shape_speaker"]
+size = Vector3(0.0395, 0.0608, 0.0165)
+
+[sub_resource type="BoxShape3D" id="Shape_boom"]
+size = Vector3(0.086, 0.009, 0.0065)
+
+[sub_resource type="BoxShape3D" id="Shape_plug"]
+size = Vector3(0.007, 0.0138, 0.0232)
+
+[sub_resource type="BoxShape3D" id="Shape_captive"]
+size = Vector3(0.004, 0.004, 0.004)
+
+; The Nintendo DS Headset, a stand-in (ds_headset.gd) at the size of RetroXR-models nintendo/ds/headset: a CompositeCable
+; whose captive end A sits in the headset's own hidden jack (Body/LineIn) and whose end B is a 3.5 mm plug. Body's frame
+; is the model's: +Z away from the ear, +Y up, the microphone along -X; the scene lays it on its speaker's inner face.
+[node name="DsHeadset" type="Node3D"]
+script = ExtResource("1_hs")
+
+[node name="Body" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0083, 0)
+collision_layer = 4
+collision_mask = 196613
+mass = 0.014
+linear_damp = 1.0
+angular_damp = 2.0
+freeze_mode = 1
+script = ExtResource("2_body")
+
+[node name="Model" type="Node3D" parent="Body"]
+
+[node name="Speaker" type="MeshInstance3D" parent="Body/Model"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, -0.00075)
+mesh = SubResource("Mesh_speaker")
+
+[node name="Grille" type="MeshInstance3D" parent="Body/Model"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, -0.0069)
+mesh = SubResource("Mesh_grille")
+
+[node name="EarRing" type="MeshInstance3D" parent="Body/Model"]
+transform = Transform3D(0.65, 0, 0, 0, 0, -1, 0, 1, 0, 0.0045, -0.0015, -0.0019)
+mesh = SubResource("Mesh_ring")
+
+[node name="Hub" type="MeshInstance3D" parent="Body/Model"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0.0066)
+mesh = SubResource("Mesh_hub")
+
+[node name="Arm" type="MeshInstance3D" parent="Body/Model"]
+transform = Transform3D(0.939693, -0.34202, 0, 0.34202, 0.939693, 0, 0, 0, 1, -0.0150351, -0.00547232, 0.0068)
+mesh = SubResource("Mesh_arm")
+
+[node name="Boom" type="MeshInstance3D" parent="Body/Model"]
+transform = Transform3D(-0.34202, -0.939693, 0, 0.939693, -0.34202, 0, 0, 0, 1, -0.0516831, -0.0188111, 0.0062)
+mesh = SubResource("Mesh_boom")
+
+[node name="Tip" type="MeshInstance3D" parent="Body/Model"]
+transform = Transform3D(-0.34202, -0.939693, 0, 0.939693, -0.34202, 0, 0, 0, 1, -0.0803437, -0.0292427, 0.0062)
+mesh = SubResource("Mesh_tip")
+
+[node name="MouthAnchor" type="Marker3D" parent="Body/Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0845723, -0.0307818, 0.0062)
+
+[node name="SpeakerShape" type="CollisionShape3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0045, -0.0015, 0)
+shape = SubResource("Shape_speaker")
+
+[node name="BoomShape" type="CollisionShape3D" parent="Body"]
+transform = Transform3D(0.939693, -0.34202, 0, 0.34202, 0.939693, 0, 0, 0, 1, -0.0460449, -0.016759, 0.0062)
+shape = SubResource("Shape_boom")
+
+[node name="PointerArea" type="StaticBody3D" parent="Body"]
+collision_layer = 1048576
+collision_mask = 0
+
+[node name="SpeakerShape" type="CollisionShape3D" parent="Body/PointerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0045, -0.0015, 0)
+shape = SubResource("Shape_speaker")
+
+[node name="BoomShape" type="CollisionShape3D" parent="Body/PointerArea"]
+transform = Transform3D(0.939693, -0.34202, 0, 0.34202, 0.939693, 0, 0, 0, 1, -0.0460449, -0.016759, 0.0062)
+shape = SubResource("Shape_boom")
+
+[node name="PickableHighlight" type="Node3D" parent="Body"]
+script = ExtResource("6_pickhigh")
+
+; The captive end's socket: an IN jack, hidden, where the cord leaves the speaker.
+[node name="LineIn" parent="Body" instance=ExtResource("5_trsport")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0.0169, -0.001, 0.0009)
+direction = 1
+
+; -- End A: captive, in the headset's own jack for good
+[node name="PlugA0" type="RigidBody3D" parent="."]
+collision_layer = 0
+collision_mask = 0
+mass = 0.01
+freeze_mode = 1
+script = ExtResource("3_rcaplug")
+connector = "trs_plug"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlugA0"]
+shape = SubResource("Shape_captive")
+
+[node name="PlugTip" type="MeshInstance3D" parent="PlugA0"]
+visible = false
+mesh = ExtResource("8_trsplug")
+
+[node name="SnapGrabPoint" parent="PlugA0" instance=ExtResource("7_snapgp")]
+transform = Transform3D(1, 0, 0, 0, -1, 0, 0, 0, -1, 0, 0, 0)
+
+; -- End B: the 3.5 mm plug. Its origin is the face that stops on the machine, its shaft +Z of that; the cord leaves the
+; back of its handle (CordExit's -Z). The handle hangs further under the shaft than over it: the real one's second
+; contact, a black tab beside the plug, is there.
+[node name="PlugB0" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.011, 0.3)
+collision_layer = 4
+collision_mask = 196613
+physics_material_override = SubResource("PhysMat_plug")
+mass = 0.006
+linear_damp = 5.0
+angular_damp = 8.0
+freeze_mode = 1
+script = ExtResource("4_hpplug")
+plug_glb = ""
+connector = "trs_plug"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlugB0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0032, -0.0116)
+shape = SubResource("Shape_plug")
+
+[node name="PlugTip" type="MeshInstance3D" parent="PlugB0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0032, -0.0116)
+mesh = SubResource("Mesh_plug")
+
+[node name="Shaft" type="MeshInstance3D" parent="PlugB0/PlugTip"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0.0032, 0.0186)
+mesh = SubResource("Mesh_shaft")
+
+[node name="Tab" type="MeshInstance3D" parent="PlugB0/PlugTip"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0035, 0.0118)
+mesh = SubResource("Mesh_tab")
+
+[node name="CordExit" type="Marker3D" parent="PlugB0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0032, -0.0234)
+
+[node name="PointerArea" type="StaticBody3D" parent="PlugB0"]
+collision_layer = 1048576
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlugB0/PointerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0032, -0.0116)
+shape = SubResource("Shape_plug")
+
+[node name="PickableHighlight" type="Node3D" parent="PlugB0"]
+script = ExtResource("6_pickhigh")
+
+[node name="SnapGrabPoint" parent="PlugB0" instance=ExtResource("7_snapgp")]
+transform = Transform3D(1, 0, 0, 0, -1, 0, 0, 0, -1, 0, 0, 0)
+
+; 34 x 30 mm = 1.02 m of cord (103 cm, published).
+[node name="VerletRope" type="VerletRope" parent="."]
+segment_count = 34
+segment_length = 0.03
+constraint_iterations = 8
+bend_stiffness = 0.12
+tube_radius = 0.0012
+tube_sides = 6
+smoothing = 2
+rope_color = Color(0.92, 0.92, 0.915, 1)
+surface_collision_mask = 7
+collision_radius = 0.0024
+self_collision = true
+end_align_stiffness = 0.7
+end_stiffness = 0.3
+end_stiff_segments = 2

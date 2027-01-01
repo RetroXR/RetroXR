@@ -1290,6 +1290,12 @@ func has_slot2() -> bool:
 	return false
 
 
+## Told when a cartridge-shaped unit has gone into the second slot (the Rumble Pak), or come out (null). A shell with a
+## dust cover there takes it out of the way.
+func slot2_unit_changed(_unit: RetroExpansion) -> void:
+	pass
+
+
 ## Reposition the roof-top-centred ExpansionSocket RetroSystem just built (see
 ## _build_expansion_hardware) to wherever this model's real port actually is.
 ## Default: leave it where the generic placement put it -- correct for every

@@ -1,0 +1,94 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/Objects/widgets/loose_stylus.gd" id="1_stylus"]
+[ext_resource type="Script" path="res://Scripts/Objects/highlights/pickable_highlight.gd" id="2_pickhigh"]
+
+; The DSi XL's big pen stylus (UTL-005), a stand-in at the size of RetroXR-models nintendo/ds/stylus: 129.3 mm long,
+; 10.1 across, its nib toward +Z and its head at the origin.
+
+[sub_resource type="StandardMaterial3D" id="Mat_body"]
+albedo_color = Color(0.2, 0.15, 0.13, 1)
+roughness = 0.4
+
+[sub_resource type="StandardMaterial3D" id="Mat_band"]
+albedo_color = Color(0.5, 0.42, 0.33, 1)
+roughness = 0.35
+metallic = 0.3
+
+[sub_resource type="CylinderMesh" id="Mesh_body"]
+material = SubResource("Mat_body")
+top_radius = 0.00505
+bottom_radius = 0.00505
+height = 0.108
+radial_segments = 20
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Mesh_cone"]
+material = SubResource("Mat_body")
+top_radius = 0.0012
+bottom_radius = 0.00505
+height = 0.0213
+radial_segments = 20
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Mesh_band"]
+material = SubResource("Mat_band")
+top_radius = 0.0052
+bottom_radius = 0.0052
+height = 0.003
+radial_segments = 20
+rings = 1
+
+[sub_resource type="CapsuleShape3D" id="Shape_body"]
+radius = 0.00505
+height = 0.1293
+
+[sub_resource type="CapsuleShape3D" id="Shape_pointer"]
+radius = 0.008
+height = 0.134
+
+[sub_resource type="PhysicsMaterial" id="PhysMat"]
+bounce = 0.05
+friction = 0.7
+
+[node name="DsStylus" type="RigidBody3D"]
+collision_layer = 4
+collision_mask = 196613
+mass = 0.014
+physics_material_override = SubResource("PhysMat")
+center_of_mass_mode = 1
+center_of_mass = Vector3(0, 0, 0.0646)
+inertia = Vector3(4e-05, 4e-05, 3.6e-07)
+angular_damp = 1.5
+continuous_cd = true
+freeze_mode = 1
+script = ExtResource("1_stylus")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0.06465)
+shape = SubResource("Shape_body")
+
+[node name="Model" type="Node3D" parent="."]
+
+[node name="Barrel" type="MeshInstance3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0.054)
+mesh = SubResource("Mesh_body")
+
+[node name="Cone" type="MeshInstance3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0.11865)
+mesh = SubResource("Mesh_cone")
+
+[node name="Band" type="MeshInstance3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0.0365)
+mesh = SubResource("Mesh_band")
+
+[node name="PickableHighlight" type="Node3D" parent="."]
+script = ExtResource("2_pickhigh")
+
+[node name="PointerArea" type="StaticBody3D" parent="."]
+collision_layer = 1048576
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PointerArea"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0.06465)
+shape = SubResource("Shape_pointer")

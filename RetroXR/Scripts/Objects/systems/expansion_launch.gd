@@ -213,6 +213,13 @@ func _note_silent_voice() -> void:
 		"description": "Its speech samples (E480.WAV and on) go in the o2em system folder, in \"voice\"."})
 
 
+## A DSi without its own system files runs as a DS (RetroSystemModelDSi), which is said.
+func _note_dsi_as_ds() -> void:
+	if _host.get_model() is RetroSystemModelDSi and not RetroSystemModelDSi.missing_files().is_empty():
+		launch_notices.append({"title": "Running as a Nintendo DS",
+			"description": "DSi mode needs %s.\nAdd it in OPTIONS > Cores > BIOS / Extras." % RetroSystemModelDSi.missing_files()[0]})
+
+
 ## The units in this stack whose firmware is not installed, as BiosBoot rows for
 ## the power-on verdict, which refuses with "BIOS required" naming the first.
 ##
@@ -290,6 +297,7 @@ func apply_expansion_launch() -> Dictionary:
 	launch_refusal = {}
 	launch_notices.clear()
 	_note_silent_voice()
+	_note_dsi_as_ds()
 	msx_disks_live = false
 	if is_msx():
 		_apply_msx()

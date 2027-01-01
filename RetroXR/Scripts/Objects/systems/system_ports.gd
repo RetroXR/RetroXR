@@ -1631,6 +1631,9 @@ func announce_port(lib_port: int) -> void:
 func on_rumble(port: int, weak: float, strong: float) -> void:
 	if port < 0 or port >= controllers.size():
 		return
+	if port == 0 and not _host.slot2_rumble(weak, strong):
+		weak = 0.0
+		strong = 0.0
 	var ctrl: Variant = controllers[port]
 	if ctrl and is_instance_valid(ctrl) and (ctrl as Object).has_method("set_rumble"):
 		ctrl.set_rumble(weak, strong)

@@ -50,7 +50,7 @@ static func has_kind(kind: String) -> bool:
 		"amiga_1010", "amiga_a501", "amiga_a520", "amiga_vga_adapter", "amiga1000_keyboard", "pc98_keyboard", "disk_ii",
 		"zx81_ram_pack", "zx_interface2", "cassette_recorder", "atari_1050", "atari_1010", "atari_sf354",
 		"sony_hbd50_interface", "sony_hbd50", "sony_sdc500", "amstrad_ddi1_interface", "amstrad_ddi1",
-		"uzenet_module",
+		"uzenet_module", "nds_rumble_pak", "nds_memory_expansion_pak",
 		"supervision_bend", "supervision_flat", "supervision_tvlink", "supervision_tvlink_adaptor", "mega_duck", "cdi_dvc", "x68000_keyboard", "fmtowns_keyboard"]
 
 
@@ -108,6 +108,8 @@ static func _builder(kind: String) -> UnitBody:
 			return AmstradDdi1Body.new()
 		"uzenet_module":
 			return UzeboxBody.new(kind)
+		"nds_rumble_pak", "nds_memory_expansion_pak":
+			return NdsPakBody.new(kind == "nds_rumble_pak")
 		"supervision_bend":
 			return SupervisionShellBody.new(false)
 		"supervision_flat":

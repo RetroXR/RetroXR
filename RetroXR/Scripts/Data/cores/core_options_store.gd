@@ -112,6 +112,15 @@ static func merge_values(root: String, core_name: String, forced: Dictionary) ->
 	return save_values(root, core_name, values)
 
 
+## Take keys out of the file, so the core starts on its own default for them. Returns true when the file was rewritten.
+static func erase_values(root: String, core_name: String, keys: Array) -> bool:
+	var values := load_values(root, core_name)
+	var changed := false
+	for key: Variant in keys:
+		changed = values.erase(str(key)) or changed
+	return changed and save_values(root, core_name, values)
+
+
 ## Write a set of keys ONCE, then never again for this core.
 ##
 ## The default-setting counterpart to merge_values, and deliberately not the

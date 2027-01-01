@@ -276,6 +276,25 @@ Classic NES Donkey Kong, seeded blank, boots; with `melonds_boot_mode=native` th
 home screen lists both ("Start GBA game."). The log line is
 `Loading subsystem 'gba' (id=...) with 3 file(s)`.
 
+**The Rumble Pak and the Memory Expansion Pak** (`nds_rumble_pak`, `nds_memory_expansion_pak`) go in the same slot. They are
+`ExpansionCatalog` units of `MOUNT_CARTRIDGE`, named in the row's `cart_slot_units`, so SLOT-2 takes them and the card slot
+does not; `needs_model` with `RetroSystemModelNDS.has_slot2` keeps the slot off a DSi. What the core is told is
+`melonds_slot2_device` (`rumble-pak`, `expansion-pak`; `ForcedCoreOptions.ds_slot2`), which it reads once at start and ignores
+with a GBA ROM in the slot or in DSi mode.
+
+- **Pinned only while a Pak is in, and put back at power-off.** The option's other values are hardware the room has no object
+  for (the solar sensors, the Motion Paks), so an empty slot leaves it to the player. `RetroSystem._DISPLACED_MACHINE` lists
+  the options that are one machine's alone; what a pin took is restored, and a key the file did NOT have is taken out again
+  (`CoreOptionsStore.erase_values`), or the next DS in the room would run with a Pak it has not got.
+- **Rumble** comes through the ordinary rumble interface on port 0. `slot2_rumble` shakes the Pak (`UnitShake`: the drawing
+  moves, never the body) and passes it on; once a Pak the run started with is pulled the hand gets nothing, though the core
+  goes on driving it.
+- A shell with a dust cover takes it out of the way in `slot2_unit_changed(unit)`; a shorter slot (the DS Lite's) needs the
+  Lite's own Paks, which are a mod's variants with a `connector` of their own.
+
+`ds_family_tests` (`paks/`, `restore/`, `rumble/`). Not run on a core yet: that a game finds either Pak is read at melonDS
+DS's source, not measured.
+
 ### 2j′. The 32X — a scanned shell, seated by its plug
 
 The 32X wears `imported-assets/consoles/sega_32x/sega32x.glb`: RetroXR-models'

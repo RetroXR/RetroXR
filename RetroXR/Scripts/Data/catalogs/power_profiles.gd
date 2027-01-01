@@ -160,6 +160,8 @@ const _ROWS := {
 	"game_boy_advance":         {"cells": "2 x AA", "brick": "agb_power_module"},
 	"game_boy_advance_sp_primitive": {"internal": true, "brick": "ags_ac_adapter"},
 	"nds_primitive":            {"internal": true, "brick": "ags_ac_adapter"},
+	"dsi_primitive":            {"internal": true, "brick": "wap_ac_adapter"},
+	"dsi_xl_primitive":         {"internal": true, "brick": "wap_ac_adapter"},
 	"n3ds_primitive":           {"internal": true, "brick": "wap_ac_adapter"},
 	"psp_primitive":            {"internal": true, "brick": "psp_ac_adapter"},
 	# Its battery is built in. No brick yet: the PCH-ZAC1's plug is the Vita's

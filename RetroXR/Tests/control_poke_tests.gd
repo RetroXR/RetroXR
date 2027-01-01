@@ -39,6 +39,8 @@ const HANDHELDS := {
 	"gba": "res://Scenes/Objects/system_models/game_boy_advance.tscn",
 	"gbasp": "res://Scenes/Objects/system_models/game_boy_advance_sp_primitive.tscn",
 	"nds": "res://Scenes/Objects/system_models/nds_primitive.tscn",
+	"dsi": "res://Scenes/Objects/system_models/dsi_primitive.tscn",
+	"dsixl": "res://Scenes/Objects/system_models/dsi_xl_primitive.tscn",
 	"n3ds": "res://Scenes/Objects/system_models/n3ds_primitive.tscn",
 	"psp": "res://Scenes/Objects/system_models/psp_primitive.tscn",
 	"psvita": "res://Scenes/Objects/system_models/psvita_primitive.tscn",
@@ -65,6 +67,9 @@ const SKIP := {
 	# PSButton is the C-Stick nub (the modeller reused a PlayStation name): a
 	# stick, pushed rather than pressed.
 	"n3ds": ["PowerButton3ds", "PSButton"],
+	# The DSi's round POWER key, the same way; ds_family_tests presses it.
+	"dsi": ["PowerButton"],
+	"dsixl": ["PowerButton"],
 	# POWER is a VRSlider's knob and EJECT the UMD latch's slider, both set up
 	# by RetroSystem's configure_* calls.
 	"psp": ["PowerButton", "EjectButton"],

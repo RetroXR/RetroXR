@@ -3783,6 +3783,17 @@
 		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
 		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
 	],
+	"token:ds_headset": [
+		"res://Scenes/Objects/appliances/ds_headset.tscn",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/Objects/cables/trs_plug.res",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://Shaders/cable.gdshader"
+	],
 	"token:ds_k_cord": [
 		"res://Scenes/Objects/cables/ds_k_cord.tscn",
 		"res://Scenes/Objects/cables/ds_k_plug.res",
@@ -3791,6 +3802,9 @@
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
 		"res://Scenes/Objects/cables/iec_c13_plug.res",
 		"res://Shaders/cable.gdshader"
+	],
+	"token:ds_stylus": [
+		"res://Scenes/Objects/peripherals/ds_stylus.tscn"
 	],
 	"token:dualshock4": [
 		"res://Scenes/Objects/controllers/playstation/dualshock4.tscn",
@@ -4085,6 +4099,12 @@
 		"res://Scenes/Objects/expansion.tscn"
 	],
 	"token:expansion:jumper_pak": [
+		"res://Scenes/Objects/expansion.tscn"
+	],
+	"token:expansion:nds_memory_expansion_pak": [
+		"res://Scenes/Objects/expansion.tscn"
+	],
+	"token:expansion:nds_rumble_pak": [
 		"res://Scenes/Objects/expansion.tscn"
 	],
 	"token:expansion:nintendo_64dd": [
@@ -6589,6 +6609,34 @@
 		"res://Scenes/Objects/system_models/nintendo_64/n64_av_port.tscn",
 		"res://Scenes/Objects/system_models/wii/wii_av_jack.tscn",
 		"res://Scenes/Objects/system_models/wii/wii_av_jack.res"
+	],
+	"token:model:nds:dsi_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/system_models/dsi_primitive.tscn",
+		"res://Scenes/Objects/cables/dsi_dc_port.tscn",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res"
+	],
+	"token:model:nds:dsi_xl_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/system_models/dsi_xl_primitive.tscn",
+		"res://Scenes/Objects/cables/dsi_dc_port.tscn",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res"
 	],
 	"token:model:nds:nds_primitive": [
 		"res://Scenes/Objects/system.tscn",

@@ -1,0 +1,320 @@
+[gd_scene format=3]
+
+; Written by Tools/gen/gen_dsi_primitives.py: change that, then run it.
+
+[ext_resource type="Script" path="res://Scripts/Objects/system_models/dsi_model.gd" id="1_model"]
+[ext_resource type="Script" path="res://Scripts/Objects/widgets/vr_hinge.gd" id="2_hinge"]
+[ext_resource type="Script" path="res://Scripts/Objects/widgets/vr_button.gd" id="3_button"]
+[ext_resource type="FontFile" path="res://fonts/SymbolsNerdFont-Regular.ttf" id="4_font"]
+[ext_resource type="PackedScene" path="res://Scenes/Objects/cables/dsi_dc_port.tscn" id="5_dcport"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_shell"]
+albedo_color = Color(0.9, 0.9, 0.89, 1)
+roughness = 0.5
+
+[sub_resource type="StandardMaterial3D" id="Mat_bezel"]
+albedo_color = Color(0.05, 0.05, 0.055, 1)
+roughness = 0.35
+
+[sub_resource type="StandardMaterial3D" id="Mat_key"]
+albedo_color = Color(0.78, 0.78, 0.78, 1)
+roughness = 0.5
+
+[sub_resource type="StandardMaterial3D" id="Mat_dark"]
+albedo_color = Color(0.03, 0.03, 0.04, 1)
+roughness = 0.6
+
+[sub_resource type="StandardMaterial3D" id="Mat_lens"]
+albedo_color = Color(0.02, 0.02, 0.03, 1)
+roughness = 0.1
+
+[sub_resource type="StandardMaterial3D" id="Mat_screen"]
+albedo_color = Color(0.05, 0.05, 0.06, 1)
+roughness = 0.3
+
+[sub_resource type="QuadMesh" id="Quad_screen"]
+size = Vector2(0.06604, 0.04953)
+
+[sub_resource type="QuadMesh" id="Quad_proxy"]
+size = Vector2(0.01, 0.01)
+
+[sub_resource type="BoxShape3D" id="Shape_hinge"]
+size = Vector3(0.06604, 0.024765, 0.02)
+
+[sub_resource type="BoxShape3D" id="Shape_touch"]
+size = Vector3(0.06604, 0.012, 0.04953)
+
+[sub_resource type="BoxMesh" id="Box_0"]
+size = Vector3(0.1366, 0.0113, 0.0749)
+
+[sub_resource type="BoxMesh" id="Box_1"]
+size = Vector3(0.1366, 0.00766, 0.0749)
+
+[sub_resource type="BoxMesh" id="Box_2"]
+size = Vector3(0.07404, 0.0008, 0.05753)
+
+[sub_resource type="CylinderMesh" id="Cyl_3"]
+top_radius = 0.0019
+bottom_radius = 0.0019
+height = 0.0006
+radial_segments = 20
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Cyl_4"]
+top_radius = 0.004
+bottom_radius = 0.004
+height = 0.0006
+radial_segments = 20
+rings = 1
+
+[sub_resource type="BoxMesh" id="Box_5"]
+size = Vector3(0.0178, 0.002, 0.005874)
+
+[sub_resource type="BoxMesh" id="Box_6"]
+size = Vector3(0.005874, 0.00196, 0.0178)
+
+[sub_resource type="CylinderMesh" id="Cyl_7"]
+top_radius = 0.0035
+bottom_radius = 0.0035
+height = 0.002
+radial_segments = 20
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Cyl_8"]
+top_radius = 0.0019
+bottom_radius = 0.0019
+height = 0.0014
+radial_segments = 20
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Cyl_9"]
+top_radius = 0.0021
+bottom_radius = 0.0021
+height = 0.0012
+radial_segments = 20
+rings = 1
+
+[sub_resource type="BoxMesh" id="Box_10"]
+size = Vector3(0.01855, 0.00525, 0.00625)
+
+[sub_resource type="BoxMesh" id="Box_11"]
+size = Vector3(0.038, 0.005, 0.004)
+
+[sub_resource type="BoxMesh" id="Box_12"]
+size = Vector3(0.002, 0.0058, 0.0265)
+
+[sub_resource type="CylinderMesh" id="Cyl_stylus"]
+top_radius = 0.0011
+bottom_radius = 0.0024
+height = 0.092
+radial_segments = 12
+rings = 1
+
+[sub_resource type="BoxShape3D" id="Shape_volume"]
+size = Vector3(0.005, 0.006, 0.00688)
+
+[sub_resource type="BoxMesh" id="Box_13"]
+size = Vector3(0.0018, 0.003, 0.00648)
+
+[node name="Primitive" type="Node3D"]
+script = ExtResource("1_model")
+
+[node name="HandheldBody" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+mesh = SubResource("Box_0")
+surface_material_override/0 = SubResource("Mat_shell")
+
+[node name="LidPivot" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.707107, -0.707107, 0, 0.707107, 0.707107, 0, 0.00565, -0.03745)
+
+[node name="Lid" type="MeshInstance3D" parent="LidPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.00383, -0.03745)
+mesh = SubResource("Box_1")
+surface_material_override/0 = SubResource("Mat_shell")
+
+[node name="TopBezel" type="MeshInstance3D" parent="LidPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0001, -0.04275)
+mesh = SubResource("Box_2")
+surface_material_override/0 = SubResource("Mat_bezel")
+
+[node name="InnerCamera" type="MeshInstance3D" parent="LidPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0001, -0.006)
+mesh = SubResource("Cyl_3")
+surface_material_override/0 = SubResource("Mat_lens")
+
+[node name="OuterCamera" type="MeshInstance3D" parent="LidPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.05, -0.00766, -0.05735)
+mesh = SubResource("Cyl_4")
+surface_material_override/0 = SubResource("Mat_lens")
+
+[node name="TopScreen" type="MeshInstance3D" parent="LidPivot"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0008, -0.04275)
+mesh = SubResource("Quad_screen")
+surface_material_override/0 = SubResource("Mat_screen")
+
+[node name="LidHinge" type="Area3D" parent="LidPivot" node_paths=PackedStringArray("target")]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0008, -0.0551325)
+collision_layer = 1048577
+script = ExtResource("2_hinge")
+target = NodePath("..")
+min_deg = 25.0
+engage_radius = 0.035
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="LidPivot/LidHinge"]
+shape = SubResource("Shape_hinge")
+
+[node name="HingeHint" type="Label3D" parent="LidPivot/LidHinge"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0283825, 0.004)
+visible = false
+pixel_size = 0.00029166666
+billboard = 1
+no_depth_test = true
+render_priority = 2
+outline_modulate = Color(0, 0, 0, 0.7)
+font = ExtResource("4_font")
+font_size = 96
+outline_size = 18
+
+[node name="BottomBezel" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.00575, 0.0058)
+mesh = SubResource("Box_2")
+surface_material_override/0 = SubResource("Mat_bezel")
+
+[node name="BottomScreen" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.00645, 0.0058)
+mesh = SubResource("Quad_screen")
+surface_material_override/0 = SubResource("Mat_screen")
+
+[node name="ProxyScreen" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.00645, 0.0058)
+visible = false
+mesh = SubResource("Quad_proxy")
+
+[node name="TouchScreen" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.00645, 0.0058)
+collision_layer = 1048577
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="TouchScreen"]
+shape = SubResource("Shape_touch")
+
+[node name="DpadBar1" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0515, 0.00625, -0.002)
+mesh = SubResource("Box_5")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="DpadBar2" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0515, 0.00625, -0.002)
+mesh = SubResource("Box_6")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="FaceButton1" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0595, 0.00595, -0.00465)
+mesh = SubResource("Cyl_7")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="FaceButton2" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.052, 0.00595, 0.00285)
+mesh = SubResource("Cyl_7")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="FaceButton3" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.052, 0.00595, -0.01215)
+mesh = SubResource("Cyl_7")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="FaceButton4" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0445, 0.00595, -0.00465)
+mesh = SubResource("Cyl_7")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="SelectButton" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0425, 0.00575, 0.028)
+mesh = SubResource("Cyl_8")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="StartButton" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0425, 0.00575, 0.0206)
+mesh = SubResource("Cyl_8")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="PowerButton" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0433, 0.00575, 0.028)
+mesh = SubResource("Cyl_9")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="ShoulderL" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.059625, -0.001025, -0.034925)
+mesh = SubResource("Box_10")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="ShoulderR" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.059625, -0.001025, -0.034925)
+mesh = SubResource("Box_10")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="CardSlotMouth" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.00195, -0.0355)
+mesh = SubResource("Box_11")
+surface_material_override/0 = SubResource("Mat_dark")
+
+[node name="CartSeat" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, -0.00195, -0.02975)
+gizmo_extents = 0.03
+
+[node name="SDCover" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0676, -0.00225, -0.01045)
+mesh = SubResource("Box_12")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="Stylus" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0.0238, -0.00205, 0.0084)
+mesh = SubResource("Cyl_stylus")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="StylusBay" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0683, -0.00205, 0.0084)
+
+[node name="VolumeDown" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0684, 3e-05, -0.01116)
+collision_layer = 1048577
+script = ExtResource("3_button")
+depress_axis = Vector3(1, 0, 0)
+trigger_radius = 0.008
+depress_depth = 0.0006
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="VolumeDown"]
+shape = SubResource("Shape_volume")
+
+[node name="ButtonMesh" type="MeshInstance3D" parent="VolumeDown"]
+mesh = SubResource("Box_13")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="VolumeUp" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0684, 3e-05, -0.01844)
+collision_layer = 1048577
+script = ExtResource("3_button")
+depress_axis = Vector3(1, 0, 0)
+trigger_radius = 0.008
+depress_depth = 0.0006
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="VolumeUp"]
+shape = SubResource("Shape_volume")
+
+[node name="ButtonMesh" type="MeshInstance3D" parent="VolumeUp"]
+mesh = SubResource("Box_13")
+surface_material_override/0 = SubResource("Mat_key")
+
+[node name="NamePlate" type="Label3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.03775)
+pixel_size = 0.00005
+text = "NINTENDO DSi"
+font_size = 64
+outline_size = 0
+modulate = Color(0.35, 0.35, 0.36, 1)
+
+[node name="Power Light" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0559, 0.00595, -0.0317)
+gizmo_extents = 0.01
+
+[node name="DcInPort" parent="." instance=ExtResource("5_dcport")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -0.0317, -0.0014, -0.03745)

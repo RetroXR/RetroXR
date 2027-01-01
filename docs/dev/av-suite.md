@@ -543,6 +543,8 @@ the ears are (`_ear_points`), how it sits on a head (`_worn_offset`) and what mo
 **`Earphones`** (`ngage_headset`, `ngage.md`) is two buds, a button and a cord in one of two fixed layouts, lying or worn;
 nothing in it hangs or swings. Its plug is 2.5 mm (`trs_2_5_plug`), a connector of its own: a model's `headphone_jack()`
 may carry `"connector"`, and `TrsPort.take()` makes the socket that one's before it is ready.
+**`DsHeadset`** (`ds_headset`) is the DS's: one speaker, so both channels play at the left ear, and a microphone on an arm
+(`microphones.md`).
 
 ### The 3.5 mm TRS to stereo RCA adapter (2026-11-17)
 

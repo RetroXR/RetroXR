@@ -96,6 +96,10 @@ Microphone Noise"), legacy melonDS (L2), and Nestopia and Mesen for the Famicom 
 libretro core hears a PS2 SingStar mic (LRPS2 has no USB microphone) or PSP Talkman
 (PPSSPP's libretro build reports no recording).
 
+**A headset with a microphone in the DS's headphone jack moves where it hears from.** `RetroSystem.microphone_position` asks
+what is on the jack (`SystemAvPorts.phones_sink`) for a `microphone_position` of its own, which the DS Headset (`DsHeadset`)
+answers with the end of its arm. The reader and the sound are the same either way (`ds_family_tests` `headset/`).
+
 **The DS listens the whole time, because a DS has no mic button.** melonDS DS gates its mic on
 L3 with a default of `hold`, and the DS model masks L3 (`nds_model.gd`
 `get_unsupported_button_mask`), so out of the box nothing could switch the mic on. The model

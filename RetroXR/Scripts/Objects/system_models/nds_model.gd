@@ -82,14 +82,18 @@ func _setup_power_light() -> void:
 	bm.size = _LED_SIZE
 	mi.mesh = bm
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = _LED_COLOR
+	mat.albedo_color = _led_color()
 	mat.emission_enabled = true
-	mat.emission = _LED_COLOR
+	mat.emission = _led_color()
 	mat.emission_energy_multiplier = 2.5
 	mi.set_surface_override_material(0, mat)
 	add_child(mi)
 	mi.global_position = marker.global_position
 	_led_on = mi
+
+
+func _led_color() -> Color:
+	return _LED_COLOR
 
 
 func _set_power_light(on: bool) -> void:
@@ -255,6 +259,11 @@ func _init() -> void:
 
 
 
+## SLOT-2, for a Game Boy Advance cartridge, the Rumble Pak or the Memory Expansion Pak (Slot2Catalog). The DSi has none.
+func has_slot2() -> bool:
+	return true
+
+
 ## The upper clamshell half (folds with the hinge); the top screen lens + its
 ## dark backing panel are handled by the base. Everything else = the base half.
 func _lid_mesh_names() -> PackedStringArray:
@@ -263,6 +272,7 @@ func _lid_mesh_names() -> PackedStringArray:
 
 ## The headphone jack, on the front edge of the base, right of centre. The shell
 ## puts it 51.8 mm out (RetroXR-models nintendo/nds, its HeadphonePort); the
-## stand-in's power key already stands at 36 % there, so it goes inboard of that.
+## stand-in's power key already stands at 36 % there, so it goes inboard of that,
+## clear of a cartridge or a Pak in SLOT-2.
 func headphone_jack() -> Dictionary:
-	return edge_jack(0.22)
+	return edge_jack(0.275)

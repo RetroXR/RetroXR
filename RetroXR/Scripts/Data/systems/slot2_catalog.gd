@@ -39,9 +39,10 @@
 ## content and which through an option is MsxMachine's to say, so its row names no core and no
 ## subsystem. `roms` is what a core other than blueMSX is handed: one cartridge, the first there
 ## is. `cart_slot_units` are the units that go in this slot and not in the main one (the disk
-## drive's interface), and `stops_machine` is for a slot whose cartridge the program runs from.
+## drive's interface, the DS's Rumble Pak and Memory Expansion Pak), and `stops_machine` is for a slot whose cartridge the program runs from.
 ## `needs_model`: the slot is there only on a model that has one (RetroSystemModel.has_slot2), as
-## the PC Tower stand-in has not.
+## the PC Tower stand-in has not, nor a DSi. `unit_unnamed`: a unit in this slot is no part of
+## what the machine is called (the nameplate would run out from behind a Pak).
 class_name Slot2Catalog
 extends RefCounted
 
@@ -51,6 +52,9 @@ const ROWS: Dictionary = {
 		"core": "melondsds",
 		"roms": ["host"],
 		"subsystem": {"ident": "gba", "roms": ["host", "slot2", "slot2_save"]},
+		"cart_slot_units": ["nds_rumble_pak", "nds_memory_expansion_pak"],
+		"needs_model": true,
+		"unit_unnamed": true,
 	},
 	"msx": {
 		"media": "msx",

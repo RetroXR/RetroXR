@@ -909,6 +909,12 @@ const _SP_PHONES_ADAPTER: Dictionary = {"kind": "peripheral",
 const _NGAGE_HEADSET: Dictionary = {"kind": "peripheral",
 	"label": "N-Gage Headset", "spawn": "ngage_headset"}
 
+## The DS's own headset (DsHeadset) and the big pen that came with the DSi XL (LooseStylus), on the DS's card.
+const _DS_ACCESSORIES: Array = [
+	{"kind": "peripheral", "label": "DS Headset", "spawn": "ds_headset"},
+	{"kind": "peripheral", "label": "DS Stylus", "spawn": "ds_stylus"},
+]
+
 ## Leads of machines whose core has no link port (UnwiredLinkCable): they plug in, and nothing passes.
 const _UNWIRED_LEADS: Dictionary = {
 	"ti_83": [{"kind": "peripheral", "label": "TI Link Cable", "spawn": "ti_link_cable"},
@@ -1333,6 +1339,8 @@ static func _items_for(systemid: String) -> Array:
 		items.append(_SP_PHONES_ADAPTER.duplicate())
 	if systemid == "symbian":
 		items.append(_NGAGE_HEADSET.duplicate())
+	if systemid == "nds":
+		items.append_array(_DS_ACCESSORIES.duplicate(true))
 	items.append_array((_UNWIRED_LEADS.get(systemid, []) as Array).duplicate(true))
 	if standins and not own.call(ConnectorScan.ROLE_CONTROLLER) \
 			and not _has_own_pad(systemid, rows, items + (_mod_peripherals.get(systemid, []) as Array)):

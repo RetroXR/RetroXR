@@ -695,6 +695,8 @@ func _display_name() -> String:
 	# What the player has actually built -- "Mega Drive + Mega-CD + 32X" -- so
 	# the nameplate says which machine this is while anything is bolted to it.
 	var ids := expansion_ids()
+	if get_slot2_unit() != null and bool((Slot2Catalog.ROWS.get(systemid, {}) as Dictionary).get("unit_unnamed", false)):
+		ids = ids.filter(func(id: String) -> bool: return id != get_slot2_unit().expansion_id)
 	if not ids.is_empty():
 		name_text = ExpansionCatalog.stack_label(name_text, ids)
 	return name_text
@@ -2758,8 +2760,11 @@ func power_off() -> void:
 ## Hand back what this machine's workaround pins took from the shared file, so a
 ## 64DD run does not decide how every other Nintendo 64 renders.
 func _restore_displaced_options() -> void:
-	if _displaced_options.is_empty() or _displaced_core.is_empty():
+	if _displaced_core.is_empty():
 		return
+	if not _displaced_absent.is_empty() and CoreOptionsStore.erase_values(_resolve_dir(), _displaced_core, _displaced_absent):
+		print("[RetroSystem] back to the core's own default: %s" % str(_displaced_absent))
+	_displaced_absent.clear()
 	if CoreOptionsStore.merge_values(_resolve_dir(), _displaced_core, _displaced_options):
 		print("[RetroSystem] restored displaced core options: %s" % str(_displaced_options))
 	_displaced_options.clear()
@@ -3851,6 +3856,11 @@ var _expansions: SystemExpansions = null
 ## is for the ones that describe a WORKAROUND.
 var _displaced_options: Dictionary = {}
 var _displaced_core := ""
+## The displaced keys the file did not have: taken out of it again, so the core is back on its own default.
+var _displaced_absent: Array[String] = []
+## Pins that are this machine's alone, of options that are otherwise the player's: a DSi's console mode, and the Pak in a
+## DS's SLOT-2. The next DS in the room runs on the same file.
+const _DISPLACED_MACHINE := ["melonds_slot2_device", "melonds_console_mode"]
 
 
 ## The helper itself, for the suites that test its gates directly.
@@ -4582,6 +4592,7 @@ func slot_b_save_path(core: String) -> String:
 
 func _apply_forced_core_options(dir: String, core: String) -> void:
 	var forced := all_forced_options(core)
+	_started_with_rumble_pak = str(forced.get("melonds_slot2_device", "")) == "rumble-pak"
 	if _has_lightgun() and ForcedCoreOptions.lightgun(core, true).is_empty():
 		print("[RetroSystem] a light gun is on a port but %s has no light-gun option to pin" % core)
 	if forced.is_empty():
@@ -4600,6 +4611,14 @@ func _apply_forced_core_options(dir: String, core: String) -> void:
 			_displaced_options[key] = saved.get(key, "TV (Composite)") if key == "reicast_cable_type" else saved.get(key)
 			if _displaced_options[key] == null:
 				_displaced_options.erase(key)
+	_displaced_absent.clear()
+	for key: String in _DISPLACED_MACHINE:
+		if forced.has(key):
+			var saved := CoreOptionsStore.load_values(dir, core)
+			if saved.has(key):
+				_displaced_options[key] = saved[key]
+			else:
+				_displaced_absent.append(key)
 
 	if CoreOptionsStore.merge_values(dir, core, forced):
 		print("[RetroSystem] forced core options applied: %s -> %s"
@@ -5326,6 +5345,10 @@ func microphone_position() -> Vector3:
 			var seated: Node3D = node.seated_microphone()
 			if seated != null:
 				return seated.microphone_position()
+	# A headset with a microphone, in the headphone jack (DsHeadset).
+	var headset := _av.phones_sink()
+	if headset != null and headset.has_method("microphone_position"):
+		return headset.microphone_position()
 	return global_position
 
 
@@ -5651,6 +5674,7 @@ func _on_slot2_inserted(cartridge: Node3D) -> void:
 		print("[RetroSystem] %s (%s): %s in slot 2" % [name, systemid, unit.expansion_id])
 		add_collision_exception_with(unit)
 		unit.bind_to_host(self)
+		_model.slot2_unit_changed(unit)
 		return
 	_slot2_cartridge = cartridge
 	print("[RetroSystem] %s (%s): slot 2 game in: %s" % [name, systemid, cartridge.get("rom_path")])
@@ -5674,6 +5698,8 @@ func _on_slot2_removed() -> void:
 			print("[RetroSystem] %s (%s): %s out of slot 2" % [name, systemid, unit.expansion_id])
 			remove_collision_exception_with(unit)
 			unit.unbind_from_host()
+			UnitShake.drive(unit, 0.0)
+		_model.slot2_unit_changed(null)
 		if is_powered_on and Slot2Catalog.stops_machine(systemid):
 			power_off()
 		return
@@ -5697,6 +5723,21 @@ func _lend_cart_collision(cartridge: Node3D, zone: Node3D) -> void:
 
 func get_slot2_unit() -> RetroExpansion:
 	return _slot2_unit if is_instance_valid(_slot2_unit) else null
+
+
+## The core's rumble, on its way to the hand: the Rumble Pak in the second slot is what shakes, so it is seen to. False
+## when the Pak this run started with has been pulled: the core goes on driving the one it was started with.
+func slot2_rumble(weak: float, strong: float) -> bool:
+	var unit := get_slot2_unit()
+	if unit != null and unit.expansion_id == RUMBLE_PAK_UNIT:
+		UnitShake.drive(unit, maxf(weak, strong))
+		return true
+	return not _started_with_rumble_pak
+
+
+const RUMBLE_PAK_UNIT := "nds_rumble_pak"
+## Whether the running core was started with the Rumble Pak in.
+var _started_with_rumble_pak := false
 
 
 func get_slot2_cartridge() -> Node3D:

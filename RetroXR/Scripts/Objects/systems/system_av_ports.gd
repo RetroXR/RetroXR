@@ -155,6 +155,11 @@ func phones_carry_sound() -> bool:
 		and (speaker_l >= 0 or speaker_r >= 0)
 
 
+## What this machine is heard through by its headphone jack, or null.
+func phones_sink() -> Node3D:
+	return audio_sink if phones_carry_sound() else null
+
+
 ## `audio` is the machine's own SystemAudio: a cord moving between sockets has to
 ## invalidate its gain cache (apply_feed), and nothing else outside the machine
 ## may reach it.

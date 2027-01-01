@@ -261,6 +261,12 @@ const _ROWS: Dictionary = {
 		"scene": _SCENES + "game_boy_advance_sp_primitive.tscn"},
 	"nds_primitive":        {"platform": "nds", "label": "DS", "handheld": true,
 		"scene": _SCENES + "nds_primitive.tscn"},
+	# The DSi and the DSi XL (RetroSystemModelDSi) at the sizes of nintendo/ds/console-dsi and console-dsi-xl: no SLOT-2,
+	# POWER under the pad, the WAP-002's socket. xenu.dsi and xenu.dsixl replace them.
+	"dsi_primitive":        {"platform": "nds", "label": "DSi", "handheld": true, "yields": true,
+		"scene": _SCENES + "dsi_primitive.tscn"},
+	"dsi_xl_primitive":     {"platform": "nds", "label": "DSi XL", "handheld": true, "yields": true,
+		"scene": _SCENES + "dsi_xl_primitive.tscn"},
 	"n3ds_primitive":       {"platform": "n3ds", "label": "3DS", "handheld": true,
 		"scene": _SCENES + "n3ds_primitive.tscn"},
 	"psp_primitive":        {"platform": "psp", "label": "PSP", "handheld": true,

@@ -154,6 +154,8 @@ func _dock() -> void:
 
 const PRIMITIVES := {
 	"nds": "res://Scenes/Objects/system_models/nds_primitive.tscn",
+	"dsi": "res://Scenes/Objects/system_models/dsi_primitive.tscn",
+	"dsixl": "res://Scenes/Objects/system_models/dsi_xl_primitive.tscn",
 	"n3ds": "res://Scenes/Objects/system_models/n3ds_primitive.tscn",
 }
 
@@ -221,8 +223,12 @@ func _primitives() -> void:
 		_ok(s != null, "prim/%s docks its stylus" % key)
 		if s != null:
 			var tip := model.to_local(s.poke_tool_tip())
-			_ok(tip.z > 0.02, "prim/%s: the tip is at the front" % key, str(tip))
 			var bay := model.get_node("StylusBay") as Node3D
+			# A DSi's silo runs in from its right side, the others' from the back.
+			if model is RetroSystemModelDSi:
+				_ok(tip.x < bay.position.x - 0.06, "prim/%s: the tip is at the silo's far end" % key, str(tip))
+			else:
+				_ok(tip.z > 0.02, "prim/%s: the tip is at the front" % key, str(tip))
 			_ok(s.global_position.distance_to(bay.global_position) < 0.05, "prim/%s: it lies by its bay" % key)
 			# The reach ball is round its head at the bay, not mid-stylus over the face buttons / d-pad.
 			var seat := model.to_local(s.captive_well.global_position)

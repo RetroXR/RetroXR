@@ -243,6 +243,9 @@ Pico pen's cord end went on down through the pad with the hand (`stylus_tests` `
 Both need a grip pose: with none (a camera-tracked hand, a desk) the tool points along the hand as before.
 `stylus_tests` (`turn/`, `hand/`, `finger/`); `DevTools/room/pencil_hand_probe` draws the hand at several holds.
 
+A stylus with no silo is a `LooseStylus` (`ds_stylus`, the DSi XL's big pen): a `Stylus` the room saves, where a console's own
+is rebuilt with the console.
+
 ## The wheel: a target that is ROLLED, not pressed (2026-12-13)
 
 `ControlPoke.scroller(node, axis, notch, margin)`: a fingertip on it (the margin is wider than the mesh, a finger is wider than a

@@ -821,6 +821,8 @@ const LEAD_SCENES := {
 	"headphones": "res://Scenes/Objects/appliances/headphones.tscn",
 	# The N-Gages', two earbuds on a 2.5 mm plug (Earphones).
 	"ngage_headset": "res://Scenes/Objects/appliances/ngage_headset.tscn",
+	# The DS Headset (DsHeadset), one ear and a microphone on a 3.5 mm plug.
+	"ds_headset": "res://Scenes/Objects/appliances/ds_headset.tscn",
 	"power_cord": POWER_CORD_SCENE,
 	"power_strip": POWER_STRIP_SCENE,
 	"travel_adapter": TRAVEL_ADAPTER_SCENE,
@@ -1096,6 +1098,8 @@ const PLAIN_SCENES := {
 	# Pose only, like the pack: which slot it is in is saved on the pad holding
 	# it, not here.
 	"dc_microphone": DC_MICROPHONE_SCENE,
+	# A stylus with no silo (LooseStylus). A console's own is built with the console and never saved.
+	"ds_stylus": "res://Scenes/Objects/peripherals/ds_stylus.tscn",
 	# A pose here; which card slot its plug is in is applied by _apply_references.
 	"gc_microphone": GC_MICROPHONE_SCENE,
 	# A pose here; which controller socket it is in is applied by
@@ -4053,6 +4057,7 @@ static func _save_kind_rows() -> Array:
 		# the bay belongs to. Its type is its size, which the cell answers for.
 		[BatteryCell, "", &"_battery_entry"],
 		[DcMicrophone, "dc_microphone"],
+		[LooseStylus, "ds_stylus"],
 		# The plug is on the cord rather than an entry of its own, so the stick
 		# records where it is seated.
 		[GcMicrophone, "gc_microphone", &"_gc_microphone_fields"],
