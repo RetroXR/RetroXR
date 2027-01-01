@@ -59,8 +59,8 @@ not the default, `;`-separated attributes (a letter and a value):
   a         two players take turns on ONE panel (an alternating game whose upright had a
             single set of controls: MAME's Cabinet DIP offers a cocktail, the upright one),
   m<in>     the monitor's class in inches where it is not the 25" default (19 before 1985),
-  v         the game reads a service / test switch (MAME's `<input service="yes">`: the TEST button
-            inside the coin door, which toggles the game's own operator menu),
+  v         the game reads a service / test switch (MAME's `<input service="yes">`, or a DIP switch named "Service Mode" or
+            "Test Mode", see SERVICE_DIPS: the TEST button inside the coin door, which toggles the game's own operator menu),
   b<class>  the game has a Timekeeper chip (a battery RAM and a clock) whose memory it checks and may reject (Silent Scope: BACKUP DATA ERROR): `bh` its default image is
             hand built or missing (baddump, nodump), `bg` a good dump, `bn` no image at all (docs/dev/arcade-backup-memory.md),
 Everything in `t`, `o`, `f` and `a` that MAME does not say is a choice made here from
@@ -408,6 +408,17 @@ def form_of(machine, parent, kinds, name_for_lists):
     return ""
 
 
+# A board's test and service modes are not always an `<input service="yes">`: Namco's System 12, 22 and 23 (Time Crisis,
+# Golgo 13), Pac-Man and some 4,400 more declare them as DIP switches named "Service Mode" and "Test Mode" (MAME's PORT_SERVICE is
+# one, toggled with F2), which -listxml lists as dipswitches and never flags as a service input.
+SERVICE_DIPS = ("Service Mode", "Test Mode")
+
+
+def reads_service_dip(machine):
+    """Whether the game has a DIP switch that is its test or service mode (see SERVICE_DIPS)."""
+    return any(d.get("name") in SERVICE_DIPS for d in machine.findall("dipswitch"))
+
+
 def profile_of(machine, parent):
     name = machine.get("name")
     family = machine.get("cloneof") or name
@@ -531,7 +542,7 @@ def profile_of(machine, parent):
         attrs.append("x" + shift_attr(SHIFTERS[family]))
     if alternating(machine if parent is None else parent, players) or alternating(machine, players):
         attrs.append("a")
-    if inp.get("service") == "yes":
+    if inp.get("service") == "yes" or reads_service_dip(machine):
         attrs.append("v")
     if machine.get("bclass"):
         attrs.append("b" + machine.get("bclass"))

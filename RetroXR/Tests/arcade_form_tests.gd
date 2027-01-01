@@ -1436,11 +1436,13 @@ func _desc(device: int, id: int, words: String, port: int = 0) -> Dictionary:
 
 
 func _group_service() -> void:
-	# What MAME says, in the table: the flag is `<input service="yes">`.
+	# What MAME says, in the table: the flag is `<input service="yes">`, or a DIP switch that is the game's test or service mode.
 	_ok(P.for_romset("sscope").has_service() and P.for_romset("sf2").has_service() and P.for_romset("sscope2").has_service(),
 		"service: Silent Scope and Street Fighter II read a service switch (MAME's `service`)")
-	_ok(not P.for_romset("timecris").has_service() and not P.for_romset("pacman").has_service() and not P.for_romset("zzz_homebrew").has_service(),
-		"service: Time Crisis and Pac-Man read none, and a game the table does not know is not said to")
+	_ok(P.for_romset("timecris").has_service() and P.for_romset("pacman").has_service() and P.for_romset("golgo13").has_service(),
+		"service: Time Crisis, Pac-Man and Golgo 13 have no service input but DIP switches named Service Mode and Test Mode: they have one")
+	_ok(not P.for_romset("vcop3").has_service() and not P.for_romset("zzz_homebrew").has_service(),
+		"service: Virtua Cop 3 has neither, and a game the table does not know is not said to")
 	# What the core calls it.
 	var K := ArcadeServiceKeys
 	var fbneo := [_desc(1, 2, "Coin"), _desc(1, 3, "Start"), _desc(1, 14, "Service"), _desc(1, 15, "Diagnostic"), _desc(1, 0, "Weak Kick")]
@@ -1493,14 +1495,18 @@ func _group_service() -> void:
 		for at: Vector3 in spots:
 			selector_ok = selector_ok and model.to_local(service.button(which).global_position).distance_to(at) > 0.06
 	_ok(selector_ok and spots.size() == 5, "service: the selector (left, down, up, right, enter) stands on the compartment's floor, apart from the walls, the door and each other")
-	# A game dresses them: there for Silent Scope, gone for Time Crisis, back for another.
+	# A game dresses them: there for Silent Scope and for Time Crisis (a Service Mode DIP), gone for Virtua Cop 3, back for another.
 	await _board(sys, "sscope")
 	_ok(service.is_enabled() and service.button(K.TEST).collision_layer != 0, "service: with Silent Scope in the bay they are there and can be aimed at")
 	await _pull(sys)
 	await _board(sys, "timecris")
+	_ok(service.is_enabled() and service.button(K.TEST).collision_layer != 0 and service.button(K.UP).collision_layer != 0,
+		"service: with Time Crisis in the bay (its test and service modes are DIP switches) they are there, the selector with them, and can be aimed at")
+	await _pull(sys)
+	await _board(sys, "vcop3")
 	_ok(not service.is_enabled() and service.button(K.TEST).collision_layer == 0 and service.button(K.SERVICE).collision_layer == 0
 			and service.button(K.UP).collision_layer == 0 and service.button(K.ENTER).collision_layer == 0,
-		"service: with Time Crisis in the bay (MAME reads none) they are gone, the selector with them, and cannot be aimed at")
+		"service: with Virtua Cop 3 in the bay (no service input, no service DIP) they are gone, the selector with them, and cannot be aimed at")
 	await _pull(sys)
 	await _board(sys, "sf2")
 	_ok(service.is_enabled(), "service: and back for the next game that reads one")

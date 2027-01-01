@@ -1116,8 +1116,8 @@ follows the game; the input is never filtered**, so a cap hidden by a wrong gues
   `ArcadeGameTable` (28,701 romsets / 1,328 profiles from MAME 0.289, 299 KB as one string constant; a profile is `p<players>c<coins>b<buttons>w<ways>:<kinds>`,
   kinds `joy twin stick paddle pedal gun touch dial ball btn other`, then since 2026-10-25 the attributes of the cabinet the game came in: `r` the
   monitor's rotation, `s` its screens, `g` its light guns, `t` its form, `o` a cockpit's roof, `f` a gun pedal, `a` one panel for alternating players,
-  `v` the game reads a service / test switch (MAME's `<input service="yes">`: 14,977 of the 28,701 romsets, Silent Scope and Street Fighter II among them,
-  Time Crisis and Pac-Man not), `m` the tube's class, and since 2026-10-26 `h` (a dial that is a steering wheel: Bad Lands), `n` (a stage's arrows when not four: DDR Solo's six) and `i` (which rhythm
+  `v` the game reads a service / test switch (MAME's `<input service="yes">`, or since 2026-12-31 a DIP switch named "Service Mode" or "Test Mode": 19,440 of the 28,739 romsets,
+  Silent Scope, Street Fighter II, Time Crisis and Pac-Man among them; the input alone was 14,977 of the 28,701 romsets), `m` the tube's class, and since 2026-10-26 `h` (a dial that is a steering wheel: Bad Lands), `n` (a stage's arrows when not four: DDR Solo's six) and `i` (which rhythm
   controller a `music` cabinet has: `ideck ipopn iguitar idrums itaiko iconga`); every clone tied to its parent (`sf2=sf2ua`, `sf2ce<sf2`); the lists and which of it is MAME's are in the
   script's docstring. `python Tools/arcade/gen_game_index.py mame0289.xml`, the XML from the release's `mame0289lx.zip`, checksum-verified against
   its SHA256SUMS). (2) The core's `SET_INPUT_DESCRIPTORS` through `Libretro.GetInputDescriptors()` (`[{port, device, index, id,
@@ -1506,7 +1506,10 @@ coin. They are VRButtons that stand up out of the compartment's floor as the pow
 hand or a laser reaches them from above once the door is open; a small bracket carries them and a legend lies flat in front of each.
 
 - **When they are there.** MAME says whether the game reads a service switch: `<input service="yes">` in `-listxml`, the table's `v`
-  (`ArcadeGameProfile.has_service`). A game that reads none has them taken away and out of the pointer's reach
+  (`ArcadeGameProfile.has_service`), **or a DIP switch named "Service Mode" or "Test Mode"** (`SERVICE_DIPS` in `gen_game_index.py`): Namco's System 12, 22 and 23
+  (Time Crisis, Crisis Zone, Golgo 13) and Pac-Man declare their operator modes that way and MAME flags no service input for them, so about 4,460 romsets had no TEST and
+  SERVICE in the compartment for a mode they do have (MAME's `PORT_SERVICE` is such a DIP, toggled by F2, TEST's fallback key below: read from MAME's source, NOT run on a
+  real game, like the F2 note below). A game with neither has them taken away and out of the pointer's reach
   (`ArcadeServiceModule.set_enabled`, from `apply_game_profile`, as an unused coin door is); no game, or one the table does not know, shows both.
   MAME's `tilt` is not a switch a player works (a pendulum in the cabinet) and is not built.
 - **What a press does** (`RetroSystem.press_core_service`, then `ArcadeServiceKeys`). **What the core calls it is believed over a guess**: the
@@ -1530,8 +1533,8 @@ hand or a laser reaches them from above once the door is open; a small bracket c
 - **NEVER RUN AGAINST A CORE here** (the sandbox has no core and no ROM). Measured elsewhere in this file: FBNeo does nothing visible on F2 on dino and its pad
   descriptors for sf2 do not include a service input (`arcade_cabinet_probe`'s recorded lists end at the six buttons and the directions); whether it names the
   service input on a key descriptor, and what Silent Scope does with F2 under MAME, are OWED to a real run with `DevTools/cores/arcade_descriptors_probe`.
-- Tests: `arcade_form_tests service/` (the flag for Silent Scope, Street Fighter II, Time Crisis, Pac-Man and an unknown romset; the descriptor lookup; the
-  switches on the other side of the compartment from the power switch, on its floor; there for Silent Scope, gone for Time Crisis and back for the next; F2 and 9 with
+- Tests: `arcade_form_tests service/` (the flag for Silent Scope, Street Fighter II, Time Crisis, Pac-Man, Golgo 13, Virtua Cop 3 (neither) and an unknown romset; the descriptor lookup; the
+  switches on the other side of the compartment from the power switch, on its floor; there for Silent Scope and Time Crisis, gone for Virtua Cop 3 and back for the next; F2 and 9 with
   nothing named, a pad id and a key when the core names them, a tap that lets go; nothing with no core; the white words, the selector's place and its taps);
   `arcade_attract_tests service/` (TEST starts a showing cabinet, a game still coming up is not pressed, SERVICE and two in order, a press let go with a refused game and with a
   run that ends). Each case was broken and watched go red.
