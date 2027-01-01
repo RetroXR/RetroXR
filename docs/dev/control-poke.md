@@ -127,9 +127,12 @@ is the front switch. A tip that moved over half a meter in a frame (tracking los
 START/PAUSE is START. A clap is R (R2): two empty hands closing to 14 cm at 0.5 m/s or more, within 1.5 m of the
 sensor and not over the heads. It is read from the hands, not heard through the microphone.
 
-The Dolphin core is told of a standard controller in the socket, never of the bongos' own device type: a game that
-asks which it is sees a pad. Not tried with Donkey Konga (no dump here). How the strikes and claps feel in a headset
-is OWED. Suite: `Tests/dk_bongos_tests`.
+**The core must be told they are bongos** (`device_names`, 2026-12-31). Donkey Konga reads a STANDARD pad in another
+layout: A, B, X and Y are all the right drum, the stick or D-pad is the left, L/R/Z the clap. Announced as a pad, every
+strike was the right drum and only the clap worked (a player's report). RetroXR's Dolphin lists "DK Bongos" (3073,
+`RETRO_DEVICE_GC_BONGOS`, the same id on a GameCube and a Wii) and puts Dolphin's own TaruKonga device in the socket;
+an older core lists none and is still told of a pad, with that fault. Not tried with Donkey Konga (no dump here). How
+the strikes and claps feel in a headset is OWED. Suite: `Tests/dk_bongos_tests` (`core/` holds the announcement).
 
 ## Widgets out of reach sleep (PokeWake, 2026-11-04)
 

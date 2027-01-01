@@ -2,7 +2,9 @@
 ## GameCube: two barrels with a soft head each, START/PAUSE on the bridge between
 ## them and a microphone that hears a hand clap.
 ##
-## The console sees it as a pad. Each head has two switches, a front and a rear,
+## The console sees it as a pad, but not as the standard one: Donkey Konga takes A, B,
+## X and Y of a standard pad for the right drum, all four. So the core is told what it
+## is by name (device_names). Each head has two switches, a front and a rear,
 ## and the clap is the analog R trigger (Dolphin's SI_DeviceGCController.cpp,
 ## CSIDevice_TaruKonga: A, B, X, Y, START and R are all it passes on):
 ##
@@ -60,6 +62,10 @@ const DRUMMING_OVER := 0.15
 const HEAD_PRESS := 0.002
 const START_PRESS := 0.0015
 const HAPTIC_KEY := &"dk_bongos"
+
+## What the core lists it by (SystemPorts.core_device_id). One that lists no bongos is
+## told of a plain pad.
+var device_names := PackedStringArray(["bongos"])
 
 ## Per hand (instance id): {"tip": last tip in this frame, "bit": struck or -1}.
 var _hand_state: Dictionary = {}

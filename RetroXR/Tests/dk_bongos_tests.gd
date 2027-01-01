@@ -12,6 +12,7 @@
 ##   clap/  two empty hands brought together, and not: slowly, far off, over the heads
 ##   turn/  the same strikes with the drums turned and tipped
 ##   room/  its rows, its port on a GameCube, a save and a load
+##   core/  what the core is told is in the socket, on a GameCube and on a Wii
 extends "res://Tests/test_suite.gd"
 
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
@@ -26,6 +27,10 @@ const R := 1 << ControllerBindings.JOYPAD_R2
 
 const TOP := DkBongos.HEAD_TOP
 const FAR := Vector3(0, 5, 0)
+
+## RetroXR's Dolphin from v24: DolphinLibretro/Input.cpp, RETRO_DEVICE_GC_BONGOS.
+const CORE_BONGOS := 3073
+const PAD_ON_WII := 1537
 
 var _drums: DkBongos = null
 var _left: Node3D = null
@@ -221,6 +226,15 @@ func _group_clap() -> void:
 	_eq(_seen & R, 0, "clap/two hands over the heads are drumming")
 
 
+## Socket 2 of `sys` announced again to a core that lists `devices` there.
+func _core_told(sys: RetroSystem, devices: Array, want: int, label: String) -> void:
+	var ports := sys.controller_ports()
+	ports.controller_info = [{"port": 1, "controllers": devices, "current_id": -1}]
+	ports.announce_cabinet_port(1)
+	_eq(ports.controller_info[0]["current_id"], want, label)
+	ports.controller_info = []
+
+
 func _group_room() -> void:
 	for id: String in ["gc", "wii"]:
 		var spawns := (SpawnCatalog._PERIPHERALS[id] as Array).map(func(r: Dictionary) -> String: return str(r["spawn"]))
@@ -239,6 +253,29 @@ func _group_room() -> void:
 	gc.restore_controller_plug(1, drums.get_plug())
 	await _frames(4)
 	_eq([drums.get_connected_system(), drums.get_port_index()], [gc, 1], "room/its plug goes in a GameCube's socket")
+	_core_told(gc, [{"name": "GameCube Controller", "id": 1}, {"name": "DK Bongos", "id": CORE_BONGOS}],
+		CORE_BONGOS, "core/a GameCube is told of bongos, not of a standard pad")
+	_core_told(gc, [{"name": "GameCube Controller", "id": 1}], 1, "core/one that lists none is told of a pad")
+	var wii := SYSTEM_SCENE.instantiate() as RetroSystem
+	wii.systemid = "wii"
+	wii.position = Vector3(3, 0, 0)
+	add_child(wii)
+	var on_wii := BONGOS_SCENE.instantiate() as DkBongos
+	on_wii.position = Vector3(3, 1, 1)
+	add_child(on_wii)
+	await _frames(6)
+	# Its GameCube sockets are behind a door.
+	wii.get_model().call("_on_ctrl_flap_moved", 90.0)
+	await _frames(2)
+	wii.restore_controller_plug(1, on_wii.get_plug())
+	await _frames(4)
+	_core_told(wii, [{"name": "WiiMote", "id": 1}, {"name": "GameCube Controller", "id": PAD_ON_WII},
+		{"name": "DK Bongos", "id": CORE_BONGOS}], CORE_BONGOS, "core/so is a Wii")
+	_core_told(wii, [{"name": "WiiMote", "id": 1}, {"name": "GameCube Controller", "id": PAD_ON_WII}],
+		PAD_ON_WII, "core/a Wii that lists none is told of a GameCube pad")
+	on_wii.queue_free()
+	wii.queue_free()
+	await _frames(4)
 
 	var sp := ScenePersistence.new("arcade")
 	_ok(sp.save_slot(self, SLOT), "room/the room saves")
