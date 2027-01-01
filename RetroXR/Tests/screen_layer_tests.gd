@@ -47,6 +47,7 @@ func _sums() -> void:
 	_eq(ScreenLayer.pixels_for(Vector2(0.122, 0.082), 0.9, per, 2.0), gba, "sums/twice as large and twice as far is the same picture")
 	_sums_window()
 	_steps()
+	_played()
 	_eq(ScreenLayer.full_size(LoweredEyes.new()), Vector2(1680, 1760), "sums/Eye Buffer lowered while playing makes no layer larger")
 	_ok(ClassDB.class_has_method("OpenXRInterface", "get_recommended_target_size"), "sums/and the engine can be asked")
 	var wall := ScreenLayer.pixels_for(Vector2(4.0, 2.0), 1.0, per, 2.0)
@@ -107,6 +108,39 @@ func _steps() -> void:
 	_eq(ScreenLayer.pixels_at(glass, near, far, per, 2.0, 0), made[0], "steps/a picture whose size is not known keeps the whole of it")
 	for path: String in ScreenLayer.REACH:
 		_ok(ResourceLoader.exists(path), "steps/%s is a shader" % path.get_file())
+
+
+## A game being played keeps the one size however its player leans, and is made again only once they walk off.
+func _played() -> void:
+	var node := ScreenLayer.new()
+	var runs := [true]
+	var s := ScreenLayer.Slot.new()
+	s.offer = ScreenLayer.Offer.new()
+	s.offer.near_m = ScreenLayer.NEAR_CABINET
+	node._slots.append(s)
+	var at := func(away: float) -> int:
+		s.steps = ScreenLayer._steps_from(s, away, s.steps, s.played)
+		return s.steps
+	var sizes := func() -> Dictionary:
+		var out := {}
+		for away: float in [0.5, 0.26, 0.36, 0.97, 0.7, 1.4, 0.3, 1.6, 0.5]:
+			out[at.call(away)] = true
+		return out
+	_ok((sizes.call() as Dictionary).size() > 2, "played/a screen that is only on show follows the player")
+	s.offer.played = func() -> bool: return runs[0]
+	_eq((sizes.call() as Dictionary).keys(), [ScreenLayer.PLAYED_STEPS], "played/a game has the one size however its player leans")
+	_ok(node._is_played(s.offer), "played/and is known as the one played at")
+	_ok(at.call(3.0) < 0 and not node._is_played(s.offer), "played/until they walk off")
+	_ok(at.call(1.7) < 0 and not s.played, "played/nobody that far off plays")
+	runs[0] = false
+	_ok(at.call(1.2) < ScreenLayer.PLAYED_STEPS and not s.played, "played/nor at a game that stopped")
+	# As sharp as the headset can show it, or nearly, from a lean to a meter off (1.6 to 3.2 pixels to each of the panel's).
+	var glass := Vector2(0.53, 0.398)
+	var px := ScreenLayer.pixels_at(glass, s.offer.near_m, ScreenLayer.PLAYED_STEPS, Vector2(758.0, 735.0), 2.0, 0)
+	for away: float in [0.5, 0.7, 1.0]:
+		var by := px.x / (glass.x / away * 943.0)
+		_ok(by > 1.5 and by < 3.2, "played/at %.1f m it has %.2f pixels to each of the panel's" % [away, by], str(px))
+	node.free()
 
 
 ## Which screens the player can see: by the eyes' own views, with a little to spare.

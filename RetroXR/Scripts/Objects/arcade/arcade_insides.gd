@@ -357,7 +357,7 @@ func _within() -> PackedInt64Array:
 	var bounds := _box.grow(OUTSIDE)
 	for id in _about():
 		var g := instance_from_id(id) as GeometryInstance3D
-		if g != null and not joined.has(id) and not g.has_meta(ArcadeJoin.META_PIECE) and bounds.has_point(to_me * _middle(g)):
+		if g != null and not joined.has(id) and not g.has_meta(ArcadeJoin.META_PIECE) and not g.has_meta(ScreenLayer.META_HOLE) and bounds.has_point(to_me * _middle(g)):
 			out.append(id)
 	return out
 

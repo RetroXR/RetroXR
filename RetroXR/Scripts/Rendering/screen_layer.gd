@@ -77,6 +77,13 @@ const REACH_ELSE := 2.0
 const NEARER_SIDE := 1536
 ## How far past a step the player must be before the smaller picture is made again.
 const BACK_OFF := 1.15
+## A screen somebody plays at (`Offer.played`) gets ONE size for as long as they are at it, made for this many steps nearer: a
+## head that leans in and out of a game would have it made again at every lean. For a cabinet that is 36 cm, and its picture is
+## within what the headset shows best from there to past a meter (performance.md).
+const PLAYED_STEPS := 2
+## At it: within this many times its offer's `near_m`, and until this many.
+const PLAYED_NEAR := 2.2
+const PLAYED_KEEP := 2.7
 ## A screen that has a layer keeps it unless another looks this much larger.
 const KEEP := 1.4
 ## Frames a new layer is drawn before the hole opens on it.
@@ -91,6 +98,9 @@ const WIDER := 1.25
 ## has, was as clear up close and shimmered three times as much from 1.2 m.
 const FILTER := "XR_FB_composition_layer_settings/manual/supersampling_mode"
 const FILTER_BEST := 2
+## On a hole: it is no part of the cabinet it stands in, never hidden with its insides, and one come or gone is nothing new there
+## (ArcadeInsides).
+const META_HOLE := &"screen_layer_hole"
 const HOLE := preload("res://Shaders/screen_layer_hole.gdshader")
 
 ## The switch (tests and measurements).
@@ -116,6 +126,8 @@ class Offer:
 	## Answers with something that differs once what is on the glass does, or null for a glass that never keeps still. Without
 	## one the layer is drawn every frame.
 	var stamp: Callable
+	## Answers whether a game runs on it, for a screen the player stands before (PLAYED_STEPS). Without one its size follows them.
+	var played: Callable
 	var layers := 0
 	## Its glass at the last look, to tell a size that has settled from one being dragged.
 	var glass := Vector2.ZERO
@@ -131,6 +143,8 @@ class Slot:
 	var offer: Offer
 	## The one it takes over from, on show until this one has been drawn.
 	var before: Slot
+	## Made at the one size of a game being played.
+	var played := false
 	var mesh_was: Mesh
 	var box: AABB
 	var view: SubViewport
@@ -152,7 +166,7 @@ class Slot:
 
 ## Let this screen have a layer whenever `showing` answers true. Once is enough: a freed
 ## mesh is forgotten. `stamp`: see Offer.
-static func offer(mesh: MeshInstance3D, near_m: float, showing: Callable, stamp := Callable()) -> void:
+static func offer(mesh: MeshInstance3D, near_m: float, showing: Callable, stamp := Callable(), played := Callable()) -> void:
 	if mesh == null or not can_run():
 		return
 	for o in _offers:
@@ -160,12 +174,14 @@ static func offer(mesh: MeshInstance3D, near_m: float, showing: Callable, stamp 
 			o.near_m = near_m
 			o.showing = showing
 			o.stamp = stamp
+			o.played = played
 			return
 	var o := Offer.new()
 	o.mesh = mesh
 	o.near_m = near_m
 	o.showing = showing
 	o.stamp = stamp
+	o.played = played
 	_offers.append(o)
 	if not is_instance_valid(_node):
 		_node = ScreenLayer.new()
@@ -174,11 +190,11 @@ static func offer(mesh: MeshInstance3D, near_m: float, showing: Callable, stamp 
 
 
 ## `offer` for a screen that shows its picture exactly while it wears one of `mats`.
-static func offer_wearing(mesh: MeshInstance3D, near_m: float, mats: Callable, stamp := Callable()) -> void:
+static func offer_wearing(mesh: MeshInstance3D, near_m: float, mats: Callable, stamp := Callable(), played := Callable()) -> void:
 	if mesh == null:
 		return
 	ScreenCastLight.mark_screen(mesh)
-	offer(mesh, near_m, func() -> bool: return mats.is_valid() and (mats.call() as Array).has(mesh.get_active_material(0)), stamp)
+	offer(mesh, near_m, func() -> bool: return mats.is_valid() and (mats.call() as Array).has(mesh.get_active_material(0)), stamp, played)
 
 
 ## Whether this screen is on a layer now, for an owner that draws it differently there.
@@ -256,6 +272,11 @@ static func steps_for(away: float, near_m: float, was := FEWEST_STEPS) -> int:
 	if want < was and at < near_m / pow(NEARER, was - 1) * BACK_OFF:
 		return was
 	return want
+
+
+## Is a player `away` from this screen playing at it? `was`: they were at the last look.
+static func plays_at(o: Offer, away: float, was: bool) -> bool:
+	return o.played.is_valid() and away < o.near_m * (PLAYED_KEEP if was else PLAYED_NEAR) and bool(o.played.call())
 
 
 ## The fewest pixels a layer's longer side can have and still show every pixel of the picture its screen wears, a game's
@@ -471,6 +492,9 @@ func _choose(eye: Camera3D) -> void:
 		var score := looks(at, glass * Transform3D(Basis(), box.get_center()), _size_of(glass, box))
 		if carries(o.mesh):
 			score = maxf(score * KEEP, 0.001)
+		# The game being played comes before all that is only on show about it.
+		if plays_at(o, at.origin.distance_to(glass * box.get_center()), _is_played(o)):
+			score += 1000.0
 		if score > 0.0:
 			ranked.append([score, o])
 	ranked.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
@@ -494,13 +518,24 @@ func _choose(eye: Camera3D) -> void:
 			_slots[i].layer.set("sort_order", order)
 
 
-## Whether this layer wants another size: the glass was resized, or the player came nearer or went away.
+## How many steps nearer this layer should be made for a player `away`, who had it made for `was`.
+static func _steps_from(s: Slot, away: float, was: int, was_played: bool) -> int:
+	s.played = plays_at(s.offer, away, was_played)
+	return PLAYED_STEPS if s.played else steps_for(away, s.offer.near_m, was)
+
+
+func _is_played(o: Offer) -> bool:
+	return _slots.any(func(s: Slot) -> bool: return s.offer == o and s.played)
+
+
+## Whether this layer wants another size: the glass was resized, or the player came nearer or went away. Not for where the
+## player's head is while they play at it.
 func _outgrown(s: Slot, eye: Vector3) -> bool:
 	var glass := _front_of(s.offer.mesh)
 	var now := _size_of(glass, glass_of(s.offer.mesh.mesh)[1])
 	var settled := now.is_equal_approx(s.offer.glass)
 	s.offer.glass = now
-	var steps := steps_for(eye.distance_to(glass * s.box.get_center()), s.offer.near_m, s.steps)
+	var steps := _steps_from(s, eye.distance_to(glass * s.box.get_center()), s.steps, s.played)
 	return settled and outgrown(s.view.size, pixels_at(now, s.offer.near_m, steps, _per_radian(), s.density, least_of(s.offer.mesh.get_active_material(0))))
 
 
@@ -588,7 +623,8 @@ func _put_up(o: Offer, eye: Camera3D, before: Slot = null) -> void:
 	var glass := _front_of(o.mesh)
 	var size := _size_of(glass, s.box)
 	s.before = before
-	s.steps = steps_for(eye.global_position.distance_to(glass * s.box.get_center()), o.near_m, before.steps if before != null else FEWEST_STEPS)
+	s.steps = _steps_from(s, eye.global_position.distance_to(glass * s.box.get_center()), before.steps if before != null else FEWEST_STEPS,
+		before != null and before.played)
 	s.view = SubViewport.new()
 	s.view.name = "Picture"
 	var per := _per_radian()
@@ -614,23 +650,31 @@ func _put_up(o: Offer, eye: Camera3D, before: Slot = null) -> void:
 		s.view.queue_free()
 		enabled = false
 		return
-	var hole := ShaderMaterial.new()
-	hole.shader = HOLE
-	hole.render_priority = GLASS_PRIORITY
-	s.hole = MeshInstance3D.new()
-	s.hole.name = "Hole"
-	s.hole.mesh = s.mesh_was
-	s.hole.layers = EYE_ONLY
-	s.hole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	s.hole.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	s.hole.visible = false
-	s.hole.set_surface_override_material(0, hole)
-	s.cut = hole
+	s.hole = hole_over(s.mesh_was)
+	s.cut = s.hole.get_surface_override_material(0) as ShaderMaterial
 	add_child(s.hole)
 	_slots.append(s)
-	print("[ScreenLayer] %s %s: %d x %d px for %.0f x %.0f mm from %.0f cm, %d of %d, %.1f ms" % [_who(o),
+	print("[ScreenLayer] %s %s: %d x %d px for %.0f x %.0f mm from %.0f cm, %d of %d, %.1f ms%s" % [_who(o),
 		"up" if before == null else "made again", s.view.size.x, s.view.size.y, size.x * 1000.0, size.y * 1000.0,
-		s.near * 100.0, _slots.size() - (0 if before == null else 1), most, (Time.get_ticks_usec() - from) / 1000.0])
+		s.near * 100.0, _slots.size() - (0 if before == null else 1), most, (Time.get_ticks_usec() - from) / 1000.0, ", played" if s.played else ""])
+
+
+## The hole for a glass, not shown yet. It lies on the glass, so whoever asks what is shut in behind a cabinet's walls must be told
+## it is not (META_HOLE): with the glass for a wall the hole was "inside", was hidden, and a game being played had no screen.
+static func hole_over(mesh: Mesh) -> MeshInstance3D:
+	var mat := ShaderMaterial.new()
+	mat.shader = HOLE
+	mat.render_priority = GLASS_PRIORITY
+	var hole := MeshInstance3D.new()
+	hole.name = "Hole"
+	hole.set_meta(META_HOLE, true)
+	hole.mesh = mesh
+	hole.layers = EYE_ONLY
+	hole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hole.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	hole.visible = false
+	hole.set_surface_override_material(0, mat)
+	return hole
 
 
 func _make_layer(s: Slot, origin: Node) -> bool:
@@ -756,4 +800,9 @@ static func _who(o: Offer) -> String:
 	if not is_instance_valid(o.mesh):
 		return "a freed screen"
 	var owner_node := o.mesh.owner if o.mesh.owner != null else o.mesh.get_parent()
-	return String(owner_node.name) if owner_node != null else String(o.mesh.name)
+	var who := String(owner_node.name) if owner_node != null else String(o.mesh.name)
+	# Thirty cabinets have a screen of the same name: whose, and with which game.
+	var n: Node = o.mesh
+	while n != null and not n.has_method(&"get_libretro_node"):    # a RetroSystem; named here it loads in a circle
+		n = n.get_parent()
+	return who if n == null else "%s of %s (%s)" % [who, n.name, String(n.get("rom_path")).get_file()]

@@ -1063,6 +1063,13 @@ bounds (a part is counted only if its middle is inside the cabinet's own box), b
 `top_level` outline (`_mesh_bounds_in` leaves those out), and every hidden part looked at each time (an eighth a look now; a loose
 thing, a board, coin or cord, still every time).
 
+**A screen on a headset layer is seen through a hole that lies ON its glass, and the glass is one of the walls** (2027-01-01, "videos are
+cutting out mid game": a player at Asteroids Deluxe on an Aero City). `ScreenLayer`'s hole was asked about as a thing inside, was sealed by
+the curved glass it lies on, and was hidden: the bare recess showed, the game went on, and the next layer brought the picture back for a few
+seconds. An Aero City and a Blast City (bulging tubes) had it, the Morphing one (a flat glass) did not. A hole says what it is now
+(`ScreenLayer.META_HOLE`, set in `hole_over`) and is left out. `arcade_insides_tests` box; on a Quest 3 `attract_room_probe --stand
+--model=xenu.aerocity:cabinet`: 608 of 860 frames with no picture without it, none with.
+
 ### A shut cabinet is drawn joined (2026-12-31)
 
 On a headset (the mobile renderer) what is left of a shut, still cabinet is drawn as a few meshes (`ArcadeJoin`, asked by

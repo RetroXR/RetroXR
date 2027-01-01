@@ -174,6 +174,24 @@ func _group_box() -> void:
 	await _seconds(6.5)
 	_ok(not _drawn(coin) and not _drawn(board), "box: a thing that comes to lie inside later goes too, and the board stays out")
 
+	# A screen on a headset layer of its own is seen through a hole that lies on its glass, and the glass is one of the walls. Taken for
+	# a thing inside, it was hidden a few seconds after each new layer, and a game being played had no screen (an Aero City's).
+	var before := it._within().size()
+	var hole := ScreenLayer.hole_over(door.mesh)
+	host.add_child(hole)
+	hole.global_transform = door.global_transform
+	_bound(hole)
+	hole.visible = true
+	_ok(it._within().size() == before, "box: a screen's hole for its headset layer is no new thing inside")
+	it.again()
+	await _settle(it)
+	_ok(_drawn(hole) and not _drawn(board), "box: and is drawn while the insides are not")
+	hole.remove_meta(ScreenLayer.META_HOLE)
+	it.again()
+	await _settle(it)
+	_ok(not _drawn(hole), "box: where anything else lying there is hidden")
+	hole.free()
+
 	board.visible = false
 	board.visible = true
 	_ok(_drawn(board), "box: a node shown again is drawn whatever was said of it")

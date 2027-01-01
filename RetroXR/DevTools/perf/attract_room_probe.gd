@@ -17,6 +17,9 @@
 ##   --scripts       after the legs, what every script's frame costs (QualityManager's `profile_scripts`)
 ##   --heard         and the player turned away until a video plays for its sound alone, then back: when its picture returns
 ##   --close         and the player at the nearest glass: how often its headset layer is drawn, on each picture and on every frame
+##   --lean          and the player at the nearest glass leaning in and out: how often its layer is made again, on show and as if played
+##   --stand         and the player stands still at the nearest glass for 12 s: is the hole its picture shows through drawn all along?
+##   --model=<id>    what cabinets (xenu.aerocity:cabinet with its mod in the mods folder); the Morphing one without
 ##   --wall          and something solid before the nearest four that play: they give their places to others, and what asking costs
 ##   --turn          and half the cabinets put behind the player, who turns round and back: which decoders the videos get, and how
 ##                   soon; once as it is, once with paused players keeping theirs (the control)
@@ -39,6 +42,9 @@ var _scripts := false
 var _look := ""
 var _heard := false
 var _close := false
+var _lean := false
+var _stand := false
+var _model := "arcade_cabinet_generic"
 var _wall := false
 var _turn := false
 var _no_rank := false
@@ -73,6 +79,9 @@ func _ready() -> void:
 			"look": _look = kv[1]
 			"heard": _heard = true
 			"close": _close = true
+			"lean": _lean = true
+			"stand": _stand = true
+			"model": _model = kv[1]
 			"wall": _wall = true
 			"turn": _turn = true
 	get_tree().create_timer(180.0 + _legs.size() * (_seconds + _settle)).timeout.connect(func() -> void:
@@ -104,7 +113,7 @@ func _run() -> void:
 		RenderingServer.get_video_adapter_name(), get_tree().root.use_xr, roms.size(), eye.origin])
 	var room := get_tree().current_scene
 	for i in _n:
-		var sys := Common.spawn_cabinet(room, 0, 1, "arcade_cabinet_generic", "", "")
+		var sys := Common.spawn_cabinet(room, 0, 1, _model, "", "")
 		var row := int(i / 8)
 		var at := Vector3((i % 8 - 3.5) * 1.0 * (1.0 + row * 0.35), 0.0, -(2.6 + row * 1.7))
 		sys.global_transform = Transform3D(eye.basis, Vector3(eye.origin.x, 0.0, eye.origin.z) + eye.basis * at)
@@ -131,12 +140,93 @@ func _run() -> void:
 		await _turn_away()
 	if _close:
 		await _close_up()
+	if _lean:
+		await _lean_in_and_out()
+	if _stand:
+		await _stand_still()
 	if _wall:
 		await _stand_before()
 	if _turn:
 		await _turn_round()
 	if not _look.is_empty():
 		await _compare()
+
+
+## Before the nearest glass, 0.6 m off and still. The rendering server says what it draws: a hole that is hidden there says visible.
+func _stand_still() -> void:
+	ArcadeAttract.videos_override = 4
+	var level := _level_the_player()
+	await get_tree().create_timer(1.0).timeout
+	var nearest: MeshInstance3D = null
+	for sys in _cabinets:
+		var m := (sys.get_model() as Node).call("get_builtin_screen") as MeshInstance3D
+		if nearest == null or m.global_position.distance_to(level.origin) < nearest.global_position.distance_to(level.origin):
+			nearest = m
+	var origin := get_viewport().get_camera_3d().get_parent() as Node3D
+	var glass := nearest.global_transform * nearest.get_aabb().get_center()
+	var out := ((level.origin - glass) * Vector3(1, 0, 1)).normalized()
+	var drawn := 0
+	var gone := 0
+	var none := 0
+	var was := ""
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 12000:
+		origin.global_position += glass + out * 0.6 + Vector3(0, 0.1, 0) - get_viewport().get_camera_3d().global_position
+		await get_tree().process_frame
+		var now := "no layer"
+		for s in ScreenLayer._node._slots:
+			if s.offer.mesh == nearest and s.hole.visible:
+				var box: AABB = (s.hole.global_transform * s.hole.get_aabb()).grow(0.01)
+				now = "drawn" if RenderingServer.instances_cull_aabb(box, nearest.get_world_3d().scenario).has(s.hole.get_instance_id()) else "HIDDEN"
+		drawn += int(now == "drawn")
+		gone += int(now == "HIDDEN")
+		none += int(now == "no layer")
+		if now != was:
+			was = now
+			print("[attractroom] stand %.1f s: the hole is %s" % [(Time.get_ticks_msec() - t0) / 1000.0, now])
+	print("[attractroom] stand: %d frames with the hole drawn, %d with it HIDDEN (no picture), %d without a layer" % [drawn, gone, none])
+
+
+## Before the nearest glass, 0.3 to 1.1 m off and back, twice: once as a picture on show, once as a game being played.
+func _lean_in_and_out() -> void:
+	ArcadeAttract.videos_override = 4
+	var level := _level_the_player()
+	await get_tree().create_timer(3.0).timeout
+	var nearest: MeshInstance3D = null
+	for sys in _cabinets:
+		var m := sys.find_child("CabinetScreen", true, false) as MeshInstance3D
+		if nearest == null or m.global_position.distance_to(level.origin) < nearest.global_position.distance_to(level.origin):
+			nearest = m
+	var offer: ScreenLayer.Offer = ScreenLayer._offers.filter(func(o: ScreenLayer.Offer) -> bool: return o.mesh == nearest)[0]
+	var was := offer.played
+	var origin := get_viewport().get_camera_3d().get_parent() as Node3D
+	var glass := nearest.global_transform * nearest.get_aabb().get_center()
+	for play in [false, true]:
+		offer.played = func() -> bool: return play
+		var seen := {}
+		var gaps := 0
+		var late := 0
+		var t0 := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - t0 < 12000:
+			var away := 0.7 - 0.4 * cos((Time.get_ticks_msec() - t0) / 6000.0 * TAU)
+			var eye := get_viewport().get_camera_3d().global_position
+			var out := (level.origin - glass) * Vector3(1, 0, 1)
+			origin.global_position += glass + out.normalized() * away + Vector3(0, 0.1, 0) - eye
+			var at := Time.get_ticks_usec()
+			await get_tree().process_frame
+			late += int(Time.get_ticks_usec() - at > 20000)
+			if Time.get_ticks_msec() - t0 < 1500:
+				seen.clear()
+				continue
+			var holes := 0
+			for s in ScreenLayer._node._slots:
+				if s.offer == offer:
+					seen[s.view.get_instance_id()] = s.view.size
+					holes += int(s.hole.visible)
+			gaps += int(holes == 0)
+		print("[attractroom] lean (%s): %d layers in 10 s, sizes %s, %d frames without one, %d late" % [
+			"played" if play else "on show", seen.size(), seen.values(), gaps, late])
+	offer.played = was
 
 
 ## The same view with the cabinets joined and part by part, under the light this room has here.

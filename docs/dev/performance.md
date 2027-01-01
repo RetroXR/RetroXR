@@ -2948,6 +2948,13 @@ headset layer (`OpenXRCompositionLayerQuad`), sampled once, at **Graphics > Scre
   the layer is made again as the player comes nearer or goes away: `steps_for`, 1.4x a step counted from `near_m`, always for
   1.25x (`SPARE`) nearer than they are, and back only 15% past the edge. The old one stands until the new one has been drawn, and
   no frame is longer for it (38 of them: 19.8 ms at worst, 19.9 for the same movement with none).
+  - **A cabinet's game being played keeps ONE size** (`Offer.played`, `PLAYED_STEPS`, 2027-01-01): made for 36 cm, for as long as the
+    player is within 1.5 m (1.9 to leave), and it ranks before all that is only on show. At 200% that is 1.5 to 3.1 pixels to each of the
+    panel's from 0.5 to 1 m. A player's log had some fifty layers made again in one 80 s game, his and his neighbors'. Leaning 0.3 to 1.1 m
+    and back for 10 s on a Quest 3 (`attract_room_probe --n=8 --legs=0 --lean`): 4 made again and 7 late frames before, none and none after.
+    A layer's hole counts as no part of the cabinet (`META_HOLE`), or each new layer had its insides asked anew, half a second of a worker,
+    and the hole itself hidden with them (arcade.md, "The insides of a shut cabinet").
+    Handhelds and televisions still follow the player.
   - Nearer stops at 1536 pixels (`NEARER_SIDE`): a television from 45 cm cost 3 ms at 2048.
   - Farther stops where the screen's shader would begin to skip pixels of the picture (`REACH`, `least_of`): a television's
     takes the mean of four a side, so a 1080p video's layer is 480 wide and a DVD's 180; a handheld's three. A material with
