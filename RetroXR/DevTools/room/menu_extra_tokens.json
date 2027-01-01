@@ -1,3 +1,4 @@
 ["atari_switch_box", "neogeo_av_cable",
 "model:fmtowns:fmtowns20f_primitive", "expansion:fmtowns_keyboard", "fmtowns_mouse", "fmtowns_pad", "fmtowns_rgb_cable", "fmtowns_vga_cable",
-"model:ps4:ps4_primitive", "model:ps4:ps4slim_primitive", "model:ps4:ps4pro_primitive", "dualshock4", "ps4_back_button", "ps4_charging_station", "console_stand:ps4_stand_zst1", "console_stand:ps4_stand_zst2", "console_stand:ps4_stand_zst2_pro"]
+"model:ps4:ps4_primitive", "model:ps4:ps4slim_primitive", "model:ps4:ps4pro_primitive", "dualshock4", "ps4_back_button", "ps4_charging_station", "console_stand:ps4_stand_zst1", "console_stand:ps4_stand_zst2", "console_stand:ps4_stand_zst2_pro",
+"model:nds:dsi_primitive", "model:nds:dsi_xl_primitive", "expansion:nds_rumble_pak", "expansion:nds_memory_expansion_pak", "ds_headset", "ds_stylus"]
