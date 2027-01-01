@@ -331,7 +331,7 @@ func gun_stick() -> bool:
 	return known and attrs.has("j")
 
 
-## The game reads a service / test switch (MAME's `<input service="yes">`, the table's `v`): the cabinet shows the
+## The game reads a service / test switch (MAME's `<input service="yes">` or a "Service Mode" / "Test Mode" DIP switch, the table's `v`): the cabinet shows the
 ## TEST and SERVICE switches in its compartment (ArcadeServiceModule), and takes them away for a game that reads none.
 func has_service() -> bool:
 	return known and attrs.has("v")

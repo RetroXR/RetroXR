@@ -9,7 +9,7 @@
 ## board's Up and Down Select and Enter): most test menus are worked with the first player's stick and button 1, and a
 ## cabinet with a wheel, a gun or a dance stage has neither.
 ##
-## They are there when MAME says the game reads one (`<input service="yes">`, the table's `v`: ArcadeGameProfile.has_service)
+## They are there when MAME says the game reads one (`<input service="yes">` or a "Service Mode" / "Test Mode" DIP switch, the table's `v`: ArcadeGameProfile.has_service)
 ## and taken away, out of the pointer's reach, when it does not (`set_enabled`). Pressing one says `pressed(which)`; the
 ## cabinet model hands it to the machine (RetroSystem.press_core_service), which presses whatever the core calls it.
 class_name ArcadeServiceModule
