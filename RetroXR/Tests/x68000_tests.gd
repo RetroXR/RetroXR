@@ -211,6 +211,10 @@ func _keys() -> void:
 		var up := chord.duplicate()
 		up.reverse()
 		want.append_array(up.map(func(c: int) -> Array: return [c, false]))
+		# COMPOSE goes up a moment after its key, and on a busy machine later than the wait above.
+		var give_up := Time.get_ticks_msec() + 2000
+		while sent.size() < want.size() and Time.get_ticks_msec() < give_up:
+			await get_tree().process_frame
 		if sent != want:
 			wrong.append([code, sent.duplicate()])
 	_ok(by_code.size() == 113 and wrong.is_empty(), "keys/each of the 113 is its own key, or its chord, let go in turn", str(wrong))
