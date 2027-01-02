@@ -1093,9 +1093,12 @@ func _shoot_system(menu: Control, view: Variant, camera: Camera3D) -> void:
 				await get_tree().process_frame
 			print("[gamemenu] options card: %d choices still without a picture" % waiting)
 			# With live 3D on, each choice's thing stands behind a hole of its own
-			# (SpawnMenuSpawnView._stand_on_choice): until all do, or a minute.
+			# (SpawnMenuSpawnView._stand_on_choice): until all do, or no
+			# more have come for two seconds (one scrolled out of the card's view never does).
 			var holes: Array[Control] = []
 			var standing := 0
+			var stood := 0
+			var still := 0
 			for i in 3600:
 				holes.clear()
 				standing = 0
@@ -1103,7 +1106,9 @@ func _shoot_system(menu: Control, view: Variant, camera: Camera3D) -> void:
 					holes.append(hole as Control)
 					if (hole as Control).visible:
 						standing += 1
-				if standing == holes.size():
+				still = still + 1 if standing == stood else 0
+				stood = standing
+				if standing == holes.size() or (standing > 0 and still > 120):
 					break
 				await get_tree().process_frame
 			print("[gamemenu] options card: %d of %d choices stand in 3D" % [standing, holes.size()])
@@ -1112,6 +1117,18 @@ func _shoot_system(menu: Control, view: Variant, camera: Camera3D) -> void:
 				popout != null and popout.visible, popout._viewport.viewport_size if popout != null else Vector2.ZERO,
 				view._on_options_card()])
 			await _shoot("card")
+			# The choices below the card's edge, a page at a time.
+			for node: Node in (view._spawn_options_panel as Node).find_children("*", "ScrollContainer", true, false):
+				var long := node as ScrollContainer
+				var bar := long.get_v_scroll_bar()
+				var page := 1
+				while bar.visible and long.scroll_vertical < int(bar.max_value - bar.page) and page < 6:
+					long.scroll_vertical += int(bar.page * 0.9)
+					await _settle(180)
+					await _shoot("card_page%d" % (page + 1))
+					page += 1
+				long.scroll_vertical = 0
+			await _settle(60)
 			camera.position = Vector3(0.55, 0.05, 0.7)
 			camera.look_at(Vector3(-0.05, 0.05, 0.0))
 			await _settle(10)

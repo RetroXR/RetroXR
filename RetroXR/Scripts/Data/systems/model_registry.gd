@@ -383,10 +383,13 @@ const _ROWS: Dictionary = {
 	# bay in one piece (docs/dev/arcade.md). THE ID IS PERSISTED in saved rooms and on
 	# the netplay wire, so it is final: ArcadeProfiles.CABINET_MODEL_ID says the same.
 	"arcade_cabinet_generic": {"platform": ["arcade"], "label": "Morphing Arcade Cabinet",
-		"scene": _SCENES + "arcade_cabinet.tscn"},
+		"scene": _SCENES + "arcade_cabinet.tscn",
+		# The cabinets it can be spawned as and keep (held on the card), the first the one that follows its game.
+		"variants_heading": "Cabinet Shape", "variants": ArcadeCabinetShapes.ROWS},
 	# The same upright with other controls (DevTools/gen/gen_arcade_cabinet.gd VARIANTS). THESE IDS
 	# ARE PERSISTED TOO. Generic stays first, so it is the arcade tile's default. There is no shooting
-	# cabinet to spawn: the generic one becomes it when a gun game is in the bay (ArcadeCabinetSpecs.for_game).
+	# cabinet row: the generic one becomes it when a gun game is in the bay (ArcadeCabinetSpecs.for_game), or is
+	# spawned as it (its variants).
 	# The Neo Geo MVS: a stick and four buttons.
 	# `sockets: []` says it has no phono jacks: the console beside it on the card does, and the card
 	# offers the composite lead for it.

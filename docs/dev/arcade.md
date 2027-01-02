@@ -1348,9 +1348,9 @@ exactly what the cabinet is (Street Fighter II in the generic cabinet: two panel
   a stage with their own feet. Those parts are POINTER boxes (`FORM_BOXES_META`, aimed at they are the cabinet, to hold and carry) and the footprint
   (`FOOTPRINT_META`, a Rect2 in x/z: a cockpit's base reaches 2 m forward).
 - **Pulling the board gives the cabinet its own form back.** A clone takes its parent's form (the table gives it the same key).
-- **There is no shooting cabinet to spawn** (the `arcade_cabinet_lightgun` row, scene and variant were removed 2026-10-25): a gun game in the generic
+- **There is no shooting cabinet row** (held on the menu, the Morphing Cabinet offers one as a shape; the `arcade_cabinet_lightgun` row, scene and variant were removed 2026-10-25): a gun game in the generic
   cabinet's bay makes it one. The laserdisc gun cabinet stays: Daphne is not MAME, so nothing tells the generic one what the game is.
-- **There is no switch for it** (the System tab's "Cabinet Shape" was removed 2026-10-25, with its `cabinet_shape` key in the room): the cabinet
+- **There is no switch for it in the room** (the shape is picked as it is spawned: "Spawned as a shape", below; the System tab's "Cabinet Shape" was removed 2026-10-25, with its `cabinet_shape` key in the room): the cabinet
   always follows the game. A cabinet baked from no row (a mod's) keeps its form, and the model keeps `set_morph_enabled(false)` as a seam for the
   tests and the probes, which look at what the profile alone hides.
 - **A mod's look that keeps the morph is a DRESSING** (2026-11-02, `ArcadeDressing`, `ModApi.dress_arcade_cabinet`, `docs/modding.md` "Dressing the
@@ -1372,6 +1372,22 @@ exactly what the cabinet is (Street Fighter II in the generic cabinet: two panel
   twin: two seats, two screens; MAME runs one unit), `kurikint` an alternating upright (one panel and a 2P START).
 - OWED: a headset (taking hold of a wheel, a stage under the feet), the Quest (building a cockpit at run time on device), real cores for which pad ids the
   driving and dance games read, two peers, the twin cockpits (Final Lap 3, Daytona's linked twins) and the multi-screen games on a real core ("Several screens").
+
+## Spawned as a shape (2027-01-01)
+
+Hold the Morphing Arcade Cabinet on the Arcade card and it asks which cabinet to spawn: "Follows the Game" (as a plain press gives) or one of 29 shapes,
+each a form the cabinet already takes for some game (`ArcadeCabinetShapes.ROWS`: an id, a name and the romset whose cabinet it is; nothing new is modelled).
+
+- **They are the row's `variants`** (heading `variants_heading`, "Cabinet Shape"), so the card, the tile's Q / E turn, MAKE DEFAULT, the pictures, the save and a
+  session's spawn are the ones a console's colors have: the shape is the machine's `model_variant`. **The ids are PERSISTED.** A mod that overrides the cabinet's row brings
+  a cabinet with no row to morph from, and its row lists no shapes.
+- **Built before the machine is wired** (`apply_variant` -> `_stand_form`, the model's half of `morph_to`): ports, guns and collision are made for it once, as for a
+  baked cabinet. Going through `morph_to` there would hang every gun twice.
+- **A picked cabinet keeps its shape and all its parts** whatever board goes in (`_keeps_shape`: `apply_profile(profile, true)`, every coin door), and no mod's cabinet for the
+  game takes its place (`_swap_target`). A game from the very same kind of cabinet brings its own version (`own_version`: Out Run's cockpit in "Sit-Down Driving"), and
+  the board out, the shape picked stands again. Never for an upright, whose player count is what was picked, nor for a `fixed` row (three screens, the ring, the bench).
+- **The player's choice can be one a game cannot be played on**: a gun cabinet has no pad sockets, so a joystick game in it has no joystick.
+- `arcade_shape_tests` (`rows/ stand/ keep/ save/`). A headset, a Quest and two peers OWED.
 
 ## The monitor's look: the Monitor tab (2026-11-07)
 

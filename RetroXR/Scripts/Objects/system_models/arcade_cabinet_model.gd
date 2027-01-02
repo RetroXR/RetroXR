@@ -1155,7 +1155,7 @@ func on_media_inserted(cart: Node) -> void:
 	_strip_game()
 	if cart == null or not cart.has_method("get_rom_path"):
 		print("[ArcadeCabinet] media inserted with no ROM path (%s): the cabinet's own form" % str(cart))
-		_request_form(_base_spec)
+		_request_form(_own_form())
 		return
 	dress_for(str(cart.get("systemid")), str(cart.call("get_rom_path")))
 
@@ -1187,7 +1187,7 @@ func dress_for(systemid: String, rom_path: String) -> void:
 func on_media_cleared() -> void:
 	_pending_swap = ""
 	_strip_game()
-	_request_form(_base_spec)
+	_request_form(_own_form())
 
 
 func _strip_game() -> void:
@@ -1210,11 +1210,12 @@ var _pending_swap := ""
 ## The model this machine becomes for the board `cart`, or "" to stay. The Morphing Arcade Cabinet becomes the
 ## cabinet a mod built for the game (a row's `romsets`, SystemModelRegistry.cabinet_for_romset); a cabinet it
 ## became turns into the one built for the next game, or back into what it was (RetroSystem.morph_origin) for a
-## game no cabinet claims. A cabinet spawned as itself keeps its form whatever goes in. Only where the room is
+## game no cabinet claims. A cabinet spawned as itself keeps its form whatever goes in, and so does a Morphing
+## Cabinet the player picked the shape of. Only where the room is
 ## decided: alone, or the host of a shared one, whose new machine reaches the others as a spawn.
 func _swap_target(cart: Node) -> String:
 	var host := get_parent() as RetroSystem
-	if host == null or cart == null or not cart.has_method("get_rom_path"):
+	if host == null or cart == null or not cart.has_method("get_rom_path") or not _shape_id.is_empty():
 		return ""
 	if NetworkManager.is_active() and not NetworkManager.is_host():
 		return ""
@@ -1267,11 +1268,50 @@ var _morph_enabled := true
 var _pending_form: Variant = null
 
 
-## The spec this cabinet takes for a game (ArcadeCabinetSpecs.for_game), or its own row when it does not
-## follow the game (no row, following switched off by a test, no profile).
+## The shape the player spawned it as (ArcadeCabinetShapes), "" for the cabinet that follows its game; and its spec.
+var _shape_id := ""
+var _shape_spec: Dictionary = {}
+
+
+## The machine's variant is the shape it was spawned as. Called before the machine is wired to the model
+## (RetroSystem._load_system_model), so the shape is built here and now, and its ports, guns and collision are
+## made for it as they are for a baked cabinet.
+func apply_variant(variant: String) -> void:
+	if ArcadeCabinetShapes.row(variant).is_empty():
+		if variant != ArcadeCabinetShapes.FOLLOW:
+			print("[ArcadeCabinet] '%s' is no cabinet shape: it follows its game" % variant)
+		return
+	var spec := ArcadeCabinetShapes.spec(_base_spec, variant)
+	if spec.is_empty():
+		push_warning("[ArcadeCabinet] shape '%s' cannot be built on this cabinet (row '%s')" % [variant, _variant])
+		return
+	_shape_id = variant
+	_shape_spec = spec
+	print("[ArcadeCabinet] spawned as '%s': %s" % [variant, _form_label(spec)])
+	if not ArcadeCabinetSpecs._same_form(spec, _form_spec):
+		_stand_form(spec)
+
+
+## The form it has with no game in it: the shape it was spawned as, else its own row.
+func _own_form() -> Dictionary:
+	return _base_spec if _shape_spec.is_empty() else _shape_spec
+
+
+## Does it stand in the shape the player picked and not in the game's own? Its parts are then not cut down to
+## what the game uses.
+func _keeps_shape() -> bool:
+	return not _shape_id.is_empty() and not ArcadeCabinetShapes.own_version(_shape_id, _game)
+
+
+## The spec this cabinet takes for a game (ArcadeCabinetSpecs.for_game), or its own form when it does not
+## follow the game (no row, following switched off by a test, no profile, a shape picked for it that is not
+## the game's kind of cabinet).
 func form_for(profile: ArcadeGameProfile) -> Dictionary:
 	if _base_spec.is_empty() or not _morph_enabled or profile == null:
-		return _base_spec
+		return _own_form()
+	if not _shape_id.is_empty() and not ArcadeCabinetShapes.own_version(_shape_id, profile):
+		print("[ArcadeCabinet] spawned as '%s': it keeps that shape for %s" % [_shape_id, profile.romset])
+		return _shape_spec
 	return ArcadeCabinetSpecs.for_game(_base_spec, profile)
 
 
@@ -1346,6 +1386,19 @@ func morph_to(spec: Dictionary) -> void:
 	var entries := ArcadeCoinEntries.of(host)
 	if entries != null:
 		entries.hold_units()
+	_stand_form(spec)
+	_build_coin_entries()
+	if entries != null:
+		entries.release_held()
+	if host != null and host.has_method("after_cabinet_form"):
+		host.call("after_cabinet_form")
+	if _input != null:
+		_input.rewire(_controls, _coins, _pedals.duplicate())
+	form_changed.emit()
+
+
+## The model's half of a new form: the old one's parts away, `spec`'s built and dressed, the modules found again.
+func _stand_form(spec: Dictionary) -> void:
 	for child in get_children():
 		if child.has_meta(ArcadeCabinetBuilder.FORM_META):
 			remove_child(child)
@@ -1357,7 +1410,6 @@ func morph_to(spec: Dictionary) -> void:
 	_form_spec = spec
 	ArcadeDressing.apply(self, _variant, _form_spec)
 	_collect_modules()
-	_build_coin_entries()
 	_wire_stage_seats()
 	ArcadeShadowBudget.trim(self)
 	_light_marquee(_lit)
@@ -1365,16 +1417,14 @@ func morph_to(spec: Dictionary) -> void:
 	_hang_art()
 	_hang_bezel()
 	for c in _controls:
-		c.apply_profile(_game)
+		c.apply_profile(_game, _keeps_shape())
 	for door in _coins:
-		door.set_door_enabled(_game == null or door.player < _game.coin_doors())
-	if entries != null:
-		entries.release_held()
-	if host != null and host.has_method("after_cabinet_form"):
-		host.call("after_cabinet_form")
-	if _input != null:
-		_input.rewire(_controls, _coins, _pedals.duplicate())
-	form_changed.emit()
+		door.set_door_enabled(_door_open(door, _game))
+
+
+## Does a coin door stand on the cabinet for this game?
+func _door_open(door: ArcadeCoinModule, profile: ArcadeGameProfile) -> bool:
+	return profile == null or _keeps_shape() or door.player < profile.coin_doors()
 
 
 ## A spec in a log line: its shape and the parts that tell one form from another.
@@ -1436,9 +1486,9 @@ func game_profile() -> ArcadeGameProfile:
 func apply_game_profile(profile: ArcadeGameProfile) -> void:
 	_game = profile
 	for c in _controls:
-		c.apply_profile(profile)
+		c.apply_profile(profile, _keeps_shape())
 	for door in _coins:
-		door.set_door_enabled(profile == null or door.player < profile.coin_doors())
+		door.set_door_enabled(_door_open(door, profile))
 	# The TEST and SERVICE switches are there when MAME says the game reads one (or nothing is known of it).
 	for service in _services:
 		service.set_enabled(profile == null or not profile.known or profile.has_service())

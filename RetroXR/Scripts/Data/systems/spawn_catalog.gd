@@ -1149,6 +1149,8 @@ static func _items_for(systemid: String) -> Array:
 		var variants: Array = row.get("variants", [])
 		if not variants.is_empty():
 			item["variants"] = variants.duplicate(true)
+			if row.has("variants_heading"):
+				item["variants_heading"] = row["variants_heading"]
 		if (row.get("requires", []) as Array).is_empty():
 			primitive.append(item)
 		else:

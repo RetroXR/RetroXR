@@ -67,6 +67,8 @@ const FACING := {
 	"cable": Vector3(8.0, 0.0, 0.0),
 }
 const TILT := Vector3(-8.0, -20.0, 0.0)
+## A spawned thing this tall (meters) stands on the floor and has a front, however deep it is.
+const FLOOR_TALL := 1.0
 
 var _host: XRToolsViewport2DIn3D = null
 ## What scrolls: a VirtualRowList of game tiles, or a spawn tab's column.
@@ -1001,6 +1003,10 @@ static func rest_fit(box: AABB, kind: String, wide: float, tall: float, cap := 0
 	# is turned to show its side.
 	if kind == "thing" and box.size.x < box.size.z * 0.5 and box.size.x < box.size.y:
 		facing = Vector3(4.0, -62.0, 0.0)
+		# But not a cabinet with a seat or a bike before it, whose side is a bare panel:
+		# from the front and a little round, so what stands before it is seen as well.
+		if box.size.y > FLOOR_TALL:
+			facing = Vector3(8.0, -18.0, 0.0)
 	var faced := Basis.from_euler(Vector3(deg_to_rad(facing.x), deg_to_rad(facing.y), deg_to_rad(facing.z)))
 	# The thing as it stands AT REST: what has to fit its tile's recess,
 	# across, up and in depth. Measured as it stands while it turns, the box

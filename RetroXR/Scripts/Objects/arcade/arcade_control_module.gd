@@ -235,26 +235,29 @@ func _add_cap(node_name: String, bit: int, button: int) -> void:
 ## Show only what the game in the bay has: the panel at all (a one-player game has no second),
 ## the stick, the caps it reads, and the words the core gave them. `profile` null, or a game the
 ## table does not know, puts the whole panel back.
-func apply_profile(profile: ArcadeGameProfile) -> void:
+## `keep_parts`: a cabinet the player picked the shape of (ArcadeCabinetShapes) is not cut down to the game, so every
+## panel, stick and cap stays; only the words and the gear lever's wiring follow it.
+func apply_profile(profile: ArcadeGameProfile, keep_parts := false) -> void:
 	var cfg: Dictionary = profile.shifter() if profile != null else {}
 	if cfg != _shift_cfg:
 		_shift_cfg = cfg
 		_shift_high = false
-	var on_panel := profile == null or profile.panel_visible(player)
+	var all := profile == null or keep_parts
+	var on_panel := all or profile.panel_visible(player)
 	visible = on_panel
 	ArcadeModule.set_pointable(_grip, on_panel)
 	if not on_panel:
 		set_attached(false)
 	if _stick != null:
-		_stick.visible = profile == null or profile.stick_visible()
+		_stick.visible = all or profile.stick_visible()
 	# A throttle lever the game does not read is not drawn (a cockpit is built for its game, so this is a seam for a cockpit that stays).
 	if _throttle != null:
-		_throttle.visible = profile == null or profile.has_throttle()
+		_throttle.visible = all or profile.has_throttle()
 	for i in _caps.size():
 		var button := _cap_button[i]
 		if button < 0:
 			continue
-		_caps[i].visible = profile == null or profile.button_visible(player, button)
+		_caps[i].visible = all or profile.button_visible(player, button)
 		# A button the game does not have leaves no empty flange behind.
 		if _cap_rims[i] != null:
 			_cap_rims[i].visible = _caps[i].visible

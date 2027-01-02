@@ -17,7 +17,7 @@
 extends "res://Tests/test_suite.gd"
 
 ## Cases in this file, NOT counting the guard below.
-const EXPECTED_CASES := 369
+const EXPECTED_CASES := 370
 
 var _stage: Control = null
 var _heard := Heard.new()
@@ -1292,6 +1292,11 @@ func _group_stage() -> void:
 	_ok((fitted["span"] as Vector3).x * float(fitted["fit"]) <= 0.14 and (fitted["span"] as Vector3).y * float(fitted["fit"]) <= 0.11
 		and float(fitted["depth"]) >= MenuTileStage.DEPTH and float(fitted["depth"]) <= MenuTileStage.MAX_DEPTH,
 		"stage/cut/a thing is fitted inside its tile, its box between the shallowest and the deepest")
+	# Which way each faces: the cosine between its front (+Z) and the eye's line.
+	var gun := MenuTileStage.rest_fit(AABB(Vector3(-0.02, -0.1, -0.2), Vector3(0.04, 0.2, 0.4)), "thing", 0.14, 0.11)
+	var ride := MenuTileStage.rest_fit(AABB(Vector3(-0.4, 0.0, -1.5), Vector3(0.8, 1.9, 3.0)), "thing", 0.14, 0.11)
+	_ok((gun["faced"] as Basis).z.z < 0.6 and (ride["faced"] as Basis).z.z > 0.9,
+		"stage/facing/a light gun shows its side, a cabinet with a seat before it its front")
 	# Where a spawn starts: on the player's side of the menu (its +Z), not behind it.
 	var menu_at := Transform3D(Basis.from_euler(Vector3(0.1, 2.0, 0.0)), Vector3(1.0, 1.4, -2.0))
 	var controller: GDScript = load("res://Scripts/UI/spawn_menu/spawn_menu_controller.gd")
