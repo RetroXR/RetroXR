@@ -111,6 +111,31 @@ during the load comes out of `content_load_failed`, as a refusal does.
   MinGW core still took the app down). Judge it by the exit code too. A hardware-rendered core failing, and the two MAME
   games themselves, are OWED.
 
+### What holds a core to its speed (2027-01-01)
+
+`Wrapper::EmulationThreadLoop` has two waits. The BRAKE is the audio sink: a machine whose
+sound is draining runs a frame when the mixer wants one. The CEILING is the declared fps, and
+it is the only one left when no sound drains: a console with no lead to a television
+(`RetroSystem._apply_audio_playing`), or a bare `Libretro` node in a probe.
+
+**On a Quest `mupen64plus_next_gles3` up to v11 breaks the ceiling.** RetroXR's fork (branch
+`retroxr`) had an old `libretro-common/libco/aarch64.c` that saves `x8`-`x15` where it means
+`d8`-`d15`, the registers a callee must keep; the loop's frame length and margins live in
+`d8`-`d12`, so after one `retro_run` they are the core's numbers. Measured in the bedroom on a
+Quest 3 with Super Mario 64 in a real N64, that core and then the same with a newer
+libretro-common's file (`parallel-gx2`'s), fps and new pictures a second:
+
+| | v11 | file replaced |
+|---|---|---|
+| on a television | 60 fps, 50 pictures | 60 fps, 59 pictures |
+| no lead at all | 410 fps | 60 fps |
+| lead pulled mid-game | 337 fps | 60 fps |
+
+A Dreamcast (flycast) treated the same way holds 60 throughout. The room keeps 72 fps either
+way, but the v11 game runs ahead five to seven times too fast while nobody can see it. The
+replaced file is **not released**: `CoreSources` still names v11. `pcsx_rearmed` and `ppsspp`
+carry the old file too, whether built or not.
+
 ### Heap pointer tagging (Android)
 `RegisterTypes.cpp` turns off Android's native heap pointer tagging when the extension
 loads (`mallopt(M_BIONIC_SET_HEAP_TAGGING_LEVEL, M_HEAP_TAGGING_LEVEL_NONE)`, API 31+).

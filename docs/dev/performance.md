@@ -236,8 +236,8 @@ upload a frame, 13.88 with four).
 **Now, on a Quest, the frame is copied on the GPU into a texture Godot samples
 directly** (`SharedFrameRing`, libretro-godot):
 
-- **Godot's device owns the images.** `SharedFrameRing::Build` allocates 4
-  slots on GODOT's VkDevice (`RenderingDevice.get_driver_resource`) with memory
+- **Godot's device owns the images.** `SharedFrameRing::Build` allocates 7
+  slots (`kSlots`) on GODOT's VkDevice (`RenderingDevice.get_driver_resource`) with memory
   exportable as an opaque fd (`VK_KHR_external_memory_fd`, which Godot enables
   when offered: the Quest's Adreno 740 has it), wraps each with
   `texture_create_from_extension` in a `Texture2DRD`, and exports one fd per
@@ -258,8 +258,25 @@ directly** (`SharedFrameRing`, libretro-godot):
   main-thread command) and `GetVideoTexture()` returns that slot's Texture2DRD,
   a different object from frame to frame (callers re-read it every frame
   already). A slot replaced on screen is free only once Godot has drawn
-  `frame_queue_size + 2` more frames; with none free the frame is not published
-  (an unthrottled core outruns the screen anyway).
+  `frame_queue_size + 2` more frames (at once if it was replaced before a frame
+  was drawn with it); with none free the frame is not published.
+- **Seven slots, and a core's fps does not show one too few** (2027-01-01). A
+  slot waits 4 drawn frames after it is replaced, and one more is shown, one
+  posted and one being written: 4 + 3. The ring shipped with 4 (2026-12-11), so
+  a 60 fps core on a 72 Hz headset found no free slot for about 40% of its
+  pictures, which were dropped without a word while every counter read 60 fps.
+  Measured on a Quest 3 in the bedroom, NEW pictures a second (a changed
+  `GetVideoTexture()`), 4 slots then 7: Quake III on flycast **35 -> 59**, a real
+  N64 on a television (Super Mario 64) **30 -> 50**; the room 72 fps in both. The
+  N64's other ten had a slot and were replaced before the headset drew them, by
+  its core's own uneven pace: with that core fixed it shows **59**
+  (`architecture.md`, "What holds a core to its speed"). A slot is width x height x 4 bytes: 3.7 MB more in all at
+  640x480, 11 MB at 1280x720. The bookkeeping is `FrameSlots.hpp`, free of Godot,
+  and `frame_slots_test.cpp` runs it at every pair of rates (4 slots its
+  control); `GetVideoTransferStats()["shared_ring"]` counts `pictures` and
+  `no_slot`, and `[SharedFrames] ... pictures never shown` is logged every 10 s
+  while one in twenty or more is lost. Judge this path by new pictures, never by
+  `GetFrameCount`.
 - **Threads.** The ring is built and freed on Godot's RENDER thread
   (`SharedFrameRing::OnRenderThread`, through `call_on_render_thread`): a Quest
   renders on a thread of its own as desktop does (`thread_model` 2; on the main
