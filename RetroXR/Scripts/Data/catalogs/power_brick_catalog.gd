@@ -223,10 +223,18 @@ static func _shipped() -> Dictionary:
 		"uzebox_ac_adapter": {"label": "9 V AC Adapter", "cord": Color8(24, 24, 26), "fits": ["uzebox"],
 			"dc_plug": "barrel_5_5x2_1", "plug_mm": [8.8, 8.8, 37.7], "source": "",
 			"variants": {"usa": _wart([44.0, 68.0, 56.0], [0.0, -34.0, -14.0])}},
+		# Casio's for the Loopy was never measured: a plain one, 24 V as the jack says.
+		"loopy_ac_adapter": {"label": "Loopy AC Adapter (24 V)", "cord": Color8(24, 24, 26), "fits": ["loopy"],
+			"dc_plug": "barrel_5_5x2_1", "plug_mm": [8.8, 8.8, 37.7], "source": "",
+			"variants": {"usa": _wart([54.0, 78.0, 66.0], [0.0, -39.0, -16.0])}},
 		# Mattel's 7.5 V 500 mA wart. Emerson's 12 V adapter was never measured: its size is a guess.
 		"hyperscan_ac_adapter": {"label": "HyperScan AC Adapter", "cord": Color8(24, 24, 26), "fits": ["hyperscan"],
 			"dc_plug": "eiaj_02", "plug_mm": [8.8, 8.8, 38.2], "source": "mattel/hyperscan/psu",
 			"variants": {"usa": _wart([45.2, 84.4, 55.2], [-11.2, -52.7, -11.9])}},
+		# VTech's 9 V 1200 mA wart for the V.Flash: no size was found, a plain one.
+		"vflash_ac_adapter": {"label": "V.Flash AC Adapter (9 V)", "cord": Color8(24, 24, 26), "fits": ["vflash"],
+			"dc_plug": "barrel_5_5x2_1", "plug_mm": [8.8, 8.8, 37.7], "source": "",
+			"variants": {"usa": _wart([50.0, 74.0, 58.0], [0.0, -37.0, -14.0])}},
 		"arcadia2001_ac_adapter": {"label": "Arcadia 2001 AC Adapter (12 V)", "cord": Color8(24, 24, 26), "fits": ["arcadia"],
 			"dc_plug": "barrel_5_5x2_1", "plug_mm": [8.8, 8.8, 37.7], "source": "",
 			"variants": {"usa": _wart([54.0, 78.0, 66.0], [0.0, -39.0, -16.0])}},
@@ -238,6 +246,9 @@ static func _shipped() -> Dictionary:
 			"dc_plug": "barrel_5_5x2_1", "plug_mm": [8.8, 8.8, 37.7], "source": "",
 			"variants": {"usa": _wart([44.0, 68.0, 56.0], [0.0, -34.0, -14.0])}},
 		"megaduck_ac_adapter": {"label": "Mega Duck AC Adapter (6 V)", "cord": Color8(24, 24, 26), "fits": ["megaduck"],
+			"dc_plug": "barrel_3_5x1_35", "plug_mm": [7.9, 7.9, 33.5], "source": "",
+			"variants": {"usa": _wart([44.0, 68.0, 56.0], [0.0, -34.0, -14.0])}},
+		"gamecom_ac_adapter": {"label": "game.com AC Adapter (9 V)", "cord": Color8(24, 24, 26), "fits": ["gamecom"],
 			"dc_plug": "barrel_3_5x1_35", "plug_mm": [7.9, 7.9, 33.5], "source": "",
 			"variants": {"usa": _wart([44.0, 68.0, 56.0], [0.0, -34.0, -14.0])}},
 		"jaguar_ac_adapter": {"label": "Jaguar AC Adapter (PP-912)", "cord": Color8(24, 24, 26), "fits": ["atarijaguar"],

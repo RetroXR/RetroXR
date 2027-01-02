@@ -899,6 +899,14 @@ static func cdi_mouse(core: String) -> Dictionary:
 	return {"same_cdi_mouse_enable": "enabled"} if core == "same_cdi" else {}
 
 
+## The Loopy's one port: Gloopy lists the pad alone on it and takes the mouse by `loopy_input_device`
+## (gloopy_libretro.cpp, read 2026-12-28; not run here). Nothing is pinned for the pad, so the player may
+## still pick the core's "virtual_mouse"; RetroSystem.refresh_loopy_mouse_option puts "controller" back
+## when the mouse is pulled.
+static func loopy_mouse(core: String, has_mouse: bool) -> Dictionary:
+	return {"loopy_input_device": "mouse"} if has_mouse and core == "gloopy" else {}
+
+
 ## Android defaults to touchscreen gestures ("pad"), which ignore the relative
 ## RETRO_DEVICE_MOUSE counts and buttons sent by a physical mouse in the room.
 ## Set this at startup so a mouse plugged in after boot also works.

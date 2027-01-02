@@ -204,6 +204,9 @@ const _ROWS: Dictionary = {
 	# that folds over it. No sockets: its composite lead is wired on.
 	"hyperscan_primitive":  {"platform": "hyperscan", "label": "Mattel HyperScan", "yields": true,
 		"script": "res://Scripts/Objects/system_models/hyperscan_model.gd", "sockets": []},
+	# VTech's V.Flash (RetroSystemModelVFlash), its A/V cord wired on.
+	"vflash_primitive":     {"platform": "vflash", "label": "VTech V.Flash", "yields": true,
+		"script": "res://Scripts/Objects/system_models/vflash_model.gd", "sockets": []},
 	# Emerson's Arcadia 2001 (RetroSystemModelArcadia2001): two keypads and a TV cord, all wired on.
 	"arcadia2001_primitive": {"platform": "arcadia", "label": "Emerson Arcadia 2001", "yields": true,
 		"script": "res://Scripts/Objects/system_models/arcadia2001_model.gd", "sockets": []},
@@ -309,6 +312,8 @@ const _ROWS: Dictionary = {
 		"scene": _SCENES + "supervision_flat.tscn"},
 	"megaduck_primitive":   {"platform": "megaduck", "label": "Mega Duck", "handheld": true, "yields": true,
 		"script": "res://Scripts/Objects/system_models/mega_duck_model.gd"},
+	"gamecom_primitive":    {"platform": "gamecom", "label": "Tiger game.com", "handheld": true, "yields": true,
+		"script": "res://Scripts/Objects/system_models/gamecom_model.gd"},
 	# The sixteen Nintendo Game & Watches the gw core plays (RetroSystemModelGameAndWatch): each IS its game (OwnGame).
 	# Their table and scenes are made (Tools/gen/gen_game_and_watch.py). xenu.gameandwatch replaces each in place.
 	"game_and_watch_pr21": {"platform": "gameandwatch", "label": "Parachute (PR-21)", "handheld": true,
@@ -351,6 +356,9 @@ const _ROWS: Dictionary = {
 		"scene": _SCENES + "gametank_primitive.tscn"},
 	"uzebox_primitive":     {"platform": "uzebox", "label": "Uzebox", "yields": true,
 		"scene": _SCENES + "uzebox_primitive.tscn", "sockets": ["composite_plug", "svideo_plug"]},
+	# Casio's Loopy (docs/dev/loopy.md), the same way: xenu.loopy.
+	"loopy_primitive":      {"platform": "loopy", "label": "Casio Loopy", "yields": true,
+		"scene": _SCENES + "loopy_primitive.tscn"},
 	# The CD-i players (docs/dev/cdi.md) at the sizes of RetroXR-models' philips/cd-i and sony/cd-i:
 	# RetroSystemModelCdiPlayer, and RetroSystemModelCdiPortable for the 350 and the Discman, which are
 	# not flagged handheld -- the flag is the whole platform's.

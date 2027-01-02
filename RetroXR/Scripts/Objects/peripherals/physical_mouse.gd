@@ -180,6 +180,7 @@ static func _tell_machine(sys: RetroSystem) -> void:
 		return
 	sys.call_deferred("refresh_vice_mouse_option")
 	sys.call_deferred("refresh_amiga_mouse_option")
+	sys.call_deferred("refresh_loopy_mouse_option")
 
 
 static func of(target: Object) -> PhysicalMouse:

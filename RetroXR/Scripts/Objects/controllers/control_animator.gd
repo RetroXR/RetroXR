@@ -121,3 +121,20 @@ func apply_pivot(entry: Dictionary, r: Basis, click: float, weight: float) -> vo
 	var pivot: Vector3 = entry["pivot"]
 	var about := Transform3D(r, pivot - r * pivot + press_dir * (stick_click * click))
 	node.transform = node.transform.interpolate_with(about * rest, weight)
+
+
+## Stand a rocking part up in a frame of its own: Y out of the pad's face, -Z toward its far edge. For a
+## model drawn face-on (its face +Z, its far edge +Y), whose parts would otherwise be rocked about the
+## face's own normal. The part keeps its place.
+static func stand_up(part: Node3D) -> void:
+	var was := part.get_parent()
+	if was == null or was.name == &"Upright":
+		return
+	var frame := Node3D.new()
+	frame.name = "Upright"
+	was.add_child(frame)
+	frame.basis = Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN)
+	var held := part.transform
+	part.owner = null
+	part.reparent(frame, false)
+	part.transform = frame.transform.affine_inverse() * held

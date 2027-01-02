@@ -96,6 +96,18 @@ const RECOMMENDED := {
 		"core": "funacan",
 		"why":  "The one that can be downloaded, for PC and Quest: the buildbot has no V-Bear",
 	},
+	"loopy": {
+		"core": "gloopy",
+		"why":  "The only Casio Loopy core here",
+	},
+	"vflash": {
+		"core": "flashem",
+		"why":  "The only V.Flash core here",
+	},
+	"gamecom": {
+		"core": "cubspielecom",
+		"why":  "The only game.com core here",
+	},
 	"arduboy": {
 		"core": "arduous",
 		"why":  "Cheaper than Ardens and accurate enough for a 1-bit handheld",

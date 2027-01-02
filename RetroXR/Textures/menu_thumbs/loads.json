@@ -2074,6 +2074,13 @@
 		"res://imported-assets/connectors/barrel_plug/barrel_plug_3513_l_grain_normal.png",
 		"res://Shaders/cable.gdshader"
 	],
+	"token:as:usa:power_brick:gamecom_ac_adapter": [
+		"res://Scenes/Objects/power/power_brick.tscn",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://imported-assets/connectors/barrel_plug/barrel_plug_3513.glb",
+		"res://imported-assets/connectors/barrel_plug/barrel_plug_3513_grain_normal.png",
+		"res://Shaders/cable.gdshader"
+	],
 	"token:as:usa:power_brick:gamecube_ac_adapter": [
 		"res://Scenes/Objects/power/power_brick.tscn",
 		"res://Scenes/Objects/cables/nema_1_15_plug.res",
@@ -2103,6 +2110,13 @@
 		"res://Shaders/cable.gdshader"
 	],
 	"token:as:usa:power_brick:jaguar_ac_adapter": [
+		"res://Scenes/Objects/power/power_brick.tscn",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://imported-assets/connectors/barrel_plug/barrel_plug_5521.glb",
+		"res://imported-assets/connectors/barrel_plug/barrel_plug_5521_grain_normal.png",
+		"res://Shaders/cable.gdshader"
+	],
+	"token:as:usa:power_brick:loopy_ac_adapter": [
 		"res://Scenes/Objects/power/power_brick.tscn",
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
 		"res://imported-assets/connectors/barrel_plug/barrel_plug_5521.glb",
@@ -2252,6 +2266,13 @@
 		"res://Shaders/cable.gdshader"
 	],
 	"token:as:usa:power_brick:uzebox_ac_adapter": [
+		"res://Scenes/Objects/power/power_brick.tscn",
+		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
+		"res://imported-assets/connectors/barrel_plug/barrel_plug_5521.glb",
+		"res://imported-assets/connectors/barrel_plug/barrel_plug_5521_grain_normal.png",
+		"res://Shaders/cable.gdshader"
+	],
+	"token:as:usa:power_brick:vflash_ac_adapter": [
 		"res://Scenes/Objects/power/power_brick.tscn",
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
 		"res://imported-assets/connectors/barrel_plug/barrel_plug_5521.glb",
@@ -3519,6 +3540,15 @@
 		"res://Scenes/Objects/hand_poses/hand_rounded_left.tscn"
 	],
 	"token:console_mouse:dreamcast": [
+		"res://Scenes/Objects/peripherals/console_mouse.tscn",
+		"res://Scenes/Objects/hand_poses/hand_rounded_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_rounded_left.tscn"
+	],
+	"token:console_mouse:loopy": [
 		"res://Scenes/Objects/peripherals/console_mouse.tscn",
 		"res://Scenes/Objects/hand_poses/hand_rounded_right.tscn",
 		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
@@ -4812,6 +4842,15 @@
 		"res://addons/godot-xr-tools/objects/grab_points/grab_point_snap.tscn",
 		"res://Scenes/Objects/cables/link_port.tscn",
 		"res://Shaders/cable.gdshader"
+	],
+	"token:loopy_controller": [
+		"res://Scenes/Objects/controllers/casio/loopy_controller.tscn",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
 	],
 	"token:loudspeaker": [
 		"res://Scenes/Objects/appliances/loudspeaker.tscn",
@@ -6289,6 +6328,21 @@
 		"res://Scenes/Objects/cables/rca_jack.tscn",
 		"res://Scenes/Objects/cables/rca_jack.res"
 	],
+	"token:model:gamecom:gamecom_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/port_cover.tscn",
+		"res://Scenes/Objects/cell_slot.tscn",
+		"res://Scenes/Objects/cables/dmg_dc_port.tscn",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res"
+	],
 	"token:model:gamegear:game_gear": [
 		"res://Scenes/Objects/system.tscn",
 		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
@@ -6459,6 +6513,20 @@
 		"res://Shaders/connector.gdshader",
 		"res://Scenes/UI/core_options_panel.tscn",
 		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cables/rca_port.tscn",
+		"res://Scenes/Objects/cables/rca_jack.tscn",
+		"res://Scenes/Objects/cables/rca_jack.res"
+	],
+	"token:model:loopy:loopy_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/system_models/loopy_primitive.tscn",
+		"res://Scenes/Objects/cables/barrel_dc_port.tscn",
 		"res://Scenes/Objects/cables/rca_port.tscn",
 		"res://Scenes/Objects/cables/rca_jack.tscn",
 		"res://Scenes/Objects/cables/rca_jack.res"
@@ -7342,6 +7410,19 @@
 		"res://Scenes/UI/core_options_panel.tscn",
 		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
 		"res://Scenes/Objects/system_models/vectrex_primitive.tscn"
+	],
+	"token:model:vflash:vflash_primitive": [
+		"res://Scenes/Objects/system.tscn",
+		"res://addons/godot-xr-tools/objects/snap_zone.tscn",
+		"res://Scenes/Objects/cables/rca_plug_yellow.res",
+		"res://Scenes/Objects/cables/connector_material.tres",
+		"res://Shaders/connector.gdshader",
+		"res://Scenes/UI/core_options_panel.tscn",
+		"res://addons/godot-xr-tools/objects/viewport_2d_in_3d.tscn",
+		"res://Scenes/Objects/cables/barrel_dc_port.tscn",
+		"res://Scenes/Objects/cables/trs_port.tscn",
+		"res://Scenes/Objects/cables/trs_jack.tscn",
+		"res://Scenes/Objects/cables/trs_jack.res"
 	],
 	"token:model:vic20:pc_tower": [
 		"res://Scenes/Objects/system.tscn",
@@ -12512,6 +12593,15 @@
 	],
 	"token:vectrex_overlay": [
 		"res://Scenes/Objects/peripherals/vectrex/vectrex_overlay.tscn"
+	],
+	"token:vflash_controller": [
+		"res://Scenes/Objects/controllers/vtech/vflash_controller.tscn",
+		"res://Scenes/Objects/hand_poses/hand_grip_right.tscn",
+		"res://Scenes/Objects/hand_poses/held_hand_material.tres",
+		"res://addons/godot-xr-tools/hands/materials/caucasian_hand.tres",
+		"res://addons/godot-xr-tools/hands/textures/caucasian_baseColor.png",
+		"res://addons/godot-xr-tools/hands/textures/hands_occlusionRoughnessMetallic.png",
+		"res://Scenes/Objects/hand_poses/hand_grip_left.tscn"
 	],
 	"token:vga_cable": [
 		"res://Scenes/Objects/cables/vga_cable.tscn",

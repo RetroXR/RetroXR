@@ -307,8 +307,8 @@ model scene with the same empties seats everything with no number restated:
 
 ### Dressing a plain stand-in
 
-The Vectrex, HyperScan, Arcadia 2001, Supervision, Mega Duck, Super A'Can, GameTank, Uzebox, TI-83, NC1020 and CD-i
-players ship as plain stand-ins that already do everything: extend the stand-in's class (`RetroSystemModelVectrex`,
+The Vectrex, HyperScan, Arcadia 2001, Supervision, Mega Duck, Super A'Can, GameTank, Uzebox, TI-83, NC1020, Loopy, V.Flash,
+game.com and CD-i players ship as plain stand-ins that already do everything: extend the stand-in's class (`RetroSystemModelVectrex`,
 `RetroSystemModelHyperscan`, `RetroSystemModelArcadia2001`, `RetroSystemModelSupervision` and so on), override `_build_case()`
 to load your model, and name its parts as the machine's page in `docs/dev/` lists them.
 

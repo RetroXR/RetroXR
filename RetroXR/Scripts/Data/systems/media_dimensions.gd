@@ -98,6 +98,7 @@ const CART_SIZES: Dictionary = {
 	# RetroXR-models watara/supervision/cart and welback/mega-duck/cart: the case with its board's edge.
 	"supervision":      Vector3(0.05684, 0.0584, 0.0106),
 	"megaduck":         Vector3(0.054, 0.0629, 0.007835),
+	"gamecom":          Vector3(0.041, 0.0398, 0.010905),   # tiger/gamecom/cart
 	# UMD caddy — square footprint, thin. RetroUMD builds its shell straight off
 	# this; without an entry it would fall back to CART_SIZE_DEFAULT (10x8 cm) and
 	# hand out a caddy ~40% too big. Note the PSP appears in DISC_DIAMETERS too:
@@ -119,6 +120,8 @@ const CART_SIZES: Dictionary = {
 	"supracan": Vector3(0.1218, 0.0894, 0.0231),
 	"gametank": Vector3(0.060, 0.05696, 0.01615),
 	"uzebox": Vector3(0.024, 0.032, 0.0021),
+	# RetroXR-models: casio/loopy/cart, its bowed face included.
+	"loopy": Vector3(0.1175, 0.10018, 0.01658),
 	# A dotcode card, which is a trading card: every e-Reader card is the same
 	# portrait 63 x 88 mm stock, Nintendo's own series and the Pokemon-e TCG
 	# cards alike. Nominal, not measured off a card.
@@ -267,7 +270,7 @@ const DISC_DIAMETERS: Dictionary = {
 	"win9x":                 0.12,
 	"playdia":               0.12,   # top-loading, a lid over the CD
 	"hyperscan":             0.12,   # UDF CD-ROM under the player's lid
-	"vflash":                0.12,   # a CD-ROM (sold in a caddy, which is not drawn)
+	"vflash":                0.12,   # a CD-ROM, in its caddy (RetroVDisc)
 	"pippin":                0.12,   # CD-ROM
 }
 

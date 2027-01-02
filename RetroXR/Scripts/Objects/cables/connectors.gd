@@ -201,6 +201,8 @@ const LABELS := {
 	"de9_controller": "a DE-9 joystick plug",
 	# A DE-9 by its shape, its wiring its own: no Atari or Sega pad works in it.
 	"supracan_controller": "a Super A'Can controller plug",
+	"loopy_controller": "a Loopy controller plug",
+	"vflash_controller": "a V.Flash controller plug",
 	"vectrex_controller": "a Vectrex controller plug",
 	"apple2_controller": "an Apple II game port plug",
 	"wii_extension": "a Wii Remote extension plug",

@@ -361,7 +361,7 @@ func _facts(index: int) -> Dictionary:
 		"reachable": _view.romm_client.is_reachable(),
 		# A disc game on this device: the case it was sold in (RetroGameCase).
 		"has_case": not local_path.is_empty() and MediaDimensions.is_disc_system(systemid)
-			and not ArcadeDiscs.applies(systemid)
+			and not GameCase.NO_CASE.has(SystemIds.canonical(systemid)) and not ArcadeDiscs.applies(systemid)
 			and not NaomiGdRom.NAOMI_SYSTEMS.has(SystemIds.canonical(systemid)),
 		# Its key chip has a button of its own, except in simple mode, where the cabinet comes with it.
 		"gd_game": not local_path.is_empty() and NaomiGdRom.is_gd_game(systemid, local_path)

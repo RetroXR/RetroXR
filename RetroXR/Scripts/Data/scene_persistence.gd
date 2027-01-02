@@ -303,6 +303,7 @@ const TV_SCENE               := "res://Scenes/Objects/tv.tscn"
 const CART_SCENE             := "res://Scenes/Objects/media/cartridge.tscn"
 const DISC_SCENE             := "res://Scenes/Objects/media/disc.tscn"
 const UMD_DISC_SCENE         := "res://Scenes/Objects/media/umd_disc.tscn"
+const V_DISC_SCENE           := "res://Scenes/Objects/media/v_disc.tscn"
 const MEMCARD_SCENE          := "res://Scenes/Objects/media/memory_card.tscn"
 const GC_MEMCARD_SCENE       := "res://Scenes/Objects/media/gc_memory_card.tscn"
 const PS2_MEMCARD_SCENE      := "res://Scenes/Objects/media/ps2_memory_card.tscn"
@@ -2567,7 +2568,7 @@ func _entry_asset_paths(entry: Variant) -> Array:
 ## main-thread load in the middle of a restore.
 const _KIND_SCENES := {
 	"system": [SYSTEM_SCENE], "tv": [TV_SCENE], "expansion": [EXPANSION_SCENE],
-	"cartridge": [CART_SCENE], "disc": [DISC_SCENE, UMD_DISC_SCENE],
+	"cartridge": [CART_SCENE], "disc": [DISC_SCENE, UMD_DISC_SCENE, V_DISC_SCENE],
 	"memory_card": [MEMCARD_SCENE, GC_MEMCARD_SCENE, PS2_MEMCARD_SCENE],
 	"expansion_cover": [EXPANSION_COVER_SCENE], "port_cover": [PORT_COVER_SCENE],
 	"poster": [POSTER_SCENE], "book": [BOOK_SCENE], "game_case": [GAME_CASE_SCENE],
@@ -5394,6 +5395,8 @@ const CONTROLLER_SCENES := [
 	"res://Scenes/Objects/peripherals/vectrex/vectrex_imager.tscn",
 	"res://Scenes/Objects/controllers/funtech/super_acan_controller.tscn",
 	"res://Scenes/Objects/controllers/clydeware/gametank_controller.tscn",
+	"res://Scenes/Objects/controllers/casio/loopy_controller.tscn",
+	"res://Scenes/Objects/controllers/vtech/vflash_controller.tscn",
 	"res://Scenes/Objects/controllers/philips/cdi_touchpad.tscn",
 	"res://Scenes/Objects/controllers/philips/cdi_paddle.tscn",
 	"res://Scenes/Objects/controllers/philips/cdi_gamepad.tscn",
@@ -5759,7 +5762,7 @@ func _load_cartridge(data: Dictionary) -> Node3D:
 
 func _load_disc(data: Dictionary) -> Node3D:
 	var disc_systemid := SystemIds.canonical(str(data.get("cart_systemid", "")))
-	var disc_scene := UMD_DISC_SCENE if disc_systemid == "psp" else DISC_SCENE
+	var disc_scene := UMD_DISC_SCENE if disc_systemid == "psp" else (V_DISC_SCENE if disc_systemid == "vflash" else DISC_SCENE)
 	var disc := load_scene(disc_scene).instantiate() as RetroDisc
 	_apply_media_fields(disc, data)
 	return disc

@@ -536,6 +536,9 @@ const _PERIPHERALS: Dictionary = {
 		{"kind": "peripheral", "label": "HyperScan Controller", "spawn": "hyperscan_controller"},
 		{"kind": "peripheral", "label": "HyperScan Card", "spawn": "hyperscan_card"},
 	],
+	"vflash": [
+		{"kind": "peripheral", "label": "V.Flash Controller", "spawn": "vflash_controller"},
+	],
 	# Its keypads are wired on. Its TV cord ends in a pin plug: a switch box takes it to the set's aerial screws or socket.
 	"arcadia": [
 		{"kind": "peripheral", "label": "Keypad Overlay", "spawn": "arcadia_overlay"},
@@ -559,6 +562,10 @@ const _PERIPHERALS: Dictionary = {
 		{"kind": "peripheral", "label": "GameTank Controller", "spawn": "gametank_controller"},
 		# Its jacks are one yellow and one red, so its lead is the pair.
 		{"kind": "peripheral", "label": "Mono Composite Cable", "spawn": "mono_composite_cable"},
+	],
+	"loopy": [
+		{"kind": "peripheral", "label": "Loopy Controller", "spawn": "loopy_controller"},
+		{"kind": "peripheral", "label": "Loopy Mouse", "spawn": "console_mouse:loopy"},
 	],
 	# The TV-Link's VIDEO and AUDIO, one jack each.
 	"supervision": [
@@ -895,7 +902,7 @@ const _TRS_KIT: Array = [
 ## SP has none, but the platform is the GBA's and its first model does.
 const _HEADPHONE_JACK_PLATFORMS: Array = [
 	"gb", "gbc", "gba", "gamegear", "atarilynx", "psp", "psvita", "nds", "n3ds", "virtualboy",
-	"ngp", "ngpc", "supervision", "megaduck", "cdi", "coolbar", "fmtowns",
+	"ngp", "ngpc", "supervision", "megaduck", "cdi", "coolbar", "fmtowns", "vflash", "gamecom",
 ]
 
 ## The Game Boy Advance SP has no jack: its sound leaves by EXT.2, through
@@ -1402,7 +1409,7 @@ static func _items_for(systemid: String) -> Array:
 ## The game's own pads, by spawn token: a card that lists one of these has a pad.
 const _PAD_SPAWNS: Array[String] = ["vb_controller", "nes_controller", "ps1_controller", "ps1_dualshock", "dualshock4",
 	"n64_controller", "atari_2600_cx40", "atari_2600_cx30", "wiimote", "wiiu_gamepad", "wiiu_pro_controller",
-	"fmtowns_pad", "hyperscan_controller", "supracan_controller", "gametank_controller",
+	"fmtowns_pad", "hyperscan_controller", "supracan_controller", "gametank_controller", "loopy_controller", "vflash_controller",
 	"cdi_touchpad", "cdi_paddle", "cdi_gamepad", "cdi_commander", "cdi_thumbstick"]
 
 ## Platforms played with controls built into the console itself: the Pico's Magic Pen,

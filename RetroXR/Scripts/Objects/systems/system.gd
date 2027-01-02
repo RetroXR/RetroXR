@@ -3580,6 +3580,7 @@ func all_forced_options(core: String) -> Dictionary:
 	out.merge(ForcedCoreOptions.lightgun(core, _has_lightgun()), true)
 	out.merge(ForcedCoreOptions.link_console(core, systemid, LinkBusSweep.console_number(self)), true)
 	out.merge(ForcedCoreOptions.vice_mouse(core, c1351_port()), true)
+	out.merge(ForcedCoreOptions.loopy_mouse(core, loopy_mouse_in()), true)
 	out.merge(ForcedCoreOptions.vice_go64(core, _media_systemid()), true)
 	out.merge(ForcedCoreOptions.vice_c128_video(core, c128_display_80(), _media_systemid()), true)
 	out.merge(ForcedCoreOptions.puae_machine(core, systemid, amiga_machine(),
@@ -3621,6 +3622,13 @@ func c1351_port() -> int:
 		if _ports.controllers[i] is C1351Mouse:
 			return i
 	return PhysicalMouse.socket_on(self)
+
+
+## Whether the Loopy's port holds its mouse, or the player's real one is bound into it (PhysicalMouse).
+func loopy_mouse_in() -> bool:
+	if _ports == null or systemid != "loopy":
+		return false
+	return _ports.controllers.any(func(c: Variant) -> bool: return is_instance_valid(c) and c is ConsoleMouse) or PhysicalMouse.socket_on(self) >= 0
 
 
 ## The BiosBoot row of this machine: its platform's, or its model's own where one platform's
@@ -3772,6 +3780,19 @@ func refresh_vice_mouse_option() -> void:
 	var opts := ForcedCoreOptions.vice_mouse(core, c1351_port())
 	if opts.is_empty() and str(_options_values.get("vice_joyport_type", "")) == "3":
 		opts = {"vice_joyport_type": "1"}
+	for key: String in opts:
+		if str(_options_values.get(key, "")) != str(opts[key]):
+			set_core_option(key, str(opts[key]))
+
+
+## Tell a RUNNING Gloopy that the mouse went into the Loopy's port or came out of it. It is swapped at
+## once; its own note is that most games look only as they start.
+func refresh_loopy_mouse_option() -> void:
+	if not is_powered_on or systemid != "loopy":
+		return
+	var opts := ForcedCoreOptions.loopy_mouse(_resolve_core(), loopy_mouse_in())
+	if opts.is_empty() and str(_options_values.get("loopy_input_device", "")) == "mouse":
+		opts = {"loopy_input_device": "controller"}
 	for key: String in opts:
 		if str(_options_values.get(key, "")) != str(opts[key]):
 			set_core_option(key, str(opts[key]))

@@ -209,6 +209,9 @@ debug build, 2026-08-27 — all passing):
 | `hyperscan_tests` | 34 | 24 s | the HyperScan (hyperscan.md): its console, pad, card and adapter |
 | `arcadia_tests` | 30 | 24 s | the Arcadia 2001 (arcadia.md): the console with its two captive controllers, its cartridge and overlays |
 | `megaduck_tests` | 32 | 19 s | the Mega Duck (megaduck.md): the handheld and its cartridge |
+| `gamecom_tests` | 38 | 20 s | the game.com (gamecom.md): its keys, touch screen and pen, the push button, the side slot, the cells |
+| `loopy_tests` | 32 | 20 s | the Casio Loopy (loopy.md): the console, its pad, its cartridge's size, its adapter |
+| `vflash_tests` | 48 | 25 s | the V.Flash (vflash.md): the lid and the tray, its buttons and lamps, the V.Disc, the pad, its adapter |
 | `supervision_tests` | 81 | 25 s | the two Supervisions (supervision.md): their keys, jacks and covers, the cartridge, the TV-Link and the adapters |
 | `cdi_tests` | 245 | 87 s | the CD-i family (cdi.md): ten players, two portables, nine controllers and the Digital Video Cartridge, their sizes, sockets, lids and trays; what each controller sends; a saved room |
 | `vectrex_tests` | 50 | 25 s | the Vectrex (vectrex.md): its own screen and no video lead, one knob for power and volume, two ports, the panel's input and its fold into the bay, the overlay, the pen and the Imager with its wheel, the carrying case, a saved room |

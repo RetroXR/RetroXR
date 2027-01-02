@@ -1838,7 +1838,7 @@ func _populate_cartridges_detail(systemid: String, vbox: VBoxContainer) -> void:
 		print("[Menu] games shown as %s" % ("tiles" if AppPrefs.game_tiles else "a list"))
 		_cartridges_browser.refresh_detail())
 	toolbar.add_child(view_btn)
-	if as_tiles and MediaDimensions.is_disc_system(systemid) and not ArcadeDiscs.applies(systemid):
+	if as_tiles and MediaDimensions.is_disc_system(systemid) and not GameCase.NO_CASE.has(SystemIds.canonical(systemid)) and not ArcadeDiscs.applies(systemid):
 		var case_btn := Button.new()
 		case_btn.toggle_mode = true
 		case_btn.set_pressed_no_signal(AppPrefs.tile_spawns_disc)

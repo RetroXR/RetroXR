@@ -77,6 +77,7 @@ const _ROWS := {
 	"supracan":   {"inlet": "dc", "plug": "barrel_5_5x2_1", "brick": "supracan_ac_adapter"},
 	"gametank":   {"inlet": "dc", "plug": "barrel_5_5x2_1", "brick": "gametank_ac_adapter"},
 	"uzebox":     {"inlet": "dc", "plug": "barrel_5_5x2_1", "brick": "uzebox_ac_adapter"},
+	"loopy":      {"inlet": "dc", "plug": "barrel_5_5x2_1", "brick": "loopy_ac_adapter"},
 	# The PC tower's model authors its own C14 inlet; the row only says so.
 	"pc_tower":   {"inlet": "c14"},
 	"pc_modular": {"inlet": "c14"},
@@ -110,6 +111,7 @@ const _ROWS := {
 	"ps4pro_primitive":      {"inlet": "c18"},
 	# The HyperScan's 7.5 V on an EIAJ-02, the Arcadia 2001's 12 V on a 5.5 x 2.1 barrel.
 	"hyperscan_primitive":   {"inlet": "dc", "plug": "eiaj_02", "brick": "hyperscan_ac_adapter"},
+	"vflash_primitive":      {"inlet": "dc", "plug": "barrel_5_5x2_1", "brick": "vflash_ac_adapter"},
 	"arcadia2001_primitive": {"inlet": "dc", "plug": "barrel_5_5x2_1", "brick": "arcadia2001_ac_adapter"},
 	# The Vectrex: a mains cord out of its back that does not come off.
 	"vectrex_primitive":    {"inlet": "cord"},
@@ -218,6 +220,9 @@ const _ROWS := {
 	"supervision":              {"inlet": "dc", "takes": "5.5x2.1", "brick": "supervision_ac_adapter", "cells": "4 x AA"},
 	"supervision_flat":         {"inlet": "dc", "takes": "5.5x2.1", "brick": "supervision_ac_adapter", "cells": "4 x AA"},
 	"megaduck_primitive":       {"cells": "4 x AA", "plug": "barrel_3_5x1_35", "brick": "megaduck_ac_adapter",
+		"dc_jack": "res://Scenes/Objects/cables/dmg_dc_port.tscn"},
+	# ADAPTOR: 9V DC 300mA on its back. The plug's size is not known: the small barrel its recess has room for.
+	"gamecom_primitive":        {"cells": "4 x AA", "plug": "barrel_3_5x1_35", "brick": "gamecom_ac_adapter",
 		"dc_jack": "res://Scenes/Objects/cables/dmg_dc_port.tscn"},
 	# ── expansions with a supply of their own (ExpansionPower), by expansion id ───
 	# The 32X's ADAPTOR jack: the MK-2103's EIAJ-03, a second adapter beside the

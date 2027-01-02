@@ -15,6 +15,7 @@ The N64's, the Super NES's and the computers' mice are classes of their own.
 | `saturn`, `saturn_white` | HSS-0102, HSS-0139 | controller | mednafen_saturn | middle | START |
 | `megamouse` | MK-1645 | controller | genesis_plus_gx | center | START |
 | `segamouse` | HAA-2651 | controller | genesis_plus_gx | - | - |
+| `loopy` | XN-110 | controller | gloopy | - | - |
 
 Trigger is left and A is right on all of them, and every button takes a fingertip. A physical mouse bound to the
 port turns the wheel of those that have one.

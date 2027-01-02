@@ -64,6 +64,7 @@ const CART_SCENE := "res://Scenes/Objects/media/cartridge.tscn"
 const EXPANSION_SCENE := "res://Scenes/Objects/expansion.tscn"
 const DISC_SCENE := "res://Scenes/Objects/media/disc.tscn"
 const UMD_DISC_SCENE := "res://Scenes/Objects/media/umd_disc.tscn"
+const V_DISC_SCENE := "res://Scenes/Objects/media/v_disc.tscn"
 const GAME_CASE_SCENE := "res://Scenes/Objects/media/game_case.tscn"
 
 ## The kind of a cartridge that is pictured connector end up.
@@ -3141,7 +3142,7 @@ func build_medium(systemid: String, rom_path: String, label: String, options: Di
 		await PicoStoryware.prepare(rom_path)
 	var scene := CART_SCENE
 	if is_disc:
-		scene = UMD_DISC_SCENE if systemid == "psp" else DISC_SCENE
+		scene = UMD_DISC_SCENE if systemid == "psp" else (V_DISC_SCENE if systemid == "vflash" else DISC_SCENE)
 	var cart := (load(scene) as PackedScene).instantiate() as RetroCartridge
 	cart.rom_path = rom_path
 	cart.game_label = label

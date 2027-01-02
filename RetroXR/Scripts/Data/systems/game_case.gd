@@ -38,6 +38,8 @@ const SYSTEMS := {
 ## Disc systems with no row above: a plain jewel case (PC Engine CD, Neo Geo CD, PC-FX, CD32, CDTV, Jaguar CD, the
 ## computers' CD-ROMs).
 const DEFAULT_ROW := ["jewel", "single", ""]
+## Disc systems whose games are not sold in a case of ours: a V.Disc is its own caddy, and how its box looked is not known.
+const NO_CASE := ["vflash"]
 ## How many discs each multi-disc case holds.
 const CAPACITY := {"double": 2, "fatbox2": 2, "fatbox4": 4, "pal_multi2": 2, "pal_multi4": 4, "triple": 3,
 	"multi5": 5, "gc_double": 2, "gc_double_pal": 2, "gc_jp_double": 2}

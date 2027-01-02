@@ -1207,9 +1207,9 @@ func _accepts_disc(obj: Node3D, seat: int) -> bool:
 	return is_disc(obj) and _seat_reachable(seat)
 
 
-## A 12 cm disc of any kind: a game's (not a UMD, which has its own holder), a music CD, a DVD.
+## A 12 cm disc of any kind: a game's (not a UMD, which has its own holder, nor a V.Disc, sealed in its caddy), a music CD, a DVD.
 static func is_disc(obj: Node) -> bool:
-	return (obj is RetroDisc and not obj is RetroUMD) or obj is AudioDisc or obj is DVDDisc
+	return (obj is RetroDisc and not obj is RetroUMD and not obj is RetroVDisc) or obj is AudioDisc or obj is DVDDisc
 
 
 func _lid_open() -> bool:

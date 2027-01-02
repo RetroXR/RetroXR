@@ -12,6 +12,7 @@ const TV_SCENE              := preload("res://Scenes/Objects/tv.tscn")
 const CART_SCENE            := preload("res://Scenes/Objects/media/cartridge.tscn")
 const DISC_SCENE            := preload("res://Scenes/Objects/media/disc.tscn")
 const UMD_DISC_SCENE        := preload("res://Scenes/Objects/media/umd_disc.tscn")
+const V_DISC_SCENE          := preload("res://Scenes/Objects/media/v_disc.tscn")
 const BOOK_SCENE            := preload("res://Scenes/Objects/media/pdf_book.tscn")
 const GAME_CASE_SCENE       := preload("res://Scenes/Objects/media/game_case.tscn")
 const POSTER_SCENE := preload("res://Scenes/Objects/media/poster.tscn")
@@ -48,6 +49,8 @@ const SONY_JS55_SCENE       := preload("res://Scenes/Objects/controllers/sony/so
 const AMSOFT_JY2_SCENE      := preload("res://Scenes/Objects/controllers/amstrad/amsoft_jy2.tscn")
 const HYPERSCAN_PAD_SCENE   := preload("res://Scenes/Objects/controllers/mattel/hyperscan_controller.tscn")
 const SUPER_ACAN_PAD_SCENE  := preload("res://Scenes/Objects/controllers/funtech/super_acan_controller.tscn")
+const LOOPY_PAD_SCENE       := preload("res://Scenes/Objects/controllers/casio/loopy_controller.tscn")
+const VFLASH_PAD_SCENE      := preload("res://Scenes/Objects/controllers/vtech/vflash_controller.tscn")
 const GAMETANK_PAD_SCENE    := preload("res://Scenes/Objects/controllers/clydeware/gametank_controller.tscn")
 ## The CD-i's controllers and mice, by spawn token.
 const CDI_SCENES := {
@@ -2008,6 +2011,10 @@ func _on_spawn_requested(raw: String, capture: Callable = Callable()) -> void:
 		"cdi_touchpad", "cdi_paddle", "cdi_gamepad", "cdi_commander", "cdi_thumbstick", \
 		"cdi_mouse", "cdi_sony_mouse", "cdi_trackball", "cdi_roller":
 			obj = (CDI_SCENES[type] as PackedScene).instantiate() as Node3D
+		"vflash_controller":
+			obj = VFLASH_PAD_SCENE.instantiate() as Node3D
+		"loopy_controller":
+			obj = LOOPY_PAD_SCENE.instantiate() as Node3D
 		"gametank_controller":
 			obj = GAMETANK_PAD_SCENE.instantiate() as Node3D
 		"vectrex_control_panel":
@@ -2190,14 +2197,14 @@ func _on_spawn_cartridge_requested(rom_path: String, game_label: String, systemi
 		_place_spawned(bsx, "expansion:bsx_cart")
 		return
 	# Disc-based systems get a RetroDisc (same contract, disc-shaped body).
-	# The PSP UMD is the one non-round disc — its own RetroUMD subclass/scene.
+	# Two are in a caddy, each a subclass with its scene: the PSP's UMD and the V.Flash's V.Disc.
 	# An arcade game's CHD is a disc too, though its board (the zip) is not: it goes in the CD-ROM bay
 	# under the JAMMA bay.
 	# A NAOMI GD-ROM game is its disc (for the drive) and its key chip (for the DIMM board): NaomiGdRom.
 	# One rule with the tile's picture (SpawnForm), which asked only the system and so drew a board for a CHD.
 	var arcade_disc := SpawnForm.is_arcade_disc(systemid, rom_path)
 	var is_disc := SpawnForm.is_disc(systemid, rom_path)
-	var disc_scene := UMD_DISC_SCENE if systemid == "psp" else DISC_SCENE
+	var disc_scene := UMD_DISC_SCENE if systemid == "psp" else (V_DISC_SCENE if systemid == "vflash" else DISC_SCENE)
 	# The body GLB comes in on the loader threads before the cartridge is built:
 	# RetroCartridge loads it synchronously in _ready, and a cold one froze the
 	# headset for the length of the load. Free once it is held.

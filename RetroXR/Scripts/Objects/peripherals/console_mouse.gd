@@ -1,5 +1,5 @@
 ## ConsoleMouse -- the console makers' own mice: Sega's for the Mega Drive, Saturn and Dreamcast, NEC's for the
-## PC Engine and PC-FX, Panasonic's for the 3DO and Sony's for the PlayStation and PlayStation 2.
+## PC Engine and PC-FX, Panasonic's for the 3DO, Casio's for the Loopy and Sony's for the PlayStation and PlayStation 2.
 ##
 ## One class, one scene; `kind` (set before _ready) picks the row of KINDS: the port it fits, the name the core
 ## lists it by, its buttons with the libretro bit each core reads for them, and the shell, built here at the sizes
@@ -66,6 +66,12 @@ const KINDS := {
 			[-8.3, 32.0, 32.8], [-24.1, 30.8, 28.3], [-37.7, 29.6, 23.9], [-46.7, 27.1, 20.8], [-53.5, 17.7, 14.9], [-56.5, 6.0, 9.0]],
 		"keys": [{"name": "LeftButton", "bit": MOUSE_BTN_LEFT, "turn": 0.8, "box": [-30.6, 1.4, -53.0, -21.1]},
 			{"name": "RightButton", "bit": MOUSE_BTN_RIGHT, "turn": 0.8, "box": [2.0, 30.6, -53.0, -21.1]}]},
+	"loopy": {"label": "Loopy Mouse", "systemid": "loopy", "size": [54.0, 31.4, 101.0], "mid": -2.0,
+		"exit": [-1.0, 3.75, -52.5], "case": Color8(133, 137, 166), "key": Color8(139, 143, 172), "plug": "loopy",
+		"body": [[48.3, 20.5, 12.5], [44.0, 24.0, 17.0], [39.0, 26.5, 23.4], [31.0, 27.0, 28.9], [20.0, 26.9, 31.1], [6.0, 26.7, 30.3],
+			[-8.0, 26.4, 27.6], [-22.0, 25.6, 23.6], [-34.0, 24.5, 19.6], [-43.0, 23.4, 15.2], [-49.3, 21.2, 12.2]],
+		"keys": [{"name": "LeftButton", "bit": MOUSE_BTN_LEFT, "turn": 1.01, "box": [-25.5, -0.4, -48.2, -19.5]},
+			{"name": "RightButton", "bit": MOUSE_BTN_RIGHT, "turn": 1.01, "box": [0.4, 25.5, -48.2, -19.5]}]},
 	"3do": {"label": "3DO Mouse", "systemid": "3do", "size": [58.2, 29.4, 100.0], "mid": -1.5,
 		"exit": [0.0, 7.8, -51.5], "case": Color8(58, 58, 60), "key": Color8(66, 66, 68), "plug": "de9",
 		"third": MOUSE_BTN_MIDDLE,
@@ -152,9 +158,18 @@ func _exit_tree() -> void:
 	super._exit_tree()
 
 
+## Gloopy is told by an option that its one port holds the mouse: the machine pins it, in and out.
+func on_plugged_in(system: RetroSystem, port_index: int) -> void:
+	super.on_plugged_in(system, port_index)
+	system.call_deferred("refresh_loopy_mouse_option")
+
+
 func on_unplugged() -> void:
 	_hold_select(false)
+	var was := _connected_system
 	super.on_unplugged()
+	if is_instance_valid(was):
+		was.call_deferred("refresh_loopy_mouse_option")
 
 
 # ── Buttons ───────────────────────────────────────────────────────────────────
@@ -277,7 +292,7 @@ func _dress_plug(plug: ControllerPlug) -> void:
 	if not path.is_empty():
 		plug.set_plug_mesh(path)
 		return
-	var shape := C1351Mouse.plug_shape() if how is String else _own_plug(how)
+	var shape := LoopyController.plug() if how is String and how == "loopy" else (C1351Mouse.plug_shape() if how is String else _own_plug(how))
 	plug.set_plug_shape(shape["mesh"], shape["exit"])
 
 

@@ -1,4 +1,4 @@
-## The console makers' own mice (ConsoleMouse), one class for ten of them.
+## The console makers' own mice (ConsoleMouse), one class for eleven of them.
 ##
 ##     "$godot" --headless --path RetroXR res://Tests/console_mouse_tests.tscn
 ##
@@ -11,12 +11,13 @@
 ## Exits 0 when everything passes, 1 otherwise.
 extends "res://Tests/test_suite.gd"
 
-const EXPECTED_CASES := 84
+const EXPECTED_CASES := 92
 const SYSTEM_SCENE := preload("res://Scenes/Objects/system.tscn")
 const MOUSE := preload("res://Scenes/Objects/peripherals/console_mouse.tscn")
 const ROOM := "__console_mouse_tests"
 const CARDS := {"dreamcast": ["dreamcast"], "saturn": ["saturn", "saturn_white"], "genesis": ["megamouse", "segamouse"], "psx": ["psx"],
-	"ps2": ["ps2"], "tg16": ["pcengine"], "supergrafx": ["pcengine"], "pcfx": ["pcfx"], "3do": ["3do"]}
+	"ps2": ["ps2"], "tg16": ["pcengine"], "supergrafx": ["pcengine"], "pcfx": ["pcfx"], "3do": ["3do"],
+	"loopy": ["loopy"]}
 ## What each core lists on a port (its own controller info), and the id the mouse must be given.
 const LISTS := {
 	"dreamcast": [["Controller", 1], ["Mouse", 2], ["Keyboard", 3]],
@@ -25,7 +26,9 @@ const LISTS := {
 	"psx": [["standard", 1], ["analog", 5], ["mouse", 0x102]],
 	"tg16": [["PCE Joypad", 1], ["PCE Mouse", 2]],
 	"pcfx": [["PCFX Joypad", 1], ["PCFX Mouse", 2]],
-	"3do": [["3DO Joypad", 1], ["3DO Mouse", 2]]}
+	"3do": [["3DO Joypad", 1], ["3DO Mouse", 2]],
+	# Gloopy lists its pad alone: its mouse is an option's (RetroSystem.loopy_mouse_in), and the plain id does.
+	"loopy": [["Loopy Gamepad", 1]]}
 
 var _spawned: Array = []
 
@@ -151,7 +154,8 @@ func _port() -> void:
 		for row: Array in LISTS[mouse.systemid]:
 			list.append({"name": row[0], "id": row[1]})
 		ports.controller_info = [{"port": 0, "controllers": list}]
-		var want: int = (LISTS[mouse.systemid] as Array).filter(func(r: Array) -> bool: return str(r[0]).to_lower().contains("mouse"))[0][1]
+		var mice := (LISTS[mouse.systemid] as Array).filter(func(r: Array) -> bool: return str(r[0]).to_lower().contains("mouse"))
+		var want: int = mice[0][1] if not mice.is_empty() else RetroMouse.RETRO_DEVICE_MOUSE
 		_eq(ports.core_device_id(RetroMouse.RETRO_DEVICE_MOUSE, 0, RetroSystem.device_names_of(plug)), want,
 			"port/%s: the core is told of its mouse" % kind)
 		await _clear()
