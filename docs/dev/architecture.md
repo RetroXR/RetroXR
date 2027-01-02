@@ -125,7 +125,7 @@ it is the only one left when no sound drains: a console with no lead to a televi
 Quest 3 with Super Mario 64 in a real N64, that core and then the same with a newer
 libretro-common's file (`parallel-gx2`'s), fps and new pictures a second:
 
-| | v11 | file replaced |
+| | v11 | v12 |
 |---|---|---|
 | on a television | 60 fps, 50 pictures | 60 fps, 59 pictures |
 | no lead at all | 410 fps | 60 fps |
@@ -133,8 +133,13 @@ libretro-common's file (`parallel-gx2`'s), fps and new pictures a second:
 
 A Dreamcast (flycast) treated the same way holds 60 throughout. The room keeps 72 fps either
 way, but the v11 game runs ahead five to seven times too fast while nobody can see it. The
-replaced file is **not released**: `CoreSources` still names v11. `pcsx_rearmed` and `ppsspp`
-carry the old file too, whether built or not.
+file was replaced in **v12** (2027-01-01). Savestates were checked there with Mario Kart 64 and
+Ocarina of Time: 21 round trips each, and a state v11 wrote loads in v12. `pcsx_rearmed` and
+`ppsspp` carry the old file too, whether built or not.
+
+**Open: Ocarina of Time on a television shows about 50 new pictures a second with either core**
+(48-56 on v12, 48 on v11), and 59 on v12 with the lead out, so with the BRAKE its frames come
+unevenly and two fall in one drawn frame. Nothing is refused by the ring. Not looked into.
 
 ### Heap pointer tagging (Android)
 `RegisterTypes.cpp` turns off Android's native heap pointer tagging when the extension

@@ -269,8 +269,9 @@ directly** (`SharedFrameRing`, libretro-godot):
   `GetVideoTexture()`), 4 slots then 7: Quake III on flycast **35 -> 59**, a real
   N64 on a television (Super Mario 64) **30 -> 50**; the room 72 fps in both. The
   N64's other ten had a slot and were replaced before the headset drew them, by
-  its core's own uneven pace: with that core fixed it shows **59**
-  (`architecture.md`, "What holds a core to its speed"). A slot is width x height x 4 bytes: 3.7 MB more in all at
+  its core's own uneven pace: with that core fixed (v12) it shows **59**, though
+  Ocarina of Time still shows about 50 (`architecture.md`, "What holds a core to its
+  speed"). A slot is width x height x 4 bytes: 3.7 MB more in all at
   640x480, 11 MB at 1280x720. The bookkeeping is `FrameSlots.hpp`, free of Godot,
   and `frame_slots_test.cpp` runs it at every pair of rates (4 slots its
   control); `GetVideoTransferStats()["shared_ring"]` counts `pictures` and
