@@ -229,7 +229,8 @@ static func climate_from_zone(zone: String) -> String:
 ## /etc/localtime link (Linux, macOS), else Godot's system zone name when it is an IANA one, or a Windows name
 ## through WINDOWS_ZONES. "" when unknown (Android usually): the auto climate is then northern.
 static func local_zone() -> String:
-	var tz := OS.get_environment("TZ").trim_prefix(":")
+	# The player's own $TZ: ReStellaClock.apply_core_tz may have replaced the live one with a fixed offset.
+	var tz := ReStellaClock.original_tz().trim_prefix(":")
 	if tz.contains("/"):
 		return tz
 	var d := DirAccess.open("/etc")

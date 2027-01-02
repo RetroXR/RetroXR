@@ -504,6 +504,34 @@ synced; the BIOS must be on disk for its SHA-1 to be known. Savestates are `Romm
 a RomM id backs its states up from its cartridge menu; the BS-X cartridge has no states menu, so a BS-X run's states
 are not synced (OWED).
 
+## The trusted clock
+
+Every World player must see the same programme at the same UTC instant, so the broadcast never reads the system
+clock directly: `ReStellaClock.now()` (port of reStella View `client/internal/clock`) is the `now` of the schedule,
+the status/refresh job, the town export, live swaps, expiry, seasons, plazas and resident timing; `zone_bias()` is
+the machine's real zone, read once before anything touches `$TZ`.
+
+- **Network first.** Every station GET (`ReStellaHttps`) hands the response's `Date` header to
+  `observe_headers` (+0.5 s, the header is truncated to the second), offset = server - midpoint of the request
+  (RTT/2 corrected). When no sample is fresh (`stale()`, 6 h) and the network is allowed (a Satellaview tuned), the
+  worker runs `sync()` before the refresh: HEAD `api/v1/index.json`, then `https://api.github.com/`, then SNTP
+  (`pool.ntp.org`). A sample with RTT > 30 s is dropped; within 10 min of a sync only a shorter RTT replaces it.
+- **Monotonic within the session.** Once synced, now = trusted time at the sync + `Time.get_ticks_usec` elapsed:
+  changing the system clock mid-session changes nothing.
+- **Offline fallback.** The last network offset is kept in `user://restella/clock.json` (`{"offset_ms",
+  "synced_at"}`) and used at the next start (source cached) until a sample arrives; with nothing saved, the raw
+  local clock.
+- **Status.** The Satellaview card's `Clock` row: `network (offset +3s)`, `last network offset (+30s, offline)`,
+  `local (offline)` or `fixed test time`; past |offset| > 2 min it adds `- your system clock is off by ...`.
+- **Satellite time for the BIOS.** The core reads `localtime(time(NULL))` itself, so `stage_town` calls
+  `apply_core_tz()`: the process `$TZ` becomes a fixed zone (`RSV-01:00:05`) folding zone + offset, restored on
+  quit (and when the offset drops under 1 s). Cores run in-process, so this works where the C runtime re-reads
+  `$TZ` (Linux, macOS); on Windows the core keeps the system clock. Other cores started later in the session see
+  the trusted time too. `ReStellaTown.local_zone` reads the player's original `$TZ`, not the replaced one.
+- **Test override.** `$RESTELLA_NOW` (RFC 3339 or `2006-01-02T15:04`, UTC) or `ReStellaClock.set_fixed(t)`:
+  time starts there and advances, network samples are ignored. The service functions' `now` parameters work as
+  before. `restella_tests` `clock/` covers offset math, Date/SNTP parsing, persistence, the override, the core TZ.
+
 ## Tests
 
 `restella_tests` (`"$godot" --headless --path RetroXR res://Tests/restella_tests.tscn`), 400 cases, all offline, the

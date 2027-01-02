@@ -99,7 +99,10 @@ func _request(rel: String) -> Dictionary:
 	var headers := PackedStringArray(["User-Agent: RetroXR reStella client"])
 	if not rel.begins_with("https://"):
 		headers.insert(0, "Accept: application/json")
+	var sent := ReStellaClock.wall()
 	var res := http.download_to_file(path, headers, f, _on_progress, _stop)
+	# Every answer carries the server's Date: the trusted clock's network time, at no extra request.
+	ReStellaClock.observe_headers(res.get("headers", {}), sent, ReStellaClock.wall())
 	f.close()
 	var bytes := FileAccess.get_file_as_bytes(scratch)
 	DirAccess.remove_absolute(scratch)

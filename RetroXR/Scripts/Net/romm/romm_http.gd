@@ -370,7 +370,7 @@ func download_to_file(path: String, headers: PackedStringArray, file: FileAccess
 	if progress_cb.is_valid():
 		progress_cb.call(received, total)
 
-	return {"result": Result.OK, "code": code, "received": received, "total": total}
+	return {"result": Result.OK, "code": code, "received": received, "total": total, "headers": sent["headers"]}
 
 
 ## HEAD — size/existence probe without pulling the body.

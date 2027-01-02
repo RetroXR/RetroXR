@@ -36,7 +36,7 @@ const EXPORT_FIXTURE := "res://Tests/fixtures/restella_town/export_fixture.json"
 const EXPORT_GOLDEN := "res://Tests/fixtures/restella_town/export_golden.json"
 
 ## Every case below, counted: a group that stops running (a script error drops the rest of its function) fails here.
-const EXPECTED_CASES := 853
+const EXPECTED_CASES := 885
 
 const T_2026_W51 := 1797709200   # 2026-12-19T19:40:00Z
 const MONDAY_W51 := 1797206400   # 2026-12-14T00:00:00Z
@@ -81,6 +81,7 @@ func _ready() -> void:
 	_receive_cases()
 	_pick_cases()
 	_media_cases()
+	_clock_cases()
 	await _service_cases()
 	_eq(_case_count(), EXPECTED_CASES, "suite/every case ran")
 	_finish()
@@ -3563,3 +3564,77 @@ func _town_cases() -> void:
 	unit.free()
 	svc.free()
 	_rm(root)
+
+
+# ---- trusted clock (reStella View client/internal/clock) ----
+
+func _clock_cases() -> void:
+	var wall := [1797709200.0]
+	var w := func() -> float: return wall[0]
+	ReStellaClock.reset_for_tests(w)
+	var i := ReStellaClock.info()
+	_eq(int(i["source"]), ReStellaClock.Source.LOCAL, "clock/starts on the local clock")
+	_eq(ReStellaClock.now(), 1797709200, "clock/local: now is the wall clock")
+	_eq(ReStellaClock.status_text(), "local (offline)", "clock/local status")
+	# offset = server - midpoint: sent 100, recv 102 (rtt 2), server 161 -> +60.
+	var o := ReStellaClock.offset_from(161.0, 100.0, 102.0)
+	_eq(o, [60.0, 2.0], "clock/offset is RTT/2 corrected")
+	_eq(ReStellaClock.parse_http_date("Sat, 19 Dec 2026 19:40:00 GMT"), 1797709200.0, "clock/HTTP Date parsed")
+	_eq(ReStellaClock.parse_http_date("garbage"), -1.0, "clock/bad Date refused")
+	# A Date 3 minutes ahead of the wall clock: network time wins, and the status warns.
+	_ok(ReStellaClock.observe_headers({"date": "Sat, 19 Dec 2026 19:43:00 GMT"}, wall[0], wall[0]),
+		"clock/a Date header sets the offset")
+	i = ReStellaClock.info()
+	_eq(int(i["source"]), ReStellaClock.Source.NETWORK, "clock/source is network")
+	_ok(absf(float(i["offset"]) - 180.5) < 0.2, "clock/offset +180.5s (Date + 0.5s)")
+	_ok(absi(ReStellaClock.now() - (1797709200 + 180)) <= 1, "clock/now follows the network")
+	_ok(ReStellaClock.status_text().begins_with("network (offset +3min)"), "clock/network status")
+	_ok(ReStellaClock.status_text().contains("your system clock is off"), "clock/warns past 2 minutes")
+	# The system clock moved mid-session: now is anchored on the monotonic clock and does not move.
+	wall[0] += 86400.0
+	_ok(absi(ReStellaClock.now() - (1797709200 + 180)) <= 1, "clock/a system clock change moves nothing")
+	wall[0] -= 86400.0
+	# A noisier sample soon after does not replace the better one.
+	_ok(not ReStellaClock.observe(wall[0] + 999.0, wall[0], wall[0] + 5.0), "clock/a noisier sample is dropped")
+	_ok(not ReStellaClock.observe(wall[0], wall[0], wall[0] + 60.0), "clock/a sample past the max RTT is dropped")
+	# Persisted offset: an offline start uses it (source cached), and no warning for a small one.
+	var dir := _tmp_dir()
+	var path := dir.path_join("clock.json")
+	ReStellaClock.reset_for_tests(w)
+	ReStellaClock.use_persisted(path)
+	ReStellaClock.observe(wall[0] + 30.0, wall[0], wall[0])
+	_ok(FileAccess.file_exists(path), "clock/the network offset is persisted")
+	ReStellaClock.reset_for_tests(w)
+	ReStellaClock.use_persisted(path)
+	i = ReStellaClock.info()
+	_eq(int(i["source"]), ReStellaClock.Source.CACHED, "clock/offline start uses the last offset")
+	_eq(ReStellaClock.now(), 1797709230, "clock/cached: wall + the last offset")
+	_eq(ReStellaClock.status_text(), "last network offset (+30s, offline)", "clock/cached status, no warning")
+	_ok(ReStellaClock.stale(), "clock/cached is stale: a sync is due")
+	# Test override: fixed time, network samples ignored.
+	ReStellaClock.set_fixed(1000.0)
+	_ok(absi(ReStellaClock.now() - 1000) <= 1, "clock/fixed test time")
+	_ok(not ReStellaClock.observe(wall[0], wall[0], wall[0]), "clock/fixed ignores the network")
+	_ok(not ReStellaClock.stale(), "clock/fixed never syncs")
+	_eq(ReStellaClock.parse_override("2026-12-19T19:40"), 1797709200.0, "clock/override without seconds")
+	_eq(ReStellaClock.parse_override("2026-12-19T20:40:00+01:00"), 1797709200.0, "clock/override with a zone")
+	# SNTP transmit timestamp.
+	var pkt := PackedByteArray()
+	pkt.resize(48)
+	pkt[0] = 0x24
+	pkt[1] = 2
+	var ntp := 1797709200 + ReStellaClock.NTP_EPOCH
+	for k in 4:
+		pkt[40 + k] = (ntp >> (24 - 8 * k)) & 0xFF
+	pkt[44] = 0x80
+	_eq(ReStellaClock.parse_sntp(pkt), 1797709200.5, "clock/SNTP reply parsed")
+	pkt[1] = 0
+	_eq(ReStellaClock.parse_sntp(pkt), -1.0, "clock/SNTP kiss-o'-death refused")
+	# The core's TZ: east +1h with a +65s offset -> UTC = local - 3665 s.
+	_eq(ReStellaClock.core_tz_for(3665.0), "RSV-01:01:05", "clock/core TZ east of UTC")
+	_eq(ReStellaClock.core_tz_for(-18000.0), "RSV+05:00:00", "clock/core TZ west of UTC")
+	_eq(ReStellaClock.core_tz_for(90000.0), "", "clock/core TZ past a day refused")
+	_eq(ReStellaClock.format_offset(-7.0), "-7s", "clock/offset format s")
+	_eq(ReStellaClock.format_offset(3.0 * 86400.0), "+3d", "clock/offset format d")
+	_rm(dir)
+	ReStellaClock.reset_for_tests()

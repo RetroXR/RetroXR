@@ -117,6 +117,8 @@ const LIVE_CHECK_SECONDS := 60.0
 
 
 func _ready() -> void:
+	# The last network offset, for an offline start; the first station request replaces it.
+	ReStellaClock.use_persisted()
 	var saved := _load_settings()
 	_armed = armed_from(saved)
 	var wanted := str(saved.get("schedule", "auto"))
@@ -141,6 +143,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	# A refresh under way stops at its next chunk; nothing waits for it here (BackgroundTask claims it).
 	_abort_box[0] = true
+	ReStellaClock.restore_core_tz()
 
 
 # ── tuning: the satellite module gates the network ───────────────────────────
@@ -254,10 +257,15 @@ func status() -> Dictionary:
 ## The BIOS section, as ObjectOptionsPanel info rows.
 func options_info() -> Array:
 	if _status.is_empty():
-		return [["BIOS (required)", "Checking…"]] + offered_info()
+		return [["BIOS (required)", "Checking…"]] + offered_info() + [clock_row()]
 	var info: Dictionary = _status.get("info", {})
 	return ReStellaStatus.rows_for_setting(_status.get("rows", []), str(info.get("setting", _setting)), _setting) \
-		+ offered_info()
+		+ offered_info() + [clock_row()]
+
+
+## The trusted clock's row: "network (offset +3s)" / "local (offline)", with a warning past 2 minutes.
+static func clock_row() -> Array:
+	return ["Clock", ReStellaClock.status_text()]
 
 
 ## The choices on the Satellaview card, in one place: which schedule to follow (always), then the RomM download
@@ -435,7 +443,7 @@ func stage_town(shell: String) -> String:
 		return ""
 	var path := shell if not shell.is_empty() else _system_dir().path_join(ReStellaStatus.BIOS_FILE)
 	var out := town_dir_override if not town_dir_override.is_empty() else ProjectSettings.globalize_path(TOWN_DIR)
-	var p := _town_params(path, int(Time.get_unix_time_from_system()))
+	var p := _town_params(path, ReStellaClock.now())
 	p["out_dir"] = out
 	var r := ReStellaTown.stage(p)
 	if str(r["content"]).is_empty():
@@ -450,6 +458,8 @@ func stage_town(shell: String) -> String:
 	if not str(r.get("bios_note", "")).is_empty():
 		print("[ReStella] %s" % r["bios_note"])
 		Activity.note(str(r["bios_note"]), ActivityLog.Tone.INFO, 6.0)
+	# The satellite time the BIOS reads comes from the core's localtime: fold the clock offset into its $TZ.
+	ReStellaClock.apply_core_tz()
 	return str(r["content"])
 
 
@@ -500,7 +510,7 @@ func check_live(now: int = -1) -> bool:
 		if _live_timer != null and not _town_running():
 			_live_timer.stop()
 		return false
-	var p := _town_params(str(_live["shell"]), now if now >= 0 else int(Time.get_unix_time_from_system()))
+	var p := _town_params(str(_live["shell"]), now if now >= 0 else ReStellaClock.now())
 	var key := ReStellaTown.current_key(p)
 	if not live_due(true, key, str(_offered.get("key", "")), _live_tried):
 		return false
@@ -523,7 +533,7 @@ func check_live(now: int = -1) -> bool:
 ## What stage_town and offered_info read: the cache, the clock, the language, the setting, the ROMs, the shell.
 func _town_params(shell: String, now: int) -> Dictionary:
 	return {"dir": cache_dir if not cache_dir.is_empty() else ReStellaCache.default_dir(),
-		"now": now, "bias": int(Time.get_time_zone_from_system().get("bias", 0)),
+		"now": now, "bias": ReStellaClock.zone_bias(),
 		"lang": language_override if not language_override.is_empty() else OS.get_locale_language(),
 		"setting": _setting, "rom_dirs": _rom_dirs(), "memo_path": memo_path if not memo_path.is_empty() else MEMO_PATH,
 		"system_dir": _system_dir(), "shell": shell, "climate": _climate, "bios_patches": _bios_patches,
@@ -551,14 +561,14 @@ func _made_dir() -> String:
 func offered_info(now: int = -1) -> Array:
 	if _offered.is_empty():
 		return []
-	var t := now if now >= 0 else int(Time.get_unix_time_from_system())
+	var t := now if now >= 0 else ReStellaClock.now()
 	var key := ReStellaTown.current_key(_town_params(str(_offered["shell"]), t))
 	match card_state(_town_running(), key, str(_offered["key"]), _live_tried):
 		CardState.UPDATING:
 			return [["BS-X broadcast", "Updating to the programmes on air now."]]
 		CardState.FAILED:
 			return [["BS-X broadcast", "Live update failed. Save your game, then switch the BS-X off and on to receive it."]]
-	var at := Time.get_datetime_dict_from_unix_time(int(_offered["at"]) + int(Time.get_time_zone_from_system().get("bias", 0)) * 60)
+	var at := Time.get_datetime_dict_from_unix_time(int(_offered["at"]) + ReStellaClock.zone_bias() * 60)
 	var hm := "%02d:%02d" % [int(at["hour"]), int(at["minute"])]
 	var rows: Array = []
 	# Go 0c81cc6: an empty export says so, and each file is named with the building it was really exported under.
@@ -616,7 +626,7 @@ func receive_for_boot(screen: ReStellaReceiveScreen, clock: Callable = Callable(
 	var t0 := Time.get_ticks_msec()
 	var now := func() -> float:
 		return float(clock.call()) if clock.is_valid() else float(Time.get_ticks_msec() - t0) / 1000.0
-	var week := ReStellaSchedule.iso_week_id(int(Time.get_unix_time_from_system()))
+	var week := ReStellaSchedule.iso_week_id(ReStellaClock.now())
 	print("[ReStella] power-on: receiving the broadcast (at most %.0f s)" % ReStellaReceive.BOOT_WAIT_SECONDS)
 	_queue({"sync": true, "status": true})
 	while is_inside_tree():
@@ -763,6 +773,10 @@ func _kick() -> void:
 			if w != null:
 				w.call_deferred("_on_fetching", rel)
 			return raw.call(rel)
+		# Network time first when it is due and the network is allowed (tuned): the broadcast's `now` is trusted.
+		if bool(p["sync"]) and https != null and ReStellaClock.stale():
+			ReStellaClock.sync(ReStellaSchedule.BASE_URL)
+			p["now"] = ReStellaClock.now()
 		p["on_synced"] = func(rep: Dictionary) -> void:
 			var w: Object = me.get_ref()
 			if w != null:
@@ -780,8 +794,8 @@ func _kick() -> void:
 func _params(want: Dictionary) -> Dictionary:
 	var tuned := is_tuned()
 	return {"dir": cache_dir if not cache_dir.is_empty() else ReStellaCache.default_dir(),
-		"now": int(Time.get_unix_time_from_system()),
-		"bias": int(Time.get_time_zone_from_system().get("bias", 0)),
+		"now": ReStellaClock.now(),
+		"bias": ReStellaClock.zone_bias(),
 		"sync": bool(want.get("sync", false)) and tuned, "force": bool(want.get("force", false)),
 		"patches": bool(want.get("patches", false)) and tuned,
 		"status": bool(want.get("status", false)) or bool(want.get("sync", false)),
