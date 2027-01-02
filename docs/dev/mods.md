@@ -1085,6 +1085,12 @@ equal on each, and the six pass `pack_mod.gd --check`. Three things made that tr
   that a mod is only seen to match once the thing is built (`rumble_pak`, the N64 and GBA
   consoles for `xenu.gamecube`). Without them, running the mod beside another has the menu refuse
   the other's copy and build the thing.
+- **A platform with no card on the desk** (a scratch `user://` knows no cores: "0 systems") had its
+  pads and mice on no page, so a mod that only dresses one (`xenu.loopypad`) was told it had no menu
+  thing. `--mine` also looks through everything the shipped manifest lists (2027-01-01).
+- **What looks changed is drawn again without the mod** (2027-01-01): on the Linux desk 16 of the
+  game's own things (PCs, CD-i players, `tv_remote`) draw otherwise than the signatures it ships, and
+  `xenu.gamecom`, whose cover hook matches them, was given a copy of each.
 - **A kept `--one` run is keyed by `ONE_RUN`**: raise it when `--mine` changes what a launch does
   (runs kept from before the queue fix were taken again and proved nothing).
 Left to the family bake, and said per thing or in the carry-over line: a copy for a thing shaped

@@ -70,7 +70,7 @@ MOST_SUBSETS = 3
 MOST_TOKENS = 120
 # What a --one run does in its launch (bake_previews.gd --mine): raise it when that changes, so
 # a run kept from before is made again.
-ONE_RUN = 2
+ONE_RUN = 3
 MOST_MODS = 60
 
 
@@ -495,6 +495,17 @@ def bake_one(fam: Family, mod: str, args) -> int:
                 if t in start and row["s"] != start[t]:
                     shaped_below.add(t)
                 start[t] = row["s"]
+    else:
+        # A thing can draw otherwise on this desk than where the game's signatures were taken. Before the
+        # mod is said to have changed one of the game's, it is drawn here without the mod.
+        under = [t for t in mine if t in start and owner_of(t) != mod and built[t] and built[t]["s"] != start[t]]
+        if under:
+            say(f"the same without it ({len(under)} things)")
+            plain = fam.run(f"one_without_{mod}", [], f"_bake_without_{mod}", under)["things"]
+            as_here = [t for t in under if t in plain and plain[t]["s"] == built[t]["s"]]
+            for t in as_here:
+                start[t] = built[t]["s"]
+            say(f"  {len(as_here)} of them draw the same: this desk's, not the mod's")
 
     def game_base(t: str) -> str:
         return str(game[t].get("s", "")) if t in game else ""

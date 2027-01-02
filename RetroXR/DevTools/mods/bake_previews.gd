@@ -163,6 +163,11 @@ func _ready() -> void:
 	var listed := tokens.size()
 	var walked: Array = tokens.duplicate() if not _mine.is_empty() else []
 	if not _mine.is_empty():
+		# And what the game ships a copy of that no page here stands for: a pad or a mouse of a platform
+		# with no card on this desk, which a mod may dress without adding a machine.
+		for token: String in MenuThumbBaker.manifest_tokens():
+			if not tokens.has(token):
+				tokens.append(token)
 		# The walk made every tile it passed ask for its thing: some four hundred builds this
 		# mod's few would wait behind (and be given up on, 90 s with nothing moving).
 		baker.drop_builds()
